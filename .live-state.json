@@ -1,5 +1,86 @@
 {
-  "functions": {},
+  "functions": {
+    "fetch-regulatory-feeds": {
+      "deployedAt": "2026-09-24T04:32:38.475Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "regulatory-alerts": {
+      "deployedAt": "2026-09-24T04:32:38.683Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "climatiq-emissions": {
+      "deployedAt": "2026-09-24T04:32:38.894Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "document-ocr": {
+      "deployedAt": "2026-09-24T04:32:39.098Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "hs-lookup": {
+      "deployedAt": "2026-09-24T04:32:39.308Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "hs-checklist": {
+      "deployedAt": "2026-09-24T04:32:39.526Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "zonos-landed-cost": {
+      "deployedAt": "2026-09-24T04:32:39.749Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "label-vision": {
+      "deployedAt": "2026-09-24T04:32:39.989Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "compliance-ai": {
+      "deployedAt": "2026-09-24T04:32:40.223Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "document-review": {
+      "deployedAt": "2026-09-24T04:32:40.462Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "hs-mismatch-check": {
+      "deployedAt": "2026-09-24T04:32:40.689Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "contract-review": {
+      "deployedAt": "2026-09-24T04:32:40.947Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "razorpay-create-link": {
+      "deployedAt": "2026-09-24T04:32:41.187Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "razorpay-webhook": {
+      "deployedAt": "2026-09-24T04:32:41.432Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "whatsapp-vendor-outreach": {
+      "deployedAt": "2026-09-24T04:32:41.670Z",
+      "commit": "66e8edd",
+      "dirty": true
+    },
+    "zonos-classify": {
+      "deployedAt": "2026-09-24T04:32:41.977Z",
+      "commit": "66e8edd",
+      "dirty": true
+    }
+  },
   "migrations": {
     "20260101000000_baseline_prod_schema.sql": {
       "deployedAt": "2026-09-23T03:25:19.689Z",

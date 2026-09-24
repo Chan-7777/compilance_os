@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 24 Sept 2026, 9:33 am by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 24 Sept 2026, 10:02 am by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -22,7 +22,7 @@ never run reads NOT LIVE, because to a user it does not work.
 | **LIVE** | Sidebar logo is not a 4 MB PNG | Inline shield SVG plus wordmark, replacing the white-boxed logo.png. |
 | **LIVE** | Dashboard shows real unclaimed RoDTEP | Dashboard prefers the figure computed from actual shipping bills over the turnover-band estimate, and captions which one it used. |
 | **LIVE** | Trade agreement status comes from the database | fta_agreements overlays the built-in table at runtime, and the screen shows how old the data is. |
-| **PARTLY UNKNOWN** | CBAM emissions use EU default values | climatiq-emissions looks up the CBAM default for the HS code's CN prefix instead of failing, and the panel appears once rather than per market. |
+| **LIVE** | CBAM emissions use EU default values | climatiq-emissions looks up the CBAM default for the HS code's CN prefix instead of failing, and the panel appears once rather than per market. |
 | **LIVE** | DGFT Certificate of Origin - Phase 1 | Maps a shipment onto the DGFT CoO payload, validates it before submission, and carries the reference maps. No live DGFT call yet. |
 | **LIVE** | Demo seed for Meridian Tubes & Alloys | Re-runnable seed with 8 shipments, IGST claims, BRC/FIRC and licences, for demoing to a real exporter. |
 
@@ -30,10 +30,6 @@ never run reads NOT LIVE, because to a user it does not work.
 
 - `migration 20260910000001_onboarding_completion.sql` - unknown: not recorded as applied
 - `migration 20260915000001_companies_update_policy.sql` - unknown: not recorded as applied
-
-**CBAM emissions use EU default values - PARTLY UNKNOWN**
-
-- `function climatiq-emissions` - unknown: no deploy ever recorded
 
 ## Frontend
 
@@ -54,27 +50,27 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 
 | Function | Code last changed | Last recorded deploy | Status |
 |---|---|---|---|
-| `climatiq-emissions` | 7d ago | never recorded | UNKNOWN - never recorded |
-| `compliance-ai` | 90d ago | never recorded | UNKNOWN - never recorded |
-| `contract-review` | 81d ago | never recorded | UNKNOWN - never recorded |
+| `climatiq-emissions` | 7d ago | 1h ago | live |
+| `compliance-ai` | 90d ago | 1h ago | live |
+| `contract-review` | 81d ago | 1h ago | live |
 | `customs-filing` | 13d ago | never recorded | UNKNOWN - never recorded |
-| `document-ocr` | 18d ago | never recorded | UNKNOWN - never recorded |
-| `document-review` | 86d ago | never recorded | UNKNOWN - never recorded |
-| `fetch-regulatory-feeds` | 190d ago | never recorded | UNKNOWN - never recorded |
-| `hs-checklist` | 90d ago | never recorded | UNKNOWN - never recorded |
-| `hs-lookup` | 190d ago | never recorded | UNKNOWN - never recorded |
-| `hs-mismatch-check` | 86d ago | never recorded | UNKNOWN - never recorded |
-| `label-vision` | 184d ago | never recorded | UNKNOWN - never recorded |
-| `razorpay-create-link` | 105d ago | never recorded | UNKNOWN - never recorded |
-| `razorpay-webhook` | 105d ago | never recorded | UNKNOWN - never recorded |
+| `document-ocr` | 18d ago | 1h ago | live |
+| `document-review` | 86d ago | 1h ago | live |
+| `fetch-regulatory-feeds` | 190d ago | 1h ago | live |
+| `hs-checklist` | 90d ago | 1h ago | live |
+| `hs-lookup` | 190d ago | 1h ago | live |
+| `hs-mismatch-check` | 86d ago | 1h ago | live |
+| `label-vision` | 184d ago | 1h ago | live |
+| `razorpay-create-link` | 105d ago | 1h ago | live |
+| `razorpay-webhook` | 105d ago | 1h ago | live |
 | `recovery-digest` | 18d ago | never recorded | UNKNOWN - never recorded |
-| `regulatory-alerts` | 191d ago | never recorded | UNKNOWN - never recorded |
+| `regulatory-alerts` | 191d ago | 1h ago | live |
 | `sanctions-check` | 105d ago | never recorded | UNKNOWN - never recorded |
 | `treds-financing` | 13d ago | never recorded | UNKNOWN - never recorded |
 | `whatsapp-alert` | 13d ago | never recorded | UNKNOWN - never recorded |
-| `whatsapp-vendor-outreach` | 208d ago | never recorded | UNKNOWN - never recorded |
-| `zonos-classify` | 208d ago | never recorded | UNKNOWN - never recorded |
-| `zonos-landed-cost` | 208d ago | never recorded | UNKNOWN - never recorded |
+| `whatsapp-vendor-outreach` | 208d ago | 1h ago | live |
+| `zonos-classify` | 208d ago | 1h ago | live |
+| `zonos-landed-cost` | 208d ago | 1h ago | live |
 
 ## Migrations
 
@@ -98,8 +94,9 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `bd07077` - fix: escape user input in the LC template and RoDTEP report (1h ago).
+Branch `recover-untracked-edge-functions` at `66e8edd` - chore: record the print-window escaping release; HANDOFF says live (1h ago).
 
-**1 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
+**2 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
+- `M supabase/functions/_shared/rate-limit.ts`
 - `?? supabase/.branches/`
