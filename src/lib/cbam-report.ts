@@ -120,9 +120,9 @@ export function generateCBAMDeclaration(
       <div class="sub">Supplier communication under Regulation (EU) 2023/956 · Reporting period ${esc(quarter)}</div>
     </div>
     <div class="meta">
-      <div><strong>${refNo}</strong></div>
+      <div><strong>${esc(refNo)}</strong></div>
       <div>Generated: ${today}</div>
-      <div>Carbon price assumed: <strong>€${carbonPriceEUR}/tCO₂e</strong></div>
+      <div>Carbon price assumed: <strong>€${esc(String(carbonPriceEUR))}/tCO₂e</strong></div>
     </div>
   </div>
 

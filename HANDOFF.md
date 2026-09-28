@@ -11,9 +11,15 @@ commercial invoice, packing list — and (b) RECOVERY of unclaimed benefits
 extending what exists over building new.
 
 ## CRITICAL: release paths
-Three independent release paths and `git push` is NOT one of them.
-Frontend ships only when someone runs `vercel --prod` from their working
-tree. Edge functions and migrations ship by hand. Committed != live.
+Three independent release paths. Frontend ships when someone runs
+`vercel --prod` from their working tree. Edge functions and migrations
+ship by hand. Committed != live.
+CORRECTION (28 Sept): the Vercel project IS connected to GitHub. Pushing
+recover-untracked-edge-functions on 24 Sept created a PREVIEW deployment
+(alias compilance-os-git-recover-unt-...). So pushing `main` (normally
+Vercel's production branch) very likely DEPLOYS TO PRODUCTION. Treat a push
+to main as a release: ask first, and check the production branch in the
+Vercel dashboard (Settings -> Git) before relying on either assumption.
 Run `node scripts/live-state.mjs` and read LIVE_STATE.md before
 concluding anything is deployed.
 `tsc --noEmit` is NOT a sufficient gate — the build runs `tsc -b` with
@@ -28,7 +34,7 @@ done.
   aliased to www.complianceos.co.in and complianceos.co.in; the live bundle
   index-DW3BLDjw.js is byte-identical to the local build of bd07077 and
   contains the escaping. LIVE_STATE: 0 files changed since the live build.
-- 998 tests / 41 files pass (`npm test`). `npm run build` passes. 28 DB
+- 1001 tests / 42 files pass (`npm test`). `npm run build` passes. 28 DB
   tests pass on a local stack (`npm run test:integration`, see item 6).
 - Item 4a (branches) is LIVE. The owner ran `supabase db push`
   (20260924000002 now local AND remote), recorded it in .live-state.json,
@@ -333,8 +339,9 @@ Known gaps:
 - GSTIN 26's name in gstin.ts ("Dadra and Nagar Haveli and Daman and
   Diu") is not a PDF state, so a company picking either PDF value sees a
   (non-blocking) GSTIN/state mismatch message.
-- Settings' api_keys query returns 400 on the local stack (pre-existing).
-- Main bundle +~100 kB raw from the port list; lazy-load it if it matters.
+- Settings' api_keys query returns 400 on the local stack AND in production
+  (see Also outstanding).
+- DONE 28 Sept: Settings is lazy-loaded, port list out of the main bundle.
 
 ## PHASE 2 ITEM 6 IS DONE and LIVE (23 Sept 2026)
 Buyer / product / bank account / signatory masters. Decisions agreed with
@@ -516,7 +523,7 @@ Frontend only. LIVE with the release noted under "State" above.
   MATCH_COPY, refNo and today stay raw. The calculator validates only that
   the HS has 4+ digits and passes the raw text on, so "7304<img ...>" did
   reach the report; it now prints literally.
-Tests: src/lib/lc-template.test.ts (21), src/lib/rodtep-report.test.ts (17).
+Tests: src/lib/lc-template.test.ts (23), src/lib/rodtep-report.test.ts (15).
 30 failed / 8 passed before escaping, 38 pass now. Goldens (lc-template:
 filled, blank; rodtep-report: exact + Notification 60 flag, prefix at crore
 scale, default with no row and blank name) are byte-identical after.
@@ -531,6 +538,33 @@ Findings, not fixed:
   of bug as the audit's currency finding).
 - The report's "How to Claim" says credit reaches the scrip ledger
   "within 30 days". Not checked against any source.
+
+## Housekeeping — DONE (24-28 Sept 2026), frontend part NOT LIVE
+- Edge functions verified against production: all 20 downloaded read-only
+  (`supabase functions download <name> --use-api --workdir <scratch dir>`;
+  the default workdir would OVERWRITE supabase/functions) and diffed. 11 identical;
+  5 differed only in _shared/rate-limit.ts (the repo held a type-stripped copy
+  of the same logic; production's typed original is restored, dd314ce); 4 have
+  undeployed fixes (see Also outstanding). The 16 matching ones are stamped;
+  the stamp date is the verification date, not the original deploy date.
+- cbam-report.ts: refNo (built from the quarter) and the carbon price are now
+  escaped. Test: src/lib/cbam-report.test.ts; golden captured before the
+  change is byte-identical after.
+- RoDTEP report "How to Claim" corrected against ICEGATE Advisory No. 01/2021
+  (content.dgft.gov.in/Website/RoDTEP_Advisory.pdf): there is no "within 30
+  days" and nothing is transferred automatically. After the EGM, Customs
+  generates a scroll; the exporter creates a RoDTEP credit ledger on ICEGATE
+  (DSC needed) and generates the e-scrip from it; scrips pay BCD or can be
+  transferred to another IEC. Goldens updated for that list only.
+- Settings is lazy-loaded (React.lazy in App.tsx, removed from the views
+  barrel, which was keeping it in the main chunk). Main bundle 1,082 kB ->
+  997 kB; the DGFT port list is in the Settings chunk. Checked on a production
+  build served against a local stack: the chunk loads only when Settings is
+  opened, the state picker renders, inmun1 resolves to INMUN1 Mundra SEZ.
+- NOT done, needs the owner: merge to main (a push to main likely deploys,
+  see release paths), deploy the 4 edge functions, the API keys decision.
+  The demo seed's CHANGE_ME email is deliberate (it refuses to run until set).
+  The LC template printing ₹ belongs with the currency fixes (audit Prompt A).
 
 ## Next work (phase 2), in order
 1. `invoices` + `invoice_line_items` migration. Now lands on a working
@@ -592,12 +626,21 @@ that company's demo rows and rebuilds them.
 - IGST and BRC records have a nullable shipment_id FK the UIs never
   populate, so every claim is retyped and orphaned.
 - Hide GSP/REX where India's preferences are suspended.
-- cbam-report.ts: escape `quarter` in refNo (low risk; the last print
-  window not escaped end to end).
 - recovery-digest exists in the repo but was never deployed.
-- Edge function deploys must be stamped with
-  `node scripts/live-state.mjs --record function <name>` or LIVE_STATE
-  reports all 21 as UNKNOWN forever.
+- FOUR EDGE FUNCTIONS HAVE FIXES THAT WERE NEVER DEPLOYED (found 24 Sept
+  by downloading all 20 live functions and diffing them against the repo):
+  customs-filing, treds-financing, whatsapp-alert (d3ac564: stop reporting
+  success for work not done; production treds still returns a fabricated
+  REF- id and "an advisor will call") and sanctions-check (refuse "clear"
+  when sanctions_entries is empty; production has ~18,700 rows, so not
+  biting today). Owner to approve `supabase functions deploy` for each,
+  then stamp with `node scripts/live-state.mjs --record function <name>`.
+  The other 16 are verified identical and stamped; see "Housekeeping".
+- Settings' API keys section is broken in PRODUCTION: fetchAPIKeys and
+  createAPIKey use api_keys.key_prefix, which the table does not have
+  (listing 400s and shows empty; creating a key fails). Nothing consumes
+  API keys since underwriting-signal was removed. Owner to decide: remove
+  the section, or add the column (for a feature nothing uses).
 
 ## Working style
 - Ask before writing to the production DB or deploying.

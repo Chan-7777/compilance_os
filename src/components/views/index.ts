@@ -20,7 +20,8 @@ export type { FTASchemesProps } from './FTASchemes'
 export { Shipments } from './Shipments'
 export type { ShipmentsProps } from './Shipments'
 
-export { Settings } from './Settings'
+// Settings is lazy-loaded by App (it carries the DGFT port list); import it
+// from './Settings' directly rather than re-exporting it here.
 export type { SettingsProps } from './Settings'
 
 export { LabelValidator } from './LabelValidator'

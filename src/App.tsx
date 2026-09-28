@@ -3,7 +3,7 @@
 // Phase 2: API-first architecture — all data fetched from FastAPI backend
 // ============================================================================
 
-import { useState, useMemo, useCallback, useTransition, useEffect, useRef } from 'react'
+import { useState, useMemo, useCallback, useTransition, useEffect, useRef, lazy, Suspense } from 'react'
 import { getFTAMeta } from '@/data/fta'
 import { Sidebar } from '@/components/Sidebar'
 import { LandingPage } from '@/components/LandingPage'
@@ -20,7 +20,6 @@ import {
   Alerts,
   FTASchemes,
   Shipments,
-  Settings,
   LabelValidator,
   EUCompliance,
   Invoices,
@@ -35,6 +34,8 @@ import {
   LicenseTracker,
   Upgrade,
 } from '@/components/views'
+// Loaded on demand: Settings carries the ~1,000-row DGFT port list.
+const Settings = lazy(() => import('@/components/views/Settings').then(m => ({ default: m.Settings })))
 import { getProductById } from '@/data'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
@@ -881,6 +882,7 @@ function App() {
         )
       case 'settings':
         return (
+          <Suspense fallback={<Spinner />}>
           <Settings
             companyProfile={companyProfile}
             selectedProduct={selectedProduct}
@@ -890,6 +892,7 @@ function App() {
             onToggleCountry={handleToggleCountry}
             onNavigateToDashboard={() => handleNavigate('dashboard')}
           />
+          </Suspense>
         )
       case 'label-validator':
         return gate('Label Validator') ?? (
