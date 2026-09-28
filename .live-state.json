@@ -79,6 +79,26 @@
       "deployedAt": "2026-09-24T04:32:41.977Z",
       "commit": "66e8edd",
       "dirty": true
+    },
+    "customs-filing": {
+      "deployedAt": "2026-09-28T13:45:00.880Z",
+      "commit": "951d666",
+      "dirty": true
+    },
+    "treds-financing": {
+      "deployedAt": "2026-09-28T13:45:01.096Z",
+      "commit": "951d666",
+      "dirty": true
+    },
+    "whatsapp-alert": {
+      "deployedAt": "2026-09-28T13:45:01.328Z",
+      "commit": "951d666",
+      "dirty": true
+    },
+    "sanctions-check": {
+      "deployedAt": "2026-09-28T13:45:01.588Z",
+      "commit": "951d666",
+      "dirty": true
     }
   },
   "migrations": {

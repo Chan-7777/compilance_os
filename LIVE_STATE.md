@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 24 Sept 2026, 10:02 am by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 28 Sept 2026, 7:15 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 24 Sept 2026, 9:31 am (1h ago) |
-| Deployment | https://compilance-6j4nsn4nv-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 28 Sept 2026, 7:11 pm (1h ago) |
+| Deployment | https://compilance-m3q6u9hyr-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -50,27 +50,27 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 
 | Function | Code last changed | Last recorded deploy | Status |
 |---|---|---|---|
-| `climatiq-emissions` | 7d ago | 1h ago | live |
-| `compliance-ai` | 90d ago | 1h ago | live |
-| `contract-review` | 81d ago | 1h ago | live |
-| `customs-filing` | 13d ago | never recorded | UNKNOWN - never recorded |
-| `document-ocr` | 18d ago | 1h ago | live |
-| `document-review` | 86d ago | 1h ago | live |
-| `fetch-regulatory-feeds` | 190d ago | 1h ago | live |
-| `hs-checklist` | 90d ago | 1h ago | live |
-| `hs-lookup` | 190d ago | 1h ago | live |
-| `hs-mismatch-check` | 86d ago | 1h ago | live |
-| `label-vision` | 184d ago | 1h ago | live |
-| `razorpay-create-link` | 105d ago | 1h ago | live |
-| `razorpay-webhook` | 105d ago | 1h ago | live |
-| `recovery-digest` | 18d ago | never recorded | UNKNOWN - never recorded |
-| `regulatory-alerts` | 191d ago | 1h ago | live |
-| `sanctions-check` | 105d ago | never recorded | UNKNOWN - never recorded |
-| `treds-financing` | 13d ago | never recorded | UNKNOWN - never recorded |
-| `whatsapp-alert` | 13d ago | never recorded | UNKNOWN - never recorded |
-| `whatsapp-vendor-outreach` | 208d ago | 1h ago | live |
-| `zonos-classify` | 208d ago | 1h ago | live |
-| `zonos-landed-cost` | 208d ago | 1h ago | live |
+| `climatiq-emissions` | 12d ago | 4d ago | live |
+| `compliance-ai` | 94d ago | 4d ago | live |
+| `contract-review` | 86d ago | 4d ago | live |
+| `customs-filing` | 18d ago | 1h ago | live |
+| `document-ocr` | 22d ago | 4d ago | live |
+| `document-review` | 91d ago | 4d ago | live |
+| `fetch-regulatory-feeds` | 195d ago | 4d ago | live |
+| `hs-checklist` | 94d ago | 4d ago | live |
+| `hs-lookup` | 194d ago | 4d ago | live |
+| `hs-mismatch-check` | 90d ago | 4d ago | live |
+| `label-vision` | 188d ago | 4d ago | live |
+| `razorpay-create-link` | 110d ago | 4d ago | live |
+| `razorpay-webhook` | 110d ago | 4d ago | live |
+| `recovery-digest` | 22d ago | never recorded | UNKNOWN - never recorded |
+| `regulatory-alerts` | 195d ago | 4d ago | live |
+| `sanctions-check` | 110d ago | 1h ago | live |
+| `treds-financing` | 18d ago | 1h ago | live |
+| `whatsapp-alert` | 18d ago | 1h ago | live |
+| `whatsapp-vendor-outreach` | 213d ago | 4d ago | live |
+| `zonos-classify` | 213d ago | 4d ago | live |
+| `zonos-landed-cost` | 213d ago | 4d ago | live |
 
 ## Migrations
 
@@ -94,9 +94,8 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `66e8edd` - chore: record the print-window escaping release; HANDOFF says live (1h ago).
+Branch `recover-untracked-edge-functions` at `951d666` - chore: housekeeping - lazy Settings, CBAM refNo escaping, correct RoDTEP claim steps (1h ago).
 
-**2 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
+**1 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
-- `M supabase/functions/_shared/rate-limit.ts`
 - `?? supabase/.branches/`

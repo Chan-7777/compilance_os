@@ -26,8 +26,20 @@ concluding anything is deployed.
 noUnusedLocals and catches more. Always `npm run build` before declaring
 done.
 
-## State as of 24 Sept 2026 (after the print-window escaping — LIVE)
+## State as of 28 Sept 2026 (after the housekeeping release — LIVE)
 - Branch `recover-untracked-edge-functions`.
+- Housekeeping release is LIVE (28 Sept, owner approved):
+  - Frontend 951d666 via `vercel --prod` from a CLEAN `git archive HEAD` export
+    (untracked AUDIT_RESULTS.md / LEGAL_FACTS.md in the working tree were not
+    uploaded), dpl_HK1xbsCknsHUpCBJ1nPyHJ2tinpD, aliased to www and apex.
+    Live index-BfWRVthu.js and Settings-CSUQBW6A.js are byte-identical to the
+    local build. The build log's TS2307 for api/cron/fetch-feeds (@vercel/node
+    types) is pre-existing: the 24 Sept deploy has it too; the cron still builds.
+  - Edge functions customs-filing v10, treds-financing v5, whatsapp-alert v5,
+    sanctions-check v6 (the d3ac564 fixes + the empty-sanctions-table guard).
+    Verified after: downloaded source matches the repo, verify_jwt still true,
+    unauthenticated POST gets 401. Stamped. LIVE_STATE: 1 unknown
+    (recovery-digest, never deployed), 0 stale, 0 files changed.
 - Print-window escaping is LIVE (538a909 EU documents, 080a8c2 deal pack,
   bd07077 LC template + RoDTEP report). Frontend only, deployed with
   `vercel --prod` on the owner's approval (dpl_GTtW3h75CBmKzLRcbmg41E7xcusV),
@@ -539,7 +551,7 @@ Findings, not fixed:
 - The report's "How to Claim" says credit reaches the scrip ledger
   "within 30 days". Not checked against any source.
 
-## Housekeeping — DONE (24-28 Sept 2026), frontend part NOT LIVE
+## Housekeeping — DONE and LIVE (24-28 Sept 2026)
 - Edge functions verified against production: all 20 downloaded read-only
   (`supabase functions download <name> --use-api --workdir <scratch dir>`;
   the default workdir would OVERWRITE supabase/functions) and diffed. 11 identical;
@@ -562,7 +574,7 @@ Findings, not fixed:
   build served against a local stack: the chunk loads only when Settings is
   opened, the state picker renders, inmun1 resolves to INMUN1 Mundra SEZ.
 - NOT done, needs the owner: merge to main (a push to main likely deploys,
-  see release paths), deploy the 4 edge functions, the API keys decision.
+  see release paths) and the API keys decision.
   The demo seed's CHANGE_ME email is deliberate (it refuses to run until set).
   The LC template printing ₹ belongs with the currency fixes (audit Prompt A).
 
@@ -627,15 +639,6 @@ that company's demo rows and rebuilds them.
   populate, so every claim is retyped and orphaned.
 - Hide GSP/REX where India's preferences are suspended.
 - recovery-digest exists in the repo but was never deployed.
-- FOUR EDGE FUNCTIONS HAVE FIXES THAT WERE NEVER DEPLOYED (found 24 Sept
-  by downloading all 20 live functions and diffing them against the repo):
-  customs-filing, treds-financing, whatsapp-alert (d3ac564: stop reporting
-  success for work not done; production treds still returns a fabricated
-  REF- id and "an advisor will call") and sanctions-check (refuse "clear"
-  when sanctions_entries is empty; production has ~18,700 rows, so not
-  biting today). Owner to approve `supabase functions deploy` for each,
-  then stamp with `node scripts/live-state.mjs --record function <name>`.
-  The other 16 are verified identical and stamped; see "Housekeeping".
 - Settings' API keys section is broken in PRODUCTION: fetchAPIKeys and
   createAPIKey use api_keys.key_prefix, which the table does not have
   (listing 400s and shows empty; creating a key fails). Nothing consumes
