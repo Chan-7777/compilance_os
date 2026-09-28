@@ -9,6 +9,7 @@ import { FTA_DATABASE } from '@/data/fta'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { colors } from '@theme/index'
 import { escapeHtml as esc } from './eu-documents'
+import { formatMoney } from './money'
 import type { Shipment, CompanyProfile, CountryCode } from '@/types'
 
 const MFN_RATES: Record<string, number> = {
@@ -193,7 +194,7 @@ export function generateBankReadyDealPack(
       <div><div class="data-label">Destination</div><div class="data-value">${esc(countryData?.flag || '')} ${esc(countryData?.name || shipment.country)}</div></div>
       <div><div class="data-label">Ship Date</div><div class="data-value">${esc(shipment.date)}</div></div>
       ${shipment.hsCode ? `<div><div class="data-label">HS Code</div><div class="data-value mono">${esc(shipment.hsCode)}</div></div>` : ''}
-      ${shipmentValue > 0 ? `<div><div class="data-label">Shipment Value</div><div class="data-value mono">₹${esc(shipmentValue.toLocaleString('en-IN'))}</div></div>` : ''}
+      ${shipmentValue > 0 ? `<div><div class="data-label">Shipment Value</div><div class="data-value mono">${esc(formatMoney(shipmentValue, shipment.valueCurrency))}</div></div>` : ''}
     </div>
   </div>
 
@@ -272,7 +273,7 @@ export function generateBankReadyDealPack(
         </div>
         ${ftaSavings > 0 ? `<div class="savings-box">
           <div class="savings-label">Estimated Duty Savings on this Shipment</div>
-          <div class="savings-amount">₹${ftaSavings.toLocaleString('en-IN')}</div>
+          <div class="savings-amount">${esc(formatMoney(ftaSavings, shipment.valueCurrency))}</div>
           <div style="font-size:10px;color:#15803d;margin-top:3px">Certificate of Origin required to unlock</div>
         </div>` : ''}
         ` : `<div><div class="data-label">Notes</div><div style="font-size:12px;color:#666;margin-top:4px">Standard MFN rates apply. ${esc(fta?.notes || '')}</div></div>`}

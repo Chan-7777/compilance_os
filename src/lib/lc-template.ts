@@ -36,7 +36,8 @@ label{font-size:0.75rem;font-weight:600;text-transform:uppercase;letter-spacing:
 <label>Beneficiary (Exporter — receives payment)</label><div class="field">${esc(companyProfile.name || '_______________')}</div>
 <label>Beneficiary IEC</label><div class="field">${esc(companyProfile.iec || '_______________')}</div>
 <label>Beneficiary GSTIN</label><div class="field">${esc(companyProfile.gstin || '_______________')}</div>
-<label>LC Amount (USD / INR)</label><div class="field">${esc(financeForm.invoiceValue ? `\u20b9${parseFloat(financeForm.invoiceValue).toLocaleString('en-IN')}` : '_______________')}</div>
+<label>LC Amount</label><div class="field">${esc(financeForm.invoiceValue ? parseFloat(financeForm.invoiceValue).toLocaleString('en-US') : '_______________')}</div>
+<label>LC Currency</label><div class="field">_______________</div>
 <label>Invoice / PO Reference</label><div class="field">${esc(financeForm.invoiceRef || '_______________')}</div>
 </div>
 <div class="section">

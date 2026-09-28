@@ -40,7 +40,7 @@ import { getProductById } from '@/data'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { fetchBatchRiskScore, fetchChecklist, fetchAlerts, fetchRodtepRate, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
-import { convertToINR } from '@/lib/fx'
+import { unclaimedRodtepInr } from '@/lib/rodtep-claims'
 import { colors } from '@theme/index'
 import type {
   ViewType,
@@ -375,25 +375,16 @@ function App() {
             riskScore: s.risk_score,
             hsCode: s.hs_code,
             shipmentValue: s.shipment_value ? parseFloat(s.shipment_value) : undefined,
+            valueCurrency: s.value_currency ?? undefined,
             gateStatus: s.gate_status,
             buyerName: s.buyer_name,
             sanctionsRisk: s.sanctions_risk ?? undefined,
           }))
         )
 
-        // Real unclaimed RoDTEP, same rule as the RoDTEP Recovery screen: a
-        // claim needs a shipping bill, and only unclaimed or rejected count.
-        const isOpenClaim = (s: any) => {
-          const status = s.rodtep_claim_status ?? (s.rodtep_claimed ? 'filed' : 'unclaimed')
-          return (status === 'unclaimed' || status === 'rejected') && !!s.shipping_bill_no
-        }
-        const singleHsEntitlement = (s: any) => {
-          if (!s.hs_code || !s.shipment_value || !s.rodtep_rate) return 0
-          const inr = convertToINR(parseFloat(s.shipment_value), s.value_currency, s.date)
-          return Math.round(inr * (parseFloat(s.rodtep_rate) / 100))
-        }
-        const unclaimed = (data ?? []).reduce((sum: number, s: any) =>
-          isOpenClaim(s) ? sum + singleHsEntitlement(s) : sum, 0)
+        // Real unclaimed RoDTEP: the same function RoDTEP Recovery totals with
+        // (src/lib/rodtep-claims.ts), so the two screens cannot disagree.
+        const unclaimed = unclaimedRodtepInr(data ?? [], new Map()).totalInr
         setRodtepUnclaimed(unclaimed > 0 ? unclaimed : null)
 
         // Shipments with an issued commercial invoice: HS code of the
@@ -405,11 +396,7 @@ function App() {
             const f = fig.get(s.id)
             return f ? { ...s, hsCode: f.primaryHs ?? s.hsCode, lineHsCodes: f.hsCodes } : s
           }))
-          const total = (data ?? []).reduce((sum: number, s: any) => {
-            if (!isOpenClaim(s)) return sum
-            const f = fig.get(s.id)
-            return sum + (f ? (f.rodtep.amountInr ?? 0) : singleHsEntitlement(s))
-          }, 0)
+          const total = unclaimedRodtepInr(data ?? [], fig).totalInr
           setRodtepUnclaimed(total > 0 ? total : null)
         }, () => { /* invoice lines unavailable: single-HS figures stand */ })
       })
@@ -616,7 +603,12 @@ function App() {
           date: shipment.date,
         }
         if (shipment.hsCode) insertData.hs_code = shipment.hsCode
-        if (shipment.shipmentValue) insertData.shipment_value = shipment.shipmentValue
+        if (shipment.shipmentValue) {
+          insertData.shipment_value = shipment.shipmentValue
+          // The form takes the value in INR. Without this the column default
+          // ('USD') was stored and every rupee figure read as dollars.
+          insertData.value_currency = 'INR'
+        }
         if (shipment.buyerName) insertData.buyer_name = shipment.buyerName
 
         // Cache the RoDTEP rate at insert time so the recovery tracker and CA
@@ -639,6 +631,7 @@ function App() {
           // Fall back to local-only shipment so the user isn't left with nothing
           setShipments(prev => [{
             ...shipment,
+            ...(shipment.shipmentValue ? { valueCurrency: 'INR' } : {}),
             id: `local-${Date.now()}`,
             status: 'pending' as const,
           }, ...prev])
@@ -657,6 +650,7 @@ function App() {
               riskScore: data.risk_score,
               hsCode: data.hs_code,
               shipmentValue: data.shipment_value ? parseFloat(data.shipment_value) : undefined,
+              valueCurrency: data.value_currency ?? undefined,
               gateStatus: data.gate_status,
               buyerName: data.buyer_name,
               sanctionsRisk: data.sanctions_risk ?? undefined,
@@ -926,6 +920,7 @@ function App() {
         return gate('RoDTEP Calculator') ?? (
           <RoDTEPCalculator
             companyProfile={companyProfile}
+            companyId={auth.profile?.company_id ?? null}
           />
         )
       case 'doc-review':

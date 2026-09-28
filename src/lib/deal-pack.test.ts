@@ -147,11 +147,26 @@ describe('numbers still render', () => {
   it('value, HS code, score and completion', () => {
     const html = capture(() =>
       generateBankReadyDealPack(CLEAN_SHIPMENT, CLEAN_COMPANY, allChecked(CLEAN_SHIPMENT)))
-    expect(html).toContain('₹12,50,000')
+    // No currency on the shipment: say so rather than assume rupees.
+    expect(html).toContain('1,250,000 (currency not recorded)')
+    expect(html).not.toContain('₹12,50,000')
     expect(html).toContain('>7304.41<')
     expect(html).toContain('>100%<')
     expect(html).toMatch(/<span class="score-num">\d+<\/span>/)
     expect(html).toContain('>2026-10-15<')
+  })
+
+  it('a USD shipment prints its value and FTA saving in USD', () => {
+    const html = capture(() => generateBankReadyDealPack(
+      { ...CLEAN_SHIPMENT, shipmentValue: 48500, valueCurrency: 'USD' }, CLEAN_COMPANY, {}))
+    expect(html).toContain('>USD 48,500<')
+    expect(html).not.toMatch(/₹[\d,]+/)
+  })
+
+  it('an INR shipment still prints ₹', () => {
+    const html = capture(() => generateBankReadyDealPack(
+      { ...CLEAN_SHIPMENT, valueCurrency: 'INR' }, CLEAN_COMPANY, {}))
+    expect(html).toContain('>₹12,50,000<')
   })
 
   it('an ampersand in the exporter name is escaped and reads the same', () => {
@@ -169,24 +184,27 @@ describe('numbers still render', () => {
 // The three cases cover the BLOCKED / CONDITIONAL / APPROVED gates, FTA with
 // and without a preferential tariff, CBAM in and out of scope, and the
 // optional HS code / value rows.
+// The goldens predate currency display: their values were printed with a hard-
+// coded ₹. An INR shipment must still render byte-for-byte as they do.
 describe('clean input renders exactly as before', () => {
+  const INR_SHIPMENT: Shipment = { ...CLEAN_SHIPMENT, valueCurrency: 'INR' }
   const golden = (name: string) =>
     readFileSync(resolve('src/lib/__snapshots__/deal-pack', name), 'utf8')
   const dom = (html: string) => parse(html).documentElement.outerHTML
 
   it('EU steel, nothing checked', () => {
-    const html = capture(() => generateBankReadyDealPack(CLEAN_SHIPMENT, CLEAN_COMPANY, {}))
+    const html = capture(() => generateBankReadyDealPack(INR_SHIPMENT, CLEAN_COMPANY, {}))
     expect(dom(html)).toBe(dom(golden('eu-steel-unchecked.html')))
   })
 
   it('UAE textiles, everything checked', () => {
-    const s: Shipment = { ...CLEAN_SHIPMENT, product: 'textiles', country: 'UAE' }
+    const s: Shipment = { ...INR_SHIPMENT, product: 'textiles', country: 'UAE' }
     const html = capture(() => generateBankReadyDealPack(s, { ...CLEAN_COMPANY, size: 'medium' }, allChecked(s)))
     expect(dom(html)).toBe(dom(golden('uae-textiles-checked.html')))
   })
 
   it('US machinery, no HS code or value, one critical item pending', () => {
-    const s: Shipment = { ...CLEAN_SHIPMENT, product: 'machinery', country: 'US', hsCode: undefined, shipmentValue: undefined }
+    const s: Shipment = { ...INR_SHIPMENT, product: 'machinery', country: 'US', hsCode: undefined, shipmentValue: undefined }
     const items = generateChecklist(s.product, s.country)
     const pending = items.find(c => c.priority === 'critical')!
     const checked = Object.fromEntries(items.filter(c => c !== pending).map(c => [String(c.id), true]))
@@ -196,7 +214,7 @@ describe('clean input renders exactly as before', () => {
   })
 
   it('the only byte-level change is the apostrophe entity', () => {
-    const html = capture(() => generateBankReadyDealPack(CLEAN_SHIPMENT, CLEAN_COMPANY, {}))
+    const html = capture(() => generateBankReadyDealPack(INR_SHIPMENT, CLEAN_COMPANY, {}))
     const old = golden('eu-steel-unchecked.html').replace(/\r\n/g, '\n')
     expect(html.replace(/&#39;/g, "'")).toBe(old)
   })

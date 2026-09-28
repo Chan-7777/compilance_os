@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
+import { formatMoney, totalsByCurrency } from '@/lib/money'
 import {
   isRealisationOverdue,
   BRC_RULE_CHANGE_DATE,
@@ -187,8 +188,15 @@ export function BRCFIRCTracker() {
     loadRecords(companyId)
   }
 
-  const totalInvoiced  = records.reduce((s, r) => s + Number(r.invoice_amount), 0)
-  const totalRealized  = records.filter(r => r.status === 'realized').reduce((s, r) => s + Number(r.realized_amount ?? r.invoice_amount), 0)
+  // One total per currency. Rows are never converted to add them up: there is
+  // no dated rate per row, and src/lib/fx.ts is not one.
+  const invoiced = totalsByCurrency(records, r => r.invoice_amount, r => r.invoice_currency)
+  const realizedRecords = records.filter(r => r.status === 'realized')
+  // A realised row with no amount recorded is counted, not filled in from the
+  // (foreign-currency) invoice amount.
+  const realized = totalsByCurrency(realizedRecords, r => r.realized_amount, r => r.realized_currency ?? 'INR')
+  const fmtTotals = (ts: { currency: string; total: number }[], empty: string) =>
+    ts.length === 0 ? [empty] : ts.map(t => (t.currency ? fmtCurrency(t.total, t.currency) : formatMoney(t.total, null)))
   const pendingCount   = records.filter(r => r.status === 'pending' || r.status === 'partial').length
   const overdueCount   = records.filter(r => r.status === 'overdue').length
 
@@ -235,14 +243,16 @@ export function BRCFIRCTracker() {
       {/* Stats row */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: spacing.md, marginBottom: spacing.lg }}>
         {[
-          { label: 'Total Invoiced',   value: `USD ${totalInvoiced.toLocaleString('en-US', { minimumFractionDigits: 2 })}`, sub: `${records.length} invoices`, accent: colors.text },
-          { label: 'Realized (INR)',   value: totalRealized > 0 ? `₹${(totalRealized / 100000).toFixed(2)} L` : '₹0', sub: `${records.filter(r => r.status === 'realized').length} realized`, accent: colors.status.success },
-          { label: 'Pending / Partial',value: String(pendingCount), sub: 'awaiting realization', accent: colors.status.pending },
-          { label: 'Past realisation deadline', value: String(overdueCount), sub: overdueCount > 0 ? 'action required' : 'all on track', accent: overdueCount > 0 ? colors.risk.high : colors.status.success },
+          { label: 'Total Invoiced',   value: fmtTotals(invoiced.totals, '—'), sub: `${records.length} invoices`, accent: colors.text },
+          { label: 'Realized',         value: fmtTotals(realized.totals, '₹0'), sub: `${realizedRecords.length} realized${realized.missingAmount > 0 ? ` · ${realized.missingAmount} with no amount recorded` : ''}`, accent: colors.status.success },
+          { label: 'Pending / Partial',value: [String(pendingCount)], sub: 'awaiting realization', accent: colors.status.pending },
+          { label: 'Past realisation deadline', value: [String(overdueCount)], sub: overdueCount > 0 ? 'action required' : 'all on track', accent: overdueCount > 0 ? colors.risk.high : colors.status.success },
         ].map(s => (
           <div key={s.label} style={card}>
             <div style={{ fontSize: fontSize.xs, color: colors.textMuted, fontWeight: fontWeight.medium, marginBottom: '6px' }}>{s.label}</div>
-            <div style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: s.accent }}>{s.value}</div>
+            {s.value.map(v => (
+              <div key={v} style={{ fontSize: s.value.length > 1 ? fontSize.lg : fontSize['2xl'], fontWeight: fontWeight.bold, color: s.accent }}>{v}</div>
+            ))}
             <div style={{ fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px' }}>{s.sub}</div>
           </div>
         ))}
@@ -378,7 +388,7 @@ export function BRCFIRCTracker() {
                     <td style={{ padding: '10px 12px', color: colors.textMuted }}>{r.bank_name || '—'}</td>
                     <td style={{ padding: '10px 12px', color: colors.textMuted, fontSize: fontSize.xs, fontFamily: 'monospace' }}>{r.ad_code || '—'}</td>
                     <td style={{ padding: '10px 12px', color: r.status === 'realized' ? colors.status.success : colors.textMuted, fontWeight: r.status === 'realized' ? fontWeight.semibold : fontWeight.normal, whiteSpace: 'nowrap' }}>
-                      {fmtCurrency(r.realized_amount, 'INR')}
+                      {fmtCurrency(r.realized_amount, r.realized_currency ?? 'INR')}
                     </td>
                     <td style={{ padding: '10px 12px', color: colors.textMuted, whiteSpace: 'nowrap' }}>{fmtDate(r.realization_date)}</td>
                     <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>

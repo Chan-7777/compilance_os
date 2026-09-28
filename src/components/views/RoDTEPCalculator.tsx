@@ -6,22 +6,23 @@ import {
   checkHSMismatch, fetchShipmentLineFigures,
 } from '@/lib/api'
 import type { RodtepMatchType, RodtepClaimStatus, BulkImportResult } from '@/lib/api'
-import { filingReadyInr, type LinesRodtep } from '@/lib/shipment-lines'
+import { buildClaimRows, summariseClaims, isNotCovered, deadlineLabel, NOT_COVERED_NOTE, type ClaimRow } from '@/lib/rodtep-claims'
 import { generateRoDTEPReport } from '@/lib/rodtep-report'
-import { convertToINR } from '@/lib/fx'
 import { supabase } from '@/lib/supabase'
 import type { CompanyProfile } from '@/types'
 
 export interface RoDTEPCalculatorProps {
   companyProfile: CompanyProfile
+  /** From the signed-in profile App already holds; null when there is none. */
+  companyId: string | null
 }
 
-interface ShipmentRodtep {
+interface ShipmentRow {
   id: string
   name: string
-  hs_code: string
-  shipment_value: number
-  value_currency: string
+  hs_code: string | null
+  shipment_value: number | null
+  value_currency: string | null
   shipping_bill_no: string | null
   date: string
   rodtep_rate: number | null
@@ -29,28 +30,14 @@ interface ShipmentRodtep {
   rodtep_claimed: boolean
   rodtep_claim_status: RodtepClaimStatus | null
   rodtep_claim_note: string | null
-  entitlement?: number
-  /** Present when the shipment has an issued commercial invoice: RoDTEP per line. */
-  line_rodtep?: LinesRodtep | null
 }
+
+type ShipmentRodtep = ClaimRow<ShipmentRow>
 
 function formatINR(v: number): string {
   if (v >= 1_00_00_000) return `₹${(v / 1_00_00_000).toFixed(2)} Cr`
   if (v >= 1_00_000) return `₹${(v / 1_00_000).toFixed(2)} L`
   return `₹${v.toLocaleString('en-IN')}`
-}
-
-function toINR(value: number, currency: string, onDate?: string): number {
-  return convertToINR(value, currency, onDate)
-}
-
-// RoDTEP deadline: 1 year from shipment date
-function getDeadline(shipmentDate: string): { date: string; daysLeft: number; overdue: boolean } {
-  const d = new Date(shipmentDate)
-  d.setFullYear(d.getFullYear() + 1)
-  const deadline = d.toISOString().slice(0, 10)
-  const daysLeft = Math.ceil((d.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-  return { date: deadline, daysLeft, overdue: daysLeft < 0 }
 }
 
 const PRESETS = [
@@ -93,7 +80,7 @@ const STATUS_META: Record<RodtepClaimStatus, { label: string; color: string }> =
   rejected:  { label: 'Rejected',  color: colors.status.error },
 }
 
-export function RoDTEPCalculator({ companyProfile }: RoDTEPCalculatorProps) {
+export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculatorProps) {
   const [hsCode, setHsCode] = useState('')
   const [exportValue, setExportValue] = useState(1_000_000)
   const [result, setResult] = useState<{ rate: number; entitlement: number; matchType: RodtepMatchType; matchedHs: string | null } | null>(null)
@@ -101,9 +88,9 @@ export function RoDTEPCalculator({ companyProfile }: RoDTEPCalculatorProps) {
   const [error, setError] = useState<string | null>(null)
 
   // Claim tracker state
-  const [companyId, setCompanyId] = useState<string | null>(null)
   const [shipments, setShipments] = useState<ShipmentRodtep[]>([])
   const [trackLoading, setTrackLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [backfilled, setBackfilled] = useState<number | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [noteFor, setNoteFor] = useState<string | null>(null)
@@ -137,73 +124,48 @@ export function RoDTEPCalculator({ companyProfile }: RoDTEPCalculatorProps) {
 
   async function loadShipments(cid: string) {
     setTrackLoading(true)
-    const { data } = await supabase
-      .from('shipments')
-      .select('id, name, hs_code, shipment_value, value_currency, shipping_bill_no, date, rodtep_rate, rodtep_match_type, rodtep_claimed, rodtep_claim_status, rodtep_claim_note')
-      .eq('company_id', cid)
-      // A RoDTEP claim needs a shipping bill. Without one the shipment has not
-      // been cleared for export and cannot appear as claimable entitlement.
-      .not('shipping_bill_no', 'is', null)
-      .order('date', { ascending: false })
-      .limit(500)
-
-    if (data) {
+    setLoadError(null)
+    try {
+      // Same rows the Dashboard reads (no row limit beyond PostgREST's own).
+      // A RoDTEP claim needs a shipping bill; buildClaimRows drops the rest.
+      const { data, error } = await supabase
+        .from('shipments')
+        .select('id, name, hs_code, shipment_value, value_currency, shipping_bill_no, date, rodtep_rate, rodtep_match_type, rodtep_claimed, rodtep_claim_status, rodtep_claim_note')
+        .eq('company_id', cid)
+        .not('shipping_bill_no', 'is', null)
+        .order('date', { ascending: false })
+      if (error || !data) throw error ?? new Error('no data')
       // Shipments with an issued commercial invoice are valued per invoice
-      // line; the rest keep the single-HS figure, and still need an HS code
-      // and value to have one.
-      const figures = await fetchShipmentLineFigures(data.map((s: ShipmentRodtep) => ({ id: s.id, date: s.date })))
+      // line; the rest keep the single-HS figure.
+      const figures = await fetchShipmentLineFigures(data.map((s: ShipmentRow) => ({ id: s.id, date: s.date })))
         .catch(() => new Map<string, never>())
-      const enriched: ShipmentRodtep[] = data.flatMap((s: ShipmentRodtep) => {
-        const claimStatus = s.rodtep_claim_status ?? (s.rodtep_claimed ? 'filed' : 'unclaimed')
-        const f = figures.get(s.id)
-        if (f) {
-          return [{
-            ...s,
-            hs_code: f.primaryHs ?? s.hs_code,
-            rodtep_claim_status: claimStatus,
-            entitlement: f.rodtep.amountInr ?? undefined,
-            line_rodtep: f.rodtep,
-          }]
-        }
-        if (s.hs_code == null || s.shipment_value == null) return []
-        const inrValue = toINR(s.shipment_value, s.value_currency)
-        const rate = s.rodtep_rate ?? 0
-        return [{
-          ...s,
-          rodtep_claim_status: claimStatus,
-          entitlement: rate > 0 ? Math.round(inrValue * (rate / 100)) : undefined,
-        }]
-      })
-      setShipments(enriched)
+      setShipments(buildClaimRows(data as ShipmentRow[], figures))
+    } catch {
+      // Never fall through to the "no shipping bills" empty state: that would
+      // tell an exporter with bills on file that they have none.
+      setLoadError('Could not load your shipping bills. Reload the page to try again.')
+    } finally {
+      setTrackLoading(false)
     }
-    setTrackLoading(false)
   }
 
-  // Resolve company, backfill any shipments missing a cached rate, then load
+  // Backfill any shipments missing a cached rate, then load. The company comes
+  // from App's profile: a second lookup here used to fail silently and show
+  // "0 shipping bills" while the Dashboard showed the real figure.
   useEffect(() => {
-    async function init() {
+    if (!companyId) return
+    let cancelled = false
+    async function init(cid: string) {
+      setTrackLoading(true)
       try {
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user) return
-        const { data: profile } = await supabase
-          .from('user_profiles')
-          .select('company_id')
-          .eq('id', user.id)
-          .single()
-        if (!profile) return
-        setCompanyId(profile.company_id)
-        setTrackLoading(true)
-        try {
-          const n = await backfillRodtepRates(profile.company_id)
-          if (n > 0) setBackfilled(n)
-        } catch { /* backfill is best-effort */ }
-        await loadShipments(profile.company_id)
-      } catch {
-        setTrackLoading(false) // not signed in / Supabase disabled
-      }
+        const n = await backfillRodtepRates(cid)
+        if (!cancelled && n > 0) setBackfilled(n)
+      } catch { /* backfill is best-effort */ }
+      if (!cancelled) await loadShipments(cid)
     }
-    init()
-  }, [])
+    init(companyId)
+    return () => { cancelled = true }
+  }, [companyId])
 
   /**
    * Run the HS-vs-description check before a claim is marked filed.
@@ -274,27 +236,29 @@ export function RoDTEPCalculator({ companyProfile }: RoDTEPCalculatorProps) {
 
   function handleClaimFile() {
     // A per-line shipment's default-rate lines are written as not claimable.
-    const rows = filingReady
+    const rows = filingReady.map(r => ({
+      ...r,
+      hs_code: r.hs_code ?? '',
+      shipment_value: r.shipment_value ?? 0,
+      value_currency: r.value_currency ?? '',
+    }))
     if (rows.length === 0) return
     const csv = buildRodtepClaimCSV(rows, companyProfile)
     downloadTextFile(`rodtep-claim-register-${new Date().toISOString().slice(0, 10)}.csv`, csv)
   }
 
-  const unclaimed = shipments.filter(s => (s.rodtep_claim_status === 'unclaimed' || s.rodtep_claim_status === 'rejected') && s.entitlement !== undefined)
-  // Per-line shipments are judged by their lines' own rate matches, never the
-  // shipment-level match type (which describes the single-HS lookup).
-  const readyInr = (s: ShipmentRodtep) => (s.line_rodtep ? filingReadyInr(s.line_rodtep) : (s.entitlement ?? 0))
-  const filingReady = unclaimed.filter(s => (s.line_rodtep ? readyInr(s) > 0 : s.rodtep_match_type !== 'default'))
+  // Open = unclaimed + rejected (money not yet received). Filing-ready leaves
+  // out rejected claims, default rates and exports past the notified window.
+  const { open: unclaimed, filingReady, totalOpenInr: totalUnclaimed, totalFilingReadyInr: totalFilingReady } = summariseClaims(shipments)
   const needsReview = unclaimed.filter(s => (s.line_rodtep
     ? s.line_rodtep.lines.some(l => l.matchType === 'default')
     : s.rodtep_match_type === 'default'))
-  const totalUnclaimed = unclaimed.reduce((sum, s) => sum + (s.entitlement ?? 0), 0)
-  const totalFilingReady = filingReady.reduce((sum, s) => sum + readyInr(s), 0)
   const rejected = shipments.filter(s => s.rodtep_claim_status === 'rejected')
+  const notCoveredCount = unclaimed.filter(s => isNotCovered(s.date)).length
   const credited = shipments.filter(s => s.rodtep_claim_status === 'credited').reduce((sum, s) => sum + (s.entitlement ?? 0), 0)
   const urgentCount = unclaimed.filter(s => {
-    const dl = getDeadline(s.date)
-    return dl.daysLeft <= 90 && !dl.overdue
+    const dl = deadlineLabel(s.date)
+    return dl.daysLeft <= 90 && !dl.passed && !isNotCovered(s.date)
   }).length
   const visibleRows = showAll ? unclaimed : unclaimed.slice(0, 12)
 
@@ -342,6 +306,8 @@ export function RoDTEPCalculator({ companyProfile }: RoDTEPCalculatorProps) {
       }}>
         {trackLoading ? (
           <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>Auditing your shipping bills against Appendix 4R…</div>
+        ) : loadError ? (
+          <div role="alert" style={{ color: colors.status.error, fontSize: '0.875rem' }}>{loadError}</div>
         ) : (
           <>
             <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.5px', color: colors.surfaces.successText, marginBottom: spacing.xs }}>
@@ -356,12 +322,12 @@ export function RoDTEPCalculator({ companyProfile }: RoDTEPCalculatorProps) {
               </span>
               {urgentCount > 0 && (
                 <span style={{ fontSize: '0.75rem', fontWeight: 600, backgroundColor: colors.surfaces.warningBg, color: colors.surfaces.warningText, padding: '2px 8px', borderRadius: borderRadius.full }}>
-                  {urgentCount} filing deadline{urgentCount > 1 ? 's' : ''} within 90 days
+                  {urgentCount} estimated filing date{urgentCount > 1 ? 's' : ''} within 90 days
                 </span>
               )}
               {rejected.length > 0 && (
                 <span style={{ fontSize: '0.75rem', fontWeight: 600, backgroundColor: colors.surfaces.dangerBg, color: colors.status.error, padding: '2px 8px', borderRadius: borderRadius.full }}>
-                  {rejected.length} rejected — needs escalation
+                  {rejected.length} rejected — needs escalation, not filing-ready
                 </span>
               )}
             </div>
@@ -369,6 +335,7 @@ export function RoDTEPCalculator({ companyProfile }: RoDTEPCalculatorProps) {
             <div style={{ display: 'flex', gap: spacing.lg, flexWrap: 'wrap' as const, fontSize: '0.78rem', color: colors.textMuted, marginBottom: spacing.md }}>
               <span><strong style={{ color: colors.surfaces.successText }}>{formatINR(totalFilingReady)}</strong> filing-ready ({filingReady.length})</span>
               {needsReview.length > 0 && <span><strong style={{ color: colors.status.error }}>{needsReview.length}</strong> not in schedule — manual check</span>}
+              {notCoveredCount > 0 && <span><strong style={{ color: colors.status.error }}>{notCoveredCount}</strong> dated after the scheme window — not filing-ready</span>}
               {credited > 0 && <span><strong style={{ color: colors.text }}>{formatINR(credited)}</strong> credited to date</span>}
               {backfilled != null && <span>{backfilled} shipment{backfilled > 1 ? 's' : ''} had no cached rate — fixed on load</span>}
             </div>
@@ -413,13 +380,14 @@ export function RoDTEPCalculator({ companyProfile }: RoDTEPCalculatorProps) {
             {unclaimed.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column' as const, gap: spacing.xs, marginTop: spacing.md }}>
                 {visibleRows.map(s => {
-                  const dl = getDeadline(s.date)
+                  const dl = deadlineLabel(s.date)
+                  const notCovered = isNotCovered(s.date)
                   const st = s.rodtep_claim_status ?? 'unclaimed'
                   return (
                     <div key={s.id} style={{
                       padding: `${spacing.xs} ${spacing.sm}`,
                       backgroundColor: colors.white,
-                      border: `1px solid ${st === 'rejected' ? colors.status.error + '66' : dl.daysLeft <= 90 ? colors.risk.medium + '44' : colors.border}`,
+                      border: `1px solid ${st === 'rejected' || notCovered ? colors.status.error + '66' : dl.daysLeft <= 90 && !dl.passed ? colors.risk.medium + '44' : colors.border}`,
                       borderRadius: borderRadius.md, fontSize: '0.8rem',
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' as const }}>
@@ -437,9 +405,15 @@ export function RoDTEPCalculator({ companyProfile }: RoDTEPCalculatorProps) {
                         <span style={{ fontWeight: 600, color: colors.status.success, flexShrink: 0, fontFamily: "'JetBrains Mono', monospace" }}>
                           {formatINR(s.entitlement!)}
                         </span>
-                        <span style={{ fontSize: '0.72rem', flexShrink: 0, color: dl.overdue ? colors.risk.high : dl.daysLeft <= 90 ? colors.risk.medium : colors.textMuted, fontWeight: dl.daysLeft <= 90 ? 600 : 400 }}>
-                          {dl.overdue ? 'OVERDUE' : `${dl.daysLeft}d left`}
-                        </span>
+                        {notCovered ? (
+                          <span style={{ fontSize: '0.72rem', flexShrink: 0, color: colors.status.error, fontWeight: 600 }}>
+                            {NOT_COVERED_NOTE}
+                          </span>
+                        ) : (
+                          <span title={dl.title} style={{ fontSize: '0.72rem', flexShrink: 0, cursor: 'help', color: !dl.passed && dl.daysLeft <= 90 ? colors.risk.medium : colors.textMuted, fontWeight: !dl.passed && dl.daysLeft <= 90 ? 600 : 400 }}>
+                            {dl.text}
+                          </span>
+                        )}
                         <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
                           <button disabled={busyId === s.id} onClick={() => handleStatus(s.id, 'filed')} style={tinyBtn(false, STATUS_META.filed.color)}>Filed</button>
                           <button disabled={busyId === s.id} onClick={() => handleStatus(s.id, 'credited')} style={tinyBtn(false, STATUS_META.credited.color)}>Credited</button>
@@ -470,7 +444,13 @@ export function RoDTEPCalculator({ companyProfile }: RoDTEPCalculatorProps) {
               </div>
             )}
 
-            {unclaimed.length === 0 && shipments.length === 0 && (
+            {!companyId && (
+              <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginTop: spacing.sm }}>
+                Sign in and complete your company profile to see your shipping bills.
+              </div>
+            )}
+
+            {companyId && unclaimed.length === 0 && shipments.length === 0 && (
               <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginTop: spacing.sm }}>
                 No shipping bills on file yet. Import a CSV of your last 12–24 months of shipping bills (from ICEGATE, your CHA, or Tally) to see everything you have not claimed — in one pass.
               </div>

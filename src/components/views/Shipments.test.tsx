@@ -130,6 +130,25 @@ describe('Shipments', () => {
     })
   })
 
+  describe('Shipment value currency', () => {
+    function expand(value: number, valueCurrency?: string) {
+      const s: Shipment = { ...mockShipments[0], shipmentValue: value, valueCurrency }
+      render(<Shipments {...defaultProps} shipments={[s]} />)
+      fireEvent.click(screen.getByText(/steel export batch 1/i))
+    }
+
+    it('a USD shipment prints USD, not ₹', () => {
+      expand(48500, 'USD')
+      expect(screen.getByText('USD 48,500')).toBeInTheDocument()
+      expect(screen.queryByText('₹48,500')).not.toBeInTheDocument()
+    })
+
+    it('an INR shipment prints ₹', () => {
+      expand(500000, 'INR')
+      expect(screen.getByText('₹5,00,000')).toBeInTheDocument()
+    })
+  })
+
   describe('Shipment Selection', () => {
     it('calls onSelectShipment when shipment clicked', () => {
       const onSelectShipment = vi.fn()

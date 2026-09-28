@@ -28,6 +28,9 @@ done.
 
 ## State as of 28 Sept 2026 (after the housekeeping release — LIVE)
 - Branch `recover-untracked-edge-functions`.
+- Money display / RoDTEP agreement fix: COMMITTED, NOT LIVE. See "Money shown
+  in its own currency" below. Frontend only; release is `vercel --prod` from a
+  clean `git archive HEAD` export, on the owner's approval.
 - Housekeeping release is LIVE (28 Sept, owner approved):
   - Frontend 951d666 via `vercel --prod` from a CLEAN `git archive HEAD` export
     (untracked AUDIT_RESULTS.md / LEGAL_FACTS.md in the working tree were not
@@ -46,7 +49,7 @@ done.
   aliased to www.complianceos.co.in and complianceos.co.in; the live bundle
   index-DW3BLDjw.js is byte-identical to the local build of bd07077 and
   contains the escaping. LIVE_STATE: 0 files changed since the live build.
-- 1001 tests / 42 files pass (`npm test`). `npm run build` passes. 28 DB
+- 1032 tests / 44 files pass (`npm test`) after the money-display fix. `npm run build` passes. 28 DB
   tests pass on a local stack (`npm run test:integration`, see item 6).
 - Item 4a (branches) is LIVE. The owner ran `supabase db push`
   (20260924000002 now local AND remote), recorded it in .live-state.json,
@@ -576,7 +579,110 @@ Findings, not fixed:
 - NOT done, needs the owner: merge to main (a push to main likely deploys,
   see release paths) and the API keys decision.
   The demo seed's CHANGE_ME email is deliberate (it refuses to run until set).
-  The LC template printing ₹ belongs with the currency fixes (audit Prompt A).
+  The LC template printing ₹: FIXED, see "Money shown in its own currency".
+
+## Money shown in its own currency; Dashboard and RoDTEP agree — COMMITTED, NOT LIVE (28 Sept 2026)
+Frontend only, no migration. Decisions agreed with the owner:
+- Amounts print in the currency they were recorded in (src/lib/money.ts
+  formatMoney: `USD 48,500`, `₹5,00,000`, no currency -> "(currency not
+  recorded)"). Totals are one per currency (totalsByCurrency); rows are never
+  converted to add them up, and src/lib/fx.ts is not used to guess a rate.
+- Shipments: value, landed-cost panel and gate "Potential Savings" use
+  shipments.value_currency (App now maps it to Shipment.valueCurrency). Deal
+  pack value and FTA saving likewise. Landed cost is RELABELLED only: the
+  edge function is still sent currency 'INR' (api.ts calculateLandedCost).
+- Add Shipment form ("Shipment Value (INR)") now sends value_currency 'INR'.
+  Before, the column default 'USD' was stored, so a rupee entry read as
+  dollars and its RoDTEP was overstated ~84x. EXISTING rows entered that way
+  are still stored as USD and cannot be told apart automatically; they now
+  show honestly as "USD ...". Not backfilled.
+- LC template: "LC Amount" prints the typed number with no symbol plus a
+  blank "LC Currency" line (the form has no currency field; none invented).
+  Form label is now "Invoice Value". Goldens regenerated for that line only.
+- BRC/FIRC: Total Invoiced is one line per currency. "Realized" groups by
+  realized_currency and no longer falls back to the foreign invoice_amount
+  when no realised amount is recorded (counted as "n with no amount
+  recorded"). Table realised column uses realized_currency.
+- RoDTEP (src/lib/rodtep-claims.ts, one rule for Dashboard, RoDTEP Recovery
+  and CA Dashboard): open = unclaimed + rejected (headline, unchanged);
+  filing-ready = unclaimed only, scheduled rate, export date <= 2026-09-30.
+  Rejected rows no longer count in filing-ready, its ₹ total, the claim
+  CSV or the download button count. Rows dated after 30 Sept are flagged
+  "Not covered" and are not filing-ready; the entitlement calculation is
+  unchanged and they stay in the headline total. CA Dashboard moved from its
+  own rule (rodtep_claimed flag, no shipping-bill check) to the shared one.
+- Deadline label: "file by ~<date> (est. from shipment date)" and "est. date
+  passed (...)" instead of "Nd left"/OVERDUE; tooltip explains the scroll
+  rule. Calculation unchanged (shipment date + 1 year). No scroll-date field.
+Cause of the audit's Dashboard ₹81,396 vs RoDTEP "₹0 across 0": not a rule
+difference. ₹81,396 is exactly the Meridian seed's unclaimed + rejected sum
+(18,333 + 25,061 + 13,882 + 24,120) under both screens' rules. RoDTEP
+Recovery looked the company up itself (auth.getUser() -> user_profiles) and
+on any failure silently showed the "no shipping bills on file" empty state;
+App gets the profile via getSession(). IGST's "Loading claims..." forever is
+the same getUser() pattern (it never clears loading). Which call failed in
+the auditor's session is NOT confirmed (no production access). Fix: App
+passes company_id to RoDTEPCalculator; a load failure shows an error, never
+the empty state; the 500-row limit is gone (both read the same rows).
+Latent differences removed: FX on shipment date in both (identical today —
+one fallback table). Still different: RoDTEP backfills missing rates before
+loading, the Dashboard does not (a row with no cached rate counts on RoDTEP
+first, on the Dashboard after the next load).
+Tests (written first, shown failing, then passing): src/lib/money.test.ts,
+src/lib/rodtep-claims.test.ts (Meridian rows: open ₹81,396, filing-ready
+₹67,514 / 3), Shipments.test.tsx (USD prints USD), deal-pack.test.ts (goldens
+unchanged for an INR shipment), lc-template.test.ts.
+Clicked through in Chrome on a local stack (5532x, inbucket off, reverted;
+VITE_SUPABASE_URL/ANON_KEY overridden, requests seen only to 127.0.0.1:55321)
+with the Meridian seed + one shipping bill dated 2026-10-07 (USD 10,000):
+Dashboard ₹85,176 = RoDTEP ₹85,176 across 5; filing-ready ₹67,514 (3); the
+Oct row "Not covered"; claim CSV 3 rows, TOTAL 67514; Shipments USD 48,500 /
+EUR 61,200 / GBP 39,800; a new ₹5,00,000 shipment stored value_currency INR;
+BRC "EUR 33,900.00 / GBP 39,800.00 / USD 165,000.00", Realized ₹103.40 L,
+and with a no-amount row set realised: "1 with no amount recorded" (old code
+would have added USD 44,100 as rupees); LC template "48,500" + blank
+currency. No console errors. NOT clicked: CA Dashboard (needs a CA link; the
+shared function is unit-tested), landed cost and gate savings (need edge
+functions). Local DB keeps the throwaway currency-check@example.test account.
+Listed, NOT fixed (report only):
+- TReDS sends currency 'INR' with the raw shipment value (Shipments.tsx).
+- CBAM gate weight = shipmentValue / 150 "₹/kg" on the raw value (api.ts).
+- dgft-coo-mapper fobValueUsd = shipmentValue in any currency (CoO frozen).
+- EU Compliance GSP "Duty saving: INR ..." on a value in the form's currency;
+  REX document value cell prints no currency (eu-documents.ts ~410).
+- IGST, BRC, Licences, CBAM, CA Dashboard still resolve the company with
+  getUser() and fail silently (IGST hangs on "Loading claims...").
+- Claim CSV column is still named claim_deadline (shipment date + 1 year).
+
+## RoDTEP legal facts checked 28 Sept 2026 — UNCONFIRMED unless marked primary
+- Scheme end: no extension past 30 Sept 2026 found. Notification 74/2025-26
+  (31 Mar 2026) extended to 30 Sept 2026 "at rates and value caps as
+  applicable on 31 March 2026" (secondary: taxguru.in/dgft/dgft-extends-
+  existing-rodtep-rates-exports-sept-30-2026.html, citiindia.org Cir(030)/2026).
+  Reports (Sept 2026) say Commerce is seeking a 5-year extension, under
+  discussion with Expenditure (whalesbook.com). RODTEP_NOTIFIED_UNTIL unchanged.
+  Re-check on/after 30 Sept.
+- Scroll date: the e-scrip is created within 1 year of SCROLL generation; if
+  not, Customs auto-creates one e-scrip per customs station, and credit
+  reportedly does not lapse (secondary: business-standard.com chatroom
+  "RoDTEP credit doesn't lapse after 1 year from scroll generation";
+  taxguru.in RoDTEP manner-of-issue article). Primary ICEGATE advisory
+  (old.icegate.gov.in/Download/Advisory_for_escrip_to_avail_Export_Incentive_
+  schemes_RoDTEP_RoSCTL.pdf) did not resolve — not read.
+- RATE TABLE (not changed, owner to decide): rodtep_rates (10,501 rows from
+  scripts/data/rodtep_rates_extracted.json, 18 Mar 2026; no extraction script
+  or source hash in the repo) is tagged "Notification No. 32 dated 30.09.2024
+  (Appendix 4R, wef 10.10.2024); rates ch25+ halved per Notification No. 60
+  dated 23.02.2026". PRIMARY (DGFT scan read 28 Sept:
+  content.dgft.gov.in/.../Notification%2066%20English_0001-merged.pdf):
+  Notification 66/2025-26 (23 Mar 2026) SUPERSEDES Notification 60 and its
+  corrigendum, withdrawing the 50% restriction; its corrigendum (same date)
+  restores the 22 Feb 2026 rates from 23 Mar to 31 Mar 2026. With 74/2025-26
+  continuing 31 Mar rates, the halved Ch25+ table probably UNDERSTATES
+  entitlement for exports outside 23 Feb-22 Mar 2026 (Meridian's Ch73 0.45%
+  may be half the notified rate). Notification 60's own text (which chapters)
+  was not read. The repo also disagrees with itself on 60's effective date
+  (seed_regulatory_alerts "from 1 Apr 2026" vs rodtep-report "Feb 2026").
 
 ## Next work (phase 2), in order
 1. `invoices` + `invoice_line_items` migration. Now lands on a working

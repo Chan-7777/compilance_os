@@ -206,6 +206,8 @@ export interface Shipment {
    */
   lineHsCodes?: string[]
   shipmentValue?: number
+  /** Currency of shipmentValue (shipments.value_currency). Print it; never assume ₹. */
+  valueCurrency?: string
   gateStatus?: GateStatus
   buyerName?: string
   exporterName?: string

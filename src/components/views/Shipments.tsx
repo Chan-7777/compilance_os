@@ -16,6 +16,7 @@ import type { HSMismatchResult } from '@/lib/api'
 import type { Shipment, CountryCode, GateCheckResult, LandedCostResult, CompanyProfile } from '@/types'
 import { GateStamp } from '@/components/GateStamp'
 import { buildLCTemplateHtml } from '@/lib/lc-template'
+import { formatMoney } from '@/lib/money'
 
 export interface ShipmentsProps {
   shipments: Shipment[]
@@ -595,7 +596,7 @@ export function Shipments({
               {gate.fta_eligibility?.potential_savings > 0 && (
                 <div style={{ padding: spacing.sm, borderRadius: borderRadius.md, backgroundColor: colors.surfaces.successBg, border: `1px solid ${colors.status.success}44`, textAlign: 'center' }}>
                   <span style={{ fontSize: '1.2rem', fontWeight: 700, color: colors.surfaces.successText }}>
-                    Potential Savings: ₹{gate.fta_eligibility.potential_savings.toLocaleString('en-IN')}
+                    Potential Savings: {formatMoney(gate.fta_eligibility.potential_savings, shipment.valueCurrency)}
                   </span>
                 </div>
               )}
@@ -786,7 +787,7 @@ export function Shipments({
           }}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md, marginBottom: spacing.lg }}>
               <div>
-                <label style={{ fontSize: '0.7rem', fontWeight: 600, color: colors.textMuted, textTransform: 'uppercase' as const, letterSpacing: '0.5px', display: 'block', marginBottom: 4 }}>Invoice Value (₹)</label>
+                <label style={{ fontSize: '0.7rem', fontWeight: 600, color: colors.textMuted, textTransform: 'uppercase' as const, letterSpacing: '0.5px', display: 'block', marginBottom: 4 }}>Invoice Value</label>
                 <input type="number" value={financeForm.invoiceValue} onChange={e => setFinanceForm(f => ({ ...f, invoiceValue: e.target.value }))} placeholder="e.g., 500000"
                   style={{ width: '100%', padding: '8px 10px', border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, fontSize: '0.875rem', outline: 'none', boxSizing: 'border-box' as const }} />
               </div>
@@ -1216,7 +1217,7 @@ export function Shipments({
                     {shipment.shipmentValue && (
                       <div style={{ marginBottom: spacing.md }}>
                         <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Shipment Value</div>
-                        <div style={{ fontWeight: 600, fontSize: '1.1rem' }}>₹{shipment.shipmentValue.toLocaleString('en-IN')}</div>
+                        <div style={{ fontWeight: 600, fontSize: '1.1rem' }}>{formatMoney(shipment.shipmentValue, shipment.valueCurrency)}</div>
                       </div>
                     )}
 
@@ -1244,7 +1245,7 @@ export function Shipments({
 
                         {landedCosts[shipment.id] && (() => {
                           const lc = landedCosts[shipment.id]
-                          const fmt = (n: number) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+                          const fmt = (n: number) => formatMoney(n, shipment.valueCurrency, { maximumFractionDigits: 0 })
                           return (
                             <div style={{ display: 'grid', gap: spacing.sm }}>
                               {/* Product Value */}

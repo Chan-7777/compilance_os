@@ -7,7 +7,7 @@ import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
 import { colors, spacing, borderRadius, shadow } from '@theme/index'
 import { supabase } from '@/lib/supabase'
-import { convertToINR } from '@/lib/fx'
+import { unclaimedRodtepInr } from '@/lib/rodtep-claims'
 import { fetchShipmentLineFigures } from '@/lib/api'
 
 interface ClientSummary {
@@ -58,7 +58,7 @@ export function CADashboard() {
     // Fetch unclaimed RoDTEP per client
     const { data: rodtepData } = await supabase
       .from('shipments')
-      .select('id, company_id, rodtep_rate, shipment_value, value_currency, rodtep_claimed, status, date')
+      .select('id, company_id, hs_code, shipping_bill_no, rodtep_rate, rodtep_match_type, shipment_value, value_currency, rodtep_claimed, rodtep_claim_status, status, date')
       .in('company_id', clientIds)
       .not('hs_code', 'is', null)
 
@@ -71,23 +71,9 @@ export function CADashboard() {
       const rel = rels.find((r: { client_company_id: string; client_label: string | null }) => r.client_company_id === co.id)
       const coShipments = (rodtepData ?? []).filter((s: { company_id: string }) => s.company_id === co.id)
 
-      const unclaimedShips = coShipments.filter(
-        (s: { id: string; rodtep_claimed: boolean; rodtep_rate: number | null; shipment_value: number | null }) =>
-          !s.rodtep_claimed && !lineFigures.has(s.id) && s.rodtep_rate && s.shipment_value
-      )
-      const unclaimedLineRodtep = coShipments.reduce(
-        (sum: number, s: { id: string; rodtep_claimed: boolean }) =>
-          s.rodtep_claimed ? sum : sum + (lineFigures.get(s.id)?.rodtep.amountInr ?? 0),
-        0
-      )
-
-      const toINR = (value: number, currency: string) => convertToINR(value, currency)
-
-      const unclaimedRodtep = unclaimedShips.reduce(
-        (sum: number, s: { shipment_value: number; value_currency: string; rodtep_rate: number }) =>
-          sum + Math.round(toINR(s.shipment_value, s.value_currency) * (s.rodtep_rate / 100)),
-        unclaimedLineRodtep
-      )
+      // Same rule and function as the client's own Dashboard and RoDTEP
+      // Recovery screen (src/lib/rodtep-claims.ts).
+      const { totalInr: unclaimedRodtep, count: unclaimedCount } = unclaimedRodtepInr(coShipments, lineFigures)
 
       const pendingShipments = coShipments.filter(
         (s: { status: string }) => ['pending', 'preparing', 'in_progress'].includes(s.status)
@@ -107,7 +93,7 @@ export function CADashboard() {
         criticalAlerts: 0, // alerts come from fetchAlerts — keeping it lightweight here
         overallRisk: null,
         unclaimedRodtep,
-        unclaimedShipments: unclaimedShips.length,
+        unclaimedShipments: unclaimedCount,
         pendingShipments,
         lastActivity: lastShipment,
       }

@@ -59,8 +59,19 @@ describe.each(CASES.filter(c => c.field !== 'form.invoiceValue'))('LC template p
 })
 
 describe('LC template, normal values', () => {
-  it('amount renders in Indian grouping', () => {
-    expect(buildLCTemplateHtml(CLEAN_FORM, CLEAN_COMPANY)).toContain('>₹12,50,000<')
+  // The form has no currency field, so the template must not claim one.
+  it('prints the amount as typed, with no currency symbol', () => {
+    const html = buildLCTemplateHtml(CLEAN_FORM, CLEAN_COMPANY)
+    expect(html).toContain('>1,250,000<')
+    expect(html).not.toContain('₹')
+    expect(html).not.toContain('USD / INR')
+  })
+
+  it('leaves a blank currency line for the exporter to fill', () => {
+    const doc = parse(buildLCTemplateHtml(CLEAN_FORM, CLEAN_COMPANY))
+    const label = [...doc.querySelectorAll('label')].find(l => l.textContent === 'LC Currency')
+    expect(label).toBeDefined()
+    expect(label!.nextElementSibling?.textContent).toBe('_______________')
   })
 
   it('an ampersand in the exporter name is escaped and reads the same', () => {
@@ -72,6 +83,8 @@ describe('LC template, normal values', () => {
 
 // Captured from the builder BEFORE escaping (a verbatim move of the inline
 // template in Shipments.tsx). Clean input must be byte-identical after.
+// Regenerated once (currency fix): the amount line lost its hard-coded ₹ and
+// gained a blank LC Currency line. No other line changed.
 describe('LC template, clean input renders exactly as before', () => {
   const dir = './__snapshots__/lc-template'
 
