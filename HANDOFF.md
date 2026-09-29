@@ -28,9 +28,11 @@ done.
 
 ## State as of 28 Sept 2026 (after the housekeeping release — LIVE)
 - Branch `recover-untracked-edge-functions`.
-- Money display / RoDTEP agreement fix: COMMITTED, NOT LIVE. See "Money shown
-  in its own currency" below. Frontend only; release is `vercel --prod` from a
-  clean `git archive HEAD` export, on the owner's approval.
+- Money display / RoDTEP agreement fix is LIVE (29 Sept, owner approved). See
+  "Money shown in its own currency" below. Frontend f8f532b via `vercel --prod`
+  from a CLEAN `git archive HEAD` export, dpl_NpnTmnYXHAwnyFHbJLGu9V66Uh4c,
+  aliased to www and apex. Live index-DDCEQq1C.js is byte-identical to the local
+  build and contains the new strings. LIVE_STATE: 0 files changed since.
 - Housekeeping release is LIVE (28 Sept, owner approved):
   - Frontend 951d666 via `vercel --prod` from a CLEAN `git archive HEAD` export
     (untracked AUDIT_RESULTS.md / LEGAL_FACTS.md in the working tree were not
@@ -581,7 +583,7 @@ Findings, not fixed:
   The demo seed's CHANGE_ME email is deliberate (it refuses to run until set).
   The LC template printing ₹: FIXED, see "Money shown in its own currency".
 
-## Money shown in its own currency; Dashboard and RoDTEP agree — COMMITTED, NOT LIVE (28 Sept 2026)
+## Money shown in its own currency; Dashboard and RoDTEP agree — DONE and LIVE (28-29 Sept 2026)
 Frontend only, no migration. Decisions agreed with the owner:
 - Amounts print in the currency they were recorded in (src/lib/money.ts
   formatMoney: `USD 48,500`, `₹5,00,000`, no currency -> "(currency not
