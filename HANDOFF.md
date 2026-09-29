@@ -775,7 +775,7 @@ tested). Fixing needs a consent toggle, a template, and the shared RoDTEP
 calc — a feature, not a fix. Recommend deleting the function dir and its
 config.toml block (git keeps history); owner to decide.
 
-## Run 3c (29 Sept 2026): CA-link consent — MIGRATION LIVE; function + frontend PENDING
+## Run 3c (29 Sept 2026): CA-link consent — MIGRATION + razorpay-create-link LIVE; frontend PENDING
 Branch run3c-ca-consent (tests 431c4d8, migration d1e60b2, razorpay 3246c42,
 UI 1ba8ffa), merged into recover-untracked-edge-functions at 5717f1e. NOT pushed.
 Owner decisions: only client owner/admin accepts; 30-day cool-down after
@@ -814,6 +814,18 @@ lists only the real request; Accept -> CA sees the client Active incl. a
 200-day-old shipment; Revoke -> CA sees "Revoked, can remove after 29 Oct
 2026" and REST reads of the client's shipments/companies/invoices return
 [], direct ca_relationships -> 42501. No console errors.
+FUNCTION LIVE 29 Sept (owner approved): razorpay-create-link v2 -> v3
+(3246c42). Live v2 downloaded first (--use-api) = repo at c79cc69 exactly
+(no drift). Change: default callback_url https://www.complianceos.co.in/
+?payment=success (was app.complianceos.in, not our domain); any supplied
+callback_url must be https on www/apex complianceos.co.in, no port, no
+credentials, else 400 "Invalid callback_url" (supabase/functions/_shared/
+callback-url.ts, tested in src/lib/razorpay-callback-url.test.ts). Deployed
+with --use-api; verify_jwt still true; live-state.mjs --record function;
+re-downloaded index.ts and _shared/callback-url.ts byte-identical to repo
+(CRLF-normalised). NOT exercised live (needs a signed-in JWT). Vercel
+previews and localhost now get 400 from checkout. company_id still in
+notes (see docs/ca-consent-design.md; payment_attempts proposal not done).
 BETWEEN RELEASES: the live frontend (index-DQ1F3ftD.js) still reads
 ca_relationships directly, so its CA Dashboard shows "Could not load your
 clients" until the new frontend ships (0 links in production; no data at
