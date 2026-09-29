@@ -2,7 +2,8 @@
 // razorpay-create-link
 // Creates a Razorpay Payment Link for a ComplianceOS plan upgrade.
 //
-// POST { plan: 'growth'|'enterprise', amount_paise: number, callback_url: string }
+// POST { plan: 'growth'|'enterprise', amount_paise: number, callback_url?: string }
+// callback_url must be https on www/apex complianceos.co.in (else 400).
 // Returns { payment_link_url: string }
 //
 // Required Supabase secrets:
@@ -12,6 +13,7 @@
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { resolveCallbackUrl } from '../_shared/callback-url.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -61,6 +63,13 @@ serve(async (req) => {
       })
     }
 
+    const callbackUrl = resolveCallbackUrl(callback_url)
+    if (!callbackUrl) {
+      return new Response(JSON.stringify({ error: 'Invalid callback_url' }), {
+        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
     const keyId = Deno.env.get('RAZORPAY_KEY_ID')
     const keySecret = Deno.env.get('RAZORPAY_KEY_SECRET')
     if (!keyId || !keySecret) {
@@ -84,7 +93,7 @@ serve(async (req) => {
         plan,
         user_id: user.id,
       },
-      callback_url: callback_url ?? 'https://app.complianceos.in/?payment=success',
+      callback_url: callbackUrl,
       callback_method: 'get',
     }
 
