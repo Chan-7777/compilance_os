@@ -94,8 +94,8 @@ done.
   strips the directory.
 - Live bundle built 23 Sept 11:26 am; LIVE_STATE reports 0 source files
   changed since.
-- 21 edge functions in the repo, 20 live. `recovery-digest` is NOT
-  deployed.
+- 20 edge functions in the repo, 20 live. `recovery-digest` was never
+  deployed and was DELETED from the repo in Run 3 (29 Sept).
 
 ## What just shipped (read `git log` — messages are detailed)
 Correctness/honesty pass (~10 commits), do not redo:
@@ -775,6 +775,66 @@ tested). Fixing needs a consent toggle, a template, and the shared RoDTEP
 calc — a feature, not a fix. Recommend deleting the function dir and its
 config.toml block (git keeps history); owner to decide.
 
+## SECURITY: CA linking is one-sided — OPEN, report only (Run 3, 29 Sept 2026)
+NOT FIXED. No policy changed. Read-only findings:
+- Policy "ca_can_manage_own_relationships" on ca_relationships is FOR ALL
+  with USING (ca_company_id = own company) and NO separate WITH CHECK, so
+  a company can INSERT (or UPDATE) a row with ANY client_company_id. The
+  client never consents and cannot see or delete the row.
+- That row grants read access: companies ("ca_can_read_client_companies",
+  on id), shipments ("ca_can_read_client_shipments", roles {public}),
+  invoices ("invoices_ca_read"), invoice_line_items ("invoice_lines_ca_read").
+- Today the only barrier is that company_ids are unguessable UUIDs.
+  Security by obscurity.
+Where a company_id IS exposed to someone other than the company (grep of
+src and supabase/functions plus pg_policies on the local stack, 29 Sept):
+- Every user of a company can read their own user_profiles.company_id
+  (the app loads it as auth.profile.company_id). A FORMER team member
+  (or a viewer) keeps that id and can sign up a new company and link it
+  as "CA", which gives read access to the old employer's shipments and
+  invoices. This is the realistic attack.
+- A linked CA sees each client's company_id (ca_relationships,
+  companies). Removing the CA does not help: the CA knows the id and can
+  re-insert the link unilaterally.
+- razorpay-create-link puts company_id in the payment-link notes (seen by
+  Razorpay; whether a payer-facing page shows notes is NOT verified).
+- razorpay-webhook logs company ids (Supabase logs only).
+NOT exposed (checked): no URL/route/query-string carries it (no router
+paths with ids), no storage paths (no storage calls in src or
+functions), no export/print/CSV output prints it, no edge function
+returns it, every public table has RLS enabled, and no other SELECT
+policy reads across companies.
+Consequence for CA "Add client": it fails ("No ComplianceOS account
+found") because RLS hides other companies' user_profiles. Reproduced on
+the local stack 29 Sept (as currency-check, the client's profile row
+returns 0 rows; own row 1). Owner decided NOT to add the by-email
+SECURITY DEFINER lookup: it would hand any user a company_id for an
+email and turn this into a one-step read of any exporter's data. Next:
+a consent flow (pending link the client must accept before any read
+policy applies; client can revoke), and a WITH CHECK on ca_relationships
+that allows only pending inserts. Add-client stays broken (fails safe)
+until then.
+
+## Run 3 (29 Sept 2026): shipment link, 0-row writes, recovery-digest deleted
+Branch run3-shipment-link-ca-lookup, merged into
+recover-untracked-edge-functions. Frontend only; no migration.
+- ee090a6 IGST, BRC/FIRC, AA and EPCG update/delete chain .select('id')
+  and treat 0 rows (RLS-filtered) as a failure with the existing
+  role="alert" message. Inserts unchanged. 6 tests written first.
+- f3d9f6b recovery-digest deleted (dir + config.toml block). Confirmed
+  first with `supabase functions list` on production: 20 functions, no
+  recovery-digest. The companies.recovery_digest column is left.
+  LEGAL_FACTS.md (untracked, owner's file) still cites the function.
+- d706686 IGST and BRC/FIRC forms: "Linked shipment" picker saves
+  shipment_id; picking fills only EMPTY fields (IGST bill no, HS code,
+  invoice value only from an INR shipment; BRC amount + currency
+  together). 10 tests written first. Orphans, read-only on production:
+  IGST 0 of 4 unlinked, BRC/FIRC 1 of 5. Owner: no backfill.
+Branch gate: npm run build clean (index-oGE1Ux2z.js), full vitest
+49 files / 1102 tests passing.
+Local stack started 29 Sept with `-x storage-api,imgproxy` on 5432x
+(Docker Desktop had to be started first).
+
 ## RoDTEP legal facts checked 28 Sept 2026 — UNCONFIRMED unless marked primary
 - Scheme end: no extension past 30 Sept 2026 found. Notification 74/2025-26
   (31 Mar 2026) extended to 30 Sept 2026 "at rates and value caps as
@@ -943,15 +1003,15 @@ signed-up account first. It is destructive-then-idempotent: it clears
 that company's demo rows and rebuilds them.
 
 ## Also outstanding
-- IGST and BRC records have a nullable shipment_id FK the UIs never
-  populate, so every claim is retyped and orphaned.
+- (Run 3) IGST/BRC forms now link a shipment. 1 BRC row stays unlinked
+  by owner decision.
+- SECURITY: CA linking is one-sided; see the SECURITY section. CA
+  Add-client stays broken until a consent flow exists.
 - Hide GSP/REX where India's preferences are suspended.
-- recovery-digest: never deployed; reviewed 29 Sept, recommendation DELETE
-  (see "Settings API keys removed..." section). Owner to decide.
+- recovery-digest: DELETED in Run 3 (never deployed).
 - api_keys table still exists in production with no code using it; drop it
   only by a deliberate migration if the owner wants.
-- IGST/BRC/Licence writes: an RLS-filtered update/delete (0 rows, no error)
-  still looks like success.
+- (Run 3) IGST/BRC/Licence 0-row update/delete now reported as failures.
 - live-state.mjs prints "(1h ago)" for a bundle built a minute earlier.
 
 ## Working style

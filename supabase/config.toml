@@ -118,7 +118,3 @@ enabled = true
 verify_jwt = true
 entrypoint = "./functions/hs-mismatch-check/index.ts"
 
-[functions.recovery-digest]
-enabled = true
-verify_jwt = true
-entrypoint = "./functions/recovery-digest/index.ts"

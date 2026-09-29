@@ -14,13 +14,18 @@ const { results, writes } = vi.hoisted(() => ({
 vi.mock('@/lib/supabase', () => {
   const builder = (table: string) => {
     let key = table
+    let returning = false
     const b: Record<string, unknown> = {}
-    for (const m of ['select', 'eq', 'in', 'not', 'order', 'limit', 'single']) b[m] = () => b
+    for (const m of ['eq', 'in', 'not', 'order', 'limit', 'single']) b[m] = () => b
+    b.select = () => { if (key !== table) returning = true; return b }
     for (const op of ['insert', 'update', 'delete']) {
       b[op] = () => { key = `${table}:${op}`; writes.push(key); return b }
     }
+    // Like PostgREST: a write returns rows only when .select() is chained;
+    // by default that is the one row it touched.
+    const fallback = () => ({ data: key === table ? [] : returning ? [{ id: 'x' }] : null, error: null })
     b.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) =>
-      Promise.resolve(results[key] ?? { data: key === table ? [] : null, error: null }).then(ok, fail)
+      Promise.resolve(results[key] ?? fallback()).then(ok, fail)
     return b
   }
   return {
@@ -167,5 +172,78 @@ describe('LicenseTracker writes', () => {
     await deleteRow('EPCG-444')
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not delete/i)
     expect(screen.getByText('EPCG-444')).toBeInTheDocument()
+  })
+})
+
+// An update or delete that RLS filters out is not an error: PostgREST
+// answers 200 with no rows. Each write chains .select() and treats 0 rows
+// as a failure.
+describe('writes that touch no row', () => {
+  const none = ok([])
+
+  it('IGST: a 0-row update keeps the form open with an error', async () => {
+    results.igst_claims = ok([igstRow])
+    results['igst_claims:update'] = none
+    render(<IGSTTracker companyId="co-1" />)
+    await editAndSave('SB-111', /save changes/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
+    expect(screen.getByText('Edit Claim')).toBeInTheDocument()
+  })
+
+  it('IGST: a 0-row delete shows an error and keeps the row', async () => {
+    results.igst_claims = ok([igstRow])
+    results['igst_claims:delete'] = none
+    render(<IGSTTracker companyId="co-1" />)
+    await deleteRow('SB-111')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not delete/i)
+    expect(screen.getByText('SB-111')).toBeInTheDocument()
+  })
+
+  it('BRC: a 0-row update keeps the form open with an error', async () => {
+    results.brc_firc_records = ok([brcRow])
+    results['brc_firc_records:update'] = none
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await editAndSave('INV-222', /save changes/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
+    expect(screen.getByText('Edit Record')).toBeInTheDocument()
+  })
+
+  it('BRC: a 0-row delete shows an error and keeps the row', async () => {
+    results.brc_firc_records = ok([brcRow])
+    results['brc_firc_records:delete'] = none
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await deleteRow('INV-222')
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not delete/i)
+  })
+
+  it('AA: a 0-row update and a 0-row delete both show an error', async () => {
+    results.aa_licenses = ok([aaRow])
+    results['aa_licenses:update'] = none
+    results['aa_licenses:delete'] = none
+    render(<LicenseTracker companyId="co-1" />)
+    await editAndSave('AA-333', /save changes/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText(/could not delete/i)).toBeInTheDocument()
+  })
+
+  it('EPCG: a 0-row update and a 0-row delete both show an error', async () => {
+    results.epcg_licenses = ok([epcgRow])
+    results['epcg_licenses:update'] = none
+    results['epcg_licenses:delete'] = none
+    render(<LicenseTracker companyId="co-1" />)
+    fireEvent.click(screen.getByRole('button', { name: /epcg licenses/i }))
+    await editAndSave('EPCG-444', /save changes/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText(/could not delete/i)).toBeInTheDocument()
+  })
+
+  it('a delete that removes its row still succeeds without an error', async () => {
+    results.igst_claims = ok([igstRow])
+    render(<IGSTTracker companyId="co-1" />)
+    await deleteRow('SB-111')
+    await waitFor(() => expect(writes).toContain('igst_claims:delete'))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })
