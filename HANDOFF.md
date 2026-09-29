@@ -686,6 +686,71 @@ Listed, NOT fixed (report only):
   was not read. The repo also disagrees with itself on 60's effective date
   (seed_regulatory_alerts "from 1 Apr 2026" vs rodtep-report "Feb 2026").
 
+## RoDTEP rate table unhalved — CODE DONE on fix/rodtep-rates, NOT LIVE (29 Sept 2026)
+Supersedes "RATE TABLE (not changed, owner to decide)" above. Nothing deployed,
+no production write yet.
+PRIMARY (DGFT scans read 29 Sept; PDFs of 60, its corrigendum and 4R are in docs/):
+- 60/2025-26 (23 Feb 2026): "with immediate effect" every Appendix 4R AND 4RE
+  rate limited to 50%, and 50% of value caps. Corrigendum 24 Feb: not for
+  Ch 01-24. 66/2025-26 (23 Mar) supersedes both; its same-day corrigendum
+  restores the 22 Feb rates from 23 MARCH (body said 23 Feb) to 31 Mar.
+  74/2025-26 continues the 31 Mar rates to 30 Sept 2026.
+- So the half rate applies to Ch 25+ let-export dates 23 Feb - 22 Mar 2026.
+  These claims are still live (about 1 year to file).
+- JUDGEMENT CALL, not a legal fact: Ch 01-24 treated as never halved,
+  23 Feb included (the corrigendum is dated 24 Feb; read as correcting 60
+  from the start).
+- No extension past 30 Sept 2026 in DGFT's notification list (newest:
+  36/2026-27, 15 Sept). RODTEP_NOTIFIED_UNTIL unchanged. Re-check 1 Oct.
+- 39/2024-25, 10/2025-26 and 15/2026-27 change NO rate of a line already in
+  the 10.10.2024 appendix (checked line by line); they only add and omit lines.
+Table: rebuilt from docs/Appendix+4R+wef+10th+October+2024.pdf (sha256
+fc9c27c9..., byte-identical to DGFT's download on 29 Sept) by
+scripts/extract_rodtep_4r.py -> scripts/data/rodtep_rates_extracted.json,
+10,517 rows (entries 1..10,642; 27 NIL and 98 rupees-per-unit lines left out,
+as before, listed in scripts/data/rodtep_rates_source.json). Checked against
+the old table (kept as scripts/data/rodtep_rates_halved_20260318.json): Ch 25+
+exactly x2, Ch 01-24 equal, except 4 rows the old extraction had x10 wrong
+(73051919, 73142090, 74071090, 74151000); 16 codes it dropped are added.
+Meridian's 73043111: 0.45% -> 0.9%.
+Code: applicableRodtepRate (src/lib/rodtep.ts) dates a scheduled rate. Used
+where a rate meets a date: fetchRodtepRateDetailed(hs, date) (add-shipment
+insert, backfill), the shipping bill import planner, rodtepForLines. The 0.5%
+placeholder is never halved. Calculator, FTA view and report quote the
+scheduled rate plus NOTIF60_NOTE. Let-export date = shipments.date (NOT NULL;
+from the import's sb_date/shipping bill date/date/leo date column, or the
+add-shipment form's date). Missing or unreadable date -> scheduled rate,
+never the half rate. Copy fixed: report, calculator, FTA note, claim CSV
+header, api.ts fallback alert, seed_regulatory_alerts.mjs (was "from 1 Apr
+2026"), compliance-ai prompt, seed_demo_meridian.sql (0.9).
+Tests written first, shown failing (19), then passing: rodtep.test.ts,
+rodtep-rates-data.test.ts (provenance, x2 cross-check, Meridian open
+Rs 1,62,792 / filing-ready Rs 1,35,028 across 3), shipment-lines, sb-import
+(fixture moved to 15 Apr, outside the window), report wording + 3 goldens
+(only the Notification 60 lines changed). 1056 tests / 45 files, build pass.
+Production, read-only with the test login (29 Sept): rodtep_rates 10,501 rows,
+equal to the old JSON. Upsert would change 8,910, add 16, remove 0. Meridian:
+8 shipments, 6 with a rate, all 0.45 exact = old table, dated 28 Apr - 9 Sep
+2026, none in the window; all 6 -> 0.9. Other companies not visible (RLS).
+Nothing records whether shipments.rodtep_rate was typed by hand
+(rodtep_match_type is exact/prefix/default; no app path writes a typed rate).
+RELEASE ORDER: rates first, then frontend. The frontend against the halved
+table would halve window rows twice and call halved rates unhalved.
+Pending owner approval (production writes / releases):
+1. SUPABASE_SERVICE_ROLE_KEY=... node scripts/seed_rodtep.mjs [--apply]
+   (dry run by default; upsert, never deletes; prints before/after).
+2. Shipment rodtep_rate recompute: undecided. Never overwrite a hand-entered
+   rate; backfill still only fills NULLs.
+3. vercel --prod of this branch after 1.
+4. compliance-ai redeploy (prompt edited in repo only).
+5. Re-run seed_regulatory_alerts.mjs (production alert row still says
+   "from 1 Apr 2026").
+Follow-ups, not done: lines added by 39/2024-25 (38), 10/2025-26 (167) and
+15/2026-27 (142, from 1 May 2026) are not in the table (prefix/default);
+lines they omit are still in it. Value caps not modelled (1,578 capped lines;
+needs a column). NIL lines can pick up a sibling's rate by 6-digit prefix
+(e.g. 21069020). Appendix 4RE (AA/EOU/SEZ) not in the table.
+
 ## Next work (phase 2), in order
 1. `invoices` + `invoice_line_items` migration. Now lands on a working
    chain — write it as a normal migration after 20260916000001.

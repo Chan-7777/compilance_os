@@ -114,3 +114,27 @@ describe('RoDTEP report, clean input renders exactly as before', () => {
       .toMatchFileSnapshot(`${dir}/default.html`)
   })
 })
+
+// The table now holds the unhalved Appendix 4R. The report has no export
+// date, so it must say when the 50% cut applied rather than claim the rate
+// shown is the "revised" one.
+describe('RoDTEP report, Notification 60 wording', () => {
+  const text = (...a: Args) => parse(capture(() => generateRoDTEPReport(...a))).body.textContent ?? ''
+
+  it('says the Ch 25+ halving applied only to exports 23 Feb - 22 Mar 2026', () => {
+    const t = text(...CLEAN)
+    expect(t).toContain('23 Feb to 22 Mar 2026')
+    expect(t).toContain('50% of this rate')
+    expect(t).not.toContain('The rate shown reflects the updated schedule')
+  })
+
+  it('names the unhalved appendix as the source', () => {
+    const t = text(...CLEAN)
+    expect(t).toContain('Appendix 4R w.e.f. 10.10.2024')
+    expect(t).not.toContain('as amended by Notification 60')
+  })
+
+  it('shows no Notification 60 note for Ch 01-24', () => {
+    expect(text('0901.11', 48000, 0.5, '', 'default', null)).not.toContain('50% of this rate')
+  })
+})

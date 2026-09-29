@@ -136,14 +136,16 @@ BEGIN
   WHERE company_id = v_company;
 
   -- ── Shipments ───────────────────────────────────────────────────────────
-  -- HS 73043111 carries a 0.45% RoDTEP rate in the seeded rate table.
+  -- HS 73043111 carries a 0.9% RoDTEP rate in Appendix 4R (w.e.f. 10.10.2024).
+  -- Every row is dated after 22 Mar 2026, so Notification 60's half rate
+  -- does not apply.
 
   INSERT INTO public.shipments (company_id, name, product, country, date, status, risk_score,
     buyer_name, sanctions_risk, hs_code, shipment_value, value_currency, shipping_bill_no,
     rodtep_rate, rodtep_match_type, rodtep_claim_status, rodtep_claimed, gate_status, notes)
   VALUES (v_company, 'MTA/EU/2607 · Seamless pipes to Hamburg', 'steel', 'EU',
     CURRENT_DATE - 62, 'delivered', 34, 'Nordhafen Rohrtechnik GmbH', 'clear',
-    '73043111', 48500, 'USD', '7718245', 0.45, 'exact', 'unclaimed', FALSE, 'approved',
+    '73043111', 48500, 'USD', '7718245', 0.9, 'exact', 'unclaimed', FALSE, 'approved',
     'Delivered. RoDTEP not yet claimed.')
   RETURNING id INTO s1;
 
@@ -152,7 +154,7 @@ BEGIN
     rodtep_rate, rodtep_match_type, rodtep_claim_status, rodtep_claimed, gate_status, notes)
   VALUES (v_company, 'MTA/EU/2611 · Boiler tubes to Lyon', 'steel', 'EU',
     CURRENT_DATE - 48, 'delivered', 29, 'Rhodanie Industrie SAS', 'clear',
-    '73043111', 61200, 'EUR', '7720931', 0.45, 'exact', 'unclaimed', FALSE, 'approved',
+    '73043111', 61200, 'EUR', '7720931', 0.9, 'exact', 'unclaimed', FALSE, 'approved',
     'Delivered. RoDTEP not yet claimed.');
 
   INSERT INTO public.shipments (company_id, name, product, country, date, status, risk_score,
@@ -161,7 +163,7 @@ BEGIN
     gate_status, notes)
   VALUES (v_company, 'MTA/UK/2604 · Process piping to Teesside', 'steel', 'UK',
     CURRENT_DATE - 95, 'delivered', 31, 'Albion Process Piping Ltd', 'clear',
-    '73043111', 39800, 'GBP', '7709114', 0.45, 'exact', 'filed', TRUE, CURRENT_DATE - 30,
+    '73043111', 39800, 'GBP', '7709114', 0.9, 'exact', 'filed', TRUE, CURRENT_DATE - 30,
     'approved', 'RoDTEP claim filed on ICEGATE, awaiting scrip.')
   RETURNING id INTO s3;
 
@@ -171,7 +173,7 @@ BEGIN
     rodtep_claim_note, gate_status, notes)
   VALUES (v_company, 'MTA/US/2602 · Line pipe to Houston', 'steel', 'US',
     CURRENT_DATE - 140, 'delivered', 47, 'Great Lakes Fluid Systems Inc', 'clear',
-    '73043111', 72400, 'USD', '7701587', 0.45, 'exact', 'credited', TRUE, CURRENT_DATE - 75,
+    '73043111', 72400, 'USD', '7701587', 0.9, 'exact', 'credited', TRUE, CURRENT_DATE - 75,
     'Scrip credited to ICEGATE electronic ledger.', 'approved',
     'Section 232 duty paid by buyer.')
   RETURNING id INTO s4;
@@ -182,7 +184,7 @@ BEGIN
     rodtep_claim_note, gate_status, notes)
   VALUES (v_company, 'MTA/EU/2603 · Heat-exchanger tubes to Gdańsk', 'steel', 'EU',
     CURRENT_DATE - 120, 'delivered', 52, 'Vistula Energy Components Sp. z o.o.', 'clear',
-    '73043111', 33900, 'EUR', '7703366', 0.45, 'exact', 'rejected', FALSE, CURRENT_DATE - 60,
+    '73043111', 33900, 'EUR', '7703366', 0.9, 'exact', 'rejected', FALSE, CURRENT_DATE - 60,
     'Rejected: HS code on the shipping bill did not match the invoice description.',
     'approved', 'Buyer disputing HS classification. Payment partly withheld.')
   RETURNING id INTO s5;
@@ -192,7 +194,7 @@ BEGIN
     rodtep_rate, rodtep_match_type, rodtep_claim_status, rodtep_claimed, gate_status, notes)
   VALUES (v_company, 'MTA/EU/2620 · Seamless pipes to Hamburg (repeat order)', 'steel', 'EU',
     CURRENT_DATE - 6, 'in_transit', 36, 'Nordhafen Rohrtechnik GmbH', 'clear',
-    '73043111', 58900, 'EUR', '7726402', 0.45, 'exact', 'unclaimed', FALSE, 'approved',
+    '73043111', 58900, 'EUR', '7726402', 0.9, 'exact', 'unclaimed', FALSE, 'approved',
     'Sailed from Nhava Sheva. ETA Hamburg in 18 days.')
   RETURNING id INTO s6;
 

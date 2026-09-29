@@ -146,10 +146,10 @@ const ALERTS = [
     external_id: 'in-rodtep-notification-60',
     country_code: 'IN', country_name: 'India', flag: '🇮🇳',
     alert_type: 'regulation_change', severity: 'critical',
-    title: 'DGFT Notification 60/2025-26 — RoDTEP rates cut 50% for Ch 25+ from 1 Apr 2026',
-    change_description: 'DGFT has halved RoDTEP rates for Chapters 25 onwards effective 1 April 2026 per Notification No. 60/2025-26 dated 23 Feb 2026. Chapters 01-24 remain at full rates per Corrigendum dated 24 Feb 2026.',
+    title: 'DGFT Notification 60/2025-26 — RoDTEP rates cut 50% for Ch 25+, 23 Feb - 22 Mar 2026',
+    change_description: 'DGFT halved RoDTEP rates for Chapters 25 onwards with immediate effect per Notification No. 60/2025-26 dated 23 Feb 2026; Chapters 01-24 were excluded by the Corrigendum dated 24 Feb 2026. Notification No. 66/2025-26 (as corrected, 23 Mar 2026) restored the full rates from 23 Mar 2026, and No. 74/2025-26 continued them to 30 Sept 2026.',
     source_url: 'https://dgft.gov.in/CP/',
-    source_name: 'DGFT', date: '2026-04-01',
+    source_name: 'DGFT', date: '2026-02-23',
     product_tags: ['steel', 'chemicals', 'machinery', 'textiles'],
   },
   {

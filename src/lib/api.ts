@@ -8,7 +8,7 @@ import { REGULATORY_DB } from '@/data/regulatory-db'
 import { getHSProduct } from '@/data/hs-product-db'
 import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
 import { convertToINR } from './fx'
-import { deriveFobValue, rodtepEntitlement, RODTEP_NOTIFIED_UNTIL, type ValueBasis } from './rodtep'
+import { applicableRodtepRate, deriveFobValue, rodtepEntitlement, RODTEP_NOTIFIED_UNTIL, type ValueBasis } from './rodtep'
 import { isUnrelatedToTrade, cappedSeverity } from './feed-relevance'
 import {
   mergeGateResults, shipmentLines, distinctHsCodes, primaryHsCode, rodtepForLines,
@@ -29,8 +29,11 @@ function getMFNRate(country: string): number {
 }
 
 // ─── RoDTEP Rate Lookup ───────────────────────────────────────
-// Looks up Appendix 4R (rodtep_rates table). Rates already reflect
-// Notification 60/2025-26 (ch25+ halved).
+// Looks up Appendix 4R (rodtep_rates table), unhalved, as notified w.e.f.
+// 10.10.2024. Given a let-export date, a scheduled rate is dated with
+// applicableRodtepRate (Notification 60: Ch 25+ halved 23 Feb - 22 Mar 2026).
+// Without a date the scheduled rate is returned: callers that store a rate on
+// a shipment must pass the shipment's date.
 //
 // matchType tells the caller how trustworthy the number is:
 //   exact   — 8-digit HS code found in the schedule. Safe to file on.
@@ -47,7 +50,13 @@ export interface RodtepRateResult {
 
 export const RODTEP_DEFAULT_RATE = 0.5
 
-export async function fetchRodtepRateDetailed(hsCode: string): Promise<RodtepRateResult> {
+export async function fetchRodtepRateDetailed(hsCode: string, letExportDate?: string | Date | null): Promise<RodtepRateResult> {
+  const r = await fetchScheduledRodtepRate(hsCode)
+  return r.matchType === 'default' || letExportDate == null ? r
+    : { ...r, rate: applicableRodtepRate(r.rate, hsCode, letExportDate) }
+}
+
+async function fetchScheduledRodtepRate(hsCode: string): Promise<RodtepRateResult> {
   const digits = hsCode.replace(/\D/g, '')
   if (digits.length < 4) return { rate: RODTEP_DEFAULT_RATE, matchType: 'default', matchedHs: null }
   const hs8 = digits.padEnd(8, '0')
@@ -127,7 +136,7 @@ export async function fetchRodtepRate(hsCode: string): Promise<number> {
 export async function backfillRodtepRates(companyId: string): Promise<number> {
   const { data } = await supabase
     .from('shipments')
-    .select('id, hs_code')
+    .select('id, hs_code, date')
     .eq('company_id', companyId)
     .is('rodtep_rate', null)
     .not('hs_code', 'is', null)
@@ -144,11 +153,13 @@ export async function backfillRodtepRates(companyId: string): Promise<number> {
 
   let updated = 0
   await Promise.all(data.map(async s => {
-    const r = rateByHs.get(s.hs_code)
-    if (!r) return
+    const scheduled = rateByHs.get(s.hs_code)
+    if (!scheduled) return
+    const rate = scheduled.matchType === 'default' ? scheduled.rate
+      : applicableRodtepRate(scheduled.rate, s.hs_code, s.date)
     const { error } = await supabase
       .from('shipments')
-      .update({ rodtep_rate: r.rate, rodtep_match_type: r.matchType })
+      .update({ rodtep_rate: rate, rodtep_match_type: scheduled.matchType })
       .eq('id', s.id)
     if (!error) updated++
   }))
@@ -424,7 +435,7 @@ export function buildRodtepClaimCSV(
   const lines: string[] = []
   lines.push(`# ComplianceOS RoDTEP Claim Register — generated ${new Date().toISOString().slice(0, 10)}`)
   lines.push(`# Exporter: ${profile.name} | IEC: ${profile.iec ?? 'NOT SET'} | GSTIN: ${profile.gstin ?? 'NOT SET'} | Port: ${profile.portOfLoading ?? 'NOT SET'}`)
-  lines.push(`# Rates: DGFT Appendix 4R as amended by Notification 60/2025-26. match_type=exact is filing-ready; prefix must be confirmed; default must NOT be filed.`)
+  lines.push(`# Rates: DGFT Appendix 4R w.e.f. 10.10.2024, Ch 25+ halved for let-export dates 23 Feb-22 Mar 2026 (Notification 60/2025-26). match_type=exact is filing-ready; prefix must be confirmed; default must NOT be filed.`)
   lines.push(`# Entitlement is ${'FOB'} x rate. Where incoterm is not recorded the value is assumed FOB — see the basis column. A CIF or CFR value not reduced to FOB overstates the claim.`)
   lines.push(`# RoDTEP notified to ${RODTEP_NOTIFIED_UNTIL}. Rows past that date carry no claimable entitlement.`)
   lines.push(['shipping_bill_no', 'sb_date', 'ritc_hs_code', 'description', 'fob_value', 'currency', 'fob_value_inr', 'value_basis', 'rodtep_rate_pct', 'entitlement_inr', 'claimable', 'match_type', 'claim_deadline', 'iec', 'gstin'].join(','))
@@ -1250,7 +1261,7 @@ export async function fetchAlerts(countries: string[], products: string[], offse
   // so the Alerts view is never blank in demos or early production.
   const effectiveRows = rows.length > 0 ? rows : [
     { id: 's1', country_code: 'EU', country_name: 'European Union', flag: '🇪🇺', title: 'CBAM levy now active', change_description: 'Carbon Border Adjustment Mechanism levy applies from January 2026. Exporters of steel, cement, aluminium, fertilisers, and hydrogen must report embedded emissions quarterly or face penalties up to 3× the carbon price.', source_url: 'https://taxation-customs.ec.europa.eu', source_name: 'EU Taxation & Customs', severity: 'critical', alert_type: 'regulation_change', product_tags: ['Steel', 'Chemicals'], date: '2026-01-01', scraped_at: '2026-01-01' },
-    { id: 's2', country_code: 'IN', country_name: 'India', flag: '🇮🇳', title: 'RoDTEP Notification 60 — revised rates', change_description: 'DGFT Notification No. 60/2025-26 (Feb 2026) revised RoDTEP rates for Chapter 25+ products. Rates for several HS chapters reduced by 50%. Review your entitlement calculation against the updated Appendix 4R.', source_url: 'https://dgft.gov.in', source_name: 'DGFT India', severity: 'critical', alert_type: 'regulation_change', product_tags: ['Chemicals', 'Steel'], date: '2026-02-23', scraped_at: '2026-02-23' },
+    { id: 's2', country_code: 'IN', country_name: 'India', flag: '🇮🇳', title: 'RoDTEP Notification 60 — 50% cut, withdrawn', change_description: 'DGFT Notification No. 60/2025-26 (23 Feb 2026) halved RoDTEP rates for Chapter 25+. Notification 66/2025-26 restored full rates from 23 Mar 2026, so only exports with a let-export date 23 Feb - 22 Mar 2026 get half the Appendix 4R rate.', source_url: 'https://dgft.gov.in', source_name: 'DGFT India', severity: 'critical', alert_type: 'regulation_change', product_tags: ['Chemicals', 'Steel'], date: '2026-02-23', scraped_at: '2026-02-23' },
     { id: 's3', country_code: 'EU', country_name: 'European Union', flag: '🇪🇺', title: 'EUDR enforcement delayed to Dec 2025 — now active', change_description: 'EU Deforestation Regulation (EUDR) enforcement for large companies began December 2025. SME deadline is June 2026. Exporters of wood, leather, palm oil, soy, cocoa, coffee, and rubber must provide due diligence statements.', source_url: 'https://environment.ec.europa.eu', source_name: 'EU Environment', severity: 'critical', alert_type: 'regulation_change', product_tags: ['Food & Agriculture'], date: '2025-12-30', scraped_at: '2025-12-30' },
     { id: 's4', country_code: 'US', country_name: 'United States', flag: '🇺🇸', title: 'UFLPA enforcement expanded — textile sector', change_description: "US CBP has expanded Uyghur Forced Labor Prevention Act (UFLPA) enforcement to include yarn, fabric, and garment inputs from Xinjiang. Shipments may be detained at US ports pending importer's rebuttal evidence.", source_url: 'https://www.cbp.gov', source_name: 'US CBP', severity: 'warning', alert_type: 'enforcement_action', product_tags: ['Textiles'], date: '2026-03-01', scraped_at: '2026-03-01' },
     { id: 's5', country_code: 'UAE', country_name: 'UAE', flag: '🇦🇪', title: 'India-UAE CEPA — Rules of Origin updated', change_description: 'India-UAE Comprehensive Economic Partnership Agreement Rules of Origin for textiles and engineering goods updated. Review Chapter 3 qualification criteria before claiming 0% preferential duty on CEPA-covered shipments.', source_url: 'https://mofaic.gov.ae', source_name: 'UAE MoFAIC', severity: 'warning', alert_type: 'regulation_change', product_tags: ['Textiles', 'Machinery'], date: '2026-02-15', scraped_at: '2026-02-15' },

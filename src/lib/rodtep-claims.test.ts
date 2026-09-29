@@ -5,7 +5,9 @@ import {
 } from './rodtep-claims'
 import type { LinesRodtep } from './shipment-lines'
 
-// The Meridian demo seed, dated as if seeded on 28 Sept 2026. The fallback FX
+// The Meridian demo seed, dated as if seeded on 28 Sept 2026, at the 0.45% it
+// was cached with before the table was unhalved (see rodtep-rates-data.test.ts
+// for the same rows at 0.9%). The claim rules do not depend on the rate. The fallback FX
 // table (USD 84, EUR 91, GBP 107) is the only one in src/lib/fx.ts.
 function row(p: Partial<RawClaimShipment> & { id: string; date: string }): RawClaimShipment & { name: string } {
   return {

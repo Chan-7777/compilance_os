@@ -9,7 +9,7 @@ const GST_GJ = '24AAECM4512R1Z8'
 
 function row(over: Partial<ShippingBillRow> = {}): ShippingBillRow {
   return {
-    shippingBillNo: '1234567', date: '2026-03-15', hsCode: '72081000',
+    shippingBillNo: '1234567', date: '2026-04-15', hsCode: '72081000',
     fobValue: 1000, currency: 'USD', description: 'HR coils', country: 'DE', buyerName: 'Muller GmbH',
     ...over,
   }
@@ -47,7 +47,7 @@ describe('planShippingBillImport — nothing on file', () => {
     if (a.kind !== 'insert') return
     expect(a.linkInvoiceId).toBeNull()
     expect(a.values).toMatchObject({
-      company_id: 'co-1', name: 'HR coils', country: 'DE', date: '2026-03-15', hs_code: '72081000',
+      company_id: 'co-1', name: 'HR coils', country: 'DE', date: '2026-04-15', hs_code: '72081000',
       shipment_value: 1000, value_currency: 'USD', shipping_bill_no: '1234567', buyer_name: 'Muller GmbH',
       rodtep_rate: 1.2, rodtep_match_type: 'exact', rodtep_claimed: false, rodtep_claim_status: 'unclaimed',
       status: 'delivered',
@@ -80,6 +80,30 @@ describe('planShippingBillImport — nothing on file', () => {
   })
 })
 
+describe('planShippingBillImport — Notification 60 window', () => {
+  it('caches half the scheduled Ch 25+ rate for a let-export date 23 Feb - 22 Mar 2026', () => {
+    const a = planShippingBillImport([row({ date: '2026-03-15' })], ctx()).actions[0]
+    if (a.kind !== 'insert') throw new Error('expected insert')
+    expect(a.values).toMatchObject({ rodtep_rate: 0.6, rodtep_match_type: 'exact' })
+    // 1000 USD x 84 = 84,000 INR x 0.6% = 504
+    expect(a.entitlementInr).toBe(504)
+  })
+
+  it('does not halve a Ch 01-24 code in the window', () => {
+    const a = planShippingBillImport([row({ date: '2026-03-15', hsCode: '03061710' })], ctx()).actions[0]
+    if (a.kind !== 'insert') throw new Error('expected insert')
+    expect(a.values).toMatchObject({ rodtep_rate: 1.2 })
+  })
+
+  it('does not halve the placeholder rate for a code not in the schedule', () => {
+    const a = planShippingBillImport([row({ date: '2026-03-15' })],
+      ctx({ rateFor: () => undefined })).actions[0]
+    if (a.kind !== 'insert') throw new Error('expected insert')
+    expect(a.values).toMatchObject({ rodtep_match_type: 'default' })
+    expect(a.values.rodtep_rate).toBe(0)
+  })
+})
+
 describe('planShippingBillImport — matched through the invoice', () => {
   it('UPDATES the shipment linked to the invoice instead of inserting a duplicate', () => {
     const plan = planShippingBillImport(
@@ -94,7 +118,7 @@ describe('planShippingBillImport — matched through the invoice', () => {
     expect(a.shipmentId).toBe('shp-1')
     expect(a.linkInvoiceId).toBeNull()
     expect(a.patch).toMatchObject({
-      shipping_bill_no: '1234567', date: '2026-03-15', hs_code: '72081000',
+      shipping_bill_no: '1234567', date: '2026-04-15', hs_code: '72081000',
       shipment_value: 1000, value_currency: 'USD', rodtep_rate: 1.2, rodtep_match_type: 'exact',
     })
   })

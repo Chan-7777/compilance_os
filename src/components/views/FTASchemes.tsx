@@ -450,7 +450,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
 
             <div style={{ fontSize: '0.625rem', color: colors.textMuted, lineHeight: 1.5, display: 'flex', alignItems: 'center', gap: '4px' }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.textMuted, flexShrink: 0 }}><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-              <span>RoDTEP rate sourced from DGFT Appendix 4R (Notification No. 32, wef 10.10.2024) with 50% reduction applied to Ch 25+ per Notification 60/2025-26. Chapters 1–24 at full rate. Verify at DGFT FTP portal for your exact 8-digit ITC-HS code.</span>
+              <span>RoDTEP rate sourced from DGFT Appendix 4R (Notification No. 32, wef 10.10.2024), as notified. Ch 25+ exports with a let-export date 23 Feb – 22 Mar 2026 get half (Notification 60/2025-26, withdrawn from 23 Mar by 66/2025-26). Verify at DGFT FTP portal for your exact 8-digit ITC-HS code.</span>
             </div>
           </div>
         )

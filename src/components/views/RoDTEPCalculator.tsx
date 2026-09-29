@@ -7,6 +7,7 @@ import {
 } from '@/lib/api'
 import type { RodtepMatchType, RodtepClaimStatus, BulkImportResult } from '@/lib/api'
 import { buildClaimRows, summariseClaims, isNotCovered, deadlineLabel, NOT_COVERED_NOTE, type ClaimRow } from '@/lib/rodtep-claims'
+import { NOTIF60_NOTE } from '@/lib/rodtep'
 import { generateRoDTEPReport } from '@/lib/rodtep-report'
 import { supabase } from '@/lib/supabase'
 import type { CompanyProfile } from '@/types'
@@ -479,7 +480,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
           />
           {notif60 && (
             <div style={{ fontSize: '0.7rem', color: colors.status.pending, marginTop: 4 }}>
-              Chapter {chapter} — Notification 60/2025-26 revised rates apply
+              Chapter {chapter}: half this rate for let-export dates 23 Feb – 22 Mar 2026 (Notification 60/2025-26)
             </div>
           )}
         </div>
@@ -540,7 +541,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
           <div style={{ padding: '8px 12px', backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}`, fontSize: '0.75rem', color: colors.text, marginBottom: spacing.md, lineHeight: 1.6 }}>
             <strong>How we got this:</strong> {MATCH_META[result.matchType].hint}
             {' '}Calculation: {formatINR(exportValue)} × {result.rate}% = {formatINR(result.entitlement)}.
-            {notif60 && <> Notification 60/2025-26 (Feb 2026) revised chapter {chapter}+ rates; the rate shown is post-revision.</>}
+            {notif60 && <> {NOTIF60_NOTE}</>}
           </div>
 
           <div style={{ display: 'flex', gap: spacing.sm }}>

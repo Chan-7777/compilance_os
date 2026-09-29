@@ -1,4 +1,5 @@
 import { escapeHtml as esc } from './eu-documents'
+import { NOTIF60_NOTE } from './rodtep'
 
 const MATCH_COPY: Record<string, { label: string; color: string; bg: string; border: string; text: string }> = {
   exact:   { label: 'EXACT MATCH — FILING-READY', color: '#15803D', bg: '#F0FDF4', border: '#86EFAC', text: 'The 8-digit HS code was found in DGFT Appendix 4R. This rate can be declared on the shipping bill as-is.' },
@@ -93,11 +94,11 @@ export function generateRoDTEPReport(
     <div class="hero-item">
       <div class="hero-label">HS Code</div>
       <div class="hero-value" style="font-size:24px">${esc(hsCode)}</div>
-      <div class="hero-sub">Appendix 4R / Notification 60</div>
+      <div class="hero-sub">Appendix 4R w.e.f. 10.10.2024</div>
     </div>
   </div>
   <div class="flag" style="background:${match.bg};border-color:${match.border};color:${match.color}"><strong>${match.label}.</strong> ${match.text}</div>
-  ${notif60Flag ? `<div class="flag"><strong>Notification 60/2025-26 applies:</strong> RoDTEP rates for HS chapters 25+ were revised (effective Feb 2026). The rate shown reflects the updated schedule.</div>` : ''}
+  ${notif60Flag ? `<div class="flag">${esc(NOTIF60_NOTE)}</div>` : ''}
   <div class="section">
     <div class="section-title">Calculation Breakdown (audit trail)</div>
     <div class="grid-2">
@@ -105,7 +106,7 @@ export function generateRoDTEPReport(
       <div><div class="data-label">RoDTEP Rate</div><div class="data-value mono">${esc(rate)}% of FOB</div></div>
       <div><div class="data-label">Entitlement</div><div class="data-value mono" style="color:#15803D">${esc(fmtINR(entitlement))}</div></div>
       <div><div class="data-label">Schedule row used</div><div class="data-value mono">${esc(matchedHs ?? 'none')}</div></div>
-      <div><div class="data-label">Source</div><div class="data-value">DGFT Appendix 4R, as amended by Notification 60/2025-26 (23 Feb 2026)</div></div>
+      <div><div class="data-label">Source</div><div class="data-value">DGFT Appendix 4R w.e.f. 10.10.2024 (Notification 32/2024-25), continued to 30 Sept 2026 by Notification 74/2025-26</div></div>
       <div><div class="data-label">Formula</div><div class="data-value mono" style="font-size:12px">${esc(fmtINR(exportValue))} × ${esc(rate)}% = ${esc(fmtINR(entitlement))}</div></div>
     </div>
   </div>

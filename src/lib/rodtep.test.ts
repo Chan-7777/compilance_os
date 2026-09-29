@@ -3,6 +3,7 @@ import {
   deriveFobValue,
   rodtepEntitlement,
   isRodtepNotified,
+  applicableRodtepRate,
   RODTEP_NOTIFIED_UNTIL,
 } from './rodtep'
 
@@ -93,5 +94,52 @@ describe('rodtepEntitlement', () => {
     expect(claimed.amountInr).toBe(1090)
     expect(naive.amountInr).toBe(1200)
     expect(claimed.amountInr!).toBeLessThan(naive.amountInr!)
+  })
+})
+
+// Notification 60/2025-26 (23 Feb 2026) cut every Appendix 4R rate to 50%;
+// its corrigendum (24 Feb) excluded Ch 01-24. Notification 66/2025-26 as
+// corrected the same day restored full rates from 23 Mar 2026. So only a
+// Ch 25+ export with a let-export date 23 Feb - 22 Mar 2026 gets half.
+describe('applicableRodtepRate (Notification 60 window)', () => {
+  it('keeps the scheduled rate outside the window', () => {
+    expect(applicableRodtepRate(0.9, '73043111', '2026-06-15')).toBe(0.9)
+    expect(applicableRodtepRate(0.9, '73043111', '2025-12-01')).toBe(0.9)
+  })
+
+  it('halves a Ch 25+ rate inside the window', () => {
+    expect(applicableRodtepRate(0.9, '73043111', '2026-03-01')).toBe(0.45)
+  })
+
+  it('treats 23 Feb and 22 Mar as inside, 22 Feb and 23 Mar as outside', () => {
+    expect(applicableRodtepRate(0.9, '73043111', '2026-02-22')).toBe(0.9)
+    expect(applicableRodtepRate(0.9, '73043111', '2026-02-23')).toBe(0.45)
+    expect(applicableRodtepRate(0.9, '73043111', '2026-03-22')).toBe(0.45)
+    expect(applicableRodtepRate(0.9, '73043111', '2026-03-23')).toBe(0.9)
+  })
+
+  it('never halves Ch 01-24, 23 Feb included (judgement call on the corrigendum)', () => {
+    expect(applicableRodtepRate(0.5, '03011100', '2026-02-23')).toBe(0.5)
+    expect(applicableRodtepRate(2.4, '2404.11', '2026-03-01')).toBe(2.4)
+    expect(applicableRodtepRate(1.3, '25010010', '2026-03-01')).toBe(0.65)
+  })
+
+  it('keeps precision for the smallest rates', () => {
+    expect(applicableRodtepRate(0.01, '28011000', '2026-03-01')).toBe(0.005)
+  })
+
+  it('reads a dotted HS code and a Date', () => {
+    expect(applicableRodtepRate(0.9, '7304.31.11', new Date('2026-03-01T00:00:00Z'))).toBe(0.45)
+  })
+
+  it('does not halve when the date is missing or unreadable', () => {
+    expect(applicableRodtepRate(0.9, '73043111', null)).toBe(0.9)
+    expect(applicableRodtepRate(0.9, '73043111', undefined)).toBe(0.9)
+    expect(applicableRodtepRate(0.9, '73043111', '')).toBe(0.9)
+    expect(applicableRodtepRate(0.9, '73043111', 'not a date')).toBe(0.9)
+  })
+
+  it('does not halve when the HS code has no chapter', () => {
+    expect(applicableRodtepRate(0.9, '', '2026-03-01')).toBe(0.9)
   })
 })

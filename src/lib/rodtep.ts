@@ -37,6 +37,41 @@ export function isRodtepNotified(letExportDate: string | Date): boolean {
   return isoDay(letExportDate) <= RODTEP_NOTIFIED_UNTIL
 }
 
+/**
+ * Notification 60/2025-26 (23 Feb 2026) limited every Appendix 4R/4RE rate to
+ * 50% "with immediate effect"; its corrigendum (24 Feb) excluded Ch 01-24.
+ * Notification 66/2025-26, as corrected the same day (23 Mar), restored the
+ * 22 Feb rates from 23 Mar 2026, and 74/2025-26 continued them to 30 Sept.
+ * So the cut covers let-export dates 23 Feb - 22 Mar 2026 only.
+ *
+ * Ch 01-24 are treated as never halved, 23 Feb included. That is a judgement
+ * on the corrigendum's wording ("would not be applicable"), not a ruling.
+ */
+export const NOTIF60_HALVED_FROM = '2026-02-23'
+export const NOTIF60_HALVED_UNTIL = '2026-03-22'
+
+/** Shown wherever a rate is quoted without an export date. */
+export const NOTIF60_NOTE =
+  'Notification 60/2025-26: Ch 25+ exports with a let-export date from 23 Feb to 22 Mar 2026 get 50% of this rate. ' +
+  'Full rates were restored from 23 Mar 2026 (Notification 66/2025-26) and continued to 30 Sept 2026 (Notification 74/2025-26).'
+
+/** The rate for an export on `letExportDate`, from the scheduled Appendix 4R rate. */
+export function applicableRodtepRate(
+  scheduleRate: number,
+  hsCode: string,
+  letExportDate: string | Date | null | undefined,
+): number {
+  const chapter = parseInt(hsCode.replace(/\D/g, '').slice(0, 2), 10)
+  if (Number.isNaN(chapter) || chapter < 25 || !letExportDate) return scheduleRate
+  const d = letExportDate instanceof Date ? letExportDate : new Date(letExportDate)
+  // An unreadable date must not land in the window: keep the scheduled rate.
+  if (Number.isNaN(d.getTime())) return scheduleRate
+  const day = d.toISOString().slice(0, 10)
+  if (day < NOTIF60_HALVED_FROM || day > NOTIF60_HALVED_UNTIL) return scheduleRate
+  // rodtep_rates.rate and shipments.rodtep_rate are numeric(6,4).
+  return Math.round(scheduleRate * 5000) / 10000
+}
+
 export type ValueBasis = 'fob' | 'cif' | 'cfr' | 'unknown'
 
 export interface ValueInput {

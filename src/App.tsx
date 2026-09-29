@@ -615,7 +615,7 @@ function App() {
         // dashboard see this shipment immediately (they filter on rodtep_rate).
         if (shipment.hsCode) {
           try {
-            const r = await fetchRodtepRateDetailed(shipment.hsCode)
+            const r = await fetchRodtepRateDetailed(shipment.hsCode, shipment.date)
             insertData.rodtep_rate = r.rate
             insertData.rodtep_match_type = r.matchType
           } catch { /* rate lookup failure must not block the insert */ }

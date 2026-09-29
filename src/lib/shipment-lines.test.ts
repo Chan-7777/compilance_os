@@ -178,6 +178,16 @@ describe('rodtepForLines: rate per line, entitlement summed per line', () => {
     expect(rodtepForLines(shipmentLines([cif])!, rateFor, '2026-09-30').amountInr).toBe(8342)
   })
 
+  it('halves each Ch 25+ line rate for an export in the Notification 60 window', () => {
+    const r = rodtepForLines(shipmentLines([cif])!, rateFor, '2026-03-01')
+    expect(r.lines.map(l => l.ratePct)).toEqual([0.6, 0.45, 0.6])
+  })
+
+  it('never halves the 0.5% placeholder for a code not in the schedule', () => {
+    const r = rodtepForLines(shipmentLines([cif])!, () => ({ rate: 0.5, matchType: 'default' }), '2026-03-01')
+    expect(r.lines.map(l => l.ratePct)).toEqual([0.5, 0.5, 0.5])
+  })
+
   it('sums what it can and marks the total incomplete when some lines have no FOB', () => {
     const lines = shipmentLines([
       inv({ id: 'fob', lines: [{ lineNo: 1, hsCode: '73041910', amount: 1000 }] }), // 83,500 x 1.2% = 1,002
