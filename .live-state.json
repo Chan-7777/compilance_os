@@ -141,6 +141,11 @@
       "deployedAt": "2026-09-29T11:54:01.430Z",
       "commit": "79f3f31",
       "dirty": true
+    },
+    "20260929000002_ca_consent.sql": {
+      "deployedAt": "2026-09-29T12:55:23.380Z",
+      "commit": "5717f1e",
+      "dirty": true
     }
   }
 }

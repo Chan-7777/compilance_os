@@ -775,6 +775,50 @@ tested). Fixing needs a consent toggle, a template, and the shared RoDTEP
 calc — a feature, not a fix. Recommend deleting the function dir and its
 config.toml block (git keeps history); owner to decide.
 
+## Run 3c (29 Sept 2026): CA-link consent — MIGRATION LIVE; function + frontend PENDING
+Branch run3c-ca-consent (tests 431c4d8, migration d1e60b2, razorpay 3246c42,
+UI 1ba8ffa), merged into recover-untracked-edge-functions at 5717f1e. NOT pushed.
+Owner decisions: only client owner/admin accepts; 30-day cool-down after
+reject/revoke; accepted CA sees all past data; in-app notice only (no email).
+MIGRATION LIVE 29 Sept (owner approved): 20260929000002_ca_consent via
+`supabase db push --linked` (the only pending one). ca_relationships is now
+PRIVATE: no table grant for anon/authenticated, no policies. All access via
+SECURITY DEFINER functions (search_path ''), EXECUTE to authenticated only:
+request_ca_link, respond_ca_link, revoke_ca_link, remove_ca_link (returns
+rows removed), list_ca_links, list_incoming_ca_links, ca_accepted_client_ids.
+The 4 CA read policies (companies, shipments, invoices, invoice_line_items)
+now use ca_accepted_client_ids() and are TO authenticated.
+DEVIATION from docs/ca-consent-design.md (deliberate): the doc kept the
+CA's direct SELECT and inserted a row only on an email match — an oracle
+for "does this email have an account". Now every request stores a pending
+row; one that reaches nobody (unknown email, own company, company already
+requested, cool-down) has client_company_id NULL, grants nothing and looks
+identical to the CA. The CA sees client_company_id only once accepted. A
+declined/revoked link cannot be removed during its cool-down (removal
+would erase the cool-down). Rate limit 20/day per CA company = sum of its
+users' rate_limits rows (rate_limits.user_id FKs auth.users).
+Verified read-only on production after push: 69 -> 68 policies (only
+ca_can_manage_own_relationships dropped); md5 of the other 64 policies
+identical (4625db0e...); md5 of grants on every other table identical
+(6987b8b0...); ca_relationships grants NONE, 0 policies, 0 rows; 7
+functions definer + search_path="" + authenticated yes / anon no;
+`migration list --linked` all in sync; stamped in .live-state.json.
+Local first: scripts/sql/check_ca_consent.sql (replaces
+check_ca_relationships_contained.sql, deleted) failed before, ALL CHECKS
+PASSED after; local policy/grant diff = exactly the intended changes.
+Full two-company flow on the LOCAL stack in the browser (throwaway users
+ca-flow-ca / ca-flow-client @example.test, local only): request by the
+real email and by an unknown email -> identical "Awaiting approval" rows
+and the same answer; client badge "1" on Settings, Accountant access
+lists only the real request; Accept -> CA sees the client Active incl. a
+200-day-old shipment; Revoke -> CA sees "Revoked, can remove after 29 Oct
+2026" and REST reads of the client's shipments/companies/invoices return
+[], direct ca_relationships -> 42501. No console errors.
+BETWEEN RELEASES: the live frontend (index-DQ1F3ftD.js) still reads
+ca_relationships directly, so its CA Dashboard shows "Could not load your
+clients" until the new frontend ships (0 links in production; no data at
+stake).
+
 ## SECURITY: CA linking — CONTAINED (Run 3b, 29 Sept 2026), consent flow NOT built
 MIGRATION LIVE 29 Sept (owner approved): 20260929000001_ca_relationships_contain
 via `supabase db push` (the only pending migration). SQL, in full:
