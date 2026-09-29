@@ -1,5 +1,5 @@
 // ============================================================================
-// Settings View - Configuration for product and market selection + API Keys
+// Settings View - Configuration for product and market selection + notifications
 // ============================================================================
 
 import { useState, useEffect } from 'react'
@@ -13,10 +13,10 @@ import { PRODUCT_CATEGORIES } from '@/data'
 import { validateGstin } from '@/lib/gstin'
 import { DGFT_STATES, DGFT_PORTS } from '@/lib/dgft-reference-maps'
 import { resolveStatePick, resolvePortPick, applyStatePick } from '@/lib/reference-pickers'
-import { fetchAPIKeys, revokeAPIKey, fetchNotificationSettings, updateNotificationSettings, sendWhatsAppAlert } from '@/lib/api'
+import { fetchNotificationSettings, updateNotificationSettings, sendWhatsAppAlert } from '@/lib/api'
 import type { NotificationSettings } from '@/lib/api'
 import { useToast } from '@/hooks/useToast'
-import type { CountryCode, CompanyProfile, CompanySize, APIKeyInfo } from '@/types'
+import type { CountryCode, CompanyProfile, CompanySize } from '@/types'
 
 export interface SettingsProps {
   companyProfile: CompanyProfile
@@ -57,25 +57,11 @@ export function Settings({
   const [activeTab, setActiveTab] = useState(0)
   const { success: toastSuccess, error: toastError } = useToast()
 
-  // API Keys state
-  const [apiKeys, setApiKeys] = useState<APIKeyInfo[]>([])
-  const [newKeyPlaintext, setNewKeyPlaintext] = useState<string | null>(null)
-  const [apiKeysLoading, setApiKeysLoading] = useState(false)
-  const [copiedKeyId, setCopiedKeyId] = useState<string | null>(null)
-
   // Notifications state
   const [notifSettings, setNotifSettings] = useState<NotificationSettings>({ whatsapp_number: null, whatsapp_alerts: false })
   const [notifLoading, setNotifLoading] = useState(false)
   const [notifSaving, setNotifSaving] = useState(false)
   const [testSending, setTestSending] = useState(false)
-
-  useEffect(() => {
-    setApiKeysLoading(true)
-    fetchAPIKeys()
-      .then(keys => setApiKeys(keys || []))
-      .catch(err => toastError(`Failed to load API keys: ${err?.message}`))
-      .finally(() => setApiKeysLoading(false))
-  }, [])
 
   useEffect(() => {
     setNotifLoading(true)
@@ -117,22 +103,6 @@ export function Settings({
     } finally {
       setTestSending(false)
     }
-  }
-
-  const handleRevokeKey = async (id: string) => {
-    try {
-      await revokeAPIKey(id)
-      setApiKeys(prev => prev.filter(k => k.id !== id))
-      toastSuccess('API key revoked')
-    } catch (err: any) {
-      toastError(`Failed to revoke key: ${err?.message}`)
-    }
-  }
-
-  const handleCopyPrefix = (id: string, text: string) => {
-    navigator.clipboard.writeText(text)
-    setCopiedKeyId(id)
-    setTimeout(() => setCopiedKeyId(null), 1500)
   }
 
   const containerStyle: React.CSSProperties = {
@@ -217,7 +187,6 @@ export function Settings({
         <TabList>
           <Tab>Profile &amp; Markets</Tab>
           <Tab>Notifications</Tab>
-          <Tab>Developer</Tab>
         </TabList>
         <TabPanels>
           {/* Tab 1: Profile & Markets */}
@@ -573,123 +542,6 @@ export function Settings({
                 </Button>
               </div>
             )}
-          </TabPanel>
-
-          {/* Tab 2: Developer */}
-          <TabPanel>
-            <div style={sectionStyle}>
-              <h3 style={sectionTitleStyle}>Developer</h3>
-              <div style={{
-                padding: spacing.sm,
-                marginBottom: spacing.md,
-                backgroundColor: colors.surface,
-                borderRadius: borderRadius.md,
-                fontSize: '0.8rem',
-                color: colors.textMuted,
-                lineHeight: 1.6,
-              }}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline-flex', marginRight: '6px', verticalAlign: 'middle', color: colors.accent }}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-                <strong>The external API is withdrawn.</strong> The lender-facing endpoint these keys
-                authenticated has been taken down, so new keys cannot be issued and any existing key is
-                inactive. Revoke anything still listed below. Every feature of ComplianceOS works without a key.
-              </div>
-              <Card>
-                <CardContent>
-                  <h4 style={{ margin: 0, marginBottom: spacing.md, fontSize: '1rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" /></svg>
-                    API Keys
-                  </h4>
-
-                  {/* Show newly created key */}
-                  {newKeyPlaintext && (
-                    <div style={{
-                      padding: spacing.md,
-                      marginBottom: spacing.md,
-                      backgroundColor: colors.surfaces.successBg,
-                      border: `1px solid ${colors.status.success}44`,
-                      borderRadius: borderRadius.md,
-                    }}>
-                      <div style={{ fontWeight: 600, marginBottom: spacing.xs, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.status.success }}><polyline points="20 6 9 17 4 12" /></svg>
-                        New API Key Created!
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-                        <div style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: '0.875rem', wordBreak: 'break-all', backgroundColor: colors.white, padding: spacing.sm, borderRadius: borderRadius.sm, flex: 1 }}>
-                          {newKeyPlaintext}
-                        </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleCopyPrefix('__new__', newKeyPlaintext)}
-                        >
-                          {copiedKeyId === '__new__' ? 'Copied!' : 'Copy'}
-                        </Button>
-                      </div>
-                      <div style={{ fontSize: '0.75rem', color: colors.surfaces.successText, marginTop: spacing.xs, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.status.pending }}><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" /><line x1="12" y1="9" x2="12" y2="13" /><line x1="12" y1="17" x2="12.01" y2="17" /></svg>
-                        Copy this key now — it will never be shown again!
-                      </div>
-                      <Button variant="ghost" onClick={() => setNewKeyPlaintext(null)} style={{ marginTop: spacing.xs }}>
-                        Dismiss
-                      </Button>
-                    </div>
-                  )}
-
-                  {/* Keys list */}
-                  {apiKeysLoading ? (
-                    <div style={{ textAlign: 'center', padding: spacing.md, color: colors.textMuted }}>Loading keys...</div>
-                  ) : apiKeys.length === 0 ? (
-                    <div style={{ textAlign: 'center', padding: spacing.md, color: colors.textMuted }}>
-                      No API keys. Nothing to clean up.
-                    </div>
-                  ) : (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
-                      {apiKeys.map(key => (
-                        <div
-                          key={key.id}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: spacing.md,
-                            padding: spacing.sm,
-                            border: `1px solid ${colors.border}`,
-                            borderRadius: borderRadius.md,
-                          }}
-                        >
-                          <div style={{ flex: 1 }}>
-                            <div style={{ fontWeight: 600 }}>{key.name}</div>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs }}>
-                              <div style={{ fontSize: '0.75rem', color: colors.textMuted, fontFamily: "'JetBrains Mono', monospace" }}>
-                                {key.key_prefix}••••••••
-                              </div>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => handleCopyPrefix(key.id, key.key_prefix)}
-                              >
-                                {copiedKeyId === key.id ? 'Copied!' : 'Copy'}
-                              </Button>
-                            </div>
-                            <div style={{ fontSize: '0.7rem', color: colors.textMuted }}>
-                              Created: {new Date(key.created_at).toLocaleDateString()}
-                              {key.last_used_at && ` • Last used: ${new Date(key.last_used_at).toLocaleDateString()}`}
-                              {` • Limit: ${key.rate_limit}/day`}
-                            </div>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            onClick={() => handleRevokeKey(key.id)}
-                            style={{ color: colors.risk.high }}
-                          >
-                            Revoke
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </CardContent>
-              </Card>
-            </div>
           </TabPanel>
 
           {/* Tab 2: Notifications */}

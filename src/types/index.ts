@@ -360,20 +360,6 @@ export interface LandedCostResult {
 }
 
 // ----------------------------------------------------------------------------
-// API Key Types
-// ----------------------------------------------------------------------------
-
-export interface APIKeyInfo {
-  id: string
-  name: string
-  key_prefix: string
-  created_at: string
-  last_used_at?: string
-  rate_limit: number
-  permissions: string[]
-}
-
-// ----------------------------------------------------------------------------
 // Application State Types
 // ----------------------------------------------------------------------------
 
