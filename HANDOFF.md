@@ -717,6 +717,64 @@ Seen, NOT fixed (report only):
   whatsapp_number/whatsapp_alerts returns 403 on the local stack.
 - IGST/BRC/Licence save and delete still ignore write errors.
 
+## Settings API keys removed; tracker writes report failures — LIVE (29 Sept 2026), merged at c723663, NOT pushed
+FRONTEND LIVE 29 Sept (owner approved): c723663 via `vercel --prod` from a
+CLEAN `git archive HEAD` export (+ .env.local, .vercel), deployment
+compilance-64v9h7dvc-chandans-projects-8e0b4ca0.vercel.app. Export: npm ci,
+build clean, full vitest 48 files / 1085 tests passing. www and apex both
+serve index-DC1j0sot.js, byte-identical to the export's build (was
+index-pr6zKjlA.js, 9ef2a82). live-state.mjs run after. Verified signed in
+on production 29 Sept (owner signed in in an isolated Chrome context;
+assistant read the pages): Settings shows two tabs (Profile & Markets,
+Notifications), Notifications shows WhatsApp Alerts, NO api_keys request,
+companies whatsapp_number/whatsapp_alerts 200. IGST 4 bills Rs 33.81 L,
+BRC/FIRC 5 invoices, AA 2 licences, EPCG 1 licence all loaded. All 19
+XHR/fetch requests 200, no console errors or warnings, no role="alert".
+Failure paths NOT exercised on production (no writes made); unit-tested only.
+Frontend only, branch fix/settings-apikeys-write-errors (2 commits):
+- 2fd65fb Settings API keys section REMOVED (owner decision). Developer tab,
+  fetchAPIKeys/createAPIKey/revokeAPIKey, sha256Hex, APIKeyInfo type gone.
+  api_keys TABLE KEPT (no migration). Also fixed: the tab labels were out of
+  order with the panels ("Notifications" opened the API keys panel).
+  Tests: Settings.apikeys.test.tsx, 4 shown failing first.
+- 3333987 IGSTTracker, BRCFIRCTracker, LicenseTracker (AA + EPCG): a failed
+  save shows role="alert" in the form and keeps it open with its values; a
+  failed delete shows role="alert" above the table and keeps the row.
+  Tests: tracker-writes.test.tsx, 8 of 9 shown failing first (9th guards
+  that a successful save still closes the form).
+Limitation: only a returned error is caught. An update/delete that RLS
+filters to zero rows returns no error from PostgREST and still looks like
+success (no .select() row-count check). Not changed.
+
+### recovery-digest — READ ONLY review, recommendation: DELETE (do not deploy)
+What it does: for each company with whatsapp_number set AND
+recovery_digest = true (column defaults TRUE; no UI toggle exists), totals
+unclaimed/filing-ready RoDTEP from shipments, counts claims expiring in 90
+days and rejected ones, and sends ONE WhatsApp text via Meta Graph API
+v19.0 to companies.whatsapp_number. Dedup via whatsapp_alert_log
+(alert_key recovery_digest:YYYY-MM). Emails nobody.
+Triggers: nothing in the app calls it. Intended monthly pg_cron job
+('0 4 1 * *', net.http_post with the service-role key from Vault) exists
+only as a COMMENTED block in supabase/archive/20260906000001_...sql, never
+scheduled. A signed-in user may also POST it for their own company (skips
+dedup, no rate limit). config.toml verify_jwt = true.
+Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_ANON_KEY
+(platform-provided); META_WHATSAPP_TOKEN + META_PHONE_NUMBER_ID (without
+them it only console.logs "SANDBOX" but still writes the dedup row and
+reports sent: true). Cron would also need pg_cron, pg_net and Vault secret
+service_role_key.
+Why not deploy: (1) ignores companies.whatsapp_alerts — a user who turned
+WhatsApp off still gets it; opt-out flag defaults on with no switch;
+"Reply STOP"/"HELP" have no handler. (2) Money disagrees with the app:
+fixed FX table (USD 84, EUR 91, GBP 107, AED 23), shipment_value x stored
+rodtep_rate, not the shared src/lib/rodtep.ts FOB/rate/notified-until
+logic — it would send figures that differ from the Dashboard. (3) Meta
+only allows business-initiated messages as approved TEMPLATES; a free-text
+body will likely be rejected outside a 24h user-initiated window (not
+tested). Fixing needs a consent toggle, a template, and the shared RoDTEP
+calc — a feature, not a fix. Recommend deleting the function dir and its
+config.toml block (git keeps history); owner to decide.
+
 ## RoDTEP legal facts checked 28 Sept 2026 — UNCONFIRMED unless marked primary
 - Scheme end: no extension past 30 Sept 2026 found. Notification 74/2025-26
   (31 Mar 2026) extended to 30 Sept 2026 "at rates and value caps as
@@ -888,12 +946,13 @@ that company's demo rows and rebuilds them.
 - IGST and BRC records have a nullable shipment_id FK the UIs never
   populate, so every claim is retyped and orphaned.
 - Hide GSP/REX where India's preferences are suspended.
-- recovery-digest exists in the repo but was never deployed.
-- Settings' API keys section is broken in PRODUCTION: fetchAPIKeys and
-  createAPIKey use api_keys.key_prefix, which the table does not have
-  (listing 400s and shows empty; creating a key fails). Nothing consumes
-  API keys since underwriting-signal was removed. Owner to decide: remove
-  the section, or add the column (for a feature nothing uses).
+- recovery-digest: never deployed; reviewed 29 Sept, recommendation DELETE
+  (see "Settings API keys removed..." section). Owner to decide.
+- api_keys table still exists in production with no code using it; drop it
+  only by a deliberate migration if the owner wants.
+- IGST/BRC/Licence writes: an RLS-filtered update/delete (0 rows, no error)
+  still looks like success.
+- live-state.mjs prints "(1h ago)" for a bundle built a minute earlier.
 
 ## Working style
 - Ask before writing to the production DB or deploying.
