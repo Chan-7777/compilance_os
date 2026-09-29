@@ -97,8 +97,7 @@ const BLANK_EPCG = {
 }
 
 // ── Main component ─────────────────────────────────────────────────────────────
-export function LicenseTracker() {
-  const [companyId, setCompanyId] = useState<string | null>(null)
+export function LicenseTracker({ companyId }: { companyId: string | null }) {
   const [tab, setTab]             = useState<'aa' | 'epcg'>('aa')
 
   // AA state
@@ -119,26 +118,26 @@ export function LicenseTracker() {
   const [epcgSaving, setEPCGSaving]     = useState(false)
   const [epcgError, setEPCGError]       = useState<string | null>(null)
 
-  // Resolve company
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return
-      supabase.from('user_profiles').select('company_id').eq('id', user.id).single()
-        .then(({ data }) => { if (data?.company_id) setCompanyId(data.company_id) })
-    })
-  }, [])
+  // Load failures, one per tab. The company comes from App's profile; a failed
+  // load shows an error, never "No AA/EPCG licenses yet" and zero counts.
+  const [aaLoadError, setAALoadError]     = useState<string | null>(null)
+  const [epcgLoadError, setEPCGLoadError] = useState<string | null>(null)
 
   const loadAA = useCallback(async (cid: string) => {
     setAALoading(true)
-    const { data } = await supabase.from('aa_licenses').select('*').eq('company_id', cid).order('validity_date', { ascending: true })
-    setAALicenses((data ?? []) as AALicense[])
+    setAALoadError(null)
+    const { data, error } = await supabase.from('aa_licenses').select('*').eq('company_id', cid).order('validity_date', { ascending: true })
+    if (error || !data) setAALoadError('Could not load your AA licenses. Reload the page to try again.')
+    else setAALicenses(data as AALicense[])
     setAALoading(false)
   }, [])
 
   const loadEPCG = useCallback(async (cid: string) => {
     setEPCGLoading(true)
-    const { data } = await supabase.from('epcg_licenses').select('*').eq('company_id', cid).order('validity_date', { ascending: true })
-    setEPCGLicenses((data ?? []) as EPCGLicense[])
+    setEPCGLoadError(null)
+    const { data, error } = await supabase.from('epcg_licenses').select('*').eq('company_id', cid).order('validity_date', { ascending: true })
+    if (error || !data) setEPCGLoadError('Could not load your EPCG licenses. Reload the page to try again.')
+    else setEPCGLicenses(data as EPCGLicense[])
     setEPCGLoading(false)
   }, [])
 
@@ -276,6 +275,17 @@ export function LicenseTracker() {
     transition: `all ${transition.fast}`,
   })
 
+  if (!companyId) {
+    return (
+      <div style={{ padding: spacing.lg, maxWidth: '1100px', margin: '0 auto' }}>
+        <h1 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: `0 0 ${spacing.lg}` }}>
+          License Tracker
+        </h1>
+        <div style={{ ...card, color: colors.textMuted, fontSize: fontSize.sm }}>Sign in and complete your company profile to track your licenses.</div>
+      </div>
+    )
+  }
+
   return (
     <div style={{ padding: spacing.lg, maxWidth: '1100px', margin: '0 auto' }}>
       {/* Header */}
@@ -295,7 +305,7 @@ export function LicenseTracker() {
       </div>
 
       {/* ── AA Tab ── */}
-      {tab === 'aa' && (
+      {tab === 'aa' && (aaLoadError ? <div role="alert" style={{ ...card, color: colors.status.error, fontSize: fontSize.sm }}>{aaLoadError}</div> : (
         <>
           {/* AA Stats */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: spacing.md, marginBottom: spacing.lg }}>
@@ -420,10 +430,10 @@ export function LicenseTracker() {
             <strong>Note:</strong> AA licenses require fulfilment of both import (CIF basis) and export (FOB basis) obligations within the validity period. Failure attracts customs duty + 15% interest. Export fulfillment must be 100% of the license value.
           </div>
         </>
-      )}
+      ))}
 
       {/* ── EPCG Tab ── */}
-      {tab === 'epcg' && (
+      {tab === 'epcg' && (epcgLoadError ? <div role="alert" style={{ ...card, color: colors.status.error, fontSize: fontSize.sm }}>{epcgLoadError}</div> : (
         <>
           {/* EPCG Stats */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: spacing.md, marginBottom: spacing.lg }}>
@@ -554,7 +564,7 @@ export function LicenseTracker() {
             <strong>Critical:</strong> EPCG default attracts customs duty + 15% interest p.a. + possible debarment from future licenses. File EO fulfillment with DGFT before the deadline using ANF 5B. Partial fulfillment reduces penalty proportionally.
           </div>
         </>
-      )}
+      ))}
     </div>
   )
 }

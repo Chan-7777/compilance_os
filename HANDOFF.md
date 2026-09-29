@@ -656,6 +656,53 @@ Listed, NOT fixed (report only):
   getUser() and fail silently (IGST hangs on "Loading claims...").
 - Claim CSV column is still named claim_deadline (shipment date + 1 year).
 
+## Company lookup in five views — COMMITTED on fix/company-lookup, NOT pushed, NOT live (29 Sept 2026)
+Frontend only. Closes the "IGST, BRC, Licences, CBAM, CA Dashboard still
+resolve the company with getUser()" item listed under the money section.
+Same pattern as RoDTEPCalculator: App passes auth.profile.company_id; the
+views no longer call supabase.auth.getUser() -> user_profiles.
+- IGSTTracker, BRCFIRCTracker: a failed load shows a role="alert" error in
+  place of the stats and table (was: "Loading…" forever when the lookup
+  failed; "No ... yet" and ₹0 stats when the query failed).
+- LicenseTracker: one error per tab (AA, EPCG) instead of "No AA/EPCG
+  licenses yet" and zero counts.
+- CBAMReadiness: error instead of "No shipments with HS codes yet". Its only
+  caller RiskAnalysis gained one prop, companyId, passed straight through.
+- CADashboard: an error if ca_relationships, companies or client shipments
+  fail (was "No clients linked yet", or "—" unclaimed RoDTEP for a client
+  whose shipments could not be read). Add-client still looks the CLIENT up
+  by email in user_profiles; that lookup is the feature, left as is.
+- No company on the profile: each view says "Sign in and complete your
+  company profile..." and makes no query (was a spinner or empty state).
+Tests (written first, 14 of 16 shown failing, then passing):
+src/components/views/company-lookup.test.tsx. npm run build clean; full
+vitest 45 files / 1048 tests passing.
+Clicked through in Chrome on a local stack (5532x, inbucket off, reverted;
+VITE_SUPABASE_URL/ANON_KEY overridden, requests seen only to
+127.0.0.1:55321 plus Google Fonts) as currency-check@example.test
+(Meridian). The local DB volume was made by an older postgres image: the
+current CLI image fails storage with a template1 collation mismatch, so the
+stack was started with `-x storage-api,imgproxy` (none of these views use
+storage). Happy path: IGST 4 bills ₹33.81 L, BRC per-currency totals, AA
+and EPCG tables, CBAM 5 EU consignments in scope, CA Dashboard with one
+temporarily inserted ca_relationships row showing the client. Failure path:
+SELECT revoked from authenticated on igst_claims, brc_firc_records,
+aa_licenses, epcg_licenses, ca_relationships, shipments -> every view (and
+the EPCG tab) showed its error, no empty state, no spinner; then
+ca_relationships re-granted with shipments still revoked -> CA error, no
+summary bar. Grants restored and checked identical; the inserted row
+deleted; views re-checked normal. The local account now has a local-only
+password set via SQL (not recorded here). NOT clicked: the "no company"
+state (unit-tested only).
+Seen, NOT fixed (report only):
+- CA "Add client" said "No ComplianceOS account found" for an existing
+  local account (xss-eu-docs@example.test): the by-email user_profiles
+  lookup likely cannot see another company's profile under RLS. Unchanged
+  code; not investigated.
+- Settings: /rest/v1/api_keys returns 400 and companies
+  whatsapp_number/whatsapp_alerts returns 403 on the local stack.
+- IGST/BRC/Licence save and delete still ignore write errors.
+
 ## RoDTEP legal facts checked 28 Sept 2026 — UNCONFIRMED unless marked primary
 - Scheme end: no extension past 30 Sept 2026 found. Notification 74/2025-26
   (31 Mar 2026) extended to 30 Sept 2026 "at rates and value caps as

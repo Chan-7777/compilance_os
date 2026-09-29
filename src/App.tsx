@@ -827,6 +827,7 @@ function App() {
             hsCode={activeHsCode}
             riskResults={riskResults as Array<RiskResult & { country: CountryCode }>}
             companyProfile={companyProfile}
+            companyId={auth.profile?.company_id ?? null}
           />
         )
       case 'checklist':
@@ -932,13 +933,13 @@ function App() {
           />
         )
       case 'ca-dashboard':
-        return gate('CA Dashboard') ?? <CADashboard />
+        return gate('CA Dashboard') ?? <CADashboard companyId={auth.profile?.company_id ?? null} />
       case 'igst-tracker':
-        return gate('IGST Refund Tracker') ?? <IGSTTracker />
+        return gate('IGST Refund Tracker') ?? <IGSTTracker companyId={auth.profile?.company_id ?? null} />
       case 'brc-firc':
-        return gate('BRC / FIRC Tracker') ?? <BRCFIRCTracker />
+        return gate('BRC / FIRC Tracker') ?? <BRCFIRCTracker companyId={auth.profile?.company_id ?? null} />
       case 'license-tracker':
-        return gate('AA & EPCG License Tracker') ?? <LicenseTracker />
+        return gate('AA & EPCG License Tracker') ?? <LicenseTracker companyId={auth.profile?.company_id ?? null} />
       case 'contract-review':
         return gate('Contract Review') ?? (
           <ContractReview
