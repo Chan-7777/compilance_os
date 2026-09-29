@@ -106,8 +106,8 @@ describe('CADashboard: link status', () => {
     expect(within(active).getByText('Client One Pvt Ltd')).toBeInTheDocument()
     expect(within(active).getByText(/unclaimed rodtep/i)).toBeInTheDocument()
 
-    expect(within(screen.getByTestId('ca-link-r')).getByText(/declined/i)).toBeInTheDocument()
-    expect(within(screen.getByTestId('ca-link-v')).getByText(/revoked/i)).toBeInTheDocument()
+    expect(within(screen.getByTestId('ca-link-r')).getByText('Declined')).toBeInTheDocument()
+    expect(within(screen.getByTestId('ca-link-v')).getByText('Revoked')).toBeInTheDocument()
 
     // Only the accepted client counts as a client in the summary.
     expect(screen.getByText('Clients').nextSibling).toHaveTextContent('1')

@@ -19,7 +19,7 @@ vi.mock('@/lib/supabase', () => ({
 }))
 
 vi.mock('@/lib/api', () => ({
-  fetchNotificationSettings: () => Promise.resolve(null),
+  fetchNotificationSettings: () => Promise.resolve({ whatsapp_number: null, whatsapp_alerts: false }),
   updateNotificationSettings: vi.fn(),
   sendWhatsAppAlert: vi.fn(),
 }))
