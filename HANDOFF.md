@@ -775,7 +775,7 @@ tested). Fixing needs a consent toggle, a template, and the shared RoDTEP
 calc — a feature, not a fix. Recommend deleting the function dir and its
 config.toml block (git keeps history); owner to decide.
 
-## Run 3c (29 Sept 2026): CA-link consent — MIGRATION + razorpay-create-link LIVE; frontend PENDING
+## Run 3c (29 Sept 2026): CA-link consent — LIVE (migration, razorpay-create-link v3, frontend)
 Branch run3c-ca-consent (tests 431c4d8, migration d1e60b2, razorpay 3246c42,
 UI 1ba8ffa), merged into recover-untracked-edge-functions at 5717f1e. NOT pushed.
 Owner decisions: only client owner/admin accepts; 30-day cool-down after
@@ -826,10 +826,28 @@ re-downloaded index.ts and _shared/callback-url.ts byte-identical to repo
 (CRLF-normalised). NOT exercised live (needs a signed-in JWT). Vercel
 previews and localhost now get 400 from checkout. company_id still in
 notes (see docs/ca-consent-design.md; payment_attempts proposal not done).
-BETWEEN RELEASES: the live frontend (index-DQ1F3ftD.js) still reads
-ca_relationships directly, so its CA Dashboard shows "Could not load your
-clients" until the new frontend ships (0 links in production; no data at
-stake).
+Between the migration and the frontend release the old frontend's CA
+Dashboard showed "Could not load your clients" (it read the table
+directly; 0 links, no data at stake). Closed by the frontend release.
+FRONTEND LIVE 29 Sept (owner approved): 16ac453 via `vercel --prod` from a
+CLEAN `git archive HEAD` export (+ .env.local, .vercel), deployment
+compilance-60yj9c2ti-chandans-projects-8e0b4ca0.vercel.app. Export: npm ci,
+build clean, full vitest 52 files / 1144 tests passing; bundle has the
+production project ref, no localhost. www and apex both serve
+index-Dkmr2F61.js, sha256 ba9eea59... identical to the export's build (was
+index-DQ1F3ftD.js). live-state.mjs run after.
+Signed in on production as Meridian (owner signed in; isolated Chrome
+context run3c-verify, READ ONLY, no request sent): CA Dashboard shows the
+Request access form (no paused notice), "No clients linked yet", no
+alert; Settings has the Accountant access tab ("No accountant has
+access..."), no badge; list_ca_links and list_incoming_ca_links 200; no
+console errors. The two-company accept/revoke flow was tested on the
+LOCAL stack only (above) — not in production.
+Not done / open: CA-side viewers still see Request access and Remove but
+the functions refuse them (they get the alert); a request to an email
+that reaches nobody stays "Awaiting approval" until the CA removes it;
+payment_attempts (no company_id in Razorpay notes) not built;
+TRUNCATE/REFERENCES/TRIGGER grants on other tables unchanged.
 
 ## SECURITY: CA linking — CONTAINED (Run 3b, 29 Sept 2026), consent flow NOT built
 MIGRATION LIVE 29 Sept (owner approved): 20260929000001_ca_relationships_contain
@@ -1109,9 +1127,8 @@ that company's demo rows and rebuilds them.
 ## Also outstanding
 - (Run 3) IGST/BRC forms now link a shipment. 1 BRC row stays unlinked
   by owner decision.
-- SECURITY: CA linking CONTAINED in Run 3b (INSERT/UPDATE revoked, Add
-  client paused). Consent flow designed, not built. Production audit:
-  0 CA links (owner ran it 29 Sept).
+- SECURITY: CA linking — consent flow LIVE in Run 3c (table private,
+  RPC-only, accepted-only reads). Production audit before it: 0 CA links.
 - Hide GSP/REX where India's preferences are suspended.
 - recovery-digest: DELETED in Run 3 (never deployed).
 - api_keys table still exists in production with no code using it; drop it
