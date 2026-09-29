@@ -686,9 +686,13 @@ Listed, NOT fixed (report only):
   was not read. The repo also disagrees with itself on 60's effective date
   (seed_regulatory_alerts "from 1 Apr 2026" vs rodtep-report "Feb 2026").
 
-## RoDTEP rate table unhalved — CODE DONE on fix/rodtep-rates, NOT LIVE (29 Sept 2026)
-Supersedes "RATE TABLE (not changed, owner to decide)" above. Nothing deployed,
-no production write yet.
+## RoDTEP rate table unhalved — RATES LIVE, frontend NOT deployed (29 Sept 2026)
+Supersedes "RATE TABLE (not changed, owner to decide)" above.
+PRODUCTION WRITE DONE 29 Sept (owner approved, owner ran it in the SQL editor):
+rodtep_rates upserted from scripts/data/rodtep_rates_extracted.json (same rows
+as seed_rodtep.mjs --apply; never deletes). Verified read-only after with the
+test login: 10,517 rows (was 10,501), every rate equal to the file. Do not
+repeat. Shipments still hold their old cached 0.45 (step 2 below).
 PRIMARY (DGFT scans read 29 Sept; PDFs of 60, its corrigendum and 4R are in docs/):
 - 60/2025-26 (23 Feb 2026): "with immediate effect" every Appendix 4R AND 4RE
   rate limited to 50%, and 50% of value caps. Corrigendum 24 Feb: not for
@@ -737,8 +741,7 @@ Nothing records whether shipments.rodtep_rate was typed by hand
 RELEASE ORDER: rates first, then frontend. The frontend against the halved
 table would halve window rows twice and call halved rates unhalved.
 Pending owner approval (production writes / releases):
-1. SUPABASE_SERVICE_ROLE_KEY=... node scripts/seed_rodtep.mjs [--apply]
-   (dry run by default; upsert, never deletes; prints before/after).
+1. DONE 29 Sept (see top of this section).
 2. Shipment rodtep_rate recompute: undecided. Never overwrite a hand-entered
    rate; backfill still only fills NULLs.
 3. vercel --prod of this branch after 1.
