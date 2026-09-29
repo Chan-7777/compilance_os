@@ -686,8 +686,18 @@ Listed, NOT fixed (report only):
   was not read. The repo also disagrees with itself on 60's effective date
   (seed_regulatory_alerts "from 1 Apr 2026" vs rodtep-report "Feb 2026").
 
-## RoDTEP rate table unhalved — RATES LIVE, frontend NOT deployed (29 Sept 2026)
+## RoDTEP rate table unhalved — DONE and LIVE (29 Sept 2026)
 Supersedes "RATE TABLE (not changed, owner to decide)" above.
+FRONTEND LIVE 29 Sept (owner ran it): 2713b82 via `vercel --prod` from a CLEAN
+`git archive HEAD` export, aliased to www and apex. Live index-CTeCXOf7.js is
+byte-identical to the local build of 2713b82 and has the new Notification 60
+wording. Before it, live was index-DDCEQq1C.js (f8f532b); the only frontend
+diff f8f532b..2713b82 is this fix. Not pushed; main not touched.
+SHIPMENTS UPDATED 29 Sept (owner ran it in the SQL editor): Meridian's 6
+shipments with a rate, 0.45 -> 0.9, guarded on hs 73043111 / exact / 0.45 /
+outside the window. Verified read-only after: all 6 at 0.9; open Rs 1,62,792,
+filing-ready Rs 1,35,028 across 3 (same rule as the app). No other company
+had a cached rate (owner's SQL editor count). Do not repeat.
 PRODUCTION WRITE DONE 29 Sept (owner approved, owner ran it in the SQL editor):
 rodtep_rates upserted from scripts/data/rodtep_rates_extracted.json (same rows
 as seed_rodtep.mjs --apply; never deletes). Verified read-only after with the
@@ -740,11 +750,10 @@ Nothing records whether shipments.rodtep_rate was typed by hand
 (rodtep_match_type is exact/prefix/default; no app path writes a typed rate).
 RELEASE ORDER: rates first, then frontend. The frontend against the halved
 table would halve window rows twice and call halved rates unhalved.
-Pending owner approval (production writes / releases):
+Releases (owner approved all 29 Sept; 4 and 5 still to run):
 1. DONE 29 Sept (see top of this section).
-2. Shipment rodtep_rate recompute: undecided. Never overwrite a hand-entered
-   rate; backfill still only fills NULLs.
-3. vercel --prod of this branch after 1.
+2. DONE 29 Sept (see top of this section).
+3. DONE 29 Sept (see top of this section).
 4. compliance-ai redeploy (prompt edited in repo only).
 5. Re-run seed_regulatory_alerts.mjs (production alert row still says
    "from 1 Apr 2026").
