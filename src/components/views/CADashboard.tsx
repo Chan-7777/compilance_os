@@ -24,7 +24,7 @@ interface ClientSummary {
   lastActivity: string | null
 }
 
-export function CADashboard() {
+export function CADashboard({ companyId }: { companyId: string | null }) {
   const [clients, setClients] = useState<ClientSummary[]>([])
   const [loading, setLoading] = useState(true)
   const [addEmail, setAddEmail] = useState('')
@@ -32,16 +32,25 @@ export function CADashboard() {
   const [addLoading, setAddLoading] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
   const [addSuccess, setAddSuccess] = useState(false)
-  const [myCompanyId, setMyCompanyId] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  // A failed read shows an error, never "No clients linked yet" or ₹0
+  // unclaimed for a client whose shipments could not be read.
+  const loadFailed = useCallback(() => {
+    setLoadError('Could not load your clients. Reload the page to try again.')
+    setLoading(false)
+  }, [])
 
   const loadClients = useCallback(async (caCompanyId: string) => {
+    setLoadError(null)
     // Fetch all linked client companies
-    const { data: rels } = await supabase
+    const { data: rels, error: relsError } = await supabase
       .from('ca_relationships')
       .select('id, client_company_id, client_label')
       .eq('ca_company_id', caCompanyId)
+    if (relsError || !rels) { loadFailed(); return }
 
-    if (!rels || rels.length === 0) {
+    if (rels.length === 0) {
       setClients([])
       setLoading(false)
       return
@@ -50,17 +59,19 @@ export function CADashboard() {
     const clientIds = rels.map((r: { client_company_id: string }) => r.client_company_id)
 
     // Fetch company names + plan
-    const { data: companies } = await supabase
+    const { data: companies, error: companiesError } = await supabase
       .from('companies')
       .select('id, name, plan')
       .in('id', clientIds)
+    if (companiesError || !companies) { loadFailed(); return }
 
     // Fetch unclaimed RoDTEP per client
-    const { data: rodtepData } = await supabase
+    const { data: rodtepData, error: rodtepError } = await supabase
       .from('shipments')
       .select('id, company_id, hs_code, shipping_bill_no, rodtep_rate, rodtep_match_type, shipment_value, value_currency, rodtep_claimed, rodtep_claim_status, status, date')
       .in('company_id', clientIds)
       .not('hs_code', 'is', null)
+    if (rodtepError || !rodtepData) { loadFailed(); return }
 
     // Client shipments with an issued commercial invoice are valued per line.
     const lineFigures = await fetchShipmentLineFigures(
@@ -101,28 +112,14 @@ export function CADashboard() {
 
     setClients(summaries)
     setLoading(false)
-  }, [])
+  }, [loadFailed])
 
   useEffect(() => {
-    async function init() {
-      const { data: { user } } = await supabase.auth.getUser()
-      if (!user) { setLoading(false); return }
-
-      const { data: profile } = await supabase
-        .from('user_profiles')
-        .select('company_id')
-        .eq('id', user.id)
-        .single()
-
-      if (!profile) { setLoading(false); return }
-      setMyCompanyId(profile.company_id)
-      await loadClients(profile.company_id)
-    }
-    init()
-  }, [loadClients])
+    if (companyId) loadClients(companyId)
+  }, [companyId, loadClients])
 
   async function handleAddClient() {
-    if (!addEmail.trim() || !myCompanyId) return
+    if (!addEmail.trim() || !companyId) return
     setAddLoading(true)
     setAddError(null)
     setAddSuccess(false)
@@ -142,7 +139,7 @@ export function CADashboard() {
 
     const clientCompanyId = users[0].company_id
 
-    if (clientCompanyId === myCompanyId) {
+    if (clientCompanyId === companyId) {
       setAddError("You can't add your own company as a client.")
       setAddLoading(false)
       return
@@ -151,7 +148,7 @@ export function CADashboard() {
     const { error } = await supabase
       .from('ca_relationships')
       .insert({
-        ca_company_id: myCompanyId,
+        ca_company_id: companyId,
         client_company_id: clientCompanyId,
         client_label: addLabel.trim() || null,
       })
@@ -169,7 +166,7 @@ export function CADashboard() {
     setAddSuccess(true)
     setAddEmail('')
     setAddLabel('')
-    await loadClients(myCompanyId)
+    await loadClients(companyId)
     setAddLoading(false)
   }
 
@@ -187,6 +184,17 @@ export function CADashboard() {
 
   const totalUnclaimed = clients.reduce((s, c) => s + c.unclaimedRodtep, 0)
 
+  if (!companyId) {
+    return (
+      <div style={{ padding: spacing.lg, maxWidth: 900 }}>
+        <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: 0, marginBottom: spacing.md, color: colors.text }}>
+          CA Dashboard
+        </h2>
+        <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>Sign in and complete your company profile to see your clients.</div>
+      </div>
+    )
+  }
+
   return (
     <div style={{ padding: spacing.lg, maxWidth: 900 }}>
       {/* Header */}
@@ -200,7 +208,7 @@ export function CADashboard() {
       </div>
 
       {/* Summary bar */}
-      {clients.length > 0 && (
+      {clients.length > 0 && !loadError && (
         <div style={{
           display: 'flex', gap: spacing.md, flexWrap: 'wrap' as const,
           marginBottom: spacing.xl,
@@ -288,7 +296,9 @@ export function CADashboard() {
       </div>
 
       {/* Client cards */}
-      {loading ? (
+      {loadError ? (
+        <div role="alert" style={{ color: colors.status.error, fontSize: '0.875rem' }}>{loadError}</div>
+      ) : loading ? (
         <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>Loading clients…</div>
       ) : clients.length === 0 ? (
         <div style={{

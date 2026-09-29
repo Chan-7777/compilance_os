@@ -22,9 +22,11 @@ export interface RiskAnalysisProps {
   hsCode?: string | null
   riskResults: Array<RiskResult & { country: CountryCode }>
   companyProfile?: CompanyProfile
+  /** From App's profile; passed straight to CBAMReadiness. */
+  companyId?: string | null
 }
 
-export function RiskAnalysis({ selectedProduct, riskResults, companyProfile, hsCode = null }: RiskAnalysisProps) {
+export function RiskAnalysis({ selectedProduct, riskResults, companyProfile, hsCode = null, companyId = null }: RiskAnalysisProps) {
   const isMobile = useMobile()
   const [emissions, setEmissions] = useState<null | { error?: string; formatted?: string; source?: string; year?: number | null; region?: string | null; activity_id?: string; factor_kind?: 'cbam_default' | 'generic'; factor_name?: string | null; cn_code?: string | null }>(null)
   const [isEstimating, setIsEstimating] = useState(false)
@@ -327,7 +329,7 @@ export function RiskAnalysis({ selectedProduct, riskResults, companyProfile, hsC
             Carbon border rules for your {productLabel.toLowerCase()} exports. The EU charges from 2026, and the UK from January 2027.
           </p>
 
-          <CBAMReadiness product={productLabel} companyProfile={companyProfile}>
+          <CBAMReadiness product={productLabel} companyProfile={companyProfile} companyId={companyId}>
             <div style={{
               marginTop: spacing.xl,
               padding: spacing.xl,

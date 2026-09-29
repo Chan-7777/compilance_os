@@ -27,7 +27,7 @@ interface ScopedShipment {
 // same heuristic runGateCheck already uses (₹150/kg for industrial goods).
 const INR_PER_KG = 150
 
-export function CBAMReadiness({ product, companyProfile, children }: { product: string; companyProfile?: CompanyProfile; children?: React.ReactNode }) {
+export function CBAMReadiness({ product, companyProfile, companyId, children }: { product: string; companyProfile?: CompanyProfile; companyId?: string | null; children?: React.ReactNode }) {
   const [vendorName, setVendorName] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
   const [isSending, setIsSending] = useState(false)
@@ -38,33 +38,37 @@ export function CBAMReadiness({ product, companyProfile, children }: { product: 
   const [loading, setLoading] = useState(true)
   const [quarter, setQuarter] = useState<string>('')
   const [generating, setGenerating] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
+  // The company comes from App's profile. A failed load shows an error, never
+  // "No shipments with HS codes yet": that would tell an exporter with EU
+  // consignments that nothing needs a declaration.
   useEffect(() => {
-    async function load() {
+    if (!companyId) return
+    async function load(cid: string) {
+      setLoading(true)
+      setLoadError(null)
       try {
-        const { data: { user } } = await supabase.auth.getUser()
-        if (!user) return
-        const { data: profile } = await supabase.from('user_profiles').select('company_id').eq('id', user.id).single()
-        if (!profile) return
-        const { data } = await supabase
+        const { data, error } = await supabase
           .from('shipments')
           .select('id, name, hs_code, country, date, shipping_bill_no, shipment_value, value_currency, product')
-          .eq('company_id', profile.company_id)
+          .eq('company_id', cid)
           .not('hs_code', 'is', null)
           .order('date', { ascending: false })
           .limit(500)
-        const scoped: ScopedShipment[] = (data ?? []).map((s: any) => ({ ...s, sector: getCBAMSector(s.hs_code) }))
+        if (error || !data) throw error ?? new Error('no data')
+        const scoped: ScopedShipment[] = data.map((s: any) => ({ ...s, sector: getCBAMSector(s.hs_code) }))
         setRows(scoped)
         const quarters = [...new Set(scoped.filter(s => s.sector && s.country === 'EU').map(s => quarterOf(s.date)))]
         if (quarters.length) setQuarter(quarters[0])
       } catch {
-        // Not signed in / Supabase disabled — render the empty state
+        setLoadError('Could not load your shipments. Reload the page to try again.')
       } finally {
         setLoading(false)
       }
     }
-    load()
-  }, [])
+    load(companyId)
+  }, [companyId])
 
   const euRows = rows.filter(r => r.country === 'EU')
   const inScope = euRows.filter(r => r.sector)
@@ -153,7 +157,11 @@ export function CBAMReadiness({ product, companyProfile, children }: { product: 
           )}
         </div>
 
-        {loading ? (
+        {!companyId ? (
+          <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>Sign in and complete your company profile to check your shipments.</div>
+        ) : loadError ? (
+          <div role="alert" style={{ color: colors.status.error, fontSize: '0.875rem' }}>{loadError}</div>
+        ) : loading ? (
           <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>Classifying your HS codes…</div>
         ) : rows.length === 0 ? (
           <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>No shipments with HS codes yet. Import your shipping bills from the RoDTEP Recovery page and this will populate automatically.</div>

@@ -66,8 +66,7 @@ const BLANK_FORM = {
   notes: '',
 }
 
-export function IGSTTracker() {
-  const [companyId, setCompanyId] = useState<string | null>(null)
+export function IGSTTracker({ companyId }: { companyId: string | null }) {
   const [claims, setClaims]       = useState<IGSTClaim[]>([])
   const [loading, setLoading]     = useState(true)
   const [showForm, setShowForm]   = useState(false)
@@ -75,24 +74,20 @@ export function IGSTTracker() {
   const [form, setForm]           = useState(BLANK_FORM)
   const [editId, setEditId]       = useState<string | null>(null)
   const [error, setError]         = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
-  // Resolve company ID
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return
-      supabase.from('user_profiles').select('company_id').eq('id', user.id).single()
-        .then(({ data }) => { if (data?.company_id) setCompanyId(data.company_id) })
-    })
-  }, [])
-
+  // The company comes from App's profile. A failed load shows an error, never
+  // "No IGST claims yet" (or, as before, "Loading claims…" forever).
   const loadClaims = useCallback(async (cid: string) => {
     setLoading(true)
-    const { data } = await supabase
+    setLoadError(null)
+    const { data, error } = await supabase
       .from('igst_claims')
       .select('*')
       .eq('company_id', cid)
       .order('shipping_bill_date', { ascending: false })
-    setClaims((data ?? []) as IGSTClaim[])
+    if (error || !data) setLoadError('Could not load your IGST claims. Reload the page to try again.')
+    else setClaims(data as IGSTClaim[])
     setLoading(false)
   }, [])
 
@@ -185,6 +180,19 @@ export function IGSTTracker() {
   const labelStyle: React.CSSProperties = {
     display: 'block', fontSize: fontSize.xs, fontWeight: fontWeight.medium,
     color: colors.textMuted, marginBottom: '4px',
+  }
+
+  if (!companyId || loadError) {
+    return (
+      <div style={{ padding: spacing.lg, maxWidth: '1100px', margin: '0 auto' }}>
+        <h1 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: `0 0 ${spacing.lg}` }}>
+          IGST Refund Tracker
+        </h1>
+        {loadError
+          ? <div role="alert" style={{ ...card, color: colors.status.error, fontSize: fontSize.sm }}>{loadError}</div>
+          : <div style={{ ...card, color: colors.textMuted, fontSize: fontSize.sm }}>Sign in and complete your company profile to track IGST refunds.</div>}
+      </div>
+    )
   }
 
   return (

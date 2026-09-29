@@ -86,8 +86,7 @@ const BLANK_FORM = {
   notes: '',
 }
 
-export function BRCFIRCTracker() {
-  const [companyId, setCompanyId]   = useState<string | null>(null)
+export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
   const [records, setRecords]       = useState<BRCRecord[]>([])
   const [loading, setLoading]       = useState(true)
   const [showForm, setShowForm]     = useState(false)
@@ -95,23 +94,24 @@ export function BRCFIRCTracker() {
   const [form, setForm]             = useState(BLANK_FORM)
   const [editId, setEditId]         = useState<string | null>(null)
   const [error, setError]           = useState<string | null>(null)
+  const [loadError, setLoadError]   = useState<string | null>(null)
 
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (!user) return
-      supabase.from('user_profiles').select('company_id').eq('id', user.id).single()
-        .then(({ data }) => { if (data?.company_id) setCompanyId(data.company_id) })
-    })
-  }, [])
-
+  // The company comes from App's profile. A failed load shows an error, never
+  // "No BRC / FIRC records yet" and zero totals.
   const loadRecords = useCallback(async (cid: string) => {
     setLoading(true)
-    const { data } = await supabase
+    setLoadError(null)
+    const { data, error } = await supabase
       .from('brc_firc_records')
       .select('*')
       .eq('company_id', cid)
       .order('invoice_date', { ascending: false })
-    const rows = (data ?? []) as BRCRecord[]
+    if (error || !data) {
+      setLoadError('Could not load your BRC / FIRC records. Reload the page to try again.')
+      setLoading(false)
+      return
+    }
+    const rows = data as BRCRecord[]
     // Auto-flag overdue records in local state (without writing back)
     const withOverdue = rows.map(r => ({
       ...r,
@@ -212,6 +212,19 @@ export function BRCFIRCTracker() {
   const labelStyle: React.CSSProperties = {
     display: 'block', fontSize: fontSize.xs, fontWeight: fontWeight.medium,
     color: colors.textMuted, marginBottom: '4px',
+  }
+
+  if (!companyId || loadError) {
+    return (
+      <div style={{ padding: spacing.lg, maxWidth: '1100px', margin: '0 auto' }}>
+        <h1 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: `0 0 ${spacing.lg}` }}>
+          BRC / FIRC Tracker
+        </h1>
+        {loadError
+          ? <div role="alert" style={{ ...card, color: colors.status.error, fontSize: fontSize.sm }}>{loadError}</div>
+          : <div style={{ ...card, color: colors.textMuted, fontSize: fontSize.sm }}>Sign in and complete your company profile to track bank realisation.</div>}
+      </div>
+    )
   }
 
   return (
