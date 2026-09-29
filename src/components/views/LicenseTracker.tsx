@@ -122,6 +122,9 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
   // load shows an error, never "No AA/EPCG licenses yet" and zero counts.
   const [aaLoadError, setAALoadError]     = useState<string | null>(null)
   const [epcgLoadError, setEPCGLoadError] = useState<string | null>(null)
+  // Failed deletes, one per tab; the row stays.
+  const [aaDeleteError, setAADeleteError]     = useState<string | null>(null)
+  const [epcgDeleteError, setEPCGDeleteError] = useState<string | null>(null)
 
   const loadAA = useCallback(async (cid: string) => {
     setAALoading(true)
@@ -166,9 +169,13 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       status: aaForm.status,
       notes: aaForm.notes.trim() || null,
     }
-    if (aaEditId) { await supabase.from('aa_licenses').update(payload).eq('id', aaEditId) }
-    else          { await supabase.from('aa_licenses').insert(payload) }
-    setAASaving(false); setShowAAForm(false); setAAEditId(null); setAAForm(BLANK_AA)
+    // A failed write keeps the form open with what was typed.
+    const { error: writeError } = aaEditId
+      ? await supabase.from('aa_licenses').update(payload).eq('id', aaEditId)
+      : await supabase.from('aa_licenses').insert(payload)
+    setAASaving(false)
+    if (writeError) { setAAError('Could not save this license. Nothing was changed; try again.'); return }
+    setShowAAForm(false); setAAEditId(null); setAAForm(BLANK_AA)
     loadAA(companyId)
   }
 
@@ -190,7 +197,9 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
 
   const handleDeleteAA = async (id: string) => {
     if (!companyId || !window.confirm('Delete this AA license?')) return
-    await supabase.from('aa_licenses').delete().eq('id', id)
+    setAADeleteError(null)
+    const { error: writeError } = await supabase.from('aa_licenses').delete().eq('id', id)
+    if (writeError) { setAADeleteError('Could not delete this license. It is still saved; try again.'); return }
     loadAA(companyId)
   }
 
@@ -216,9 +225,13 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       status: epcgForm.status,
       notes: epcgForm.notes.trim() || null,
     }
-    if (epcgEditId) { await supabase.from('epcg_licenses').update(payload).eq('id', epcgEditId) }
-    else            { await supabase.from('epcg_licenses').insert(payload) }
-    setEPCGSaving(false); setShowEPCGForm(false); setEPCGEditId(null); setEPCGForm(BLANK_EPCG)
+    // A failed write keeps the form open with what was typed.
+    const { error: writeError } = epcgEditId
+      ? await supabase.from('epcg_licenses').update(payload).eq('id', epcgEditId)
+      : await supabase.from('epcg_licenses').insert(payload)
+    setEPCGSaving(false)
+    if (writeError) { setEPCGError('Could not save this license. Nothing was changed; try again.'); return }
+    setShowEPCGForm(false); setEPCGEditId(null); setEPCGForm(BLANK_EPCG)
     loadEPCG(companyId)
   }
 
@@ -239,7 +252,9 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
 
   const handleDeleteEPCG = async (id: string) => {
     if (!companyId || !window.confirm('Delete this EPCG license?')) return
-    await supabase.from('epcg_licenses').delete().eq('id', id)
+    setEPCGDeleteError(null)
+    const { error: writeError } = await supabase.from('epcg_licenses').delete().eq('id', id)
+    if (writeError) { setEPCGDeleteError('Could not delete this license. It is still saved; try again.'); return }
     loadEPCG(companyId)
   }
 
@@ -339,7 +354,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
               <h3 style={{ fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.text, margin: `0 0 ${spacing.md}` }}>
                 {aaEditId ? 'Edit AA License' : 'Add Advance Authorization License'}
               </h3>
-              {aaError && <div style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{aaError}</div>}
+              {aaError && <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{aaError}</div>}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md }}>
                 <div><label style={labelStyle}>License No *</label><input style={inputStyle} placeholder="AA/XXXXXXXXXX/XXXXXX" value={aaForm.license_no} onChange={e => setAAForm(f => ({ ...f, license_no: e.target.value }))} /></div>
                 <div><label style={labelStyle}>Issue Date *</label><input type="date" style={inputStyle} value={aaForm.issue_date} onChange={e => setAAForm(f => ({ ...f, issue_date: e.target.value }))} /></div>
@@ -365,6 +380,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
           )}
 
           {/* AA Table */}
+          {aaDeleteError && <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{aaDeleteError}</div>}
           <div style={{ ...card, overflow: 'hidden' }}>
             {aaLoading ? (
               <div style={{ padding: spacing.xl, textAlign: 'center', color: colors.textMuted, fontSize: fontSize.sm }}>Loading licenses…</div>
@@ -467,7 +483,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
               <h3 style={{ fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.text, margin: `0 0 ${spacing.md}` }}>
                 {epcgEditId ? 'Edit EPCG License' : 'Add EPCG License'}
               </h3>
-              {epcgError && <div style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{epcgError}</div>}
+              {epcgError && <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{epcgError}</div>}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md }}>
                 <div><label style={labelStyle}>License No *</label><input style={inputStyle} placeholder="EPCG/XXXXXXXXXX" value={epcgForm.license_no} onChange={e => setEPCGForm(f => ({ ...f, license_no: e.target.value }))} /></div>
                 <div><label style={labelStyle}>Issue Date *</label><input type="date" style={inputStyle} value={epcgForm.issue_date} onChange={e => setEPCGForm(f => ({ ...f, issue_date: e.target.value }))} /></div>
@@ -502,6 +518,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
           )}
 
           {/* EPCG Table */}
+          {epcgDeleteError && <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{epcgDeleteError}</div>}
           <div style={{ ...card, overflow: 'hidden' }}>
             {epcgLoading ? (
               <div style={{ padding: spacing.xl, textAlign: 'center', color: colors.textMuted, fontSize: fontSize.sm }}>Loading licenses…</div>
