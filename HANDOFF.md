@@ -802,7 +802,9 @@ email field, no Add client button, no alert, no console errors.
 Audit SQL for the OWNER (not run by the assistant with any key):
 scripts/sql/audit_ca_relationships.sql lists every link with both
 company names and added_at (the table has no created_at). Result:
-PENDING — owner to run and record here.
+owner ran it 29 Sept in the production SQL editor (project main,
+PRODUCTION; runs as postgres, so RLS does not hide rows): 0 rows. No CA
+link has ever existed in production; the hole was never used.
 Still open: TRUNCATE/REFERENCES/TRIGGER remain granted to anon and
 authenticated on every table (Supabase default; PostgREST cannot issue
 them). The remove (✕) handler ignores errors and 0-row deletes. Consent
@@ -1052,8 +1054,8 @@ that company's demo rows and rebuilds them.
 - (Run 3) IGST/BRC forms now link a shipment. 1 BRC row stays unlinked
   by owner decision.
 - SECURITY: CA linking CONTAINED in Run 3b (INSERT/UPDATE revoked, Add
-  client paused). Consent flow designed, not built. Owner to run
-  scripts/sql/audit_ca_relationships.sql in production.
+  client paused). Consent flow designed, not built. Production audit:
+  0 CA links (owner ran it 29 Sept).
 - Hide GSP/REX where India's preferences are suspended.
 - recovery-digest: DELETED in Run 3 (never deployed).
 - api_keys table still exists in production with no code using it; drop it
