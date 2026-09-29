@@ -663,10 +663,14 @@ compilance-iwbq2q7y8-chandans-projects-8e0b4ca0.vercel.app. Export: npm ci,
 build clean, full vitest 46 files / 1072 tests passing. www and apex both
 serve index-pr6zKjlA.js, byte-identical to the export's build (was
 index-CTeCXOf7.js, 2713b82). live-state.mjs run after; compliance-ai STALE
-(release 4 below). NOT verified signed in: Meridian RoDTEP open Rs 1,62,792
-and the IGST, BRC/FIRC, Licences, CBAM, CA Dashboard views were not clicked
-through on production (the assistant's sign-in was blocked by its permission
-classifier). Owner to check, or grant permission for it. Not pushed.
+(release 4 below). Verified signed in on production 29 Sept (owner signed
+in; assistant read the pages): RoDTEP open 48,239 + 50,123 + 36,666 +
+27,764 = Rs 1,62,792 across 4 (shown "Rs 1.63 L"), filing-ready Rs 1,35,028
+across 3, all at 0.9%. IGST (4 bills, Rs 33.81 L), BRC/FIRC (per-currency
+totals, 5 invoices), AA and EPCG tabs, CBAM in Risk Score (5 EU
+consignments in scope) all loaded; CA Dashboard "No clients linked yet"
+(Meridian has no ca_relationships row). No role="alert", no spinner, no
+console errors. Not pushed.
 Frontend only. Closes the "IGST, BRC, Licences, CBAM, CA Dashboard still
 resolve the company with getUser()" item listed under the money section.
 Same pattern as RoDTEPCalculator: App passes auth.profile.company_id; the
