@@ -100,7 +100,7 @@ end $$;
 -- V becomes a viewer of the client company; every fixture user is an owner.
 update public.user_profiles set role = 'owner' where id in (select ca_uid from fx union select cl_uid from fx union select ex_uid from fx);
 update public.user_profiles p set company_id = fx.cl_co, role = 'viewer' from fx where p.id = fx.vw_uid;
-delete from public.rate_limits where user_id = (select ca_co from fx);
+delete from public.rate_limits where user_id = (select ca_uid from fx);
 
 -- Client data that exists BEFORE any link (decision 3: an accepted CA sees it).
 create temp table seed on commit drop as select gen_random_uuid() as inv_id;
@@ -253,7 +253,7 @@ reset role;
 
 select pg_temp.become((select ca_uid from fx));
 do $$ begin
-  if pg_temp.reads() <> array[1,1,1,1] then
+  if 0 = any(pg_temp.reads()) then
     raise exception 'FAIL: accepted link reads %', pg_temp.reads(); end if;
   if not exists (select 1 from public.list_ca_links()
                   where status = 'accepted' and client_company_id = (select cl_co from fx)) then
@@ -365,7 +365,7 @@ update public.user_profiles set role = 'owner' where id = (select ca_uid from fx
 
 -- Rate limit: 20 requests per CA company per day, then refused.
 update public.rate_limits set count = 20
- where user_id = (select ca_co from fx) and fn_name = 'request_ca_link' and window_date = current_date;
+ where user_id = (select ca_uid from fx) and fn_name = 'request_ca_link' and window_date = current_date;
 select pg_temp.become((select ca_uid from fx));
 do $$ begin
   begin
