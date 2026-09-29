@@ -95,6 +95,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
   const [editId, setEditId]         = useState<string | null>(null)
   const [error, setError]           = useState<string | null>(null)
   const [loadError, setLoadError]   = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   // The company comes from App's profile. A failed load shows an error, never
   // "No BRC / FIRC records yet" and zero totals.
@@ -149,12 +150,15 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       status: form.status,
       notes: form.notes.trim() || null,
     }
-    if (editId) {
-      await supabase.from('brc_firc_records').update(payload).eq('id', editId)
-    } else {
-      await supabase.from('brc_firc_records').insert(payload)
-    }
+    // A failed write keeps the form open with what was typed.
+    const { error: writeError } = editId
+      ? await supabase.from('brc_firc_records').update(payload).eq('id', editId)
+      : await supabase.from('brc_firc_records').insert(payload)
     setSaving(false)
+    if (writeError) {
+      setError('Could not save this record. Nothing was changed; try again.')
+      return
+    }
     setShowForm(false)
     setEditId(null)
     setForm(BLANK_FORM)
@@ -184,7 +188,12 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
 
   const handleDelete = async (id: string) => {
     if (!companyId || !window.confirm('Delete this record?')) return
-    await supabase.from('brc_firc_records').delete().eq('id', id)
+    setDeleteError(null)
+    const { error: writeError } = await supabase.from('brc_firc_records').delete().eq('id', id)
+    if (writeError) {
+      setDeleteError('Could not delete this record. It is still saved; try again.')
+      return
+    }
     loadRecords(companyId)
   }
 
@@ -278,7 +287,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
             {editId ? 'Edit Record' : 'Add BRC / FIRC Record'}
           </h3>
           {error && (
-            <div style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>
+            <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>
               {error}
             </div>
           )}
@@ -368,6 +377,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       )}
 
       {/* Table */}
+      {deleteError && <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{deleteError}</div>}
       <div style={{ ...card, overflow: 'hidden' }}>
         {loading ? (
           <div style={{ padding: spacing.xl, textAlign: 'center', color: colors.textMuted, fontSize: fontSize.sm }}>Loading records…</div>

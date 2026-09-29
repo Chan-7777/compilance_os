@@ -75,6 +75,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
   const [editId, setEditId]       = useState<string | null>(null)
   const [error, setError]         = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   // The company comes from App's profile. A failed load shows an error, never
   // "No IGST claims yet" (or, as before, "Loading claims…" forever).
@@ -118,12 +119,15 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
       notes: form.notes.trim() || null,
       updated_at: new Date().toISOString(),
     }
-    if (editId) {
-      await supabase.from('igst_claims').update(payload).eq('id', editId)
-    } else {
-      await supabase.from('igst_claims').insert(payload)
-    }
+    // A failed write keeps the form open with what was typed.
+    const { error: writeError } = editId
+      ? await supabase.from('igst_claims').update(payload).eq('id', editId)
+      : await supabase.from('igst_claims').insert(payload)
     setSaving(false)
+    if (writeError) {
+      setError('Could not save this claim. Nothing was changed; try again.')
+      return
+    }
     setShowForm(false)
     setEditId(null)
     setForm(BLANK_FORM)
@@ -152,7 +156,12 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
   const handleDelete = async (id: string) => {
     if (!companyId) return
     if (!window.confirm('Delete this claim?')) return
-    await supabase.from('igst_claims').delete().eq('id', id)
+    setDeleteError(null)
+    const { error: writeError } = await supabase.from('igst_claims').delete().eq('id', id)
+    if (writeError) {
+      setDeleteError('Could not delete this claim. It is still saved; try again.')
+      return
+    }
     loadClaims(companyId)
   }
 
@@ -245,7 +254,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
             {editId ? 'Edit Claim' : 'Add IGST Claim'}
           </h3>
           {error && (
-            <div style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>
+            <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>
               {error}
             </div>
           )}
@@ -335,6 +344,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
       )}
 
       {/* Table */}
+      {deleteError && <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{deleteError}</div>}
       <div style={{ ...card, overflow: 'hidden' }}>
         {loading ? (
           <div style={{ padding: spacing.xl, textAlign: 'center', color: colors.textMuted, fontSize: fontSize.sm }}>Loading claims…</div>

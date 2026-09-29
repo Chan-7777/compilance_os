@@ -16,7 +16,7 @@ import {
 } from './shipment-lines'
 import { fetchLinkedInvoices } from './invoices'
 import { planShippingBillImport, type ImportAction, type ImportShipment, type ShippingBillRow } from './sb-import'
-import type { CountryCode, GateCheckResult, GateStatus, APIKeyInfo, Shipment, CompanyProfile, CompanySize } from '@/types'
+import type { CountryCode, GateCheckResult, GateStatus, Shipment, CompanyProfile, CompanySize } from '@/types'
 
 // ─── Local Helpers ────────────────────────────────────────────
 
@@ -1622,68 +1622,6 @@ export async function submitTReDSFinancing(financingData: {
     reference_id: string
     factoring_unit: unknown
   }
-}
-
-// ─── API Keys (Supabase-persisted) ───────────────────────────
-// Keys are stored in the api_keys table. Only the SHA-256 hash and
-// the first 12-character prefix are stored — the full key is shown
-// to the user once at creation time and never persisted in plaintext.
-
-async function sha256Hex(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
-  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('')
-}
-
-export async function fetchAPIKeys(): Promise<APIKeyInfo[]> {
-  const { data, error } = await supabase
-    .from('api_keys')
-    .select('id, name, key_prefix, created_at, last_used_at, rate_limit, permissions')
-    .is('revoked_at', null)
-    .order('created_at', { ascending: false })
-  if (error || !data) return []
-  return data as APIKeyInfo[]
-}
-
-export async function createAPIKey(name: string): Promise<{ key: string; id: string }> {
-  const bytes = new Uint8Array(24)
-  crypto.getRandomValues(bytes)
-  const key = `cos_${Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('').slice(0, 40)}`
-  const keyHash = await sha256Hex(key)
-  const keyPrefix = key.slice(0, 12)
-
-  const { data: userResp } = await supabase.auth.getUser()
-  if (!userResp.user) throw new Error('Not authenticated')
-
-  const { data: profile, error: profileErr } = await supabase
-    .from('user_profiles')
-    .select('company_id')
-    .eq('id', userResp.user.id)
-    .single()
-  if (profileErr || !profile) throw new Error('Company profile not found')
-
-  const { data, error } = await supabase
-    .from('api_keys')
-    .insert({
-      company_id: profile.company_id,
-      name,
-      key_hash: keyHash,
-      key_prefix: keyPrefix,
-      permissions: ['read'],
-      rate_limit: 1000,
-    })
-    .select('id')
-    .single()
-  if (error || !data) throw new Error(error?.message ?? 'Failed to create API key')
-
-  return { key, id: data.id }
-}
-
-export async function revokeAPIKey(id: string): Promise<void> {
-  const { error } = await supabase
-    .from('api_keys')
-    .update({ revoked_at: new Date().toISOString() })
-    .eq('id', id)
-  if (error) throw new Error(error.message)
 }
 
 // ─── Compliance Doc Pack PDF ──────────────────────────────────
