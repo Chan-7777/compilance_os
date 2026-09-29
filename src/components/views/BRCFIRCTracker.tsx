@@ -13,6 +13,7 @@ import {
   BRC_PERIOD_MONTHS_STANDARD,
   BRC_PERIOD_MONTHS_INR,
 } from '@/lib/brc'
+import { ShipmentPicker, useCompanyShipments, type ShipmentOption } from './ShipmentPicker'
 import { colors, spacing, borderRadius, shadow, fontSize, fontWeight, transition } from '@theme/index'
 
 type DocType = 'brc' | 'firc'
@@ -20,6 +21,7 @@ type BRCStatus = 'pending' | 'partial' | 'realized' | 'overdue'
 
 interface BRCRecord {
   id: string
+  shipment_id: string | null
   document_type: DocType
   document_no: string | null
   invoice_no: string | null
@@ -71,6 +73,7 @@ const isOverdue = (record: Pick<BRCRecord, 'invoice_date' | 'invoice_currency' |
   )
 
 const BLANK_FORM = {
+  shipment_id: '',
   document_type: 'brc' as DocType,
   document_no: '',
   invoice_no: '',
@@ -96,6 +99,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
   const [error, setError]           = useState<string | null>(null)
   const [loadError, setLoadError]   = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const { shipments, loadFailed: shipmentsFailed } = useCompanyShipments(companyId)
 
   // The company comes from App's profile. A failed load shows an error, never
   // "No BRC / FIRC records yet" and zero totals.
@@ -136,6 +140,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
     setError(null)
     const payload = {
       company_id: companyId,
+      shipment_id: form.shipment_id || null,
       document_type: form.document_type,
       document_no: form.document_no.trim() || null,
       invoice_no: form.invoice_no.trim() || null,
@@ -168,6 +173,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
 
   const handleEdit = (r: BRCRecord) => {
     setForm({
+      shipment_id: r.shipment_id ?? '',
       document_type: r.document_type,
       document_no: r.document_no ?? '',
       invoice_no: r.invoice_no ?? '',
@@ -186,6 +192,18 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
     setShowForm(true)
     setError(null)
   }
+
+  // Choosing a shipment fills only empty fields. Amount and currency move
+  // together: a typed amount keeps its own currency.
+  const pickShipment = (s: ShipmentOption | null) => setForm(f => {
+    const fill = !f.invoice_amount && s?.shipment_value != null
+    return {
+      ...f,
+      shipment_id: s?.id ?? '',
+      invoice_amount: fill ? String(s.shipment_value) : f.invoice_amount,
+      invoice_currency: fill ? (s.value_currency || f.invoice_currency) : f.invoice_currency,
+    }
+  })
 
   const handleDelete = async (id: string) => {
     if (!companyId || !window.confirm('Delete this record?')) return
@@ -293,6 +311,10 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
             </div>
           )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md }}>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <ShipmentPicker id="brc-shipment" value={form.shipment_id} shipments={shipments}
+                loadFailed={shipmentsFailed} onChange={pickShipment} labelStyle={labelStyle} inputStyle={inputStyle} />
+            </div>
             <div>
               <label style={labelStyle}>Document Type</label>
               <select style={inputStyle} value={form.document_type}
@@ -325,7 +347,8 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
               <label style={labelStyle}>Invoice Currency</label>
               <select style={inputStyle} value={form.invoice_currency}
                 onChange={e => setForm(f => ({ ...f, invoice_currency: e.target.value }))}>
-                {['USD', 'EUR', 'GBP', 'AED', 'JPY', 'AUD', 'SGD'].map(c => <option key={c} value={c}>{c}</option>)}
+                {/* A shipment's currency (e.g. INR) joins the list rather than showing as USD. */}
+                {[...new Set(['USD', 'EUR', 'GBP', 'AED', 'JPY', 'AUD', 'SGD', form.invoice_currency])].map(c => <option key={c} value={c}>{c}</option>)}
               </select>
             </div>
             <div>

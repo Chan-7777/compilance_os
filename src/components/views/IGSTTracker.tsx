@@ -4,12 +4,14 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
+import { ShipmentPicker, useCompanyShipments, type ShipmentOption } from './ShipmentPicker'
 import { colors, spacing, borderRadius, shadow, fontSize, fontWeight, transition } from '@theme/index'
 
 type RefundStatus = 'filed' | 'under_processing' | 'sanctioned' | 'credited' | 'deficiency_memo'
 
 interface IGSTClaim {
   id: string
+  shipment_id: string | null
   shipping_bill_no: string
   shipping_bill_date: string
   port_code: string | null
@@ -53,6 +55,7 @@ const fmtDate = (d: string | null) => {
 }
 
 const BLANK_FORM = {
+  shipment_id: '',
   shipping_bill_no: '',
   shipping_bill_date: '',
   port_code: '',
@@ -76,6 +79,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
   const [error, setError]         = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const { shipments, loadFailed: shipmentsFailed } = useCompanyShipments(companyId)
 
   // The company comes from App's profile. A failed load shows an error, never
   // "No IGST claims yet" (or, as before, "Loading claims…" forever).
@@ -106,6 +110,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
     setError(null)
     const payload = {
       company_id: companyId,
+      shipment_id: form.shipment_id || null,
       shipping_bill_no: form.shipping_bill_no.trim(),
       shipping_bill_date: form.shipping_bill_date,
       port_code: form.port_code.trim() || null,
@@ -137,6 +142,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
 
   const handleEdit = (c: IGSTClaim) => {
     setForm({
+      shipment_id: c.shipment_id ?? '',
       shipping_bill_no: c.shipping_bill_no,
       shipping_bill_date: c.shipping_bill_date.slice(0, 10),
       port_code: c.port_code ?? '',
@@ -153,6 +159,17 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
     setShowForm(true)
     setError(null)
   }
+
+  // Choosing a shipment fills only empty fields. Invoice Value is rupees, so a
+  // foreign-currency shipment value is never copied into it.
+  const pickShipment = (s: ShipmentOption | null) => setForm(f => ({
+    ...f,
+    shipment_id: s?.id ?? '',
+    shipping_bill_no: f.shipping_bill_no || s?.shipping_bill_no || '',
+    hs_code: f.hs_code || s?.hs_code || '',
+    invoice_value: f.invoice_value
+      || (s?.value_currency === 'INR' && s.shipment_value != null ? String(s.shipment_value) : ''),
+  }))
 
   const handleDelete = async (id: string) => {
     if (!companyId) return
@@ -260,6 +277,10 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
             </div>
           )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md }}>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <ShipmentPicker id="igst-shipment" value={form.shipment_id} shipments={shipments}
+                loadFailed={shipmentsFailed} onChange={pickShipment} labelStyle={labelStyle} inputStyle={inputStyle} />
+            </div>
             {/* Row 1 */}
             <div>
               <label style={labelStyle}>Shipping Bill No *</label>
