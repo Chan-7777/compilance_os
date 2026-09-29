@@ -815,9 +815,22 @@ policy applies; client can revoke), and a WITH CHECK on ca_relationships
 that allows only pending inserts. Add-client stays broken (fails safe)
 until then.
 
-## Run 3 (29 Sept 2026): shipment link, 0-row writes, recovery-digest deleted
+## Run 3 (29 Sept 2026): shipment link, 0-row writes, recovery-digest deleted — LIVE
 Branch run3-shipment-link-ca-lookup, merged into
 recover-untracked-edge-functions. Frontend only; no migration.
+FRONTEND LIVE 29 Sept (owner approved): 79fcf5f via `vercel --prod` from a
+CLEAN `git archive HEAD` export (+ .env.local, .vercel), deployment
+compilance-586i4k2gh-chandans-projects-8e0b4ca0.vercel.app. Export: npm ci,
+build clean, full vitest 49 files / 1102 tests passing. www and apex both
+serve index-oGE1Ux2z.js, byte-identical to the export's build (was
+index-DC1j0sot.js, c723663). live-state.mjs run after: 0 files changed,
+functions 0 unknown / 0 stale. Verified signed in on production (owner
+signed in, isolated Chrome context; assistant only read): IGST 4 claims,
+BRC/FIRC 5 records, AA & EPCG loaded; both pickers list Meridian's 8
+shipments; editing an IGST claim preselects its linked shipment (closed
+with Cancel, nothing saved). No role="alert", no console errors. The
+0-row paths were NOT exercised on production (unit-tested only). Not
+pushed.
 - ee090a6 IGST, BRC/FIRC, AA and EPCG update/delete chain .select('id')
   and treat 0 rows (RLS-filtered) as a failure with the existing
   role="alert" message. Inserts unchanged. 6 tests written first.

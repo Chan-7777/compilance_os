@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 29 Sept 2026, 4:26 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 29 Sept 2026, 4:45 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,19 +35,12 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 29 Sept 2026, 2:26 pm (2h ago) |
-| Deployment | https://compilance-64v9h7dvc-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 29 Sept 2026, 4:42 pm (1h ago) |
+| Deployment | https://compilance-586i4k2gh-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
-| Source files changed since | **4** |
+| Source files changed since | **0** |
 
-### Not live - 4 file(s) changed after the last deploy
-
-Run `vercel --prod` to ship these.
-
-- `src/components/views/LicenseTracker.tsx` - edited 1h ago
-- `src/components/views/BRCFIRCTracker.tsx` - edited 1h ago
-- `src/components/views/IGSTTracker.tsx` - edited 1h ago
-- `src/components/views/tracker-writes.test.tsx` - edited 1h ago
+No source file has changed since the last production deploy.
 
 ## Edge functions
 
@@ -60,7 +53,7 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `climatiq-emissions` | 13d ago | 5d ago | live |
 | `compliance-ai` | 5h ago | 3h ago | live |
 | `contract-review` | 87d ago | 5d ago | live |
-| `customs-filing` | 18d ago | 21h ago | live |
+| `customs-filing` | 18d ago | 22h ago | live |
 | `document-ocr` | 23d ago | 5d ago | live |
 | `document-review` | 91d ago | 5d ago | live |
 | `fetch-regulatory-feeds` | 196d ago | 5d ago | live |
@@ -71,9 +64,9 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `razorpay-create-link` | 110d ago | 5d ago | live |
 | `razorpay-webhook` | 110d ago | 5d ago | live |
 | `regulatory-alerts` | 196d ago | 5d ago | live |
-| `sanctions-check` | 110d ago | 21h ago | live |
-| `treds-financing` | 18d ago | 21h ago | live |
-| `whatsapp-alert` | 18d ago | 21h ago | live |
+| `sanctions-check` | 110d ago | 22h ago | live |
+| `treds-financing` | 18d ago | 22h ago | live |
+| `whatsapp-alert` | 18d ago | 22h ago | live |
 | `whatsapp-vendor-outreach` | 214d ago | 5d ago | live |
 | `zonos-classify` | 214d ago | 5d ago | live |
 | `zonos-landed-cost` | 214d ago | 5d ago | live |
@@ -100,7 +93,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `run3-shipment-link-ca-lookup` at `f3d9f6b` - chore: delete the never-deployed recovery-digest edge function (1h ago).
+Branch `recover-untracked-edge-functions` at `79fcf5f` - Merge branch 'run3-shipment-link-ca-lookup' into recover-untracked-edge-functions (1h ago).
 
 **1 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
