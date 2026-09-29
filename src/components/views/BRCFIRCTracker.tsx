@@ -151,11 +151,12 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       notes: form.notes.trim() || null,
     }
     // A failed write keeps the form open with what was typed.
-    const { error: writeError } = editId
-      ? await supabase.from('brc_firc_records').update(payload).eq('id', editId)
+    // RLS filters an update/delete instead of refusing it: no error, 0 rows.
+    const { data: written, error: writeError } = editId
+      ? await supabase.from('brc_firc_records').update(payload).eq('id', editId).select('id')
       : await supabase.from('brc_firc_records').insert(payload)
     setSaving(false)
-    if (writeError) {
+    if (writeError || (editId && !written?.length)) {
       setError('Could not save this record. Nothing was changed; try again.')
       return
     }
@@ -189,8 +190,8 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
   const handleDelete = async (id: string) => {
     if (!companyId || !window.confirm('Delete this record?')) return
     setDeleteError(null)
-    const { error: writeError } = await supabase.from('brc_firc_records').delete().eq('id', id)
-    if (writeError) {
+    const { data: deleted, error: writeError } = await supabase.from('brc_firc_records').delete().eq('id', id).select('id')
+    if (writeError || !deleted?.length) {
       setDeleteError('Could not delete this record. It is still saved; try again.')
       return
     }

@@ -170,11 +170,12 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       notes: aaForm.notes.trim() || null,
     }
     // A failed write keeps the form open with what was typed.
-    const { error: writeError } = aaEditId
-      ? await supabase.from('aa_licenses').update(payload).eq('id', aaEditId)
+    // RLS filters an update/delete instead of refusing it: no error, 0 rows.
+    const { data: written, error: writeError } = aaEditId
+      ? await supabase.from('aa_licenses').update(payload).eq('id', aaEditId).select('id')
       : await supabase.from('aa_licenses').insert(payload)
     setAASaving(false)
-    if (writeError) { setAAError('Could not save this license. Nothing was changed; try again.'); return }
+    if (writeError || (aaEditId && !written?.length)) { setAAError('Could not save this license. Nothing was changed; try again.'); return }
     setShowAAForm(false); setAAEditId(null); setAAForm(BLANK_AA)
     loadAA(companyId)
   }
@@ -198,8 +199,8 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
   const handleDeleteAA = async (id: string) => {
     if (!companyId || !window.confirm('Delete this AA license?')) return
     setAADeleteError(null)
-    const { error: writeError } = await supabase.from('aa_licenses').delete().eq('id', id)
-    if (writeError) { setAADeleteError('Could not delete this license. It is still saved; try again.'); return }
+    const { data: deleted, error: writeError } = await supabase.from('aa_licenses').delete().eq('id', id).select('id')
+    if (writeError || !deleted?.length) { setAADeleteError('Could not delete this license. It is still saved; try again.'); return }
     loadAA(companyId)
   }
 
@@ -226,11 +227,12 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       notes: epcgForm.notes.trim() || null,
     }
     // A failed write keeps the form open with what was typed.
-    const { error: writeError } = epcgEditId
-      ? await supabase.from('epcg_licenses').update(payload).eq('id', epcgEditId)
+    // RLS filters an update/delete instead of refusing it: no error, 0 rows.
+    const { data: written, error: writeError } = epcgEditId
+      ? await supabase.from('epcg_licenses').update(payload).eq('id', epcgEditId).select('id')
       : await supabase.from('epcg_licenses').insert(payload)
     setEPCGSaving(false)
-    if (writeError) { setEPCGError('Could not save this license. Nothing was changed; try again.'); return }
+    if (writeError || (epcgEditId && !written?.length)) { setEPCGError('Could not save this license. Nothing was changed; try again.'); return }
     setShowEPCGForm(false); setEPCGEditId(null); setEPCGForm(BLANK_EPCG)
     loadEPCG(companyId)
   }
@@ -253,8 +255,8 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
   const handleDeleteEPCG = async (id: string) => {
     if (!companyId || !window.confirm('Delete this EPCG license?')) return
     setEPCGDeleteError(null)
-    const { error: writeError } = await supabase.from('epcg_licenses').delete().eq('id', id)
-    if (writeError) { setEPCGDeleteError('Could not delete this license. It is still saved; try again.'); return }
+    const { data: deleted, error: writeError } = await supabase.from('epcg_licenses').delete().eq('id', id).select('id')
+    if (writeError || !deleted?.length) { setEPCGDeleteError('Could not delete this license. It is still saved; try again.'); return }
     loadEPCG(companyId)
   }
 

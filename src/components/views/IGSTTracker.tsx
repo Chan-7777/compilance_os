@@ -120,11 +120,12 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
       updated_at: new Date().toISOString(),
     }
     // A failed write keeps the form open with what was typed.
-    const { error: writeError } = editId
-      ? await supabase.from('igst_claims').update(payload).eq('id', editId)
+    // RLS filters an update/delete instead of refusing it: no error, 0 rows.
+    const { data: written, error: writeError } = editId
+      ? await supabase.from('igst_claims').update(payload).eq('id', editId).select('id')
       : await supabase.from('igst_claims').insert(payload)
     setSaving(false)
-    if (writeError) {
+    if (writeError || (editId && !written?.length)) {
       setError('Could not save this claim. Nothing was changed; try again.')
       return
     }
@@ -157,8 +158,8 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
     if (!companyId) return
     if (!window.confirm('Delete this claim?')) return
     setDeleteError(null)
-    const { error: writeError } = await supabase.from('igst_claims').delete().eq('id', id)
-    if (writeError) {
+    const { data: deleted, error: writeError } = await supabase.from('igst_claims').delete().eq('id', id).select('id')
+    if (writeError || !deleted?.length) {
       setDeleteError('Could not delete this claim. It is still saved; try again.')
       return
     }
