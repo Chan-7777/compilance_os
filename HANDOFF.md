@@ -811,11 +811,15 @@ Nothing records whether shipments.rodtep_rate was typed by hand
 (rodtep_match_type is exact/prefix/default; no app path writes a typed rate).
 RELEASE ORDER: rates first, then frontend. The frontend against the halved
 table would halve window rows twice and call halved rates unhalved.
-Releases (owner approved all 29 Sept; 4 and 5 still to run):
+Releases (owner approved all 29 Sept; 5 still to run):
 1. DONE 29 Sept (see top of this section).
 2. DONE 29 Sept (see top of this section).
 3. DONE 29 Sept (see top of this section).
-4. compliance-ai redeploy (prompt edited in repo only).
+4. DONE 29 Sept (owner approved): compliance-ai deployed from the repo at
+   1fd2c20 (live v4 -> v5, verify_jwt still true). Before, the live source
+   differed from the repo by the one RoDTEP prompt line only; downloaded
+   after, byte-identical to the repo. Ledger stamped. The prompt still says
+   "continued to 30.09.2026" -- revisit with the 1 Oct DGFT re-check.
 5. Re-run seed_regulatory_alerts.mjs (production alert row still says
    "from 1 Apr 2026").
 Follow-ups, not done: lines added by 39/2024-25 (38), 10/2025-26 (167) and

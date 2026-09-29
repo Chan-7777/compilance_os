@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 29 Sept 2026, 1:14 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 29 Sept 2026, 1:55 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -50,10 +50,10 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 
 | Function | Code last changed | Last recorded deploy | Status |
 |---|---|---|---|
-| `climatiq-emissions` | 12d ago | 5d ago | live |
-| `compliance-ai` | 2h ago | 5d ago | STALE - local code is newer |
+| `climatiq-emissions` | 13d ago | 5d ago | live |
+| `compliance-ai` | 2h ago | 1h ago | live |
 | `contract-review` | 87d ago | 5d ago | live |
-| `customs-filing` | 18d ago | 18h ago | live |
+| `customs-filing` | 18d ago | 19h ago | live |
 | `document-ocr` | 23d ago | 5d ago | live |
 | `document-review` | 91d ago | 5d ago | live |
 | `fetch-regulatory-feeds` | 196d ago | 5d ago | live |
@@ -65,9 +65,9 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `razorpay-webhook` | 110d ago | 5d ago | live |
 | `recovery-digest` | 23d ago | never recorded | UNKNOWN - never recorded |
 | `regulatory-alerts` | 196d ago | 5d ago | live |
-| `sanctions-check` | 110d ago | 18h ago | live |
-| `treds-financing` | 18d ago | 18h ago | live |
-| `whatsapp-alert` | 18d ago | 18h ago | live |
+| `sanctions-check` | 110d ago | 19h ago | live |
+| `treds-financing` | 18d ago | 19h ago | live |
+| `whatsapp-alert` | 18d ago | 19h ago | live |
 | `whatsapp-vendor-outreach` | 213d ago | 5d ago | live |
 | `zonos-classify` | 213d ago | 5d ago | live |
 | `zonos-landed-cost` | 213d ago | 5d ago | live |
@@ -94,7 +94,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `9ef2a82` - Merge branch 'fix/company-lookup' into recover-untracked-edge-functions (2h ago).
+Branch `recover-untracked-edge-functions` at `1fd2c20` - chore: record the signed-in production check of the company-lookup release (1h ago).
 
 **1 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
