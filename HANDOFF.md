@@ -656,7 +656,17 @@ Listed, NOT fixed (report only):
   getUser() and fail silently (IGST hangs on "Loading claims...").
 - Claim CSV column is still named claim_deadline (shipment date + 1 year).
 
-## Company lookup in five views — COMMITTED on fix/company-lookup, NOT pushed, NOT live (29 Sept 2026)
+## Company lookup in five views — LIVE (29 Sept 2026), merged at 9ef2a82, NOT pushed
+FRONTEND LIVE 29 Sept (owner approved): 9ef2a82 via `vercel --prod` from a
+CLEAN `git archive HEAD` export (+ .env.local, .vercel), deployment
+compilance-iwbq2q7y8-chandans-projects-8e0b4ca0.vercel.app. Export: npm ci,
+build clean, full vitest 46 files / 1072 tests passing. www and apex both
+serve index-pr6zKjlA.js, byte-identical to the export's build (was
+index-CTeCXOf7.js, 2713b82). live-state.mjs run after; compliance-ai STALE
+(release 4 below). NOT verified signed in: Meridian RoDTEP open Rs 1,62,792
+and the IGST, BRC/FIRC, Licences, CBAM, CA Dashboard views were not clicked
+through on production (the assistant's sign-in was blocked by its permission
+classifier). Owner to check, or grant permission for it. Not pushed.
 Frontend only. Closes the "IGST, BRC, Licences, CBAM, CA Dashboard still
 resolve the company with getUser()" item listed under the money section.
 Same pattern as RoDTEPCalculator: App passes auth.profile.company_id; the
