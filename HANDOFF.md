@@ -775,7 +775,40 @@ tested). Fixing needs a consent toggle, a template, and the shared RoDTEP
 calc — a feature, not a fix. Recommend deleting the function dir and its
 config.toml block (git keeps history); owner to decide.
 
-## SECURITY: CA linking is one-sided — OPEN, report only (Run 3, 29 Sept 2026)
+## SECURITY: CA linking — CONTAINED (Run 3b, 29 Sept 2026), consent flow NOT built
+MIGRATION LIVE 29 Sept (owner approved): 20260929000001_ca_relationships_contain
+via `supabase db push` (the only pending migration). SQL, in full:
+  REVOKE INSERT, UPDATE ON TABLE public.ca_relationships FROM authenticated, anon;
+Verified read-only after: anon and authenticated now hold DELETE,
+REFERENCES, SELECT, TRIGGER, TRUNCATE (was also INSERT, UPDATE); md5 of
+all 69 public policies identical before/after (dfe4c125...); `migration
+list --linked` shows it local AND remote; stamped in .live-state.json.
+Local stack first: scripts/sql/check_ca_relationships_contained.sql
+failed before (authenticated can INSERT) and passed after (insert and
+update refused as the signed-in user, 42501; CA still sees, reads
+through and deletes its own link); local policy diff empty, grant diff =
+the 4 revokes. Re-run it after any change to ca_relationships.
+FRONTEND LIVE 29 Sept (owner approved): 79f3f31 via `vercel --prod` from a
+CLEAN `git archive HEAD` export (+ .env.local, .vercel), deployment
+compilance-li84tp0wo-chandans-projects-8e0b4ca0.vercel.app. Export: npm ci,
+build clean, full vitest 49 files / 1104 tests passing. www and apex both
+serve index-DQ1F3ftD.js, byte-identical to the export's build (was
+index-oGE1Ux2z.js). live-state.mjs run after. CA Dashboard: the Add
+client form is replaced by "Adding clients is paused" (a client will
+approve each link); linked clients still listed with Remove (now
+aria-label "Remove client"). Verified signed in on production as
+Meridian (isolated Chrome context, read only): paused message shown, no
+email field, no Add client button, no alert, no console errors.
+Audit SQL for the OWNER (not run by the assistant with any key):
+scripts/sql/audit_ca_relationships.sql lists every link with both
+company names and added_at (the table has no created_at). Result:
+PENDING — owner to run and record here.
+Still open: TRUNCATE/REFERENCES/TRIGGER remain granted to anon and
+authenticated on every table (Supabase default; PostgREST cannot issue
+them). The remove (✕) handler ignores errors and 0-row deletes. Consent
+design proposed in chat (Run 3b), awaiting owner approval.
+
+### Original finding (Run 3, 29 Sept 2026)
 NOT FIXED. No policy changed. Read-only findings:
 - Policy "ca_can_manage_own_relationships" on ca_relationships is FOR ALL
   with USING (ca_company_id = own company) and NO separate WITH CHECK, so
@@ -1018,8 +1051,9 @@ that company's demo rows and rebuilds them.
 ## Also outstanding
 - (Run 3) IGST/BRC forms now link a shipment. 1 BRC row stays unlinked
   by owner decision.
-- SECURITY: CA linking is one-sided; see the SECURITY section. CA
-  Add-client stays broken until a consent flow exists.
+- SECURITY: CA linking CONTAINED in Run 3b (INSERT/UPDATE revoked, Add
+  client paused). Consent flow designed, not built. Owner to run
+  scripts/sql/audit_ca_relationships.sql in production.
 - Hide GSP/REX where India's preferences are suspended.
 - recovery-digest: DELETED in Run 3 (never deployed).
 - api_keys table still exists in production with no code using it; drop it

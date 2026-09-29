@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 29 Sept 2026, 4:45 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 29 Sept 2026, 5:39 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 29 Sept 2026, 4:42 pm (1h ago) |
-| Deployment | https://compilance-586i4k2gh-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 29 Sept 2026, 5:36 pm (1h ago) |
+| Deployment | https://compilance-li84tp0wo-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -51,7 +51,7 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | Function | Code last changed | Last recorded deploy | Status |
 |---|---|---|---|
 | `climatiq-emissions` | 13d ago | 5d ago | live |
-| `compliance-ai` | 5h ago | 3h ago | live |
+| `compliance-ai` | 6h ago | 4h ago | live |
 | `contract-review` | 87d ago | 5d ago | live |
 | `customs-filing` | 18d ago | 22h ago | live |
 | `document-ocr` | 23d ago | 5d ago | live |
@@ -61,10 +61,10 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `hs-lookup` | 195d ago | 5d ago | live |
 | `hs-mismatch-check` | 91d ago | 5d ago | live |
 | `label-vision` | 189d ago | 5d ago | live |
-| `razorpay-create-link` | 110d ago | 5d ago | live |
-| `razorpay-webhook` | 110d ago | 5d ago | live |
+| `razorpay-create-link` | 111d ago | 5d ago | live |
+| `razorpay-webhook` | 111d ago | 5d ago | live |
 | `regulatory-alerts` | 196d ago | 5d ago | live |
-| `sanctions-check` | 110d ago | 22h ago | live |
+| `sanctions-check` | 111d ago | 22h ago | live |
 | `treds-financing` | 18d ago | 22h ago | live |
 | `whatsapp-alert` | 18d ago | 22h ago | live |
 | `whatsapp-vendor-outreach` | 214d ago | 5d ago | live |
@@ -82,6 +82,7 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `20260923000003_invoice_freight_insurance.sql` | yes | 23 Sept 2026, 1:31 pm |
 | `20260924000001_masters.sql` | yes | 23 Sept 2026, 8:45 pm |
 | `20260924000002_invoice_number_per_gstin.sql` | yes | 23 Sept 2026, 9:18 pm |
+| `20260929000001_ca_relationships_contain.sql` | yes | 29 Sept 2026, 5:24 pm |
 
 To check what the database really has, run this in the Supabase SQL editor:
 
@@ -93,7 +94,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `79fcf5f` - Merge branch 'run3-shipment-link-ca-lookup' into recover-untracked-edge-functions (1h ago).
+Branch `run3b-contain-ca-linking` at `79f3f31` - fix(ca): pause Add client until clients can approve a link (1h ago).
 
 **1 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
