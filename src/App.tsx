@@ -115,6 +115,20 @@ function App() {
   const [alerts, setAlerts] = useState<any[]>([])
   const [alertCounts, setAlertCounts] = useState({ critical: 0, warning: 0, info: 0 })
 
+  // Pending accountant (CA) access requests, for the badge on Settings.
+  // Only owners/admins can answer them (list_incoming_ca_links returns
+  // nothing to anyone else).
+  const canManageAccountants = auth.profile?.role === 'owner' || auth.profile?.role === 'admin'
+  const [pendingCaRequests, setPendingCaRequests] = useState(0)
+  const refreshPendingCaRequests = useCallback(async () => {
+    if (!canManageAccountants || !auth.profile?.company_id) { setPendingCaRequests(0); return }
+    const { data, error } = await supabase.rpc('list_incoming_ca_links')
+    // A failed read leaves the badge as it was; the Settings tab shows the error.
+    if (error || !data) return
+    setPendingCaRequests((data as Array<{ status: string }>).filter(l => l.status === 'pending').length)
+  }, [canManageAccountants, auth.profile?.company_id])
+  useEffect(() => { refreshPendingCaRequests() }, [refreshPendingCaRequests])
+
   // Product info (UI labels only — stays client-side)
   const productInfo = useMemo(() => {
     const product = getProductById(selectedProduct)
@@ -886,6 +900,8 @@ function App() {
             onSelectProduct={handleSelectProduct}
             onToggleCountry={handleToggleCountry}
             onNavigateToDashboard={() => handleNavigate('dashboard')}
+            canManageAccountants={canManageAccountants}
+            onAccountantAccessChange={refreshPendingCaRequests}
           />
           </Suspense>
         )
@@ -1000,6 +1016,7 @@ function App() {
         onLogout={() => auth.signOut()}
         euEnabled={selectedCountries.includes('EU')}
         caEnabled={!PAYWALL_ENFORCED || userPlan === 'ca'}
+        settingsBadge={pendingCaRequests}
       />
       <main
         style={{ flex: 1, marginLeft: isMobile ? 0 : '232px', marginTop: '56px', overflow: 'auto', overflowX: 'hidden', paddingBottom: '24px', maxWidth: '100vw' }}

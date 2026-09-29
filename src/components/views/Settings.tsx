@@ -16,6 +16,7 @@ import { resolveStatePick, resolvePortPick, applyStatePick } from '@/lib/referen
 import { fetchNotificationSettings, updateNotificationSettings, sendWhatsAppAlert } from '@/lib/api'
 import type { NotificationSettings } from '@/lib/api'
 import { useToast } from '@/hooks/useToast'
+import { AccountantAccess } from './AccountantAccess'
 import type { CountryCode, CompanyProfile, CompanySize } from '@/types'
 
 export interface SettingsProps {
@@ -26,6 +27,10 @@ export interface SettingsProps {
   onSelectProduct: (productId: string) => void
   onToggleCountry: (country: CountryCode) => void
   onNavigateToDashboard?: () => void
+  /** Owner/admin: show the Accountant access tab (CA consent). */
+  canManageAccountants?: boolean
+  /** Called after a CA request is accepted, rejected or revoked. */
+  onAccountantAccessChange?: () => void
 }
 
 const COUNTRY_LIST: Array<{ code: CountryCode; name: string; flag: string }> = [
@@ -52,6 +57,8 @@ export function Settings({
   onSelectProduct,
   onToggleCountry,
   onNavigateToDashboard,
+  canManageAccountants = false,
+  onAccountantAccessChange,
 }: SettingsProps) {
   const isMobile = useMobile()
   const [activeTab, setActiveTab] = useState(0)
@@ -187,6 +194,7 @@ export function Settings({
         <TabList>
           <Tab>Profile &amp; Markets</Tab>
           <Tab>Notifications</Tab>
+          {canManageAccountants && <Tab>Accountant access</Tab>}
         </TabList>
         <TabPanels>
           {/* Tab 1: Profile & Markets */}
@@ -643,6 +651,14 @@ export function Settings({
               </Card>
             </div>
           </TabPanel>
+
+          {/* Tab 3: Accountant access (owner/admin). Mounted only while
+              selected, so the request list is not fetched otherwise. */}
+          {canManageAccountants && (
+            <TabPanel>
+              {activeTab === 2 && <AccountantAccess onChange={onAccountantAccessChange} />}
+            </TabPanel>
+          )}
         </TabPanels>
       </Tabs>
     </div>

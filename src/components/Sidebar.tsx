@@ -116,11 +116,14 @@ export interface SidebarProps {
   onLogout?: () => void
   euEnabled?: boolean
   caEnabled?: boolean
+  /** Pending accountant (CA) access requests, shown on Settings. */
+  settingsBadge?: number
 }
 
 export function Sidebar({
   currentView, onNavigate, alertCount = 0,
   isMobile = false, isOpen = false, onClose, onLogout, euEnabled = false, caEnabled = false,
+  settingsBadge = 0,
 }: SidebarProps) {
   const isActive = (id: string) => currentView === id
 
@@ -240,13 +243,29 @@ export function Sidebar({
             onClick={() => handleNavigate('settings')}
             style={navBtn(isActive('settings'))}
             aria-current={isActive('settings') ? 'page' : undefined}
+            aria-label={settingsBadge > 0
+              ? `Settings, ${settingsBadge} pending accountant request${settingsBadge === 1 ? '' : 's'}`
+              : undefined}
             onMouseEnter={e => { if (!isActive('settings')) (e.currentTarget as HTMLButtonElement).style.backgroundColor = 'rgba(255,255,255,0.06)' }}
             onMouseLeave={e => { if (!isActive('settings')) (e.currentTarget as HTMLButtonElement).style.backgroundColor = 'transparent' }}
           >
             <span style={{ flexShrink: 0, display: 'flex', alignItems: 'center', opacity: isActive('settings') ? 1 : 0.65 }}>
               <SettingsIcon />
             </span>
-            <span>Settings</span>
+            <span style={{ flex: 1 }}>Settings</span>
+            {settingsBadge > 0 && (
+              <span
+                data-testid="settings-badge"
+                style={{
+                  backgroundColor: colors.accent, color: colors.white,
+                  fontSize: '0.625rem', fontWeight: fontWeight.bold,
+                  padding: '1px 5px', borderRadius: borderRadius.full,
+                  minWidth: '1rem', textAlign: 'center' as const,
+                }}
+              >
+                {settingsBadge}
+              </span>
+            )}
           </button>
         </div>
       </div>

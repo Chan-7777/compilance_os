@@ -20,6 +20,7 @@ vi.mock('@/lib/supabase', () => {
   return {
     supabase: {
       from: (table: string) => builder(table),
+      rpc: (fn: string) => Promise.resolve(results[`rpc:${fn}`] ?? { data: [], error: null }),
       // A lookup through here must not be needed any more.
       auth: { getUser: () => Promise.resolve({ data: { user: null }, error: null }) },
     },
@@ -137,7 +138,7 @@ describe('CBAMReadiness', () => {
 
 describe('CADashboard', () => {
   it('shows an error, not "No clients linked yet", when the client list fails', async () => {
-    results.ca_relationships = failed
+    results['rpc:list_ca_links'] = failed
     render(<CADashboard companyId="ca-1" />)
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not load/i)
     expect(screen.queryByText(/no clients linked yet/i)).toBeNull()
@@ -145,7 +146,7 @@ describe('CADashboard', () => {
   })
 
   it('shows an error, not ₹0 unclaimed, when client shipments fail to load', async () => {
-    results.ca_relationships = { data: [{ id: 'r1', client_company_id: 'c1', client_label: null }], error: null }
+    results['rpc:list_ca_links'] = { data: [{ id: 'r1', client_company_id: 'c1', client_label: null, status: 'accepted', requested_email: null, added_at: '2026-09-01', decided_at: '2026-09-02' }], error: null }
     results.companies = { data: [{ id: 'c1', name: 'Client One', plan: 'free' }], error: null }
     results.shipments = failed
     render(<CADashboard companyId="ca-1" />)
@@ -163,26 +164,5 @@ describe('CADashboard', () => {
   it('still shows the empty state when the load succeeds with no links', async () => {
     render(<CADashboard companyId="ca-1" />)
     expect(await screen.findByText(/no clients linked yet/i)).toBeInTheDocument()
-  })
-})
-
-// Run 3b: a CA link could name any company without its consent, so adding
-// clients is paused until the client can approve. Existing links still work.
-describe('CADashboard: adding clients is paused', () => {
-  it('offers no email field or Add client button, and says why', async () => {
-    render(<CADashboard companyId="ca-1" />)
-    expect(await screen.findByText(/no clients linked yet/i)).toBeInTheDocument()
-    expect(screen.queryByPlaceholderText(/exporter@company\.com/i)).toBeNull()
-    expect(screen.queryByRole('button', { name: /add client/i })).toBeNull()
-    expect(screen.getByText(/adding clients is paused/i)).toBeInTheDocument()
-    expect(screen.queryByText(/add your first client above/i)).toBeNull()
-  })
-
-  it('still lists an existing client with Remove', async () => {
-    results.ca_relationships = { data: [{ id: 'r1', client_company_id: 'c1', client_label: null }], error: null }
-    results.companies = { data: [{ id: 'c1', name: 'Client One', plan: 'free' }], error: null }
-    render(<CADashboard companyId="ca-1" />)
-    expect(await screen.findByText('Client One')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /remove/i })).toBeInTheDocument()
   })
 })
