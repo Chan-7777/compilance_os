@@ -165,3 +165,24 @@ describe('CADashboard', () => {
     expect(await screen.findByText(/no clients linked yet/i)).toBeInTheDocument()
   })
 })
+
+// Run 3b: a CA link could name any company without its consent, so adding
+// clients is paused until the client can approve. Existing links still work.
+describe('CADashboard: adding clients is paused', () => {
+  it('offers no email field or Add client button, and says why', async () => {
+    render(<CADashboard companyId="ca-1" />)
+    expect(await screen.findByText(/no clients linked yet/i)).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText(/exporter@company\.com/i)).toBeNull()
+    expect(screen.queryByRole('button', { name: /add client/i })).toBeNull()
+    expect(screen.getByText(/adding clients is paused/i)).toBeInTheDocument()
+    expect(screen.queryByText(/add your first client above/i)).toBeNull()
+  })
+
+  it('still lists an existing client with Remove', async () => {
+    results.ca_relationships = { data: [{ id: 'r1', client_company_id: 'c1', client_label: null }], error: null }
+    results.companies = { data: [{ id: 'c1', name: 'Client One', plan: 'free' }], error: null }
+    render(<CADashboard companyId="ca-1" />)
+    expect(await screen.findByText('Client One')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /remove/i })).toBeInTheDocument()
+  })
+})

@@ -3,7 +3,6 @@
 // ============================================================================
 
 import { useState, useEffect, useCallback } from 'react'
-import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
 import { colors, spacing, borderRadius, shadow } from '@theme/index'
 import { supabase } from '@/lib/supabase'
@@ -27,11 +26,6 @@ interface ClientSummary {
 export function CADashboard({ companyId }: { companyId: string | null }) {
   const [clients, setClients] = useState<ClientSummary[]>([])
   const [loading, setLoading] = useState(true)
-  const [addEmail, setAddEmail] = useState('')
-  const [addLabel, setAddLabel] = useState('')
-  const [addLoading, setAddLoading] = useState(false)
-  const [addError, setAddError] = useState<string | null>(null)
-  const [addSuccess, setAddSuccess] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
 
   // A failed read shows an error, never "No clients linked yet" or ₹0
@@ -118,58 +112,6 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
     if (companyId) loadClients(companyId)
   }, [companyId, loadClients])
 
-  async function handleAddClient() {
-    if (!addEmail.trim() || !companyId) return
-    setAddLoading(true)
-    setAddError(null)
-    setAddSuccess(false)
-
-    // Look up the company by finding the user profile with this email
-    const { data: users } = await supabase
-      .from('user_profiles')
-      .select('company_id')
-      .eq('email', addEmail.trim().toLowerCase())
-      .limit(1)
-
-    if (!users || users.length === 0) {
-      setAddError(`No ComplianceOS account found for ${addEmail}. Ask your client to sign up first.`)
-      setAddLoading(false)
-      return
-    }
-
-    const clientCompanyId = users[0].company_id
-
-    if (clientCompanyId === companyId) {
-      setAddError("You can't add your own company as a client.")
-      setAddLoading(false)
-      return
-    }
-
-    const { error } = await supabase
-      .from('ca_relationships')
-      .insert({
-        ca_company_id: companyId,
-        client_company_id: clientCompanyId,
-        client_label: addLabel.trim() || null,
-      })
-
-    if (error) {
-      if (error.code === '23505') {
-        setAddError('This client is already linked to your account.')
-      } else {
-        setAddError(error.message)
-      }
-      setAddLoading(false)
-      return
-    }
-
-    setAddSuccess(true)
-    setAddEmail('')
-    setAddLabel('')
-    await loadClients(companyId)
-    setAddLoading(false)
-  }
-
   async function handleRemoveClient(relationId: string) {
     await supabase.from('ca_relationships').delete().eq('id', relationId)
     setClients(prev => prev.filter(c => c.id !== relationId))
@@ -235,64 +177,20 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
         </div>
       )}
 
-      {/* Add client form */}
+      {/* Adding clients is paused (Run 3b): a link could name any company
+          without its consent, and a link grants read access to the client's
+          shipments and invoices. It returns once the client can approve. */}
       <div style={{
         padding: spacing.lg, backgroundColor: colors.surface,
         border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg,
         marginBottom: spacing.xl, boxShadow: shadow.sm,
+        fontSize: '0.875rem', color: colors.textMuted,
       }}>
-        <div style={{ fontSize: '0.875rem', fontWeight: 600, color: colors.text, marginBottom: spacing.md }}>
-          Add a client
-        </div>
-        <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' as const, alignItems: 'flex-end' }}>
-          <div style={{ flex: '2 1 220px' }}>
-            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 600, color: colors.textMuted, marginBottom: spacing.xs, textTransform: 'uppercase' as const, letterSpacing: '0.4px' }}>
-              Client's ComplianceOS email
-            </label>
-            <input
-              type="email"
-              placeholder="exporter@company.com"
-              value={addEmail}
-              onChange={e => { setAddEmail(e.target.value); setAddError(null); setAddSuccess(false) }}
-              style={{
-                width: '100%', padding: `${spacing.sm} ${spacing.md}`,
-                border: `1px solid ${colors.border}`, borderRadius: borderRadius.md,
-                backgroundColor: colors.white, color: colors.text,
-                fontSize: '0.875rem', fontFamily: 'inherit', outline: 'none',
-                boxSizing: 'border-box' as const,
-              }}
-            />
-          </div>
-          <div style={{ flex: '1 1 160px' }}>
-            <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 600, color: colors.textMuted, marginBottom: spacing.xs, textTransform: 'uppercase' as const, letterSpacing: '0.4px' }}>
-              Label (optional)
-            </label>
-            <input
-              type="text"
-              placeholder="e.g. Steel Exports Pvt Ltd"
-              value={addLabel}
-              onChange={e => setAddLabel(e.target.value)}
-              style={{
-                width: '100%', padding: `${spacing.sm} ${spacing.md}`,
-                border: `1px solid ${colors.border}`, borderRadius: borderRadius.md,
-                backgroundColor: colors.white, color: colors.text,
-                fontSize: '0.875rem', fontFamily: 'inherit', outline: 'none',
-                boxSizing: 'border-box' as const,
-              }}
-            />
-          </div>
-          <Button variant="primary" size="md" onClick={handleAddClient} loading={addLoading} disabled={!addEmail.trim()}>
-            Add client
-          </Button>
-        </div>
-        {addError && (
-          <div style={{ marginTop: spacing.sm, fontSize: '0.8rem', color: colors.status.error }}>{addError}</div>
-        )}
-        {addSuccess && (
-          <div style={{ marginTop: spacing.sm, fontSize: '0.8rem', color: colors.status.success, fontWeight: 500 }}>
-            Client added successfully.
-          </div>
-        )}
+        <strong style={{ color: colors.text, display: 'block', marginBottom: spacing.xs }}>
+          Adding clients is paused
+        </strong>
+        A client will soon approve each link from their own account before you can see their data.
+        Until then no new clients can be added. Clients already linked are shown below, and you can remove them.
       </div>
 
       {/* Client cards */}
@@ -310,7 +208,7 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
           <strong style={{ color: colors.text, display: 'block', marginBottom: spacing.xs }}>
             No clients linked yet
           </strong>
-          Add your first client above — ask them to share their ComplianceOS email. Once linked, you'll see their compliance status here in real time.
+          Once clients can approve a link from their own account, you'll be able to add them here.
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column' as const, gap: spacing.md }}>
@@ -377,6 +275,7 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
                     flexShrink: 0, alignSelf: 'flex-start' as const,
                   }}
                   title="Remove client"
+                  aria-label="Remove client"
                 >
                   ✕
                 </button>

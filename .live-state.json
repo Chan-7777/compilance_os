@@ -136,6 +136,11 @@
       "deployedAt": "2026-09-23T15:48:50.686Z",
       "commit": "737d7a2",
       "dirty": true
+    },
+    "20260929000001_ca_relationships_contain.sql": {
+      "deployedAt": "2026-09-29T11:54:01.430Z",
+      "commit": "79f3f31",
+      "dirty": true
     }
   }
 }
