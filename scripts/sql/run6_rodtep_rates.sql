@@ -1,38 +1,15 @@
--- Run 6 RoDTEP rates release. Generated (30 Sept 2026) from
+-- Run 6 RoDTEP rates release (step 3b). Generated (30 Sept 2026) from
 -- scripts/data/rodtep_rates_rows.json: the rows seed_rodtep.mjs --apply
 -- would write, less the 10,517 already in the table and unchanged.
--- Owner runs this in the Supabase SQL editor, AFTER reviewing it.
--- 1. migration 20260930000001_rodtep_rates_validity.sql (columns + checks)
--- 2. insert the 382 lines not in the table (27 NIL at 0, 355 dated from)
--- 3. set valid_until on the 124 omitted lines, guarded on their current rate
--- One transaction. The data steps are guarded (ON CONFLICT DO NOTHING;
--- valid_until only where the rate is as expected and still open), but a second
--- run after COMMIT stops at ADD CONSTRAINT (already exists): do not re-run.
+-- Owner runs this in the Supabase SQL editor, AFTER migration
+-- 20260930000001_rodtep_rates_validity.sql (step 3a) has run; it stops at the
+-- first statement if the columns are missing.
+-- 1. insert the 382 lines not in the table (27 NIL at 0, 355 dated from)
+-- 2. set valid_until on the 124 omitted lines, guarded on their current rate
+-- One transaction, guarded (ON CONFLICT DO NOTHING; valid_until only where the
+-- rate is as expected and still open): a re-run changes nothing.
 -- Changes no existing rate.
 BEGIN;
-
--- RoDTEP tariff-line validity (Run 6, 30 Sept 2026).
---
--- Notifications 39/2024-25 (w.e.f. 10.10.2024), 10/2025-26 (01.05.2025) and
--- 15/2026-27 (01.05.2026) add and omit Appendix 4R tariff lines. An omitted
--- line still carries its rate for exports before the omission; an added line
--- has none before it takes effect. NULL = open-ended (the 10.10.2024 appendix
--- rows). The app dates a row with datedRodtepRate (src/lib/rodtep.ts); outside
--- its window a line has no rate.
---
--- rate 0 is a line printed NIL in the appendix: listed, not eligible.
---
--- Additive and nullable: the live frontend selects (hs_code, rate) only and is
--- unaffected. Rows are loaded by scripts/seed_rodtep.mjs --apply from
--- scripts/data/rodtep_rates_rows.json after this runs.
-
-ALTER TABLE public.rodtep_rates
-  ADD COLUMN IF NOT EXISTS valid_from date,
-  ADD COLUMN IF NOT EXISTS valid_until date,
-  ADD CONSTRAINT rodtep_rates_validity_order
-    CHECK (valid_from IS NULL OR valid_until IS NULL OR valid_from <= valid_until),
-  ADD CONSTRAINT rodtep_rates_rate_nonnegative CHECK (rate >= 0);
-
 
 INSERT INTO public.rodtep_rates (hs_code, rate, valid_from, valid_until, notified_at) VALUES
   ('03061910', 3.0, DATE '2026-05-01', NULL, 'Notification No. 32 dated 30.09.2024 (Appendix 4R, wef 10.10.2024); as notified, not halved; lines added/omitted by 39/2024-25, 10/2025-26, 15/2026-27 dated by valid_from/valid_until; NIL = 0'),
