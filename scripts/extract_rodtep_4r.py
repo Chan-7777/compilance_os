@@ -10,7 +10,9 @@ date in src/lib/rodtep.ts (applicableRodtepRate).
 
 Checked on 29 Sept 2026: Notifications 39/2024-25, 10/2025-26 and 15/2026-27
 add and omit tariff lines but change the rate of no line in this PDF. Their
-new lines are NOT in this output. Value caps (column 6) are not taken either:
+new lines are NOT in this output: scripts/extract_rodtep_amendments.py reads
+them and builds rodtep_rates_rows.json (this output + NIL + amendments),
+which is what seed_rodtep.mjs loads. Value caps (column 6) are not taken either:
 rodtep_rates has no column for them. Lines printed with rate NIL, or with a
 specific rate in rupees per unit, are left out and listed in
 rodtep_rates_source.json.

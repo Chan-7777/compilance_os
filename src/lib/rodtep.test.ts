@@ -4,7 +4,11 @@ import {
   rodtepEntitlement,
   isRodtepNotified,
   applicableRodtepRate,
+  resolveScheduledRate,
+  datedRodtepRate,
+  noRodtepRateReason,
   RODTEP_NOTIFIED_UNTIL,
+  type RodtepRateRow,
 } from './rodtep'
 
 describe('deriveFobValue', () => {
@@ -141,5 +145,116 @@ describe('applicableRodtepRate (Notification 60 window)', () => {
 
   it('does not halve when the HS code has no chapter', () => {
     expect(applicableRodtepRate(0.9, '', '2026-03-01')).toBe(0.9)
+  })
+})
+
+const row = (hs_code: string, rate: number | string, valid_from: string | null = null, valid_until: string | null = null): RodtepRateRow =>
+  ({ hs_code, rate, valid_from, valid_until })
+
+describe('resolveScheduledRate (rows sharing the 6-digit sub-heading)', () => {
+  // 21069020 is printed NIL in Appendix 4R; its siblings are 0.9%.
+  const sub2106 = [row('21069011', 0.9), row('21069020', 0), row('21069099', '0.9000')]
+
+  it('resolves a NIL line to NIL, not to a sibling by prefix', () => {
+    expect(resolveScheduledRate(sub2106, '21069020')).toEqual({
+      rate: 0, matchType: 'exact', matchedHs: '21069020', validFrom: null, validUntil: null,
+    })
+  })
+
+  it('never uses a NIL line as a prefix match', () => {
+    expect(resolveScheduledRate([row('21069020', 0), row('21069099', 0.9)], '21069000'))
+      .toMatchObject({ rate: 0.9, matchType: 'prefix', matchedHs: '21069099' })
+  })
+
+  it('only NIL siblings: no rate by prefix, the default placeholder', () => {
+    expect(resolveScheduledRate([row('41012010', 0), row('41012020', 0)], '41012099'))
+      .toEqual({ rate: 0.5, matchType: 'default', matchedHs: null })
+  })
+
+  it('prefix is deterministic: the lowest tariff item still in the schedule', () => {
+    const rows = [row('21069099', 0.9), row('21069011', 0.7, null, '2026-04-30'), row('21069030', 1.1)]
+    expect(resolveScheduledRate(rows, '21069000')).toMatchObject({ matchedHs: '21069030', rate: 1.1 })
+    // An omitted line is used only when nothing current shares the prefix.
+    expect(resolveScheduledRate([row('21069050', 0.9, null, '2026-04-30')], '21069000'))
+      .toMatchObject({ matchedHs: '21069050', matchType: 'prefix', validUntil: '2026-04-30' })
+  })
+
+  it("carries the exact row's validity window, and reads numeric strings", () => {
+    expect(resolveScheduledRate([row('21069051', '0.9000', '2026-05-01')], '21069051')).toEqual({
+      rate: 0.9, matchType: 'exact', matchedHs: '21069051', validFrom: '2026-05-01', validUntil: null,
+    })
+  })
+
+  it('pads a short code to 8 digits, as the lookup always has', () => {
+    expect(resolveScheduledRate([row('73043100', 0.9)], '730431')).toMatchObject({ matchType: 'exact', rate: 0.9 })
+  })
+
+  it('nothing in the sub-heading: the default placeholder', () => {
+    expect(resolveScheduledRate([], '99999999')).toEqual({ rate: 0.5, matchType: 'default', matchedHs: null })
+  })
+})
+
+describe('datedRodtepRate (tariff-line validity, then Notification 60)', () => {
+  const exact = (rate: number, validFrom: string | null = null, validUntil: string | null = null) =>
+    ({ rate, matchType: 'exact' as const, matchedHs: 'x', validFrom, validUntil })
+
+  it('a line omitted w.e.f. 1 May 2026 (15/2026-27) has its rate to 30 Apr and none after', () => {
+    expect(datedRodtepRate(exact(0.9, null, '2026-04-30'), '21069050', '2026-04-30')).toBe(0.9)
+    expect(datedRodtepRate(exact(0.9, null, '2026-04-30'), '21069050', '2026-05-01')).toBe(0)
+  })
+
+  it('a line added w.e.f. 1 May 2026 has no rate before it', () => {
+    expect(datedRodtepRate(exact(0.9, '2026-05-01'), '21069051', '2026-04-30')).toBe(0)
+    expect(datedRodtepRate(exact(0.9, '2026-05-01'), '21069051', '2026-05-01')).toBe(0.9)
+  })
+
+  it('still halves Ch 25+ in the Notification 60 window', () => {
+    expect(datedRodtepRate(exact(0.9), '73043111', '2026-03-01')).toBe(0.45)
+    expect(datedRodtepRate(exact(0.9), '21069011', '2026-03-01')).toBe(0.9)
+  })
+
+  it('NIL stays NIL on any date', () => {
+    expect(datedRodtepRate(exact(0), '21069020', '2026-06-01')).toBe(0)
+  })
+
+  it('the default placeholder is never dated', () => {
+    expect(datedRodtepRate({ rate: 0.5, matchType: 'default' }, '73043111', '2026-03-01')).toBe(0.5)
+  })
+
+  it('no date (or an unreadable one): validity as of today, never the half rate', () => {
+    expect(datedRodtepRate(exact(0.9, null, '2026-04-30'), '21069050', null, '2026-09-30')).toBe(0)
+    expect(datedRodtepRate(exact(0.9), '73043111', null, '2026-03-01')).toBe(0.9)
+    expect(datedRodtepRate(exact(0.9), '73043111', 'not a date', '2026-03-01')).toBe(0.9)
+    expect(datedRodtepRate(exact(0.9, '2026-05-01'), '21069051', undefined, '2026-04-01')).toBe(0)
+  })
+
+  it("a prefix match is dated by the matched row's window too", () => {
+    const r = { rate: 0.9, matchType: 'prefix' as const, matchedHs: '21069050', validFrom: null, validUntil: '2026-04-30' }
+    expect(datedRodtepRate(r, '21069000', '2026-06-01')).toBe(0)
+  })
+})
+
+describe('noRodtepRateReason (why a scheduled line has no rate)', () => {
+  const r = (rate: number, validFrom: string | null = null, validUntil: string | null = null) =>
+    ({ rate, matchType: 'exact' as const, matchedHs: '21069050', validFrom, validUntil })
+
+  it('says NIL for a line printed NIL', () => {
+    expect(noRodtepRateReason({ ...r(0), matchedHs: '21069020' }, '2026-09-30'))
+      .toBe('Tariff item 21069020 is printed NIL in Appendix 4R: listed, not eligible for RoDTEP.')
+  })
+
+  it('names the last valid day of an omitted line', () => {
+    expect(noRodtepRateReason(r(0.9, null, '2026-04-30'), '2026-05-01'))
+      .toBe('Tariff item 21069050 left Appendix 4R after 2026-04-30 (omitted by a later notification). Check the current tariff item.')
+  })
+
+  it('names the first day of a line added later', () => {
+    expect(noRodtepRateReason({ ...r(0.9, '2026-05-01'), matchedHs: '21069051' }, '2026-04-30'))
+      .toBe('Tariff item 21069051 is in Appendix 4R only from 2026-05-01.')
+  })
+
+  it('is undefined when the line has a rate on that day, or for the placeholder', () => {
+    expect(noRodtepRateReason(r(0.9, null, '2026-04-30'), '2026-04-30')).toBeUndefined()
+    expect(noRodtepRateReason({ rate: 0.5, matchType: 'default', matchedHs: null }, '2026-09-30')).toBeUndefined()
   })
 })

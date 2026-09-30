@@ -3,7 +3,7 @@
 // ============================================================================
 
 import { convertToINR } from './fx'
-import { applicableRodtepRate, rodtepEntitlement } from './rodtep'
+import { datedRodtepRate, rodtepEntitlement } from './rodtep'
 
 export type SbMatchType = 'exact' | 'prefix' | 'default'
 
@@ -44,7 +44,7 @@ export interface ImportContext {
   companyIec: string | null
   invoices: ImportInvoice[]
   shipments: ImportShipment[]
-  rateFor: (hsDigits: string) => { rate: number; matchType: SbMatchType } | undefined
+  rateFor: (hsDigits: string) => { rate: number; matchType: SbMatchType; validFrom?: string | null; validUntil?: string | null } | undefined
 }
 
 export type ImportAction =
@@ -158,10 +158,10 @@ export function planShippingBillImport(rows: ShippingBillRow[], ctx: ImportConte
     seenSb.add(norm(sb))
 
     const scheduled = ctx.rateFor(hsDigits) ?? { rate: 0, matchType: 'default' as const }
-    // Cache the rate for this let-export date (Notification 60), so every
-    // screen that reads shipments.rodtep_rate gets the dated rate.
-    const rate = scheduled.matchType === 'default' ? scheduled
-      : { ...scheduled, rate: applicableRodtepRate(scheduled.rate, hsDigits, r.date) }
+    // Cache the rate for this let-export date (tariff-line window,
+    // Notification 60), so every screen that reads shipments.rodtep_rate gets
+    // the dated rate.
+    const rate = { ...scheduled, rate: datedRodtepRate(scheduled, hsDigits, r.date) }
     // A shipping bill states FOB, so the basis is genuine here. Its date drives
     // both the exchange rate and whether RoDTEP is notified at all.
     const fobInr = convertToINR(r.fobValue, r.currency, r.date)

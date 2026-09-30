@@ -1068,6 +1068,62 @@ lines they omit are still in it. Value caps not modelled (1,578 capped lines;
 needs a column). NIL lines can pick up a sibling's rate by 6-digit prefix
 (e.g. 21069020). Appendix 4RE (AA/EOU/SEZ) not in the table.
 
+## Run 6 (30 Sept 2026): RoDTEP added/omitted lines + NIL lines — BUILT, NOT LIVE
+Branch run6-rodtep-additions-nil (off recover-untracked-edge-functions). Not
+pushed. Nothing released: no production read or write was made this run (the
+read-only check was blocked by the auto-mode classifier; owner to run it).
+PRIMARY SOURCES (DGFT, downloaded 30 Sept; sha256 in scripts/data/rodtep_amendments.json):
+- 39/2024-25 notice (docs/DGFT_Notification_39_2024-25.pdf, scan): 39 lines
+  added, 13 deleted, 2 descriptions changed, w.e.f. 01.10.2024; its annexure
+  (docs/Annexure to Notification No. 39.pdf, byte-identical to DGFT's today)
+  dates the 4R changes that matter here w.e.f. 10.10.2024 (Annexure A).
+- 10/2025-26 notice (scan, w.e.f. 01.05.2025) + annexure "updated list as on
+  30.05.2025" (docs/DGFT_Annexure_10_2025-26.pdf). States no counts.
+- 15/2026-27 notice (docs/DGFT_Notification_15_2026-27.pdf, 30.04.2026, w.e.f.
+  01.05.2026): 142 added, 50 deleted; standalone annexure
+  docs/DGFT_Annexure_15_2026-27.pdf is token-identical to its pages 2-15.
+- 06/2026-27 (docs/DGFT_Notification_06_2026-27.pdf): description of 73181500
+  corrected w.e.f. 15.12.2022. No rate change.
+- DGFT list read 30 Sept: newest notification 36/2026-27 (15 Sept, RCMC). NO
+  RoDTEP extension past 30 Sept 2026 yet.
+EXTRACTION: scripts/extract_rodtep_amendments.py -> rodtep_amendments.json and
+rodtep_rates_rows.json (the seed set). New lines: 38 / 175 / 142. CORRECTION:
+HANDOFF said 167 for 10/2025-26; 8 gold/platinum lines (7108/7110) on its
+page 8 sit above a bottom-of-page "Annexure-B" label that PyMuPDF streams
+first. Omitted: 13 / 62 / 50 (29333210 added by 10, omitted by 15). No
+existing line's rate changes (checked by the script and a test).
+OWNER DECISION (30 Sept): date-aware rows. rodtep_rates gains valid_from /
+valid_until (migration 20260930000001). Omitted line: valid_until = day before
+the omission. Added line: valid_from = effective date. Dated lookup outside
+the window -> rate 0 -> not claimable. Undated (calculator, FTA, dashboard
+estimate) -> window checked as of today, never halved.
+NIL: the 27 NIL lines are stored at rate 0 and resolve exact (21069020 no
+longer takes 21069011's 0.9 by prefix). Prefix fallback now skips rate-0 rows,
+prefers current rows, and is ordered (it was `.limit(1)` with no order).
+Code: resolveScheduledRate / datedRodtepRate / noRodtepRateReason in
+src/lib/rodtep.ts; api.ts fetches the whole 6-digit sub-heading once and
+throws on a query error (was: silent 0.5 default); batch callers use
+fetchScheduledRodtepRate + datedRodtepRate; calculator shows NIL / the reason.
+Tests first, shown failing (14 + 1 + 4, data file absent), then 1173 / 52 files passing; build pass.
+ROWS THAT WOULD CHANGE (computed from files against the table as recorded on
+29 Sept: 10,517 rows equal to rodtep_rates_extracted.json; NOT re-read today):
+add 382 (27 NIL at 0, 355 with valid_from, 1 with both ends), set valid_until
+on 124 existing (13 -> 2024-10-09, 62 -> 2025-04-30, 49 -> 2026-04-30), rate
+changes 0. After: 10,899 rows. Meridian's 73043111 / 72071990: untouched.
+RELEASES (none approved yet), in order:
+1. RATES: owner runs `node scripts/rodtep_prod_check.mjs` (read-only) to confirm
+   the counts above, then scripts/sql/run6_rodtep_rates.sql in the SQL editor
+   (migration + 382 inserts + 124 guarded updates, one transaction, COMMIT
+   only if the final counts match). Live frontend is unaffected by the new
+   columns and already gets NIL right (exact 0). Transient: until step 2, the
+   old prefix fallback could pick a NIL row (0%) for an unknown code in the
+   sub-headings holding NIL lines (2106.90, 4101-4103, 4301, 8908.00).
+2. FRONTEND: needs step 1 first (it selects valid_from; before the migration
+   every lookup throws). git archive export + .env.local + .vercel, npm ci,
+   build, vitest, `vercel --prod` from the export; verify hashes; live-state.mjs.
+3. Shipments: none updated. Cached shipments.rodtep_rate on an omitted/added
+   line are not re-dated by this change (backfill only fills NULLs).
+
 ## Next work (phase 2), in order
 1. `invoices` + `invoice_line_items` migration. Now lands on a working
    chain — write it as a normal migration after 20260916000001.

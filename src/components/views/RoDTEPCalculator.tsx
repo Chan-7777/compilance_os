@@ -7,7 +7,7 @@ import {
 } from '@/lib/api'
 import type { RodtepMatchType, RodtepClaimStatus, BulkImportResult } from '@/lib/api'
 import { buildClaimRows, summariseClaims, isNotCovered, deadlineLabel, NOT_COVERED_NOTE, type ClaimRow } from '@/lib/rodtep-claims'
-import { NOTIF60_NOTE } from '@/lib/rodtep'
+import { NOTIF60_NOTE, noRodtepRateReason } from '@/lib/rodtep'
 import { generateRoDTEPReport } from '@/lib/rodtep-report'
 import { supabase } from '@/lib/supabase'
 import type { CompanyProfile } from '@/types'
@@ -84,7 +84,7 @@ const STATUS_META: Record<RodtepClaimStatus, { label: string; color: string }> =
 export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculatorProps) {
   const [hsCode, setHsCode] = useState('')
   const [exportValue, setExportValue] = useState(1_000_000)
-  const [result, setResult] = useState<{ rate: number; entitlement: number; matchType: RodtepMatchType; matchedHs: string | null } | null>(null)
+  const [result, setResult] = useState<{ rate: number; entitlement: number; matchType: RodtepMatchType; matchedHs: string | null; noRate?: string } | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -115,7 +115,8 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
     setLoading(true)
     try {
       const r = await fetchRodtepRateDetailed(hsCode)
-      setResult({ rate: r.rate, entitlement: Math.round(exportValue * (r.rate / 100)), matchType: r.matchType, matchedHs: r.matchedHs })
+      const noRate = noRodtepRateReason(r, new Date().toISOString().slice(0, 10))
+      setResult({ rate: r.rate, entitlement: Math.round(exportValue * (r.rate / 100)), matchType: r.matchType, matchedHs: r.matchedHs, noRate })
     } catch {
       setError('Could not fetch RoDTEP rate. Check your connection.')
     } finally {
@@ -529,7 +530,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
             </div>
             <div>
               <div style={{ fontSize: '2.25rem', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: colors.text, lineHeight: 1.1 }}>
-                {result.rate}%
+                {result.noRate && result.rate === 0 ? 'NIL' : `${result.rate}%`}
               </div>
               <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: 2 }}>
                 RoDTEP rate · Appendix 4R{result.matchedHs ? ` · row ${result.matchedHs}` : ''}
@@ -539,7 +540,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
 
           {/* How this number was produced — the audit trail */}
           <div style={{ padding: '8px 12px', backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}`, fontSize: '0.75rem', color: colors.text, marginBottom: spacing.md, lineHeight: 1.6 }}>
-            <strong>How we got this:</strong> {MATCH_META[result.matchType].hint}
+            <strong>How we got this:</strong> {result.noRate ?? MATCH_META[result.matchType].hint}
             {' '}Calculation: {formatINR(exportValue)} × {result.rate}% = {formatINR(result.entitlement)}.
             {notif60 && <> {NOTIF60_NOTE}</>}
           </div>

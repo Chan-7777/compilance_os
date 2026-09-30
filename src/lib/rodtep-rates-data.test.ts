@@ -93,3 +93,72 @@ describe('Meridian demo at the restored rate', () => {
     expect(s.totalFilingReadyInr).toBe(135028)
   })
 })
+
+// scripts/data/rodtep_rates_rows.json is what seed_rodtep.mjs upserts: the
+// appendix above, its NIL lines at 0, and the lines Notifications 39/2024-25,
+// 10/2025-26 and 15/2026-27 add (valid_from) or omit (valid_until), parsed by
+// scripts/extract_rodtep_amendments.py from the DGFT annexures in docs/.
+interface SeedRow { rate: number; valid_from: string | null; valid_until: string | null }
+interface Amendment { notification: string; file: string; sha256: string; notice: string; noticeSha256: string; added: Record<string, number | 'NIL'>; omitted: string[] }
+
+const ROWS = json<Record<string, SeedRow>>('scripts/data/rodtep_rates_rows.json')
+const AMENDMENTS = json<{ notifications: Amendment[] }>('scripts/data/rodtep_amendments.json').notifications
+
+describe('rodtep_rates seed rows (appendix + NIL + amendments)', () => {
+  it('were generated from the DGFT annexures and notices committed in docs/', () => {
+    expect(AMENDMENTS.map(a => a.notification)).toEqual(['39/2024-25', '10/2025-26', '15/2026-27'])
+    for (const a of AMENDMENTS) {
+      expect(createHash('sha256').update(read(a.file)).digest('hex')).toBe(a.sha256)
+      expect(createHash('sha256').update(read(a.notice)).digest('hex')).toBe(a.noticeSha256)
+    }
+  })
+
+  it('15/2026-27 matches the counts its notice states: 142 added, 50 omitted', () => {
+    const n15 = AMENDMENTS[2]
+    expect(Object.keys(n15.added)).toHaveLength(142)
+    expect(n15.omitted).toHaveLength(50)
+  })
+
+  it('has 10,517 appendix rows + 27 NIL + 38 + 175 + 142 new lines', () => {
+    expect(Object.keys(ROWS)).toHaveLength(10517 + 27 + 38 + 175 + 142)
+  })
+
+  it('changes no appendix rate', () => {
+    for (const [hs, rate] of Object.entries(RATES)) expect(ROWS[hs].rate).toBe(rate)
+  })
+
+  it('carries NIL lines as 0, so they never borrow a sibling\'s rate by prefix', () => {
+    expect(ROWS['21069020']).toEqual({ rate: 0, valid_from: null, valid_until: null })
+    expect(ROWS['21069011'].rate).toBe(0.9)
+    expect(Object.values(ROWS).filter(r => r.rate === 0)).toHaveLength(27)
+  })
+
+  it('dates omissions to the day before the notification takes effect', () => {
+    expect(ROWS['29061100']).toMatchObject({ rate: 1.6, valid_until: '2024-10-09' })   // 39/2024-25
+    expect(ROWS['10063010'].valid_until).toBe('2025-04-30')                            // 10/2025-26
+    expect(ROWS['21069050']).toEqual({ rate: 0.9, valid_from: null, valid_until: '2026-04-30' }) // 15/2026-27
+    expect(Object.values(ROWS).filter(r => r.valid_until)).toHaveLength(13 + 62 + 50)
+  })
+
+  it('dates additions from the day the notification takes effect', () => {
+    expect(ROWS['29061110']).toEqual({ rate: 1.6, valid_from: '2024-10-10', valid_until: null })
+    expect(ROWS['10063011']).toEqual({ rate: 0.9, valid_from: '2025-05-01', valid_until: null })
+    expect(ROWS['21069051']).toEqual({ rate: 0.9, valid_from: '2026-05-01', valid_until: null })
+    expect(ROWS['03061910']).toEqual({ rate: 3, valid_from: '2026-05-01', valid_until: null })
+  })
+
+  it('keeps the gold and platinum lines on 10/2025-26 page 8, above its Annexure-B label', () => {
+    expect(ROWS['71081310']).toEqual({ rate: 0.01, valid_from: '2025-05-01', valid_until: null })
+    expect(ROWS['71101990']).toEqual({ rate: 0.01, valid_from: '2025-05-01', valid_until: null })
+    expect(ROWS['71101900'].valid_until).toBe('2025-04-30')
+  })
+
+  it('a line added by 10/2025-26 and omitted by 15/2026-27 has both ends', () => {
+    expect(ROWS['29333210']).toEqual({ rate: 0.7, valid_from: '2025-05-01', valid_until: '2026-04-30' })
+  })
+
+  it('still leaves out the rupees-per-unit lines', () => {
+    const src = json<{ specificRate: Record<string, string> }>('scripts/data/rodtep_rates_source.json')
+    for (const hs of Object.keys(src.specificRate)) expect(ROWS).not.toHaveProperty(hs)
+  })
+})

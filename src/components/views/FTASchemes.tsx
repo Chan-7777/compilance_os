@@ -120,7 +120,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
   useEffect(() => {
     if (!selectedHsCode) { setIndiaRate(null); setRodtepRate(0.5); return }
     fetchIndiaMFNRate(selectedHsCode).then(rate => setIndiaRate(rate))
-    fetchRodtepRate(selectedHsCode).then(rate => setRodtepRate(rate))
+    fetchRodtepRate(selectedHsCode).then(rate => setRodtepRate(rate), () => setRodtepRate(0.5))
   }, [selectedHsCode])
 
   // Styles

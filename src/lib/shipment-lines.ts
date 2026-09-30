@@ -24,7 +24,7 @@
 // Pure: no Supabase, no fx.ts. The loaders in api.ts feed it.
 // ============================================================================
 
-import { applicableRodtepRate, deriveFobValue, rodtepEntitlement, type ValueBasis } from './rodtep'
+import { datedRodtepRate, deriveFobValue, rodtepEntitlement, type ValueBasis } from './rodtep'
 import type { GateCheckResult, GateStatus } from '@/types'
 
 export interface LinkedInvoiceLine {
@@ -159,6 +159,8 @@ export function primaryHsCode(lines: ShipmentLine[]): string | null {
 export interface LineRate {
   rate: number
   matchType?: string
+  validFrom?: string | null
+  validUntil?: string | null
 }
 
 export interface LineEntitlement {
@@ -187,8 +189,9 @@ export function rodtepForLines(
 ): LinesRodtep {
   const out = lines.map((line): LineEntitlement => {
     const r = rateFor(line.hsCode)
-    // A scheduled rate is dated (Notification 60); the placeholder is not.
-    const ratePct = r ? (r.matchType === 'default' ? r.rate : applicableRodtepRate(r.rate, line.hsCode, letExportDate)) : 0
+    // A scheduled rate is dated (tariff-line window, Notification 60); the
+    // placeholder is not.
+    const ratePct = r ? datedRodtepRate(r, line.hsCode, letExportDate) : 0
     const e = rodtepEntitlement({ fobInr: line.fobInr, ratePct, letExportDate })
     const note = e.claimable ? undefined : (line.fobInr === null && line.note ? line.note : e.note)
     return {

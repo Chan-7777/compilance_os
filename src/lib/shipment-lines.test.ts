@@ -210,6 +210,16 @@ describe('rodtepForLines: rate per line, entitlement summed per line', () => {
     const r = rodtepForLines(shipmentLines([cif])!, hs => ({ rate: 0.5, matchType: hs === '72081000' ? 'default' : 'exact' }), '2026-09-15')
     expect(r.lines.map(l => l.matchType)).toEqual(['exact', 'default', 'exact'])
   })
+
+  it('a line whose tariff item was omitted before the let-export date is not claimable', () => {
+    // 15/2026-27 omitted 21069050 w.e.f. 1 May 2026.
+    const omitted = () => ({ rate: 0.9, matchType: 'exact', validFrom: null, validUntil: '2026-04-30' })
+    const lines = shipmentLines([cif])!
+    expect(rodtepForLines(lines, omitted, '2026-04-30').claimable).toBe(true)
+    const after = rodtepForLines(lines, omitted, '2026-05-01')
+    expect(after.claimable).toBe(false)
+    expect(after.lines.every(l => l.ratePct === 0)).toBe(true)
+  })
 })
 
 describe('filingReadyInr: what may go in the claim file', () => {

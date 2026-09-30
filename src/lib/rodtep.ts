@@ -72,6 +72,85 @@ export function applicableRodtepRate(
   return Math.round(scheduleRate * 5000) / 10000
 }
 
+// ─── Scheduled rate for a tariff item ──────────────────────────
+// matchType tells the caller how trustworthy the number is:
+//   exact   — 8-digit HS code found in the schedule. Safe to file on.
+//   prefix  — no 8-digit row; used the lowest current row sharing the 6-digit
+//             sub-heading. Usually right, must be confirmed before filing.
+//   default — nothing in the schedule; 0.5% placeholder. Do NOT file on this.
+export type RodtepMatchType = 'exact' | 'prefix' | 'default'
+
+export interface RodtepRateResult {
+  rate: number
+  matchType: RodtepMatchType
+  matchedHs: string | null   // the schedule row actually used
+  /** The matched row's window in Appendix 4R (null: open-ended). */
+  validFrom?: string | null
+  validUntil?: string | null
+}
+
+export const RODTEP_DEFAULT_RATE = 0.5
+
+/** A rodtep_rates row. rate 0 is a line printed NIL: listed, not eligible. */
+export interface RodtepRateRow {
+  hs_code: string
+  rate: number | string   // numeric(6,4); PostgREST may send it as a string
+  valid_from: string | null
+  valid_until: string | null
+}
+
+/**
+ * The scheduled rate for `hsCode`, from the rodtep_rates rows sharing its
+ * 6-digit sub-heading. An exact row wins, NIL included (a NIL line must not
+ * borrow a sibling's rate). Otherwise the prefix match is the lowest tariff
+ * item with a rate that is still in the schedule, or, failing that, one that
+ * was omitted. Dating (validity, Notification 60) is datedRodtepRate's job.
+ */
+export function resolveScheduledRate(rows: RodtepRateRow[], hsCode: string): RodtepRateResult {
+  const hs8 = hsCode.replace(/\D/g, '').padEnd(8, '0')
+  const found = (r: RodtepRateRow, matchType: RodtepMatchType): RodtepRateResult =>
+    ({ rate: Number(r.rate), matchType, matchedHs: r.hs_code, validFrom: r.valid_from, validUntil: r.valid_until })
+  const exact = rows.find(r => r.hs_code === hs8)
+  if (exact) return found(exact, 'exact')
+  const candidates = rows
+    .filter(r => r.hs_code.startsWith(hs8.slice(0, 6)) && Number(r.rate) > 0)
+    .sort((a, b) => Number(a.valid_until != null) - Number(b.valid_until != null) || a.hs_code.localeCompare(b.hs_code))
+  if (candidates.length > 0) return found(candidates[0], 'prefix')
+  return { rate: RODTEP_DEFAULT_RATE, matchType: 'default', matchedHs: null }
+}
+
+/**
+ * The rate for an export on `letExportDate`, from a scheduled rate. A tariff
+ * line counts only inside its window in Appendix 4R (lines added or omitted by
+ * 39/2024-25, 10/2025-26, 15/2026-27): outside it the rate is 0, which
+ * rodtepEntitlement treats as not claimable. Inside it, Notification 60 applies.
+ * With no readable date, the window is checked as of `today` and the rate is
+ * never halved. The default placeholder is returned as is.
+ */
+export function datedRodtepRate(
+  r: { rate: number; matchType?: string; validFrom?: string | null; validUntil?: string | null },
+  hsCode: string,
+  letExportDate: string | Date | null | undefined,
+  today: string = new Date().toISOString().slice(0, 10),
+): number {
+  if (r.matchType === 'default') return r.rate
+  const d = letExportDate == null ? null : letExportDate instanceof Date ? letExportDate : new Date(letExportDate)
+  const dated = d !== null && !Number.isNaN(d.getTime())
+  const day = dated ? d.toISOString().slice(0, 10) : today
+  if ((r.validFrom && day < r.validFrom) || (r.validUntil && day > r.validUntil)) return 0
+  return dated ? applicableRodtepRate(r.rate, hsCode, d) : r.rate
+}
+
+/** Why a scheduled line has no rate on `day` (NIL, omitted, not yet added); undefined if it has one. */
+export function noRodtepRateReason(r: RodtepRateResult, day: string): string | undefined {
+  if (r.matchType === 'default') return undefined
+  if (r.validUntil && day > r.validUntil)
+    return `Tariff item ${r.matchedHs} left Appendix 4R after ${r.validUntil} (omitted by a later notification). Check the current tariff item.`
+  if (r.validFrom && day < r.validFrom) return `Tariff item ${r.matchedHs} is in Appendix 4R only from ${r.validFrom}.`
+  if (r.rate === 0) return `Tariff item ${r.matchedHs} is printed NIL in Appendix 4R: listed, not eligible for RoDTEP.`
+  return undefined
+}
+
 export type ValueBasis = 'fob' | 'cif' | 'cfr' | 'unknown'
 
 export interface ValueInput {

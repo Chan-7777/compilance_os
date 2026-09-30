@@ -8,7 +8,7 @@ import { REGULATORY_DB } from '@/data/regulatory-db'
 import { getHSProduct } from '@/data/hs-product-db'
 import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
 import { convertToINR } from './fx'
-import { applicableRodtepRate, deriveFobValue, rodtepEntitlement, RODTEP_NOTIFIED_UNTIL, type ValueBasis } from './rodtep'
+import { datedRodtepRate, deriveFobValue, resolveScheduledRate, rodtepEntitlement, RODTEP_DEFAULT_RATE, RODTEP_NOTIFIED_UNTIL, type RodtepMatchType, type RodtepRateResult, type ValueBasis } from './rodtep'
 import { isUnrelatedToTrade, cappedSeverity } from './feed-relevance'
 import {
   mergeGateResults, shipmentLines, distinctHsCodes, primaryHsCode, rodtepForLines,
@@ -30,56 +30,33 @@ function getMFNRate(country: string): number {
 
 // ─── RoDTEP Rate Lookup ───────────────────────────────────────
 // Looks up Appendix 4R (rodtep_rates table), unhalved, as notified w.e.f.
-// 10.10.2024. Given a let-export date, a scheduled rate is dated with
-// applicableRodtepRate (Notification 60: Ch 25+ halved 23 Feb - 22 Mar 2026).
-// Without a date the scheduled rate is returned: callers that store a rate on
-// a shipment must pass the shipment's date.
-//
-// matchType tells the caller how trustworthy the number is:
-//   exact   — 8-digit HS code found in the schedule. Safe to file on.
-//   prefix  — no 8-digit row; used the first row sharing the 6-digit
-//             sub-heading. Usually right, must be confirmed before filing.
-//   default — nothing in the schedule; 0.5% placeholder. Do NOT file on this.
-export type RodtepMatchType = 'exact' | 'prefix' | 'default'
-
-export interface RodtepRateResult {
-  rate: number
-  matchType: RodtepMatchType
-  matchedHs: string | null   // the schedule row actually used
-}
-
-export const RODTEP_DEFAULT_RATE = 0.5
+// 10.10.2024, with the lines later added or omitted dated by valid_from /
+// valid_until and NIL lines at 0. resolveScheduledRate picks the row;
+// datedRodtepRate dates it (tariff-line window, then Notification 60: Ch 25+
+// halved 23 Feb - 22 Mar 2026). Callers that store a rate on a shipment must
+// pass the shipment's date; without one the window is checked as of today.
+export type { RodtepMatchType, RodtepRateResult } from './rodtep'
+export { RODTEP_DEFAULT_RATE } from './rodtep'
 
 export async function fetchRodtepRateDetailed(hsCode: string, letExportDate?: string | Date | null): Promise<RodtepRateResult> {
   const r = await fetchScheduledRodtepRate(hsCode)
-  return r.matchType === 'default' || letExportDate == null ? r
-    : { ...r, rate: applicableRodtepRate(r.rate, hsCode, letExportDate) }
+  return { ...r, rate: datedRodtepRate(r, hsCode, letExportDate) }
 }
 
-async function fetchScheduledRodtepRate(hsCode: string): Promise<RodtepRateResult> {
+/**
+ * The undated schedule row for `hsCode`, with its window. For callers that
+ * look a code up once and date it per shipment with datedRodtepRate.
+ */
+export async function fetchScheduledRodtepRate(hsCode: string): Promise<RodtepRateResult> {
   const digits = hsCode.replace(/\D/g, '')
   if (digits.length < 4) return { rate: RODTEP_DEFAULT_RATE, matchType: 'default', matchedHs: null }
-  const hs8 = digits.padEnd(8, '0')
-  const hs6prefix = digits.slice(0, 6)
-
-  // Try exact 8-digit match first
-  const { data: exact } = await supabase
+  // Every row of the 6-digit sub-heading: the exact row, if any, is among them.
+  const { data, error } = await supabase
     .from('rodtep_rates')
-    .select('hs_code, rate')
-    .eq('hs_code', hs8)
-    .maybeSingle()
-  if (exact?.rate != null) return { rate: Number(exact.rate), matchType: 'exact', matchedHs: exact.hs_code }
-
-  // Fall back to first row matching 6-digit prefix
-  const { data: approx } = await supabase
-    .from('rodtep_rates')
-    .select('hs_code, rate')
-    .like('hs_code', `${hs6prefix}%`)
-    .limit(1)
-    .maybeSingle()
-  if (approx?.rate != null) return { rate: Number(approx.rate), matchType: 'prefix', matchedHs: approx.hs_code }
-
-  return { rate: RODTEP_DEFAULT_RATE, matchType: 'default', matchedHs: null }
+    .select('hs_code, rate, valid_from, valid_until')
+    .like('hs_code', `${digits.padEnd(8, '0').slice(0, 6)}%`)
+  if (error) throw new Error(error.message)
+  return resolveScheduledRate(data ?? [], digits)
 }
 
 export interface ShipmentLineFigures {
@@ -108,7 +85,7 @@ export async function fetchShipmentLineFigures(
     if (lines && lines.length > 0) linesById.set(s.id, lines)
   }
   const allHs = [...new Set([...linesById.values()].flatMap(distinctHsCodes))]
-  const rates = new Map(await Promise.all(allHs.map(async hs => [hs, await fetchRodtepRateDetailed(hs)] as const)))
+  const rates = new Map(await Promise.all(allHs.map(async hs => [hs, await fetchScheduledRodtepRate(hs)] as const)))
 
   const out = new Map<string, ShipmentLineFigures>()
   for (const s of shipments) {
@@ -149,14 +126,13 @@ export async function backfillRodtepRates(companyId: string): Promise<number> {
   // Rate lookup once per distinct HS code, not per shipment
   const distinct = [...new Set(data.map(s => s.hs_code as string))]
   const rateByHs = new Map<string, RodtepRateResult>()
-  await Promise.all(distinct.map(async hs => rateByHs.set(hs, await fetchRodtepRateDetailed(hs))))
+  await Promise.all(distinct.map(async hs => rateByHs.set(hs, await fetchScheduledRodtepRate(hs))))
 
   let updated = 0
   await Promise.all(data.map(async s => {
     const scheduled = rateByHs.get(s.hs_code)
     if (!scheduled) return
-    const rate = scheduled.matchType === 'default' ? scheduled.rate
-      : applicableRodtepRate(scheduled.rate, s.hs_code, s.date)
+    const rate = datedRodtepRate(scheduled, s.hs_code, s.date)
     const { error } = await supabase
       .from('shipments')
       .update({ rodtep_rate: rate, rodtep_match_type: scheduled.matchType })
@@ -249,7 +225,7 @@ export async function bulkImportShippingBills(
 
   const distinct = [...new Set(rows.map(r => r.hsCode.replace(/\D/g, '')).filter(hs => hs.length >= 4))]
   const rateByHs = new Map<string, RodtepRateResult>()
-  await Promise.all(distinct.map(async hs => rateByHs.set(hs, await fetchRodtepRateDetailed(hs))))
+  await Promise.all(distinct.map(async hs => rateByHs.set(hs, await fetchScheduledRodtepRate(hs))))
 
   const plan = planShippingBillImport(rows, {
     companyId,
