@@ -1078,6 +1078,10 @@ anywhere has a cached rate on a touched code or sub-heading.
 3a MIGRATION LIVE 30 Sept (owner ran it in the SQL editor):
 20260930000001_rodtep_rates_validity. Verified read-only after: 2 validity
 columns, 2 constraints, 10,517 rows. Do not repeat.
+3b RATES LIVE 30 Sept (owner ran scripts/sql/run6_rodtep_rates.sql in the SQL
+editor; its own count check passed and it committed). Verified read-only
+after: 10,899 rows, 125 valid_until, 355 valid_from, 27 at 0; 21069020 = 0;
+21069050 valid_until 2026-04-30; 73043111 = 0.9 open-ended. Do not repeat.
 Branch run6-rodtep-additions-nil (off recover-untracked-edge-functions). Not
 pushed. (Build session: the read-only check was blocked by the auto-mode
 classifier; the owner ran it, see above.)
