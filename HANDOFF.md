@@ -1068,7 +1068,7 @@ lines they omit are still in it. Value caps not modelled (1,578 capped lines;
 needs a column). NIL lines can pick up a sibling's rate by 6-digit prefix
 (e.g. 21069020). Appendix 4RE (AA/EOU/SEZ) not in the table.
 
-## Run 6 (30 Sept 2026): RoDTEP added/omitted lines + NIL lines — RELEASING
+## Run 6 (30 Sept 2026): RoDTEP added/omitted lines + NIL lines — LIVE (migration, rates, frontend)
 Merged: 5d8efdc fast-forwarded onto recover-untracked-edge-functions (not pushed).
 Owner's read-only prod check (30 Sept, before 3a): 10,517 rows equal to
 rodtep_rates_extracted.json; to match the file: add 382 (27 NIL, 355 dated),
@@ -1082,6 +1082,18 @@ columns, 2 constraints, 10,517 rows. Do not repeat.
 editor; its own count check passed and it committed). Verified read-only
 after: 10,899 rows, 125 valid_until, 355 valid_from, 27 at 0; 21069020 = 0;
 21069050 valid_until 2026-04-30; 73043111 = 0.9 open-ended. Do not repeat.
+3c FRONTEND LIVE 30 Sept (owner approved): 13f417d via `vercel --prod` from a
+CLEAN `git archive HEAD` export (+ .env.local, .vercel; npm ci, build, 1173
+tests pass), deployment dpl_EyhQs2HRGj6SZZj97wcTS5osggbN. www and apex serve
+index-CErE49ab.js, sha256 f7c63455...a67a810, byte-identical to the export
+(was index-Dkmr2F61.js). live-state.mjs: 0 files changed since build, 0
+unknown/stale functions. Signed in (owner, isolated context) as Meridian:
+RoDTEP open Rs 1,62,792 (48,239 + 50,123 + 36,666 + 27,764; 73043111 0.9%
+exact), filing-ready Rs 1.35 L (3), unchanged; calculator on 21069020 shows
+NIL, row 21069020, "printed NIL in Appendix 4R", Rs 0 (was a 0.9% sibling by
+prefix). Not pushed; main not touched.
+Open: the calculator badge still reads "Exact match" (green) beside a NIL / Rs 0
+result; the text is right, the badge colour could mislead. Not changed.
 Branch run6-rodtep-additions-nil (off recover-untracked-edge-functions). Not
 pushed. (Build session: the read-only check was blocked by the auto-mode
 classifier; the owner ran it, see above.)
@@ -1123,7 +1135,7 @@ ROWS THAT WOULD CHANGE (computed from files against the table as recorded on
 add 382 (27 NIL at 0, 355 with valid_from, 1 with both ends), set valid_until
 on 124 existing (13 -> 2024-10-09, 62 -> 2025-04-30, 49 -> 2026-04-30), rate
 changes 0. After: 10,899 rows. Meridian's 73043111 / 72071990: untouched.
-RELEASES (none approved yet), in order:
+RELEASES (as planned in the build session; all three done 30 Sept, see top):
 1. RATES: owner runs `node scripts/rodtep_prod_check.mjs` (read-only) to confirm
    the counts above, then scripts/sql/run6_rodtep_rates.sql in the SQL editor
    (migration + 382 inserts + 124 guarded updates, one transaction, COMMIT
