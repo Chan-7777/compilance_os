@@ -1068,10 +1068,19 @@ lines they omit are still in it. Value caps not modelled (1,578 capped lines;
 needs a column). NIL lines can pick up a sibling's rate by 6-digit prefix
 (e.g. 21069020). Appendix 4RE (AA/EOU/SEZ) not in the table.
 
-## Run 6 (30 Sept 2026): RoDTEP added/omitted lines + NIL lines — BUILT, NOT LIVE
+## Run 6 (30 Sept 2026): RoDTEP added/omitted lines + NIL lines — RELEASING
+Merged: 5d8efdc fast-forwarded onto recover-untracked-edge-functions (not pushed).
+Owner's read-only prod check (30 Sept, before 3a): 10,517 rows equal to
+rodtep_rates_extracted.json; to match the file: add 382 (27 NIL, 355 dated),
+valid_until 124, rate 0, 0 rows not in the file. scripts/sql/
+run6_shipments_touched.sql (all companies, read-only): 0 rows = no shipment
+anywhere has a cached rate on a touched code or sub-heading.
+3a MIGRATION LIVE 30 Sept (owner ran it in the SQL editor):
+20260930000001_rodtep_rates_validity. Verified read-only after: 2 validity
+columns, 2 constraints, 10,517 rows. Do not repeat.
 Branch run6-rodtep-additions-nil (off recover-untracked-edge-functions). Not
-pushed. Nothing released: no production read or write was made this run (the
-read-only check was blocked by the auto-mode classifier; owner to run it).
+pushed. (Build session: the read-only check was blocked by the auto-mode
+classifier; the owner ran it, see above.)
 PRIMARY SOURCES (DGFT, downloaded 30 Sept; sha256 in scripts/data/rodtep_amendments.json):
 - 39/2024-25 notice (docs/DGFT_Notification_39_2024-25.pdf, scan): 39 lines
   added, 13 deleted, 2 descriptions changed, w.e.f. 01.10.2024; its annexure

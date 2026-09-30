@@ -7,7 +7,8 @@
 -- 1. insert the 382 lines not in the table (27 NIL at 0, 355 dated from)
 -- 2. set valid_until on the 124 omitted lines, guarded on their current rate
 -- One transaction, guarded (ON CONFLICT DO NOTHING; valid_until only where the
--- rate is as expected and still open): a re-run changes nothing.
+-- rate is as expected and still open), checked at the end: wrong counts raise
+-- and nothing is written. Run the whole file, not a selection.
 -- Changes no existing rate.
 BEGIN;
 
@@ -526,10 +527,15 @@ FROM (VALUES
 WHERE r.hs_code = v.hs AND r.rate = v.rate AND r.valid_until IS NULL;
 
 
--- Expect: 10,899 rows; 125 with valid_until; 355 with valid_from; 27 at rate 0.
-SELECT count(*) AS total,
-       count(valid_until) AS with_valid_until,
-       count(valid_from) AS with_valid_from,
-       count(*) FILTER (WHERE rate = 0) AS nil
-  FROM public.rodtep_rates;
--- COMMIT only if the counts above are right; otherwise ROLLBACK.
+-- Expect 10,899 rows; 125 with valid_until; 355 with valid_from; 27 at rate 0.
+-- Any other count raises, which aborts the transaction: COMMIT then rolls back.
+DO $$
+DECLARE t int; u int; f int; n int;
+BEGIN
+  SELECT count(*), count(valid_until), count(valid_from), count(*) FILTER (WHERE rate = 0)
+    INTO t, u, f, n FROM public.rodtep_rates;
+  IF (t, u, f, n) IS DISTINCT FROM (10899, 125, 355, 27) THEN
+    RAISE EXCEPTION 'Run 6 counts wrong: total %, valid_until %, valid_from %, nil %. Rolled back.', t, u, f, n;
+  END IF;
+END $$;
+COMMIT;
