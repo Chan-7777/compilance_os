@@ -1234,6 +1234,34 @@ FINDING -> Run 7: the "# Exporter:" line embeds profile name/IEC/GSTIN/port;
 a value with a comma (e.g. "Acme Exports, Pvt Ltd") would split it. Fix: quote
 that line only when a value contains a comma. Not this run.
 
+## Run 7 (1 Oct 2026): per-unit lines, NIL badge, wording, exporter CSV line, rodtep_rates grants — COMMITTED, NOT LIVE
+Branch run7-rodtep-fixes, fast-forwarded onto recover-untracked-edge-functions
+at d24315d (78576b0, 14785e4, d24315d). Not pushed; main not touched.
+- 78576b0: the 98 rupees-per-unit lines (specificRate in
+  scripts/data/rodtep_rates_source.json; RODTEP_PER_UNIT_CODES in rodtep.ts,
+  a test keeps them equal) resolve exact, rate 0, perUnit, reason "rate not in
+  table (per-unit)". Before: 85044030/85171300/85171400/85177910 took 0.7% from
+  a sibling; the 94 wood lines (4401-4407) took the 0.5% placeholder.
+  matchType unchanged (shipments_rodtep_match_type_check allows only
+  exact|prefix|default). Calculator: rodtepResultView -> NIL "NIL (not
+  eligible)", per-unit "Per-unit rate (not in table)", out-of-window "No rate on
+  this date", all muted grey, no "x rate%" line. NOT_COVERED_NOTE and the
+  rodtepEntitlement note: "no notified rate after <date> (DGFT may extend the
+  scheme)". "# Exporter:" CSV line via esc(): quoted only if a value has a
+  comma/quote/newline. Tests first: 14 failing, then 1192 pass / 53 files; build pass.
+- 14785e4: @vercel/node 16.0.2 devDependency (exact; 17.0.0 was <1 day old),
+  TS2307 gone; cron comment now "daily at 02:00 UTC". Adds a dev-only audit
+  finding (@vercel/static-config -> ajv ReDoS).
+- d24315d: migration 20261001000001_rodtep_rates_read_only (REVOKE INSERT,
+  UPDATE, DELETE, TRUNCATE FROM anon, authenticated). Only writer is
+  seed_rodtep.mjs (service_role). Local stack: TRUNCATE as authenticated
+  succeeded before, all four writes denied after; authenticated SELECT and
+  REST GET 200; anon GET [] (no policy, unchanged); service_role upsert 200.
+  Check: scripts/sql/check_rodtep_rates_grants.sql.
+RELEASES: migration -- owner chose the SQL editor; the first check result was
+reported "different", output not yet seen. Frontend -- not released.
+Part B (GSP) and Part C (caps/4RE scope): see the Run 7 report; no code.
+
 ## Next work (phase 2), in order
 1. `invoices` + `invoice_line_items` migration. Now lands on a working
    chain — write it as a normal migration after 20260916000001.
