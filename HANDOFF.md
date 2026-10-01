@@ -1207,6 +1207,26 @@ scheme, sometimes on or after the expiry date."; TOTAL 1,35,028.
 NOT DONE: read-only check for shipments created 1 Oct (or dated after
 30 Sept) with rodtep_rate NULL -- the signed-in REST read was blocked by the
 auto-mode classifier; owner to run the SQL in the editor (in the Run 1 report).
+Run 1b (1 Oct): claim CSV header commas. Opened in WPS (owner), the Rates
+line and the new "notified to" line each split into two cells: header # lines
+are written unquoted, so a comma starts a new cell (the Rates line has split
+since earlier releases; the notified-to line since c0783c1). Owner's call:
+reword, not quote. 5a64bcc: "w.e.f. 10.10.2024; Ch 25+" and "DGFT may extend
+the scheme (sometimes on or after the expiry date)." Test first (parseCSV:
+each of the 5 header # lines is one cell with no comma; the # TOTAL footer
+stays two cells on purpose), shown failing, then 1178 pass, build pass.
+FRONTEND LIVE 1 Oct (owner approved): 5a64bcc via ONE `vercel --prod` from a
+CLEAN export (+ .env.local, .vercel; npm ci, build, 1178 tests); vercel ls
+shows one new deployment, compilance-pckn2dxol-... (serves). www and apex
+serve index-DUnpCyG6.js, sha256 941dc144aa9670eb4a820f4f7cfa47409b1bdcd216d8af
+748d45a49a823735f0, byte-identical (cmp) to the export (was index-ChjJXM1R.js).
+live-state.mjs: 0 changed since build, 0 unknown, 0 stale. compliance-ai not
+touched (v6). Signed in (owner, isolated context) as Meridian: open Rs 1.63 L
+across 4 (1,62,792), filing-ready Rs 1.35 L (3); claim CSV captured, the 5
+header lines are one cell each, TOTAL 1,35,028.
+FINDING -> Run 7: the "# Exporter:" line embeds profile name/IEC/GSTIN/port;
+a value with a comma (e.g. "Acme Exports, Pvt Ltd") would split it. Fix: quote
+that line only when a value contains a comma. Not this run.
 
 ## Next work (phase 2), in order
 1. `invoices` + `invoice_line_items` migration. Now lands on a working

@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 1 Oct 2026, 12:50 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 1 Oct 2026, 2:40 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 1 Oct 2026, 12:44 pm (1h ago) |
-| Deployment | https://compilance-ms0jxi6ix-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 1 Oct 2026, 2:39 pm (1h ago) |
+| Deployment | https://compilance-pckn2dxol-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -50,13 +50,13 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 
 | Function | Code last changed | Last recorded deploy | Status |
 |---|---|---|---|
-| `climatiq-emissions` | 14d ago | 7d ago | live |
-| `compliance-ai` | 1h ago | 1h ago | live |
+| `climatiq-emissions` | 15d ago | 7d ago | live |
+| `compliance-ai` | 2h ago | 2h ago | live |
 | `contract-review` | 89d ago | 7d ago | live |
 | `customs-filing` | 20d ago | 2d ago | live |
 | `document-ocr` | 25d ago | 7d ago | live |
 | `document-review` | 93d ago | 7d ago | live |
-| `fetch-regulatory-feeds` | 197d ago | 7d ago | live |
+| `fetch-regulatory-feeds` | 198d ago | 7d ago | live |
 | `hs-checklist` | 97d ago | 7d ago | live |
 | `hs-lookup` | 197d ago | 7d ago | live |
 | `hs-mismatch-check` | 93d ago | 7d ago | live |
@@ -68,8 +68,8 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `treds-financing` | 20d ago | 2d ago | live |
 | `whatsapp-alert` | 20d ago | 2d ago | live |
 | `whatsapp-vendor-outreach` | 215d ago | 7d ago | live |
-| `zonos-classify` | 215d ago | 7d ago | live |
-| `zonos-landed-cost` | 215d ago | 7d ago | live |
+| `zonos-classify` | 216d ago | 7d ago | live |
+| `zonos-landed-cost` | 216d ago | 7d ago | live |
 
 ## Migrations
 
@@ -96,7 +96,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `c0783c1` - feat(rodtep): RoDTEP continued to 31 Dec 2026 (Notification 41/2026-27) (1h ago).
+Branch `recover-untracked-edge-functions` at `5a64bcc` - fix(rodtep): claim CSV header lines stay in one spreadsheet cell (1h ago).
 
 **1 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
