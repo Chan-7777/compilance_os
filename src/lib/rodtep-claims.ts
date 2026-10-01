@@ -140,4 +140,4 @@ export function deadlineLabel(shipmentDate: string, now: Date = new Date()) {
   }
 }
 
-export const NOT_COVERED_NOTE = `Not covered: RoDTEP is notified only to ${RODTEP_NOTIFIED_UNTIL}`
+export const NOT_COVERED_NOTE = `Not covered: no notified rate after ${RODTEP_NOTIFIED_UNTIL} (DGFT may extend the scheme)`

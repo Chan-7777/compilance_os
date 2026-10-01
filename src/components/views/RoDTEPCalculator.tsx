@@ -7,7 +7,7 @@ import {
 } from '@/lib/api'
 import type { RodtepMatchType, RodtepClaimStatus, BulkImportResult } from '@/lib/api'
 import { buildClaimRows, summariseClaims, isNotCovered, deadlineLabel, NOT_COVERED_NOTE, type ClaimRow } from '@/lib/rodtep-claims'
-import { NOTIF60_NOTE, noRodtepRateReason } from '@/lib/rodtep'
+import { NOTIF60_NOTE, noRodtepRateReason, rodtepResultView, type RodtepResultView } from '@/lib/rodtep'
 import { generateRoDTEPReport } from '@/lib/rodtep-report'
 import { supabase } from '@/lib/supabase'
 import type { CompanyProfile } from '@/types'
@@ -61,8 +61,17 @@ const MATCH_META: Record<RodtepMatchType, { label: string; bg: string; fg: strin
   default: { label: 'Not in schedule',  bg: colors.surfaces.dangerBg, fg: colors.surfaces.dangerText, hint: 'HS code not found in Appendix 4R. 0.5% placeholder shown — do NOT file on this figure.' },
 }
 
-function MatchBadge({ type, compact }: { type: RodtepMatchType | null | undefined; compact?: boolean }) {
-  const m = MATCH_META[type ?? 'default']
+// A looked-up line with no rate (NIL, per-unit, outside its window) never gets the success colour.
+const TONE: Record<RodtepResultView['tone'], { bg: string; fg: string }> = {
+  success: { bg: colors.surfaces.successBg, fg: colors.surfaces.successText },
+  amber:   { bg: colors.surfaces.amberBg,   fg: colors.surfaces.amberText },
+  danger:  { bg: colors.surfaces.dangerBg,  fg: colors.surfaces.dangerText },
+  muted:   { bg: colors.border,             fg: colors.text },
+}
+
+function MatchBadge({ type, compact, view }: { type: RodtepMatchType | null | undefined; compact?: boolean; view?: RodtepResultView }) {
+  const meta = MATCH_META[type ?? 'default']
+  const m = view ? { ...TONE[view.tone], label: view.badge, hint: meta.hint } : meta
   return (
     <span title={m.hint} style={{
       fontSize: compact ? '0.65rem' : '0.72rem', fontWeight: 700, whiteSpace: 'nowrap',
@@ -84,7 +93,7 @@ const STATUS_META: Record<RodtepClaimStatus, { label: string; color: string }> =
 export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculatorProps) {
   const [hsCode, setHsCode] = useState('')
   const [exportValue, setExportValue] = useState(1_000_000)
-  const [result, setResult] = useState<{ rate: number; entitlement: number; matchType: RodtepMatchType; matchedHs: string | null; noRate?: string } | null>(null)
+  const [result, setResult] = useState<{ rate: number; entitlement: number; matchType: RodtepMatchType; matchedHs: string | null; noRate?: string; view: RodtepResultView } | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -115,8 +124,11 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
     setLoading(true)
     try {
       const r = await fetchRodtepRateDetailed(hsCode)
-      const noRate = noRodtepRateReason(r, new Date().toISOString().slice(0, 10))
-      setResult({ rate: r.rate, entitlement: Math.round(exportValue * (r.rate / 100)), matchType: r.matchType, matchedHs: r.matchedHs, noRate })
+      const today = new Date().toISOString().slice(0, 10)
+      const noRate = noRodtepRateReason(r, today)
+      const view = rodtepResultView(r, today)
+      const entitlement = view.showCalculation ? Math.round(exportValue * (r.rate / 100)) : 0
+      setResult({ rate: r.rate, entitlement, matchType: r.matchType, matchedHs: r.matchedHs, noRate, view })
     } catch {
       setError('Could not fetch RoDTEP rate. Check your connection.')
     } finally {
@@ -517,7 +529,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
             <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.5px', color: colors.surfaces.successText }}>
               Estimated Entitlement
             </div>
-            <MatchBadge type={result.matchType} />
+            <MatchBadge type={result.matchType} view={result.view} />
           </div>
           <div style={{ display: 'flex', gap: spacing.xl, flexWrap: 'wrap' as const, marginBottom: spacing.md }}>
             <div>
@@ -530,7 +542,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
             </div>
             <div>
               <div style={{ fontSize: '2.25rem', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: colors.text, lineHeight: 1.1 }}>
-                {result.noRate && result.rate === 0 ? 'NIL' : `${result.rate}%`}
+                {result.view.rateText}
               </div>
               <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: 2 }}>
                 RoDTEP rate · Appendix 4R{result.matchedHs ? ` · row ${result.matchedHs}` : ''}
@@ -541,7 +553,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
           {/* How this number was produced — the audit trail */}
           <div style={{ padding: '8px 12px', backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}`, fontSize: '0.75rem', color: colors.text, marginBottom: spacing.md, lineHeight: 1.6 }}>
             <strong>How we got this:</strong> {result.noRate ?? MATCH_META[result.matchType].hint}
-            {' '}Calculation: {formatINR(exportValue)} × {result.rate}% = {formatINR(result.entitlement)}.
+            {result.view.showCalculation && <>{' '}Calculation: {formatINR(exportValue)} × {result.rate}% = {formatINR(result.entitlement)}.</>}
             {notif60 && <> {NOTIF60_NOTE}</>}
           </div>
 

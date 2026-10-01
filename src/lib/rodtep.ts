@@ -90,9 +90,35 @@ export interface RodtepRateResult {
   /** The matched row's window in Appendix 4R (null: open-ended). */
   validFrom?: string | null
   validUntil?: string | null
+  /** A line Appendix 4R rates in rupees per unit, not % of FOB (stored rate 0). */
+  perUnit?: boolean
 }
 
 export const RODTEP_DEFAULT_RATE = 0.5
+
+/**
+ * The 98 lines Appendix 4R (w.e.f. 10.10.2024) rates in rupees per unit
+ * ("Rs. 400"), not as a % of FOB: wood (4401-4407) and a few 8504/8517 lines.
+ * They are not in rodtep_rates, and this app only computes % of FOB, so they
+ * resolve like a NIL line (exact, rate 0) and never take a sibling's % or the
+ * placeholder. Same list as specificRate in scripts/data/rodtep_rates_source.json
+ * (a test keeps them equal).
+ */
+export const RODTEP_PER_UNIT_CODES: ReadonlySet<string> = new Set([
+  '44011110', '44011190', '44011210', '44011290', '44012100', '44012200', '44013100', '44013200',
+  '44013900', '44014100', '44014900', '44021000', '44022010', '44022090', '44029000', '44031100',
+  '44031200', '44032110', '44032120', '44032190', '44032210', '44032220', '44032290', '44032310',
+  '44032320', '44032390', '44032410', '44032420', '44032490', '44032510', '44032520', '44032590',
+  '44032610', '44032620', '44032690', '44034100', '44034200', '44034900', '44039100', '44039300',
+  '44039400', '44039500', '44039600', '44039700', '44039800', '44039911', '44039912', '44039913',
+  '44039914', '44039915', '44039916', '44039917', '44039918', '44039919', '44039921', '44039922',
+  '44039923', '44039924', '44039925', '44039927', '44039928', '44039990', '44041000', '44042010',
+  '44042020', '44042090', '44050000', '44061100', '44061200', '44069100', '44069200', '44071100',
+  '44071200', '44071300', '44071400', '44071910', '44071990', '44072100', '44072200', '44072300',
+  '44072500', '44072600', '44072700', '44072800', '44072900', '44079100', '44079200', '44079300',
+  '44079400', '44079500', '44079600', '44079700', '44079920', '44079990', '85044030', '85171300',
+  '85171400', '85177910',
+])
 
 /** A rodtep_rates row. rate 0 is a line printed NIL: listed, not eligible. */
 export interface RodtepRateRow {
@@ -113,6 +139,8 @@ export function resolveScheduledRate(rows: RodtepRateRow[], hsCode: string): Rod
   const hs8 = hsCode.replace(/\D/g, '').padEnd(8, '0')
   const found = (r: RodtepRateRow, matchType: RodtepMatchType): RodtepRateResult =>
     ({ rate: Number(r.rate), matchType, matchedHs: r.hs_code, validFrom: r.valid_from, validUntil: r.valid_until })
+  if (RODTEP_PER_UNIT_CODES.has(hs8))
+    return { rate: 0, matchType: 'exact', matchedHs: hs8, validFrom: null, validUntil: null, perUnit: true }
   const exact = rows.find(r => r.hs_code === hs8)
   if (exact) return found(exact, 'exact')
   const candidates = rows
@@ -147,11 +175,34 @@ export function datedRodtepRate(
 /** Why a scheduled line has no rate on `day` (NIL, omitted, not yet added); undefined if it has one. */
 export function noRodtepRateReason(r: RodtepRateResult, day: string): string | undefined {
   if (r.matchType === 'default') return undefined
+  if (r.perUnit)
+    return `Tariff item ${r.matchedHs} is rated in rupees per unit in Appendix 4R: rate not in table (per-unit). Work it out from the appendix with your CHA.`
   if (r.validUntil && day > r.validUntil)
     return `Tariff item ${r.matchedHs} left Appendix 4R after ${r.validUntil} (omitted by a later notification). Check the current tariff item.`
   if (r.validFrom && day < r.validFrom) return `Tariff item ${r.matchedHs} is in Appendix 4R only from ${r.validFrom}.`
   if (r.rate === 0) return `Tariff item ${r.matchedHs} is printed NIL in Appendix 4R: listed, not eligible for RoDTEP.`
   return undefined
+}
+
+export interface RodtepResultView {
+  badge: string
+  tone: 'success' | 'amber' | 'danger' | 'muted'
+  rateText: string
+  /** False when there is no % rate to multiply: NIL, per-unit, outside the window. */
+  showCalculation: boolean
+}
+
+/** How the calculator shows a looked-up rate on `day`. A line with no rate never gets the success badge. */
+export function rodtepResultView(r: RodtepRateResult, day: string): RodtepResultView {
+  if (r.perUnit) return { badge: 'Per-unit rate (not in table)', tone: 'muted', rateText: 'Per-unit', showCalculation: false }
+  if (noRodtepRateReason(r, day) !== undefined) {
+    return r.rate === 0
+      ? { badge: 'NIL (not eligible)', tone: 'muted', rateText: 'NIL', showCalculation: false }
+      : { badge: 'No rate on this date', tone: 'muted', rateText: `${r.rate}%`, showCalculation: false }
+  }
+  if (r.matchType === 'prefix') return { badge: 'Estimated', tone: 'amber', rateText: `${r.rate}%`, showCalculation: true }
+  if (r.matchType === 'default') return { badge: 'Not in schedule', tone: 'danger', rateText: `${r.rate}%`, showCalculation: true }
+  return { badge: 'Exact match', tone: 'success', rateText: `${r.rate}%`, showCalculation: true }
 }
 
 export type ValueBasis = 'fob' | 'cif' | 'cfr' | 'unknown'
@@ -238,7 +289,7 @@ export function rodtepEntitlement({ fobInr, ratePct, letExportDate }: Entitlemen
     return {
       amountInr: null,
       claimable: false,
-      note: `RoDTEP is notified only to ${RODTEP_NOTIFIED_UNTIL}. There is no notified rate for this export date.`,
+      note: `No notified RoDTEP rate after ${RODTEP_NOTIFIED_UNTIL} (DGFT may extend the scheme).`,
     }
   }
   return { amountInr: Math.round(fobInr * (ratePct / 100)), claimable: true }

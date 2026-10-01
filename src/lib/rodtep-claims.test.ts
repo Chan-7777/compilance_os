@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import {
-  buildClaimRows, summariseClaims, unclaimedRodtepInr, isFilingReady, isNotCovered, deadlineLabel,
+  buildClaimRows, summariseClaims, unclaimedRodtepInr, isFilingReady, isNotCovered, deadlineLabel, NOT_COVERED_NOTE,
   type RawClaimShipment, type ClaimRow,
 } from './rodtep-claims'
 import type { LinesRodtep } from './shipment-lines'
@@ -92,6 +92,12 @@ describe('scheme coverage (RoDTEP notified to 2026-12-31)', () => {
     expect(isFilingReady(r)).toBe(false)
     expect(summariseClaims([r]).filingReady).toHaveLength(0)
   })
+
+  // "Notified only to" read as permanent; DGFT has extended the scheme on or
+  // after the expiry date before (74/2025-26, 41/2026-27).
+  it('the not-covered note cannot read as permanent', () => {
+    expect(NOTIF_NOTE_CHECK(NOT_COVERED_NOTE)).toBe(true)
+  })
 })
 
 describe('Dashboard and RoDTEP Recovery agree', () => {
@@ -149,3 +155,8 @@ describe('deadline label', () => {
     expect(deadlineLabel('2025-10-28', now).daysLeft).toBe(30)
   })
 })
+
+function NOTIF_NOTE_CHECK(note: string): boolean {
+  return note === 'Not covered: no notified rate after 2026-12-31 (DGFT may extend the scheme)'
+    && !/notified only|no entitlement|not claimable/i.test(note) && !note.includes(',')
+}

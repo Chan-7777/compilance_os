@@ -410,7 +410,8 @@ export function buildRodtepClaimCSV(
   }
   const lines: string[] = []
   lines.push(`# ComplianceOS RoDTEP Claim Register — generated ${new Date().toISOString().slice(0, 10)}`)
-  lines.push(`# Exporter: ${profile.name} | IEC: ${profile.iec ?? 'NOT SET'} | GSTIN: ${profile.gstin ?? 'NOT SET'} | Port: ${profile.portOfLoading ?? 'NOT SET'}`)
+  // Profile values can hold a comma: esc() quotes this line only when one does.
+  lines.push(esc(`# Exporter: ${profile.name} | IEC: ${profile.iec ?? 'NOT SET'} | GSTIN: ${profile.gstin ?? 'NOT SET'} | Port: ${profile.portOfLoading ?? 'NOT SET'}`))
   lines.push(`# Rates: DGFT Appendix 4R w.e.f. 10.10.2024; Ch 25+ halved for let-export dates 23 Feb-22 Mar 2026 (Notification 60/2025-26). match_type=exact is filing-ready; prefix must be confirmed; default must NOT be filed.`)
   lines.push(`# Entitlement is ${'FOB'} x rate. Where incoterm is not recorded the value is assumed FOB — see the basis column. A CIF or CFR value not reduced to FOB overstates the claim.`)
   lines.push(`# RoDTEP notified to ${RODTEP_NOTIFIED_UNTIL}. Rows past that date have no notified rate yet; DGFT may extend the scheme (sometimes on or after the expiry date).`)

@@ -108,7 +108,8 @@ describe('buildRodtepClaimCSV', () => {
          shipment_value: 1000, value_currency: 'INR', rodtep_rate: 1.2 }],
       { name: 'Acme Exports' }
     )
-    expect(csv).toContain('no: RoDTEP is notified only to 2026-12-31')
+    expect(csv).toContain('no: No notified RoDTEP rate after 2026-12-31 (DGFT may extend the scheme).')
+    expect(csv).not.toContain('notified only')
     expect(csv).toContain('# TOTAL_ENTITLEMENT_INR,0')
   })
 
@@ -133,6 +134,21 @@ describe('buildRodtepClaimCSV', () => {
     }
     expect(csv).toContain('# Rates: DGFT Appendix 4R w.e.f. 10.10.2024; Ch 25+ halved')
     expect(csv).toContain('Rows past that date have no notified rate yet; DGFT may extend the scheme (sometimes on or after the expiry date).')
+  })
+
+  // The # Exporter: line embeds profile values. A comma in one would split
+  // the line across cells, so that line alone is quoted when it needs it.
+  it('keeps the # Exporter line in one cell when a profile value has a comma', () => {
+    const csv = buildRodtepClaimCSV([], { name: 'Acme Exports, Pvt Ltd', iec: '0913045672', gstin: '27AAECM4512R1Z2', portOfLoading: 'INNSA1' })
+    const rows = parseCSV(csv)
+    const exporter = rows.find(r => r[0].startsWith('# Exporter:'))!
+    expect(exporter).toEqual(['# Exporter: Acme Exports, Pvt Ltd | IEC: 0913045672 | GSTIN: 27AAECM4512R1Z2 | Port: INNSA1'])
+    expect(csv).toContain('"# Exporter: Acme Exports, Pvt Ltd | IEC:')
+  })
+
+  it('leaves the # Exporter line unquoted when no value has a comma', () => {
+    const csv = buildRodtepClaimCSV([], { name: 'Meridian Tubes & Alloys Pvt Ltd', iec: '0913045672' })
+    expect(csv.split(/\r?\n/)).toContain('# Exporter: Meridian Tubes & Alloys Pvt Ltd | IEC: 0913045672 | GSTIN: NOT SET | Port: NOT SET')
   })
 
   it('says rows past the notified date have no notified rate yet, not no entitlement', () => {
