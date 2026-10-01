@@ -1207,6 +1207,12 @@ scheme, sometimes on or after the expiry date."; TOTAL 1,35,028.
 NOT DONE: read-only check for shipments created 1 Oct (or dated after
 30 Sept) with rodtep_rate NULL -- the signed-in REST read was blocked by the
 auto-mode classifier; owner to run the SQL in the editor (in the Run 1 report).
+  DONE 1 Oct (owner ran it, all companies): 0 shipments created 1 Oct with a
+  NULL rate. 1 row dated after 30 Sept: company a1512fd3-..., shipment
+  4c37da04-..., date 2026-10-06, created 2026-09-15, hs 73043111, no shipping
+  bill no -> NULL is by design (backfillRodtepRates skips rows without an SB
+  no). Once an SB no is entered, the backfill should date it inside the window
+  (before c0783c1 it was outside). Inferred from the code, not run.
 Run 1b (1 Oct): claim CSV header commas. Opened in WPS (owner), the Rates
 line and the new "notified to" line each split into two cells: header # lines
 are written unquoted, so a comma starts a new cell (the Rates line has split
