@@ -1017,6 +1017,7 @@ PRIMARY (DGFT scans read 29 Sept; PDFs of 60, its corrigendum and 4R are in docs
   from the start).
 - No extension past 30 Sept 2026 in DGFT's notification list (newest:
   36/2026-27, 15 Sept). RODTEP_NOTIFIED_UNTIL unchanged. Re-check 1 Oct.
+  DONE 1 Oct (Run 1 below): 41/2026-27 continues it to 31 Dec 2026.
 - 39/2024-25, 10/2025-26 and 15/2026-27 change NO rate of a line already in
   the 10.10.2024 appendix (checked line by line); they only add and omit lines.
 Table: rebuilt from docs/Appendix+4R+wef+10th+October+2024.pdf (sha256
@@ -1060,6 +1061,7 @@ Releases (owner approved all 29 Sept; 5 still to run):
    differed from the repo by the one RoDTEP prompt line only; downloaded
    after, byte-identical to the repo. Ledger stamped. The prompt still says
    "continued to 30.09.2026" -- revisit with the 1 Oct DGFT re-check.
+   DONE 1 Oct (Run 1 below): v6 cites 41/2026-27.
 5. Re-run seed_regulatory_alerts.mjs (production alert row still says
    "from 1 Apr 2026").
 Follow-ups, not done: lines added by 39/2024-25 (38), 10/2025-26 (167) and
@@ -1148,6 +1150,63 @@ RELEASES (as planned in the build session; all three done 30 Sept, see top):
    build, vitest, `vercel --prod` from the export; verify hashes; live-state.mjs.
 3. Shipments: none updated. Cached shipments.rodtep_rate on an omitted/added
    line are not re-dated by this change (backfill only fills NULLs).
+
+## Run 1 (1 Oct 2026): RoDTEP continued to 31 Dec 2026 (Notification 41/2026-27) — LIVE (frontend, compliance-ai)
+PRIMARY: DGFT notification list (dgft.gov.in/CP/?opt=notification), read raw
+30 Sept night: row "41/2026-27 | Continuation of RoDTEP Scheme till December
+31st 2026 | 30/09/2026" (uploaded 30/09/2026 20:28:04). PDF saved as
+docs/DGFT_Notification_41_2026-27.pdf, sha256 55a55cdf2f29e8aae7bbd09571aede5b
+23e626aa6298491fbe60e4376194065f. It is a scan: its OCR text layer garbles the
+number and date, so both were read from the rendered page image (handwritten
+"41" and "30th" in the typed template). Para 1: scheme "shall continue up to
+31st December 2026" for DTA units, AA holders, SEZ units and EOUs. Para 2:
+"The existing RoDTEP rates and value caps, as notified in Appendix 4R and
+Appendix 4RE, as applicable on September 30, 2026, shall continue unchanged".
+No new appendix, no rate change -> no rates job.
+Same list, also 30/09/2026: 37/2026-27 (RELIEF timelines), 39 and 40/2026-27
+(Minimum Import Price) -- checked, not RoDTEP. 38/2026-27 not found in the list.
+NEXT DGFT RE-CHECK: 31 Dec 2026, EVENING (74/2025-26 and 41/2026-27 both
+landed on the expiry day; 41 was uploaded 20:28).
+Code c0783c1 (branch run1-rodtep-extension-41, fast-forwarded onto
+recover-untracked-edge-functions; not pushed, main not touched):
+RODTEP_NOTIFIED_UNTIL 2026-12-31; report Source line and NOTIF60_NOTE cite
+41/2026-27; compliance-ai prompt "continued to 31.12.2026 by Notification No.
+41/2026-27 (30.09.2026), rates and value caps as on 30.09.2026"; claim CSV
+header "Rows past that date have no notified rate yet; DGFT may extend the
+scheme, sometimes on or after the expiry date." (was "carry no claimable
+entitlement" -- kept even though extended; the same wording problem returns
+on 31 Dec). Tests first (8 failing), then 1177 pass / 52 files, build pass.
+Copy sweep: no other "not claimable"/"no entitlement" tied to the expiry.
+"Not covered: RoDTEP is notified only to ..." (NOT_COVERED_NOTE,
+rodtep-claims.ts) left as is -- owner put it in Run 7. AA/SEZ/EOU: no copy
+says those exports get 4R rates; the app has no 4RE rates and none were added.
+FRONTEND LIVE 1 Oct (owner approved): c0783c1 via `vercel --prod` from a CLEAN
+`git archive HEAD` export (+ .env.local, .vercel; npm ci, build, 1177 tests).
+www and apex serve index-ChjJXM1R.js, sha256 3b349b13c619dc51c10fa474db2394de
+8a84e8555612e664f375a9bdba97aec8, byte-identical (cmp) to the export build
+(was index-CErE49ab.js). live-state.mjs: 0 changed since build.
+DOUBLE DEPLOY (assistant error): `vercel --prod` ran twice from the same
+c0783c1 export -- compilance-m10bkvhpx-... first, then compilance-ms0jxi6ix-...
+about a minute later; ms0jxi6ix serves. The first run's captured output was
+only the CLI's JSON next-step hints, and it was retried without checking.
+RULE: run `vercel ls` before retrying any deploy.
+@vercel/node TS2307 in the Vercel build log (api/cron/fetch-feeds.ts(4,52)):
+pre-existing since 8bd61e7 (package not in package.json; `import type` is
+erased, the cron runs -- regulatory_changes is scraped daily at 02:1x UTC).
+Not fixed in this run.
+COMPLIANCE-AI LIVE 1 Oct (owner approved): live v5 downloaded (--use-api;
+needs --project-ref gakmevnkyjldhzmfyyzq, the workdir is not linked) differed
+from the repo by the one RoDTEP prompt line only; deployed from the repo,
+v5 -> v6, verify_jwt true; `live-state.mjs --record function compliance-ai`;
+re-downloaded: identical to the repo. live-state: 0 unknown, 0 stale.
+SIGNED IN 1 Oct (owner, isolated context) as Meridian: RoDTEP open Rs 1.63 L
+across 4 (48,239 + 50,123 + 36,666 + 27,764 = 1,62,792), filing-ready
+Rs 1.35 L (3), unchanged. Claim CSV header reads "# RoDTEP notified to
+2026-12-31. Rows past that date have no notified rate yet; DGFT may extend the
+scheme, sometimes on or after the expiry date."; TOTAL 1,35,028.
+NOT DONE: read-only check for shipments created 1 Oct (or dated after
+30 Sept) with rodtep_rate NULL -- the signed-in REST read was blocked by the
+auto-mode classifier; owner to run the SQL in the editor (in the Run 1 report).
 
 ## Next work (phase 2), in order
 1. `invoices` + `invoice_line_items` migration. Now lands on a working

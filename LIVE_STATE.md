@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 30 Sept 2026, 4:55 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 1 Oct 2026, 12:50 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 30 Sept 2026, 4:54 pm (1h ago) |
-| Deployment | https://compilance-7171v9ser-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 1 Oct 2026, 12:44 pm (1h ago) |
+| Deployment | https://compilance-ms0jxi6ix-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -50,26 +50,26 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 
 | Function | Code last changed | Last recorded deploy | Status |
 |---|---|---|---|
-| `climatiq-emissions` | 14d ago | 6d ago | live |
-| `compliance-ai` | 1d ago | 1d ago | live |
-| `contract-review` | 88d ago | 6d ago | live |
-| `customs-filing` | 19d ago | 1d ago | live |
-| `document-ocr` | 24d ago | 6d ago | live |
-| `document-review` | 92d ago | 6d ago | live |
-| `fetch-regulatory-feeds` | 197d ago | 6d ago | live |
-| `hs-checklist` | 96d ago | 6d ago | live |
-| `hs-lookup` | 196d ago | 6d ago | live |
-| `hs-mismatch-check` | 92d ago | 6d ago | live |
-| `label-vision` | 190d ago | 6d ago | live |
-| `razorpay-create-link` | 23h ago | 22h ago | live |
-| `razorpay-webhook` | 111d ago | 6d ago | live |
-| `regulatory-alerts` | 197d ago | 6d ago | live |
-| `sanctions-check` | 112d ago | 1d ago | live |
-| `treds-financing` | 19d ago | 1d ago | live |
-| `whatsapp-alert` | 19d ago | 1d ago | live |
-| `whatsapp-vendor-outreach` | 215d ago | 6d ago | live |
-| `zonos-classify` | 215d ago | 6d ago | live |
-| `zonos-landed-cost` | 215d ago | 6d ago | live |
+| `climatiq-emissions` | 14d ago | 7d ago | live |
+| `compliance-ai` | 1h ago | 1h ago | live |
+| `contract-review` | 89d ago | 7d ago | live |
+| `customs-filing` | 20d ago | 2d ago | live |
+| `document-ocr` | 25d ago | 7d ago | live |
+| `document-review` | 93d ago | 7d ago | live |
+| `fetch-regulatory-feeds` | 197d ago | 7d ago | live |
+| `hs-checklist` | 97d ago | 7d ago | live |
+| `hs-lookup` | 197d ago | 7d ago | live |
+| `hs-mismatch-check` | 93d ago | 7d ago | live |
+| `label-vision` | 191d ago | 7d ago | live |
+| `razorpay-create-link` | 1d ago | 1d ago | live |
+| `razorpay-webhook` | 112d ago | 7d ago | live |
+| `regulatory-alerts` | 198d ago | 7d ago | live |
+| `sanctions-check` | 112d ago | 2d ago | live |
+| `treds-financing` | 20d ago | 2d ago | live |
+| `whatsapp-alert` | 20d ago | 2d ago | live |
+| `whatsapp-vendor-outreach` | 215d ago | 7d ago | live |
+| `zonos-classify` | 215d ago | 7d ago | live |
+| `zonos-landed-cost` | 215d ago | 7d ago | live |
 
 ## Migrations
 
@@ -96,7 +96,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `13f417d` - chore(rodtep): record the Run 6 rates release (10,899 rows, verified read-only) (1h ago).
+Branch `recover-untracked-edge-functions` at `c0783c1` - feat(rodtep): RoDTEP continued to 31 Dec 2026 (Notification 41/2026-27) (1h ago).
 
 **1 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
