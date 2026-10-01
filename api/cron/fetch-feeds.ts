@@ -1,4 +1,4 @@
-// Vercel Cron Job — runs every 6 hours (defined in vercel.json)
+// Vercel Cron Job — runs daily at 02:00 UTC (schedule "0 2 * * *" in vercel.json)
 // Calls the Supabase fetch-regulatory-feeds edge function
 
 import type { VercelRequest, VercelResponse } from '@vercel/node'
