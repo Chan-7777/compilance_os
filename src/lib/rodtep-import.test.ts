@@ -114,9 +114,30 @@ describe('buildRodtepClaimCSV', () => {
 
   // "Not notified" is a fact; "no entitlement" is not: DGFT has extended the
   // scheme on or after the expiry date before (74/2025-26, 41/2026-27).
+  // A comma in a # header line splits it across two cells in a spreadsheet
+  // (seen in WPS, 1 Oct). The # TOTAL_ENTITLEMENT_INR footer is two cells on purpose.
+  it('keeps every # header line in one cell, with no comma in it', () => {
+    const csv = buildRodtepClaimCSV(
+      [{ shipping_bill_no: '7', date: '2026-09-09', hs_code: '73043111', name: 'Seamless pipes',
+         shipment_value: 1000, value_currency: 'INR', rodtep_rate: 0.9 }],
+      { name: 'Meridian Tubes & Alloys Pvt Ltd', iec: '0913045672', gstin: '27AAECM4512R1Z2', portOfLoading: 'INNSA1' }
+    )
+    const rows = parseCSV(csv)
+    const headerRow = rows.findIndex(r => r[0] === 'shipping_bill_no')
+    const comments = rows.slice(0, headerRow)
+    expect(comments.length).toBe(5)
+    for (const r of comments) {
+      expect(r[0].startsWith('#')).toBe(true)
+      expect(r, r.join(' | ')).toHaveLength(1)
+      expect(r[0]).not.toContain(',')
+    }
+    expect(csv).toContain('# Rates: DGFT Appendix 4R w.e.f. 10.10.2024; Ch 25+ halved')
+    expect(csv).toContain('Rows past that date have no notified rate yet; DGFT may extend the scheme (sometimes on or after the expiry date).')
+  })
+
   it('says rows past the notified date have no notified rate yet, not no entitlement', () => {
     const csv = buildRodtepClaimCSV([], { name: 'Acme Exports' })
-    expect(csv).toContain('# RoDTEP notified to 2026-12-31. Rows past that date have no notified rate yet; DGFT may extend the scheme, sometimes on or after the expiry date.')
+    expect(csv).toContain('# RoDTEP notified to 2026-12-31. Rows past that date have no notified rate yet; DGFT may extend the scheme (sometimes on or after the expiry date).')
     expect(csv).not.toMatch(/no claimable entitlement|no entitlement/i)
   })
   it('escapes descriptions containing commas', () => {
