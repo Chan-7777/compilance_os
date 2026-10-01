@@ -1234,7 +1234,7 @@ FINDING -> Run 7: the "# Exporter:" line embeds profile name/IEC/GSTIN/port;
 a value with a comma (e.g. "Acme Exports, Pvt Ltd") would split it. Fix: quote
 that line only when a value contains a comma. Not this run.
 
-## Run 7 (1 Oct 2026): per-unit lines, NIL badge, wording, exporter CSV line, rodtep_rates grants — COMMITTED, NOT LIVE
+## Run 7 (1 Oct 2026): per-unit lines, NIL badge, wording, exporter CSV line, rodtep_rates grants — migration LIVE, frontend NOT LIVE
 Branch run7-rodtep-fixes, fast-forwarded onto recover-untracked-edge-functions
 at d24315d (78576b0, 14785e4, d24315d). Not pushed; main not touched.
 - 78576b0: the 98 rupees-per-unit lines (specificRate in
@@ -1258,8 +1258,15 @@ at d24315d (78576b0, 14785e4, d24315d). Not pushed; main not touched.
   succeeded before, all four writes denied after; authenticated SELECT and
   REST GET 200; anon GET [] (no policy, unchanged); service_role upsert 200.
   Check: scripts/sql/check_rodtep_rates_grants.sql.
-RELEASES: migration -- owner chose the SQL editor; the first check result was
-reported "different", output not yet seen. Frontend -- not released.
+MIGRATION LIVE 1 Oct (owner ran the REVOKE alone in the SQL editor, main
+PRODUCTION; "Success. No rows returned"). A first attempt ran only the check:
+grants were still ALL, no PUBLIC grantee. Verified read-only after:
+relacl {postgres=arwdDxtm,anon=rxtm,authenticated=rxtm,service_role=arwdDxtm}
+(all /postgres). MAINTAIN, REFERENCES, TRIGGER left granted (not reachable via
+PostgREST; revoke only if the owner asks). Run via the editor, so prod's
+supabase_migrations has no row for 20261001000001 (as with 20260930000001):
+`db push` would try to re-apply both. Do not repeat.
+Frontend -- not released.
 Part B (GSP) and Part C (caps/4RE scope): see the Run 7 report; no code.
 
 ## Next work (phase 2), in order
