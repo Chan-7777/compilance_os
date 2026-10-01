@@ -7,6 +7,7 @@ import {
   resolveScheduledRate,
   datedRodtepRate,
   noRodtepRateReason,
+  NOTIF60_NOTE,
   RODTEP_NOTIFIED_UNTIL,
   type RodtepRateRow,
 } from './rodtep'
@@ -60,7 +61,19 @@ describe('isRodtepNotified', () => {
   })
 
   it('is not notified the day after', () => {
-    expect(isRodtepNotified('2026-10-01')).toBe(false)
+    expect(isRodtepNotified('2027-01-01')).toBe(false)
+  })
+
+  // Notification 41/2026-27 (30.09.2026) continues the scheme to 31.12.2026,
+  // rates and value caps as on 30.09.2026.
+  it('is notified to 31 Dec 2026 under Notification 41/2026-27', () => {
+    expect(RODTEP_NOTIFIED_UNTIL).toBe('2026-12-31')
+    expect(isRodtepNotified('2026-10-01')).toBe(true)
+    expect(isRodtepNotified('2026-12-31')).toBe(true)
+  })
+
+  it('the Notification 60 note cites the continuation to 31 Dec 2026', () => {
+    expect(NOTIF60_NOTE).toContain('continued to 31 Dec 2026 (Notification 41/2026-27)')
   })
 
   it('is notified for earlier exports', () => {
@@ -76,7 +89,7 @@ describe('rodtepEntitlement', () => {
   })
 
   it('refuses to produce a figure after the notified window closes', () => {
-    const r = rodtepEntitlement({ fobInr: 84000, ratePct: 1.2, letExportDate: '2026-10-05' })
+    const r = rodtepEntitlement({ fobInr: 84000, ratePct: 1.2, letExportDate: '2027-01-05' })
     expect(r.claimable).toBe(false)
     expect(r.amountInr).toBeNull()
     expect(r.note).toContain(RODTEP_NOTIFIED_UNTIL)

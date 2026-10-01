@@ -76,15 +76,16 @@ describe('filing-ready', () => {
   })
 })
 
-describe('scheme coverage (RoDTEP notified to 2026-09-30)', () => {
-  it('a shipment dated after 2026-09-30 is flagged as not covered', () => {
-    expect(isNotCovered('2026-10-01')).toBe(true)
-    expect(isNotCovered('2026-09-30')).toBe(false)
+describe('scheme coverage (RoDTEP notified to 2026-12-31)', () => {
+  it('a shipment dated after 2026-12-31 is flagged as not covered', () => {
+    expect(isNotCovered('2027-01-01')).toBe(true)
+    expect(isNotCovered('2026-12-31')).toBe(false)
+    expect(isNotCovered('2026-10-01')).toBe(false)
     expect(isNotCovered('2026-07-28')).toBe(false)
   })
 
   it('a not-covered row is shown with its figure unchanged but is not filing-ready', () => {
-    const late = row({ id: 'late', date: '2026-10-07', shipment_value: 10000 })
+    const late = row({ id: 'late', date: '2027-01-07', shipment_value: 10000 })
     const [r] = buildClaimRows([late], NO_LINES)
     // Calculation unchanged: 10,000 x 84 x 0.45%.
     expect(r.entitlement).toBe(3780)

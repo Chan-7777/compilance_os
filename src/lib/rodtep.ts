@@ -21,7 +21,9 @@
  * extended; do not silently extend it, because the whole point is to stop
  * showing claimable figures for periods with no notified rate.
  */
-export const RODTEP_NOTIFIED_UNTIL = '2026-09-30'
+// Notification 41/2026-27 (30.09.2026): continued to 31.12.2026, rates and
+// value caps as on 30.09.2026 (docs/DGFT_Notification_41_2026-27.pdf).
+export const RODTEP_NOTIFIED_UNTIL = '2026-12-31'
 
 function isoDay(date: string | Date): string {
   const d = date instanceof Date ? date : new Date(date)
@@ -41,7 +43,8 @@ export function isRodtepNotified(letExportDate: string | Date): boolean {
  * Notification 60/2025-26 (23 Feb 2026) limited every Appendix 4R/4RE rate to
  * 50% "with immediate effect"; its corrigendum (24 Feb) excluded Ch 01-24.
  * Notification 66/2025-26, as corrected the same day (23 Mar), restored the
- * 22 Feb rates from 23 Mar 2026, and 74/2025-26 continued them to 30 Sept.
+ * 22 Feb rates from 23 Mar 2026, 74/2025-26 continued them to 30 Sept 2026
+ * and 41/2026-27 to 31 Dec 2026.
  * So the cut covers let-export dates 23 Feb - 22 Mar 2026 only.
  *
  * Ch 01-24 are treated as never halved, 23 Feb included. That is a judgement
@@ -53,7 +56,7 @@ export const NOTIF60_HALVED_UNTIL = '2026-03-22'
 /** Shown wherever a rate is quoted without an export date. */
 export const NOTIF60_NOTE =
   'Notification 60/2025-26: Ch 25+ exports with a let-export date from 23 Feb to 22 Mar 2026 get 50% of this rate. ' +
-  'Full rates were restored from 23 Mar 2026 (Notification 66/2025-26) and continued to 30 Sept 2026 (Notification 74/2025-26).'
+  'Full rates were restored from 23 Mar 2026 (Notification 66/2025-26) and continued to 30 Sept 2026 (Notification 74/2025-26), then continued to 31 Dec 2026 (Notification 41/2026-27).'
 
 /** The rate for an export on `letExportDate`, from the scheduled Appendix 4R rate. */
 export function applicableRodtepRate(

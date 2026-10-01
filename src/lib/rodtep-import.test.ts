@@ -104,12 +104,20 @@ describe('buildRodtepClaimCSV', () => {
 
   it('marks a row unclaimable once the notified window has closed', () => {
     const csv = buildRodtepClaimCSV(
-      [{ shipping_bill_no: '7', date: '2026-10-05', hs_code: '72081000', name: 'HR coils',
+      [{ shipping_bill_no: '7', date: '2027-01-05', hs_code: '72081000', name: 'HR coils',
          shipment_value: 1000, value_currency: 'INR', rodtep_rate: 1.2 }],
       { name: 'Acme Exports' }
     )
-    expect(csv).toContain('no: RoDTEP is notified only to 2026-09-30')
+    expect(csv).toContain('no: RoDTEP is notified only to 2026-12-31')
     expect(csv).toContain('# TOTAL_ENTITLEMENT_INR,0')
+  })
+
+  // "Not notified" is a fact; "no entitlement" is not: DGFT has extended the
+  // scheme on or after the expiry date before (74/2025-26, 41/2026-27).
+  it('says rows past the notified date have no notified rate yet, not no entitlement', () => {
+    const csv = buildRodtepClaimCSV([], { name: 'Acme Exports' })
+    expect(csv).toContain('# RoDTEP notified to 2026-12-31. Rows past that date have no notified rate yet; DGFT may extend the scheme, sometimes on or after the expiry date.')
+    expect(csv).not.toMatch(/no claimable entitlement|no entitlement/i)
   })
   it('escapes descriptions containing commas', () => {
     const csv = buildRodtepClaimCSV(

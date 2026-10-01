@@ -134,6 +134,12 @@ describe('RoDTEP report, Notification 60 wording', () => {
     expect(t).not.toContain('as amended by Notification 60')
   })
 
+  it('cites the continuation to 31 Dec 2026 by Notification 41/2026-27', () => {
+    const t = text(...CLEAN)
+    expect(t).toContain('continued to 31 Dec 2026 by Notification 41/2026-27')
+    expect(t).not.toContain('continued to 30 Sept 2026 by')
+  })
+
   it('shows no Notification 60 note for Ch 01-24', () => {
     expect(text('0901.11', 48000, 0.5, '', 'default', null)).not.toContain('50% of this rate')
   })

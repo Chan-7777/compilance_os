@@ -106,7 +106,7 @@ export function generateRoDTEPReport(
       <div><div class="data-label">RoDTEP Rate</div><div class="data-value mono">${esc(rate)}% of FOB</div></div>
       <div><div class="data-label">Entitlement</div><div class="data-value mono" style="color:#15803D">${esc(fmtINR(entitlement))}</div></div>
       <div><div class="data-label">Schedule row used</div><div class="data-value mono">${esc(matchedHs ?? 'none')}</div></div>
-      <div><div class="data-label">Source</div><div class="data-value">DGFT Appendix 4R w.e.f. 10.10.2024 (Notification 32/2024-25), continued to 30 Sept 2026 by Notification 74/2025-26</div></div>
+      <div><div class="data-label">Source</div><div class="data-value">DGFT Appendix 4R w.e.f. 10.10.2024 (Notification 32/2024-25), continued to 31 Dec 2026 by Notification 41/2026-27</div></div>
       <div><div class="data-label">Formula</div><div class="data-value mono" style="font-size:12px">${esc(fmtINR(exportValue))} × ${esc(rate)}% = ${esc(fmtINR(entitlement))}</div></div>
     </div>
   </div>

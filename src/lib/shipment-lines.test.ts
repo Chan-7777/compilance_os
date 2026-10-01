@@ -167,15 +167,15 @@ describe('rodtepForLines: rate per line, entitlement summed per line', () => {
     expect(rodtepForLines(shipmentLines([cif])!, rateFor, '2026-09-15').amountInr).not.toBe(10080)
   })
 
-  it('claims nothing for an export after the 2026-09-30 cutoff', () => {
-    const r = rodtepForLines(shipmentLines([cif])!, rateFor, '2026-10-01')
+  it('claims nothing for an export after the 2026-12-31 cutoff', () => {
+    const r = rodtepForLines(shipmentLines([cif])!, rateFor, '2027-01-01')
     expect(r.amountInr).toBeNull()
     expect(r.claimable).toBe(false)
-    expect(r.lines.every(l => /2026-09-30/.test(l.note ?? ''))).toBe(true)
+    expect(r.lines.every(l => /2026-12-31/.test(l.note ?? ''))).toBe(true)
   })
 
-  it('still counts the 2026-09-30 export itself', () => {
-    expect(rodtepForLines(shipmentLines([cif])!, rateFor, '2026-09-30').amountInr).toBe(8342)
+  it('still counts the 2026-12-31 export itself', () => {
+    expect(rodtepForLines(shipmentLines([cif])!, rateFor, '2026-12-31').amountInr).toBe(8342)
   })
 
   it('halves each Ch 25+ line rate for an export in the Notification 60 window', () => {
@@ -234,7 +234,7 @@ describe('filingReadyInr: what may go in the claim file', () => {
     const r = rodtepForLines(shipmentLines([cif])!,
       hs => ({ rate: RATES[hs], matchType: hs === '72081000' ? 'default' : 'prefix' }), '2026-09-15')
     expect(filingReadyInr(r)).toBe(5411 + 902)
-    expect(filingReadyInr(rodtepForLines(shipmentLines([cif])!, rateFor, '2026-10-01'))).toBe(0)
+    expect(filingReadyInr(rodtepForLines(shipmentLines([cif])!, rateFor, '2027-01-01'))).toBe(0)
   })
 })
 
