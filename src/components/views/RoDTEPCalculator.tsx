@@ -71,7 +71,7 @@ const TONE: Record<RodtepResultView['tone'], { bg: string; fg: string }> = {
 
 function MatchBadge({ type, compact, view }: { type: RodtepMatchType | null | undefined; compact?: boolean; view?: RodtepResultView }) {
   const meta = MATCH_META[type ?? 'default']
-  const m = view ? { ...TONE[view.tone], label: view.badge, hint: meta.hint } : meta
+  const m = view ? { ...TONE[view.tone], label: view.badge, hint: view.hint ?? meta.hint } : meta
   return (
     <span title={m.hint} style={{
       fontSize: compact ? '0.65rem' : '0.72rem', fontWeight: 700, whiteSpace: 'nowrap',
@@ -115,6 +115,9 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
 
   const chapter = parseInt(hsCode.replace(/\D/g, '').slice(0, 2), 10)
   const notif60 = !isNaN(chapter) && chapter >= 25
+
+  // A line with no rate (NIL, per-unit, outside its window) is not shown in success green.
+  const resultFg = result?.view.tone === 'success' ? colors.surfaces.successText : colors.text
 
   async function handleCalculate() {
     const digits = hsCode.replace(/\D/g, '')
@@ -524,19 +527,19 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
       </div>
 
       {result && (
-        <div style={{ backgroundColor: colors.surfaces.successBg, borderRadius: borderRadius.lg, border: `2px solid ${colors.status.success}66`, padding: spacing.lg }}>
+        <div style={{ backgroundColor: result.view.tone === 'success' ? colors.surfaces.successBg : colors.surface, borderRadius: borderRadius.lg, border: `2px solid ${result.view.tone === 'success' ? `${colors.status.success}66` : colors.border}`, padding: spacing.lg }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md }}>
-            <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.5px', color: colors.surfaces.successText }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.5px', color: resultFg }}>
               Estimated Entitlement
             </div>
             <MatchBadge type={result.matchType} view={result.view} />
           </div>
           <div style={{ display: 'flex', gap: spacing.xl, flexWrap: 'wrap' as const, marginBottom: spacing.md }}>
             <div>
-              <div style={{ fontSize: '2.25rem', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: colors.surfaces.successText, lineHeight: 1.1 }}>
+              <div style={{ fontSize: '2.25rem', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: resultFg, lineHeight: 1.1 }}>
                 {formatINR(result.entitlement)}
               </div>
-              <div style={{ fontSize: '0.75rem', color: colors.surfaces.successText, marginTop: 2 }}>
+              <div style={{ fontSize: '0.75rem', color: resultFg, marginTop: 2 }}>
                 Unclaimed RoDTEP on {formatINR(exportValue)} export value
               </div>
             </div>
@@ -554,11 +557,12 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
           <div style={{ padding: '8px 12px', backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}`, fontSize: '0.75rem', color: colors.text, marginBottom: spacing.md, lineHeight: 1.6 }}>
             <strong>How we got this:</strong> {result.noRate ?? MATCH_META[result.matchType].hint}
             {result.view.showCalculation && <>{' '}Calculation: {formatINR(exportValue)} × {result.rate}% = {formatINR(result.entitlement)}.</>}
-            {notif60 && <> {NOTIF60_NOTE}</>}
+            {notif60 && result.view.showCalculation && <> {NOTIF60_NOTE}</>}
           </div>
 
           <div style={{ display: 'flex', gap: spacing.sm }}>
-            <button onClick={() => generateRoDTEPReport(hsCode, exportValue, result.rate, companyProfile.name || 'Exporter', result.matchType, result.matchedHs)} style={primaryBtn}>
+            <button onClick={() => generateRoDTEPReport(hsCode, exportValue, result.rate, companyProfile.name || 'Exporter', result.matchType, result.matchedHs,
+              result.view.showCalculation ? undefined : { rateText: result.view.rateText, reason: result.noRate ?? result.view.badge })} style={primaryBtn}>
               Download Report
             </button>
             <button onClick={() => { setHsCode(''); setExportValue(1_000_000); setResult(null) }} style={ghostBtn}>

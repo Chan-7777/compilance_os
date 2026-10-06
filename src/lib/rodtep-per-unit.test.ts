@@ -63,6 +63,9 @@ describe('calculator result view (badge and rate text)', () => {
     expect(v.tone).not.toBe('success')
     expect(v.rateText).toBe('NIL')
     expect(v.showCalculation).toBe(false)
+    // The badge tooltip must not say "Filing-ready" (seen live 6 Oct).
+    expect(v.hint).toContain('printed NIL')
+    expect(v.hint).not.toMatch(/filing-ready/i)
   })
 
   it('per-unit line: no % rate anywhere in the view', () => {
@@ -71,6 +74,7 @@ describe('calculator result view (badge and rate text)', () => {
     expect(v.badge).not.toMatch(/exact/i)
     expect(v.rateText).not.toContain('%')
     expect(v.showCalculation).toBe(false)
+    expect(v.hint).toContain('rate not in table (per-unit)')
   })
 
   it('omitted line (rate > 0 but outside its window): not a success colour', () => {

@@ -144,3 +144,29 @@ describe('RoDTEP report, Notification 60 wording', () => {
     expect(text('0901.11', 48000, 0.5, '', 'default', null)).not.toContain('50% of this rate')
   })
 })
+
+// Run 7b: a NIL or per-unit line has no % rate. The report must not print
+// "0%" or a "x 0%" formula, nor the Notification 60 "50% of this rate" note.
+describe('RoDTEP report for a line with no % rate', () => {
+  it('NIL: shows NIL and the reason, never 0%', () => {
+    const html = capture(() => generateRoDTEPReport('21069020', 500000, 0, 'Meridian', 'exact', '21069020',
+      { rateText: 'NIL', reason: 'Tariff item 21069020 is printed NIL in Appendix 4R: listed, not eligible for RoDTEP.' }))
+    expect(html).not.toMatch(/0%/)
+    expect(html).not.toContain('FILING-READY')
+    expect(html).toContain('NIL')
+    expect(html).toContain('printed NIL in Appendix 4R')
+  })
+  it('per-unit (Ch 85): no % rate and no Notification 60 note', () => {
+    const html = capture(() => generateRoDTEPReport('85044030', 500000, 0, 'Meridian', 'exact', '85044030',
+      { rateText: 'Per-unit', reason: 'rate not in table (per-unit)' }))
+    expect(html).not.toMatch(/\d%/)
+    expect(html).not.toContain('Notification 60/2025-26')
+    expect(html).toContain('Per-unit')
+    expect(html).toContain('rate not in table (per-unit)')
+  })
+  it('the reason is escaped', () => {
+    const html = capture(() => generateRoDTEPReport('21069020', 1, 0, 'M', 'exact', null, { rateText: 'NIL', reason: PAYLOAD }))
+    expect(html).toContain(ESCAPED)
+    expect(parse(html).querySelector('img, script')).toBeNull()
+  })
+})

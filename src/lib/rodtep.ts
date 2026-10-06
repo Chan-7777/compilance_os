@@ -190,15 +190,18 @@ export interface RodtepResultView {
   rateText: string
   /** False when there is no % rate to multiply: NIL, per-unit, outside the window. */
   showCalculation: boolean
+  /** Badge tooltip when there is no rate (the reason); undefined: use the match type's hint. */
+  hint?: string
 }
 
 /** How the calculator shows a looked-up rate on `day`. A line with no rate never gets the success badge. */
 export function rodtepResultView(r: RodtepRateResult, day: string): RodtepResultView {
-  if (r.perUnit) return { badge: 'Per-unit rate (not in table)', tone: 'muted', rateText: 'Per-unit', showCalculation: false }
-  if (noRodtepRateReason(r, day) !== undefined) {
+  const hint = noRodtepRateReason(r, day)
+  if (r.perUnit) return { badge: 'Per-unit rate (not in table)', tone: 'muted', rateText: 'Per-unit', showCalculation: false, hint }
+  if (hint !== undefined) {
     return r.rate === 0
-      ? { badge: 'NIL (not eligible)', tone: 'muted', rateText: 'NIL', showCalculation: false }
-      : { badge: 'No rate on this date', tone: 'muted', rateText: `${r.rate}%`, showCalculation: false }
+      ? { badge: 'NIL (not eligible)', tone: 'muted', rateText: 'NIL', showCalculation: false, hint }
+      : { badge: 'No rate on this date', tone: 'muted', rateText: `${r.rate}%`, showCalculation: false, hint }
   }
   if (r.matchType === 'prefix') return { badge: 'Estimated', tone: 'amber', rateText: `${r.rate}%`, showCalculation: true }
   if (r.matchType === 'default') return { badge: 'Not in schedule', tone: 'danger', rateText: `${r.rate}%`, showCalculation: true }

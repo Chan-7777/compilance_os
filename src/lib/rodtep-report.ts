@@ -7,16 +7,28 @@ const MATCH_COPY: Record<string, { label: string; color: string; bg: string; bor
   default: { label: 'NOT IN SCHEDULE — DO NOT FILE ON THIS FIGURE', color: '#B91C1C', bg: '#FEF2F2', border: '#FECACA', text: 'This HS code was not found in Appendix 4R. The 0.5% shown is a placeholder only. Either the product is not RoDTEP-eligible or the code needs correcting.' },
 }
 
+/** A line with no % rate (NIL, per-unit, outside its window): what to print instead of a rate. */
+export interface RodtepReportNoRate {
+  rateText: string
+  reason: string
+}
+
 export function generateRoDTEPReport(
   hsCode: string,
   exportValue: number,
   rate: number,
   companyName: string,
   matchType: 'exact' | 'prefix' | 'default' = 'exact',
-  matchedHs: string | null = null
+  matchedHs: string | null = null,
+  noRate?: RodtepReportNoRate
 ): void {
-  const entitlement = Math.round(exportValue * (rate / 100))
-  const match = MATCH_COPY[matchType] ?? MATCH_COPY.exact
+  const entitlement = noRate ? 0 : Math.round(exportValue * (rate / 100))
+  const match = noRate
+    ? { label: 'NO RODTEP RATE — NOTHING TO FILE', color: '#334155', bg: '#F1F5F9', border: '#CBD5E1', text: esc(noRate.reason) }
+    : MATCH_COPY[matchType] ?? MATCH_COPY.exact
+  // Printed where the rate goes. Escaped once, here.
+  const rateHero = noRate ? esc(noRate.rateText) : `${esc(rate)}%`
+  const rateData = noRate ? esc(noRate.rateText) : `${esc(rate)}% of FOB`
   const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
   const refNo = `RODTEP-${Date.now().toString(36).toUpperCase()}`
 
@@ -27,10 +39,11 @@ export function generateRoDTEPReport(
   }
 
   const chapter = parseInt(hsCode.replace(/\D/g, '').slice(0, 2), 10)
-  const notif60Flag = !isNaN(chapter) && chapter >= 25
+  const notif60Flag = !noRate && !isNaN(chapter) && chapter >= 25
 
   // Same-origin window: every parameter goes through esc() where it is
-  // interpolated. Only MATCH_COPY, refNo and today are written raw.
+  // interpolated. Only MATCH_COPY, refNo and today are written raw (the no-rate
+  // match copy's text is escaped when it is built).
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -88,8 +101,8 @@ export function generateRoDTEPReport(
     </div>
     <div class="hero-item">
       <div class="hero-label">RoDTEP Rate</div>
-      <div class="hero-value">${esc(rate)}%</div>
-      <div class="hero-sub">of FOB export value</div>
+      <div class="hero-value">${rateHero}</div>
+      <div class="hero-sub">${noRate ? 'no % of FOB rate' : 'of FOB export value'}</div>
     </div>
     <div class="hero-item">
       <div class="hero-label">HS Code</div>
@@ -103,11 +116,11 @@ export function generateRoDTEPReport(
     <div class="section-title">Calculation Breakdown (audit trail)</div>
     <div class="grid-2">
       <div><div class="data-label">Export Value (FOB)</div><div class="data-value mono">${esc(fmtINR(exportValue))}</div></div>
-      <div><div class="data-label">RoDTEP Rate</div><div class="data-value mono">${esc(rate)}% of FOB</div></div>
+      <div><div class="data-label">RoDTEP Rate</div><div class="data-value mono">${rateData}</div></div>
       <div><div class="data-label">Entitlement</div><div class="data-value mono" style="color:#15803D">${esc(fmtINR(entitlement))}</div></div>
       <div><div class="data-label">Schedule row used</div><div class="data-value mono">${esc(matchedHs ?? 'none')}</div></div>
       <div><div class="data-label">Source</div><div class="data-value">DGFT Appendix 4R w.e.f. 10.10.2024 (Notification 32/2024-25), continued to 31 Dec 2026 by Notification 41/2026-27</div></div>
-      <div><div class="data-label">Formula</div><div class="data-value mono" style="font-size:12px">${esc(fmtINR(exportValue))} × ${esc(rate)}% = ${esc(fmtINR(entitlement))}</div></div>
+      <div><div class="data-label">Formula</div><div class="data-value mono" style="font-size:12px">${noRate ? esc(noRate.reason) : `${esc(fmtINR(exportValue))} × ${esc(rate)}% = ${esc(fmtINR(entitlement))}`}</div></div>
     </div>
   </div>
   <div class="section">
