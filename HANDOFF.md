@@ -1391,11 +1391,12 @@ Tests first (2 new files failing: 1 import error + 4 UI; later a UK-note
 test failing), then 1235 pass / 58 files; build pass. Deal-pack golden
 uae-textiles-checked.html edited by hand (it printed 1.5% and Rs 43,750 from
 MFN - 3.5); GSP statement goldens unchanged byte-for-byte.
-DATA (NOT RUN): scripts/sql/run8_fta_agreements.sql, guarded 1-row UK notes
-update (STEP 1 read-only SELECT, STEP 2 guarded, STEP 3 re-SELECT). NOT
-tested on the local stack (the local psql run was refused by the session's
-permission check). Until it runs, the UK card shows the Run 7b note
-(no graduation text). No migration.
+DATA LIVE 6 Oct (owner ran scripts/sql/run8_fta_agreements.sql in the SQL
+editor): STEP 3 re-SELECT shows only the UK row changed (updated_at
+2026-10-06 09:49:31 UTC, notes now name the 19 DCTS-graduated chapters);
+US/EU keep their Run 7b 05:07:48 stamp, Australia/Japan/UAE unchanged since
+11 Feb. Do not repeat. No migration. Not seen in the app after (no signed-in
+re-check of the UK card).
 FRONTEND LIVE 6 Oct: 6130638 via ONE `vercel --prod` from a CLEAN
 `git archive HEAD` export (+ .env.local, .vercel; npm ci, build, 1235 tests).
 vercel ls before: newest nzwxsmjyt (Run 7b); after: one new,
@@ -1487,7 +1488,8 @@ that company's demo rows and rebuilds them.
 - SECURITY: CA linking — consent flow LIVE in Run 3c (table private,
   RPC-only, accepted-only reads). Production audit before it: 0 CA links.
 - Hide GSP/REX where India's preferences are suspended.
-- (Run 8) Owner to run scripts/sql/run8_fta_agreements.sql (UK note).
+- (Run 8) fta_agreements EU row: status 'Under Negotiation' but round
+  'Concluded, not in force' -- status is stale; fix with the next data change.
 - (Run 8) Constant-based figures still shown: see Run 8 FINDINGS 1-3.
 - recovery-digest: DELETED in Run 3 (never deployed).
 - api_keys table still exists in production with no code using it; drop it
