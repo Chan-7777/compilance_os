@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { calculateRiskScore, getRiskLevel, getRiskColor } from './risk-scoring'
 import type { CompanyProfile } from '@/types'
+import { FTA_DATABASE } from '@/data/fta'
 
 describe('Risk Scoring Engine', () => {
   const defaultProfile: CompanyProfile = { name: 'Test Co', size: 'medium' }
@@ -199,13 +200,23 @@ describe('Risk Scoring Engine', () => {
         )).toBe(true)
       })
 
-      it('adds info factor for FTA under negotiation (EU)', () => {
-        const result = calculateRiskScore('textiles', 'EU', defaultProfile)
+      // Run 9: EU is 'No FTA'; the negotiation path is tested by setting it.
+      it('adds info factor for FTA under negotiation', () => {
+        const saved = FTA_DATABASE.EU.status
+        FTA_DATABASE.EU.status = 'Under Negotiation'
+        try {
+          const result = calculateRiskScore('textiles', 'EU', defaultProfile)
+          const ftaFactor = result.factors.find(f => f.category === 'Trade Agreement')
+          expect(ftaFactor?.severity).toBe('info')
+          expect(ftaFactor?.detail).toContain('Negotiation')
+        } finally {
+          FTA_DATABASE.EU.status = saved
+        }
+      })
 
-        const ftaFactor = result.factors.find(f => f.category === 'Trade Agreement')
-        expect(ftaFactor).toBeDefined()
-        expect(ftaFactor?.severity).toBe('info')
-        expect(ftaFactor?.detail).toContain('Negotiation')
+      it('no Trade Agreement factor for EU (No FTA)', () => {
+        const result = calculateRiskScore('textiles', 'EU', defaultProfile)
+        expect(result.factors.find(f => f.category === 'Trade Agreement')).toBeUndefined()
       })
     })
 

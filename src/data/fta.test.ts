@@ -68,9 +68,10 @@ describe('FTA_DATABASE', () => {
   })
 
   describe('FTA Under Negotiation', () => {
-    it('EU FTA is under negotiation', () => {
+    // Run 9: concluded 27 Jan 2026 but not in force, so 'No FTA'.
+    it('EU FTA is concluded, not in force', () => {
       const eu = FTA_DATABASE.EU
-      expect(eu.status).toBe('Under Negotiation')
+      expect(eu.status).toBe('No FTA')
       expect(eu.preferentialTariff).toBe(false)
     })
 
