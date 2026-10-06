@@ -33,9 +33,16 @@ beforeAll(async () => {
   companyId = data.company_id as string
 })
 
-async function ok<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
+async function ok<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<NonNullable<T> | undefined> {
   const { data, error } = await p
   if (error) throw new Error(error.message)
+  return data ?? undefined
+}
+
+/** Like ok(), for writes with .select(): the rows must come back. */
+async function rows<T>(p: PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
+  const data = await ok(p)
+  if (!data) throw new Error('expected rows back, got none')
   return data
 }
 
@@ -50,25 +57,25 @@ const today = '2026-10-06'
 
 describe('signed-in app writes still work', () => {
   it('shipments insert / update / delete', async () => {
-    const [s] = await ok(db.from('shipments').insert({ company_id: companyId, name: 'grants', product: 'steel', country: 'EU', date: today }).select('id'))
-    const upd = await ok(db.from('shipments').update({ name: 'grants 2' }).eq('id', s.id).select('id'))
+    const [s] = await rows(db.from('shipments').insert({ company_id: companyId, name: 'grants', product: 'steel', country: 'EU', date: today }).select('id'))
+    const upd = await rows(db.from('shipments').update({ name: 'grants 2' }).eq('id', s.id).select('id'))
     expect(upd).toHaveLength(1)
-    const del = await ok(db.from('shipments').delete().eq('id', s.id).select('id'))
+    const del = await rows(db.from('shipments').delete().eq('id', s.id).select('id'))
     expect(del).toHaveLength(1)
   })
 
   it('user_settings and checklist_progress upserts', async () => {
     await ok(db.from('user_settings').upsert({ company_id: companyId, selected_product: 'steel', selected_countries: ['EU'] }, { onConflict: 'company_id' }))
     await ok(db.from('user_settings').upsert({ company_id: companyId, selected_product: 'textiles', selected_countries: ['UK'] }, { onConflict: 'company_id' }))
-    const [s] = await ok(db.from('shipments').insert({ company_id: companyId, name: 'cl', product: 'steel', country: 'EU', date: today }).select('id'))
+    const [s] = await rows(db.from('shipments').insert({ company_id: companyId, name: 'cl', product: 'steel', country: 'EU', date: today }).select('id'))
     const row = { company_id: companyId, shipment_id: s.id, country_code: 'EU', product: 'steel', checked_items: { 1: true } }
     await ok(db.from('checklist_progress').upsert(row, { onConflict: 'company_id,shipment_id,country_code' }))
     await ok(db.from('checklist_progress').upsert({ ...row, checked_items: { 1: false } }, { onConflict: 'company_id,shipment_id,country_code' }))
   })
 
   it('companies update (profile save)', async () => {
-    const rows = await ok(db.from('companies').update({ name: 'Grants Test Pvt Ltd' }).eq('id', companyId).select('id'))
-    expect(rows).toHaveLength(1)
+    const updated = await rows(db.from('companies').update({ name: 'Grants Test Pvt Ltd' }).eq('id', companyId).select('id'))
+    expect(updated).toHaveLength(1)
   })
 
   const trackers: Array<[string, Record<string, unknown>, Record<string, unknown>]> = [
@@ -78,9 +85,9 @@ describe('signed-in app writes still work', () => {
     ['igst_claims', { shipping_bill_no: 'SB1', shipping_bill_date: today, invoice_value: 100, igst_paid: 18 }, { igst_paid: 12 }],
   ]
   it.each(trackers)('%s insert / update / delete', async (table, row, patch) => {
-    const [r] = await ok(db.from(table).insert({ ...row, company_id: companyId }).select('id'))
-    expect(await ok(db.from(table).update(patch).eq('id', r.id).select('id'))).toHaveLength(1)
-    expect(await ok(db.from(table).delete().eq('id', r.id).select('id'))).toHaveLength(1)
+    const [r] = await rows(db.from(table).insert({ ...row, company_id: companyId }).select('id'))
+    expect(await rows(db.from(table).update(patch).eq('id', r.id).select('id'))).toHaveLength(1)
+    expect(await rows(db.from(table).delete().eq('id', r.id).select('id'))).toHaveLength(1)
   })
 
   it('anon can still submit a CBAM lead (public checker)', async () => {
