@@ -1353,6 +1353,78 @@ rodtep_rates was); the "MFN - 3.5" preferential estimate in api.ts is not a
 real rate for any FTA; the GSP form's 7.5% MFN saving is still a fixed
 guess for non-suspended codes.
 
+## Run 8 (6 Oct 2026): no invented savings, UK DCTS goods graduation, REX source — FRONTEND LIVE; DATA PENDING (owner)
+Branch run8-no-invented-savings (6130638) fast-forwarded onto
+recover-untracked-edge-functions. Not pushed; main not touched.
+PRIMARY SOURCES (read 6 Oct 2026):
+- GOV.UK "Developing Countries Trading Scheme (DCTS): goods graduation from
+  1 January 2026 to 31 December 2028" (first published 30 Sept 2025): "The
+  Standard Preferences tariff rate will be suspended on these Standard
+  Preferences imports from 12.01am on 1 January 2026 until 11.59pm on
+  31 December 2028." S3.1 India: Ch 11, 15, 28, 29, 42, 50-58, 62, 63, 68, 71,
+  73 (19). Basis: reg 18(1) + Sch 3, SI 2023/561. (A search-engine excerpt
+  of the page drops 15, 28, 71: read the page itself.)
+- REX EUR 6,000: Commission Implementing Reg (EU) 2015/2447, OJ L 343,
+  29.12.2015, Art 78(1): "The GSP scheme shall apply ... (a) ... exported by
+  a registered exporter; (b) in cases of any consignment ... exported by any
+  exporter, where the total value of the originating products consigned does
+  not exceed EUR 6 000." (Art 92 is the general statement-on-origin article,
+  not the threshold.) Read from the OJ text as published; the EUR-Lex
+  consolidated version of 1.7.2026 would not render (curl or Firecrawl), so
+  later amendments to Art 78 are UNCONFIRMED. Also UNCONFIRMED: the rule
+  under the new GSP regulation from 1 Jan 2027.
+- Official tariff tools (URLs checked 6 Oct): Access2Markets, UK Trade
+  Tariff, USITC HTS, UAE Ministry of Economy CEPA dashboard
+  (moet.gov.ae/en/cepa_india), Japan Customs tariff, ABF current tariff;
+  fallback ICEGATE.
+CODE: src/lib/fta-savings.ts dutySaving(): a saving is computed only from a
+loaded hs_tariff_rates row; otherwise savings/preferential_rate are null
+and check_note = "Saving depends on the HS line — check <tool>: <url>".
+Removed: "MFN - 3.5" in api.ts fetchFTASavings, fetchBatchFTASavings and the
+gate check, and in deal-pack.ts; the fixed 7.5% saving in the EU GSP form
+and the GSP statement document (mfnRate/gspRate now null -> no rate, no
+saving box). gsp.ts ukDctsStatusForIndia + schemeNoteFor: gate check
+(fta_eligibility.scheme_note) and Trade Deals rows flag EU GSP / UK DCTS per
+HS code, CETA named alongside. UK_TRADE_NOTE names the graduation. GSP
+saving line: "No GSP saving: MFN duty applies to this HS code (see below)."
+Tests first (2 new files failing: 1 import error + 4 UI; later a UK-note
+test failing), then 1235 pass / 58 files; build pass. Deal-pack golden
+uae-textiles-checked.html edited by hand (it printed 1.5% and Rs 43,750 from
+MFN - 3.5); GSP statement goldens unchanged byte-for-byte.
+DATA (NOT RUN): scripts/sql/run8_fta_agreements.sql, guarded 1-row UK notes
+update (STEP 1 read-only SELECT, STEP 2 guarded, STEP 3 re-SELECT). NOT
+tested on the local stack (the local psql run was refused by the session's
+permission check). Until it runs, the UK card shows the Run 7b note
+(no graduation text). No migration.
+FRONTEND LIVE 6 Oct: 6130638 via ONE `vercel --prod` from a CLEAN
+`git archive HEAD` export (+ .env.local, .vercel; npm ci, build, 1235 tests).
+vercel ls before: newest nzwxsmjyt (Run 7b); after: one new,
+compilance-lvnb3qrdd-... (dpl_BbDHHikgfvTmLxU4MMCW7iCp23hL). www and apex
+serve index-CdSRgown.js, sha256
+a8c502ee4416cc073319d72250f206abaf6cc755b552328b12104007266e2699,
+byte-identical (cmp) to the export (was index-CuOh-8u5.js). live-state.mjs:
+0 changed, 0 unknown, 0 stale (1 untracked: supabase/.branches/, pre-existing).
+SIGNED IN 6 Oct (headless Chromium, script read the login file itself;
+read-only, nothing generated or saved) as Meridian (markets EU, UK, US):
+Trade Deals rows EU/UK/US each show "Saving depends on the HS line — check
+<tool>: <url>", no "saved per shipment", no "Preferential n%". EU
+Compliance GSP form: 6109.10 -> the Access2Markets line, no "7.5%", no
+"Duty saving: INR"; 7304.41 -> "No GSP saving: MFN duty applies to this HS
+code (see below)."; REX text cites Art 78(1). Not covered: UAE/Japan/
+Australia rows (not Meridian markets; changing markets is a write).
+FINDINGS — % or Rs still computed from a constant, not data:
+1. INDICATIVE_MFN_RATES (fta-savings.ts; EU 7.5, UK 6, US/UAE/Aus 5, Japan 4,
+   default 5) -> mfn_duty -> Trade Deals "Net duty after FTA + RoDTEP"
+   (live: Rs 1,80,000 on Rs 10L for EU+UK+US). A duty figure, not a saving.
+2. RoDTEP 0.5% default (rodtep.ts RODTEP_DEFAULT_RATE; FTASchemes.tsx sets
+   0.5 when no HS or on error) -> "RoDTEP rebate (0.5% of FOB) Rs 5,000"
+   shown live with no HS code selected.
+3. App.tsx TURNOVER_MIDPOINTS (turnover band midpoint) x RoDTEP rate ->
+   Dashboard "RoDTEP refund est." Rs.
+4. fta_compliance_details.ts mfnRate constants: exported, no consumer.
+5. hs_tariff_rates in production: row count and provenance UNCONFIRMED;
+   any loaded row now produces a shown saving.
+
 ## Next work (phase 2), in order
 1. `invoices` + `invoice_line_items` migration. Now lands on a working
    chain — write it as a normal migration after 20260916000001.
@@ -1415,6 +1487,8 @@ that company's demo rows and rebuilds them.
 - SECURITY: CA linking — consent flow LIVE in Run 3c (table private,
   RPC-only, accepted-only reads). Production audit before it: 0 CA links.
 - Hide GSP/REX where India's preferences are suspended.
+- (Run 8) Owner to run scripts/sql/run8_fta_agreements.sql (UK note).
+- (Run 8) Constant-based figures still shown: see Run 8 FINDINGS 1-3.
 - recovery-digest: DELETED in Run 3 (never deployed).
 - api_keys table still exists in production with no code using it; drop it
   only by a deliberate migration if the owner wants.

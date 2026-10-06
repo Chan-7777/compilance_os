@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 6 Oct 2026, 10:42 am by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 6 Oct 2026, 11:12 am by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 6 Oct 2026, 10:41 am (1h ago) |
-| Deployment | https://compilance-nzwxsmjyt-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 6 Oct 2026, 11:10 am (1h ago) |
+| Deployment | https://compilance-lvnb3qrdd-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -52,7 +52,7 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 |---|---|---|---|
 | `climatiq-emissions` | 19d ago | 12d ago | live |
 | `compliance-ai` | 4d ago | 4d ago | live |
-| `contract-review` | 93d ago | 12d ago | live |
+| `contract-review` | 94d ago | 12d ago | live |
 | `customs-filing` | 25d ago | 7d ago | live |
 | `document-ocr` | 30d ago | 12d ago | live |
 | `document-review` | 98d ago | 12d ago | live |
@@ -97,7 +97,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `4e3b948` - chore(gsp): record Run 7b fta_agreements data release (verified) (1h ago).
+Branch `recover-untracked-edge-functions` at `6130638` - fix(fta): no invented savings; UK DCTS goods graduation; REX source (1h ago).
 
 **1 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
