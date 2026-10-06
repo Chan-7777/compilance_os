@@ -1,6 +1,8 @@
 # CA links with client consent — design (Run 3b, 29 Sept 2026)
 
-Status: PROPOSED, awaiting owner approval. No code yet. Builds on the
+Status: IMPLEMENTED and LIVE in Run 3c (29 Sept 2026) -- see HANDOFF
+"Run 3c" and migration 20260929000002_ca_consent; where this text differs
+from the migration, the migration wins. Originally: proposed. Builds on the
 Run 3b containment (INSERT/UPDATE on `ca_relationships` revoked from
 `authenticated` and `anon`; Add client paused; production audit: 0 links).
 

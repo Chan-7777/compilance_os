@@ -22,6 +22,13 @@ to main as a release: ask first, and check the production branch in the
 Vercel dashboard (Settings -> Git) before relying on either assumption.
 Run `node scripts/live-state.mjs` and read LIVE_STATE.md before
 concluding anything is deployed.
+MIGRATIONS RUN IN THE SQL EDITOR (6 Oct): follow each with
+`npx supabase migration repair --status applied <version> --project-ref
+gakmevnkyjldhzmfyyzq`, then `supabase migration list` must show local =
+remote. 20260930000001 and 20261001000001 were repaired 6 Oct (all 11 in sync).
+TEST LOGIN (owner, 6 Oct): hands-off. The owner signs in by hand; no script
+or session reads C:\Users\chand\.complianceos_test_login. NOTE:
+scripts/rodtep_prod_check.mjs still reads it -- to be changed (Run 9).
 `tsc --noEmit` is NOT a sufficient gate — the build runs `tsc -b` with
 noUnusedLocals and catches more. Always `npm run build` before declaring
 done.
@@ -1062,8 +1069,14 @@ Releases (owner approved all 29 Sept; 5 still to run):
    after, byte-identical to the repo. Ledger stamped. The prompt still says
    "continued to 30.09.2026" -- revisit with the 1 Oct DGFT re-check.
    DONE 1 Oct (Run 1 below): v6 cites 41/2026-27.
-5. Re-run seed_regulatory_alerts.mjs (production alert row still says
-   "from 1 Apr 2026").
+5. CLOSED, NOT RUN (owner decision, 6 Oct): checked read-only 29 Sept with
+   a signed-in session -- none of the script's 15 external_ids exist in
+   production regulatory_changes (506 rows, all scraper rows keyed by source
+   URL); no row says "from 1 Apr 2026" or cites Notification 60. The claim
+   above was wrong: there is nothing to correct. Re-running the script would
+   INSERT 15 rows of March 2026 curated content, most of it stale (CBAM Q1
+   2026 report, "India-UK FTA final round"...). Do not run it without
+   reviewing every row. It also takes the service-role key as an argv.
 Follow-ups, not done: lines added by 39/2024-25 (38), 10/2025-26 (167) and
 15/2026-27 (142, from 1 May 2026) are not in the table (prefix/default);
 lines they omit are still in it. Value caps not modelled (1,578 capped lines;
@@ -1395,8 +1408,9 @@ DATA LIVE 6 Oct (owner ran scripts/sql/run8_fta_agreements.sql in the SQL
 editor): STEP 3 re-SELECT shows only the UK row changed (updated_at
 2026-10-06 09:49:31 UTC, notes now name the 19 DCTS-graduated chapters);
 US/EU keep their Run 7b 05:07:48 stamp, Australia/Japan/UAE unchanged since
-11 Feb. Do not repeat. No migration. Not seen in the app after (no signed-in
-re-check of the UK card).
+11 Feb. Do not repeat. No migration. Verified in the app after (owner's
+session, signed in as Meridian, index-CdSRgown.js): Trade Deals UK card shows
+"...except in 19 chapters graduated...".
 FRONTEND LIVE 6 Oct: 6130638 via ONE `vercel --prod` from a CLEAN
 `git archive HEAD` export (+ .env.local, .vercel; npm ci, build, 1235 tests).
 vercel ls before: newest nzwxsmjyt (Run 7b); after: one new,
@@ -1427,17 +1441,14 @@ FINDINGS — % or Rs still computed from a constant, not data:
    any loaded row now produces a shown saving.
 
 ## Next work (phase 2), in order
-1. `invoices` + `invoice_line_items` migration. Now lands on a working
-   chain — write it as a normal migration after 20260916000001.
-   Also trim the CoO fields from the Shipment type in src/types/index.ts:
-   there are 14, not 15, and KEEP invoiceNumber, invoiceDate and
-   portOfLoading — item 1 needs them. The other 11 don't exist in the DB
-   and the type is lying.
-2. Multi-line Commercial Invoice + Packing List + Proforma. Extend the
-   print harness in src/lib/eu-documents.ts (BASE_CSS, PRINT_BUTTONS are
-   exported). generateCBAMDeclaration shows the multi-row pattern.
-   Include bank details + exporter letterhead. Retire
-   generateEUCommercialInvoice the day the new one ships.
+1. DONE (found 29 Sept; this list was stale): migration
+   20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
+   non-DB CoO fields moved from Shipment to CoOShipmentInput
+   (src/types/index.ts), invoiceNumber/invoiceDate/portOfLoading kept.
+2. DONE (found 29 Sept): src/lib/invoice-documents.ts builds Commercial
+   Invoice, Proforma and Packing List; generateEUCommercialInvoice is gone.
+   Code presence checked only -- bank details / letterhead on a printed
+   document not visually re-checked.
 3. DONE and LIVE — see the item 3 section above.
 4. DONE and LIVE — see the item 4 section below.
 4a. DONE and LIVE — see the item 4a section above. Original brief:
@@ -1489,7 +1500,11 @@ that company's demo rows and rebuilds them.
   RPC-only, accepted-only reads). Production audit before it: 0 CA links.
 - Hide GSP/REX where India's preferences are suspended.
 - (Run 8) fta_agreements EU row: status 'Under Negotiation' but round
-  'Concluded, not in force' -- status is stale; fix with the next data change.
+  'Concluded, not in force' -- stale. OWNER DECIDED (6 Oct): Run 9 sets EU
+  status to 'No FTA' (nothing in force), keeps round 'Concluded, not in
+  force'; guarded 1-row SQL + same change in src/data/fta.ts with a test.
+  Do NOT add a new status value (CHECK constraint and FTAStatus allow only
+  Active / Under Negotiation / No FTA).
 - (Run 8) Constant-based figures still shown: see Run 8 FINDINGS 1-3.
 - recovery-digest: DELETED in Run 3 (never deployed).
 - api_keys table still exists in production with no code using it; drop it
