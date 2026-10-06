@@ -1287,7 +1287,7 @@ hint from MATCH_META); the result card background stays green; the
 Notification 60 note ("50% of this rate") shows for a no-rate line.
 Part B (GSP) and Part C (caps/4RE scope): see the Run 7 report; no code.
 
-## Run 7b (6 Oct 2026): GSP flags (EU/US/UK) + RoDTEP no-rate fixes — data LIVE, frontend NOT LIVE
+## Run 7b (6 Oct 2026): GSP flags (EU/US/UK) + RoDTEP no-rate fixes — LIVE (data and frontend, 6 Oct)
 Branch run7b-gsp-flags fast-forwarded onto recover-untracked-edge-functions
 (855a73d, 9437ba2). Not pushed; main not touched. Owner approved the GSP
 proposal with conditions (6 Oct).
@@ -1330,6 +1330,21 @@ updated_at 2026-10-06 05:07:48.335455+00; UK "India-UK CETA", 2026-07-15,
 round NULL, preferential_tariff false; EU round "Concluded, not in force";
 Australia/Japan/UAE unchanged (2026-02-11; all still preferential_tariff
 true -> MFN - 3.5 estimate, finding). Do not repeat.
+FRONTEND LIVE 6 Oct (owner approved): 4e3b948 via ONE `vercel --prod` from a
+CLEAN `git archive HEAD` export (+ .env.local, .vercel; npm ci, build, 1212
+tests). vercel ls: one new deployment, compilance-nzwxsmjyt-...
+(dpl_FDiU2jca8qaw3dq51TKXnGLUjUfy). www and apex serve index-CuOh-8u5.js,
+sha256 fd9748f6de25ec9286456281ffda8135c02e472db801770745a3c4b9fc1f51c8,
+byte-identical (cmp) to the export (was index-B1IBigQT.js). live-state.mjs:
+0 changed, 0 unknown, 0 stale. compliance-ai not touched (v6).
+SIGNED IN 6 Oct (owner, isolated context) as Meridian: EU Compliance lists 5 EU
+shipments (MTA/EU/2603, 2607, 2611, 2620, 2624; HS 73043111), each
+"Suspended (S-15a)"; GSP form with 7304.41: no "7.5% MFN" text, badge "GSP
+suspended for this HS", S-15a alert, Generate disabled. Calculator 21069020:
+badge "NIL (not eligible)" grey, tooltip = the NIL reason, card text slate
+rgb(30,41,59); Download Report (window.open captured): rate "NIL", "NO RODTEP
+RATE — NOTHING TO FILE", no "%" anywhere.
+Cosmetic: the GSP saving line reads "No GSP saving: ... no GSP saving."
 RELEASE PLAN as built: (1) DATA: fta_agreements rows override fta.ts at runtime;
 scripts/sql/run7b_fta_agreements.sql (STEP 1 read-only SELECT, STEP 2 guarded
 3-row update, tested locally incl. rollback). (2) FRONTEND.
