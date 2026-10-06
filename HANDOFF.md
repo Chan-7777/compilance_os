@@ -1287,7 +1287,7 @@ hint from MATCH_META); the result card background stays green; the
 Notification 60 note ("50% of this rate") shows for a no-rate line.
 Part B (GSP) and Part C (caps/4RE scope): see the Run 7 report; no code.
 
-## Run 7b (6 Oct 2026): GSP flags (EU/US/UK) + RoDTEP no-rate fixes — COMMITTED, NOT LIVE
+## Run 7b (6 Oct 2026): GSP flags (EU/US/UK) + RoDTEP no-rate fixes — data LIVE, frontend NOT LIVE
 Branch run7b-gsp-flags fast-forwarded onto recover-untracked-edge-functions
 (855a73d, 9437ba2). Not pushed; main not touched. Owner approved the GSP
 proposal with conditions (6 Oct).
@@ -1320,7 +1320,17 @@ noRate (prints NIL / Per-unit + reason, no %, no Notification 60 flag);
 badge tooltip = reason; card not green; Notification 60 note hidden when no
 rate. Tests first (9 + 2 files failing), then 1212 pass / 56 files; build pass.
 Deal-pack goldens: EU/US note text only.
-RELEASES NEEDED: (1) DATA: fta_agreements rows override fta.ts at runtime;
+DATA LIVE 6 Oct (owner ran STEP 2 in the SQL editor; committed). Before
+(read-only, owner): US "GSP restored partially..."; EU "Negotiations
+ongoing...", Round 7+; UK "India-UK FTA", Active, effective 2025-07-24 (the
+SIGNING date), Round 14+, preferential_tariff TRUE (so prod showed the
+generic MFN - 3.5 "saving" for UK), updated 2026-09-16. Owner chose to set
+it false (no invented UK savings). After (read-only): US/UK/EU new notes,
+updated_at 2026-10-06 05:07:48.335455+00; UK "India-UK CETA", 2026-07-15,
+round NULL, preferential_tariff false; EU round "Concluded, not in force";
+Australia/Japan/UAE unchanged (2026-02-11; all still preferential_tariff
+true -> MFN - 3.5 estimate, finding). Do not repeat.
+RELEASE PLAN as built: (1) DATA: fta_agreements rows override fta.ts at runtime;
 scripts/sql/run7b_fta_agreements.sql (STEP 1 read-only SELECT, STEP 2 guarded
 3-row update, tested locally incl. rollback). (2) FRONTEND.
 FINDINGS: fta_agreements is also GRANT ALL to anon/authenticated (same as
