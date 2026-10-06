@@ -3,28 +3,31 @@
 // ============================================================================
 
 import type { CountryCode, FTAStatus, FTADatabase } from '@/types'
+import { EU_FTA_NOTE, UK_TRADE_NOTE, US_GSP_NOTE } from '@/lib/gsp'
 
 export const FTA_DATABASE: FTADatabase = {
   EU: {
     name: 'India-EU FTA',
+    // Concluded 27 Jan 2026, not in force (status enum has no "Concluded").
     status: 'Under Negotiation',
-    round: 'Round 7+',
+    round: 'Concluded, not in force',
     preferentialTariff: false,
-    notes:
-      'Negotiations ongoing; interim MFN rates apply. Key sticking points: dairy, auto, data localization',
+    notes: EU_FTA_NOTE,
   },
   US: {
     name: 'India-US Trade Relations',
     status: 'No FTA',
     preferentialTariff: false,
-    notes: 'GSP restored partially. Mini trade deals under discussion. Section 301 watch',
+    notes: US_GSP_NOTE,
   },
   UK: {
-    name: 'India-UK FTA',
-    status: 'Under Negotiation',
-    round: 'Round 14+',
+    name: 'India-UK CETA',
+    status: 'Active',
+    effectiveDate: '2026-07-15',
+    // false on purpose: true makes api.ts estimate "MFN - 3.5" for every
+    // product, which is not a CETA rate. Set it when CETA rates are loaded.
     preferentialTariff: false,
-    notes: 'Expected conclusion 2025. Mobility, IP, agriculture are key issues',
+    notes: UK_TRADE_NOTE,
   },
   UAE: {
     name: 'India-UAE CEPA',

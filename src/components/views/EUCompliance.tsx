@@ -17,6 +17,7 @@ import {
   type REXData,
   type EUDRData,
 } from '@/lib/eu-documents'
+import { euGspStatusForIndia, type EuGspResult } from '@/lib/gsp'
 import type { CompanyProfile, CountryCode, Shipment } from '@/types'
 
 // ─── Props ───────────────────────────────────────────────────────────────────
@@ -137,9 +138,11 @@ function Field({
 function DocumentDraftingTab({
   companyProfile,
   selectedProduct,
+  shipments,
 }: {
   companyProfile: CompanyProfile
   selectedProduct: string
+  shipments: Shipment[]
 }) {
   // ── Section A: GSP State ──
   const [gsp, setGsp] = useState<Omit<GSPStatementData, 'exporterName' | 'exporterIEC'>>({
@@ -160,8 +163,14 @@ function DocumentDraftingTab({
   })
   const [gspLoading, setGspLoading] = useState(false)
 
-  const gspDutySaving =
-    gsp.shipmentValue > 0
+  const today = new Date().toISOString().slice(0, 10)
+  const gspStatus = euGspStatusForIndia(gsp.hsCode, today)
+  const gspBlocked = gspStatus.status === 'suspended' || gspStatus.status === 'not-covered'
+  const euShipments = shipments.filter(s => s.country === 'EU')
+
+  const gspDutySaving = gspBlocked
+    ? `No GSP saving: ${gspStatus.note}`
+    : gsp.shipmentValue > 0
       ? `Duty saving: INR ${(gsp.shipmentValue * 0.075).toLocaleString()} (7.5% MFN − 0% GSP on INR ${gsp.shipmentValue.toLocaleString()})`
       : 'Enter shipment value to see duty saving estimate'
 
@@ -193,6 +202,8 @@ function DocumentDraftingTab({
     currency: 'USD',
   })
   const [rexLoading, setRexLoading] = useState(false)
+  const rexStatus = euGspStatusForIndia(rex.hsCode, today)
+  const rexBlocked = rexStatus.status === 'suspended' || rexStatus.status === 'not-covered'
 
   const handleGenerateREX = async () => {
     setRexLoading(true)
@@ -207,11 +218,18 @@ function DocumentDraftingTab({
     <div>
       {/* Section A: GSP Statement on Origin */}
       <div style={{ marginBottom: spacing.xl }}>
-        <SectionHeader title="GSP Statement on Origin" badge="Saves up to 7.5% duty" badgeVariant="success" />
+        <SectionHeader
+          title="GSP Statement on Origin"
+          badge={gspBlocked ? 'GSP suspended for this HS' : 'Check GSP status'}
+          badgeVariant={gspBlocked ? 'danger' : 'warning'}
+        />
         <p style={sectionDescStyle}>
-          India exports to EU under GSP (Generalised System of Preferences). Generate the mandatory
-          exporter statement to claim 0% preferential duty.
+          EU GSP is suspended for India in 12 product sections from 1 Jan 2026 (Reg (EU) 2025/1909),
+          including steel, machinery, chemicals and textiles. For other products, the exporter
+          statement claims the GSP rate. From 1 Jan 2027 a new EU GSP regulation applies; India&apos;s
+          status under it is unconfirmed.
         </p>
+        <EuGspShipments shipments={euShipments} today={today} />
         <Card>
           <CardContent>
             <Field label="Buyer Name">
@@ -313,11 +331,12 @@ function DocumentDraftingTab({
             >
               {gspDutySaving}
             </div>
+            <GspStatusNote result={gspStatus} />
 
             <Button
               variant="primary"
               onClick={handleGenerateGSP}
-              disabled={gspLoading}
+              disabled={gspLoading || gspBlocked}
               loading={gspLoading}
             >
               Generate GSP Statement
@@ -341,7 +360,7 @@ function DocumentDraftingTab({
         <SectionHeader title="REX Supplier's Declaration" />
         <p style={sectionDescStyle}>
           Registered Exporter (REX) declaration for EU preferential tariff. Required for shipments
-          over EUR 6,000 to claim GSP benefits.
+          over EUR 6,000 to claim GSP benefits. Not usable for a product in a GSP section suspended for India.
         </p>
         <Card>
           <CardContent>
@@ -437,10 +456,11 @@ function DocumentDraftingTab({
               </Field>
             </div>
 
+            <GspStatusNote result={rexStatus} />
             <Button
               variant="primary"
               onClick={handleGenerateREX}
-              disabled={rexLoading}
+              disabled={rexLoading || rexBlocked}
               loading={rexLoading}
             >
               Generate REX Declaration
@@ -960,13 +980,56 @@ function SupplyChainTab({ selectedProduct }: { selectedProduct: string }) {
   )
 }
 
+// ─── EU GSP status (India) ───────────────────────────────────────────────────
+
+function GspStatusNote({ result }: { result: EuGspResult }) {
+  if (result.status === 'unknown-hs') return null
+  const blocked = result.status === 'suspended' || result.status === 'not-covered'
+  return (
+    <div
+      role={blocked ? 'alert' : undefined}
+      style={{
+        margin: `${spacing.sm} 0`, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: '0.8rem',
+        backgroundColor: blocked ? colors.surfaces.dangerBg : colors.surfaces.amberBg,
+        color: blocked ? colors.surfaces.dangerText : colors.surfaces.amberText,
+      }}
+    >
+      {result.note}
+    </div>
+  )
+}
+
+function EuGspShipments({ shipments, today }: { shipments: Shipment[]; today: string }) {
+  if (shipments.length === 0) return null
+  return (
+    <div data-testid="eu-gsp-shipments" style={{ marginBottom: spacing.md, fontSize: '0.8rem' }}>
+      <div style={{ fontWeight: 600, color: colors.text, marginBottom: spacing.xs }}>Your EU shipments: GSP status for India</div>
+      {shipments.map(s => {
+        const r = euGspStatusForIndia(s.hsCode ?? '', today)
+        const label = r.status === 'suspended' ? `Suspended (${r.section})`
+          : r.status === 'not-covered' ? 'Not a GSP product'
+          : r.status === 'available' ? 'Not suspended: check Annex V'
+          : r.status === 'unconfirmed' ? 'Unconfirmed'
+          : 'No HS code'
+        const blocked = r.status === 'suspended' || r.status === 'not-covered'
+        return (
+          <div key={s.id} title={r.note} style={{ display: 'flex', gap: spacing.sm, padding: '4px 0', borderBottom: `1px solid ${colors.border}` }}>
+            <span style={{ flex: 1, color: colors.text }}>{s.name}{s.hsCode ? ` · HS ${s.hsCode}` : ''}</span>
+            <span style={{ fontWeight: 600, color: blocked ? colors.surfaces.dangerText : colors.textMuted }}>{label}</span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 export function EUCompliance({
   companyProfile,
   selectedProduct,
   selectedCountries,
-  shipments: _shipments,
+  shipments,
 }: EUComplianceProps) {
   const [activeTab, setActiveTab] = useState(0)
 
@@ -1034,6 +1097,7 @@ export function EUCompliance({
             <DocumentDraftingTab
               companyProfile={companyProfile}
               selectedProduct={selectedProduct}
+              shipments={shipments}
             />
           </TabPanel>
           <TabPanel>

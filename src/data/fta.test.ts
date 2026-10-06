@@ -74,9 +74,10 @@ describe('FTA_DATABASE', () => {
       expect(eu.preferentialTariff).toBe(false)
     })
 
-    it('UK FTA is under negotiation', () => {
+    // Run 7b: CETA entered into force 15 July 2026 (GOV.UK, 4 Sept 2026).
+    it('UK CETA is in force, without a preferential estimate', () => {
       const uk = FTA_DATABASE.UK
-      expect(uk.status).toBe('Under Negotiation')
+      expect(uk.status).toBe('Active')
       expect(uk.preferentialTariff).toBe(false)
     })
   })
