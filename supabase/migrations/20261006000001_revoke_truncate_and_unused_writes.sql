@@ -38,6 +38,9 @@ FROM authenticated;
 -- 3: user tables where only some commands have a policy
 REVOKE INSERT, UPDATE, DELETE ON public.cbam_leads   FROM authenticated; -- SELECT only
 REVOKE INSERT, UPDATE, DELETE ON public.user_profiles FROM authenticated; -- SELECT only; rows made by handle_new_user
-REVOKE INSERT, DELETE         ON public.companies     FROM authenticated; -- SELECT, UPDATE
+-- companies: UPDATE is NOT touched. Production grants authenticated UPDATE per
+-- column (baseline: name, gstin, onboarded_at, ...), never plan/billing
+-- columns; a table-level REVOKE UPDATE would revoke those column grants too.
+REVOKE INSERT, DELETE         ON public.companies     FROM authenticated; -- SELECT, UPDATE (columns)
 REVOKE UPDATE, DELETE         ON public.audit_log     FROM authenticated; -- SELECT, INSERT
 REVOKE DELETE                 ON public.user_settings FROM authenticated; -- SELECT, INSERT, UPDATE
