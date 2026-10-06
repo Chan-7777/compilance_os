@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 6 Oct 2026, 11:12 am by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 6 Oct 2026, 3:58 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 6 Oct 2026, 11:10 am (1h ago) |
-| Deployment | https://compilance-lvnb3qrdd-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 6 Oct 2026, 3:57 pm (1h ago) |
+| Deployment | https://compilance-f2xh23qvp-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -50,13 +50,13 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 
 | Function | Code last changed | Last recorded deploy | Status |
 |---|---|---|---|
-| `climatiq-emissions` | 19d ago | 12d ago | live |
-| `compliance-ai` | 4d ago | 4d ago | live |
+| `climatiq-emissions` | 20d ago | 12d ago | live |
+| `compliance-ai` | 5d ago | 5d ago | live |
 | `contract-review` | 94d ago | 12d ago | live |
 | `customs-filing` | 25d ago | 7d ago | live |
 | `document-ocr` | 30d ago | 12d ago | live |
 | `document-review` | 98d ago | 12d ago | live |
-| `fetch-regulatory-feeds` | 202d ago | 12d ago | live |
+| `fetch-regulatory-feeds` | 203d ago | 12d ago | live |
 | `hs-checklist` | 102d ago | 12d ago | live |
 | `hs-lookup` | 202d ago | 12d ago | live |
 | `hs-mismatch-check` | 98d ago | 12d ago | live |
@@ -68,8 +68,8 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `treds-financing` | 25d ago | 7d ago | live |
 | `whatsapp-alert` | 25d ago | 7d ago | live |
 | `whatsapp-vendor-outreach` | 220d ago | 12d ago | live |
-| `zonos-classify` | 220d ago | 12d ago | live |
-| `zonos-landed-cost` | 220d ago | 12d ago | live |
+| `zonos-classify` | 221d ago | 12d ago | live |
+| `zonos-landed-cost` | 221d ago | 12d ago | live |
 
 ## Migrations
 
@@ -86,6 +86,7 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `20260929000002_ca_consent.sql` | yes | 29 Sept 2026, 6:25 pm |
 | `20260930000001_rodtep_rates_validity.sql` | yes | UNKNOWN |
 | `20261001000001_rodtep_rates_read_only.sql` | yes | UNKNOWN |
+| `20261006000001_revoke_truncate_and_unused_writes.sql` | yes | UNKNOWN |
 
 To check what the database really has, run this in the Supabase SQL editor:
 
@@ -97,7 +98,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `6130638` - fix(fta): no invented savings; UK DCTS goods graduation; REX source (1h ago).
+Branch `recover-untracked-edge-functions` at `f173ece` - test(db): grants integration test type-checks under tsc -b (1h ago).
 
 **1 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
