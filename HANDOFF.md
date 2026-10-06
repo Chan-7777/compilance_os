@@ -1455,7 +1455,8 @@ hs_tariff_rates, product_categories, regulatory_changes, sanctions_*), on
 cbam_leads and user_profiles; INSERT/DELETE on companies; UPDATE/DELETE on
 audit_log; DELETE on user_settings. companies UPDATE deliberately untouched:
 production grants it PER COLUMN (22 columns); a table-level REVOKE UPDATE
-would drop those and break profile save. api_keys keeps writes (it has an ALL
+would drop those and break profile save (owner confirmed after the
+migration: information_schema.column_privileges = 22). api_keys keeps writes (it has an ALL
 policy; no code uses it). Verified locally first: new
 src/lib/grants.integration.test.ts (every app write path + "permission
 denied" for revoked writes; its 3 privilege tests fail on the old grants),
