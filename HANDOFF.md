@@ -1287,6 +1287,47 @@ hint from MATCH_META); the result card background stays green; the
 Notification 60 note ("50% of this rate") shows for a no-rate line.
 Part B (GSP) and Part C (caps/4RE scope): see the Run 7 report; no code.
 
+## Run 7b (6 Oct 2026): GSP flags (EU/US/UK) + RoDTEP no-rate fixes — COMMITTED, NOT LIVE
+Branch run7b-gsp-flags fast-forwarded onto recover-untracked-edge-functions
+(855a73d, 9437ba2). Not pushed; main not touched. Owner approved the GSP
+proposal with conditions (6 Oct).
+PRIMARY SOURCES (read 6 Oct; legal text, not summaries):
+- Reg (EU) 2025/1909 of 24.9.2025, OJ L 2025/1909 (25.9.2025), read from
+  EUR-Lex HTML via Firecrawl (EUR-Lex blocks curl/WebFetch). Annex, India:
+  S-5, S-6a, S-7a, S-7b, S-11a, S-13, S-14, S-15a, S-15b, S-16, S-17a, S-17b.
+  Art 2: "from 1 January 2026 until 31 December 2028, or, if Regulation (EU)
+  No 978/2012 expires before 31 December 2028, until the date of expiry".
+  Access2Markets (1 Dec 2025) lists the same 12. NOTE: the owner's condition
+  said to cite Access2Markets because the OJ annex was unread; it has now been
+  read, so the code cites the regulation itself.
+- Reg 978/2012 Annex V (EUR-Lex consolidated 28.11.2023): section chapters.
+  S-15a = 7202 + Ch 73 only; other Ch 72 goods are not GSP products.
+- New EU GSP regulation (OJ 22 June 2026) applies from 1 Jan 2027: India's
+  status under it UNCONFIRMED (app says so).
+- US: Proclamation 9902 of 31.5.2019, 84 FR 26323 (5.6.2019), "effective June
+  5, 2019"; CBP GSP page (modified 6 Aug 2026): expired 31 Dec 2020, pending renewal.
+- UK: GOV.UK DCTS India graduation (4 Sept 2026): "The UK-India FTA entered
+  into force on 15 July 2026", DCTS exit 15 July 2028; DCTS goods graduation
+  notice (30 Sept 2025) chapters 11, 15, 28, 29, 42, 50-58, 62, 63, 68, 71, 73
+  (not modelled in code).
+- EU-India FTA: concluded 27 Jan 2026; proposed to Council 11 Sept 2026; not in force.
+CODE: src/lib/gsp.ts euGspStatusForIndia; EU Compliance shows EU shipments'
+GSP status (7304 -> "Suspended (S-15a)"), flags the GSP/REX forms, drops the
+7.5% saving and disables generation for suspended/not-covered codes. fta.ts
+US/UK/EU notes. UK preferentialTariff kept FALSE on purpose (api.ts would
+apply a generic "MFN - 3.5" estimate, not a CETA rate). RoDTEP: report takes
+noRate (prints NIL / Per-unit + reason, no %, no Notification 60 flag);
+badge tooltip = reason; card not green; Notification 60 note hidden when no
+rate. Tests first (9 + 2 files failing), then 1212 pass / 56 files; build pass.
+Deal-pack goldens: EU/US note text only.
+RELEASES NEEDED: (1) DATA: fta_agreements rows override fta.ts at runtime;
+scripts/sql/run7b_fta_agreements.sql (STEP 1 read-only SELECT, STEP 2 guarded
+3-row update, tested locally incl. rollback). (2) FRONTEND.
+FINDINGS: fta_agreements is also GRANT ALL to anon/authenticated (same as
+rodtep_rates was); the "MFN - 3.5" preferential estimate in api.ts is not a
+real rate for any FTA; the GSP form's 7.5% MFN saving is still a fixed
+guess for non-suspended codes.
+
 ## Next work (phase 2), in order
 1. `invoices` + `invoice_line_items` migration. Now lands on a working
    chain — write it as a normal migration after 20260916000001.
