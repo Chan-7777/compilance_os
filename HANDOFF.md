@@ -1234,7 +1234,7 @@ FINDING -> Run 7: the "# Exporter:" line embeds profile name/IEC/GSTIN/port;
 a value with a comma (e.g. "Acme Exports, Pvt Ltd") would split it. Fix: quote
 that line only when a value contains a comma. Not this run.
 
-## Run 7 (1 Oct 2026): per-unit lines, NIL badge, wording, exporter CSV line, rodtep_rates grants — migration LIVE, frontend NOT LIVE
+## Run 7 (1 Oct 2026): per-unit lines, NIL badge, wording, exporter CSV line, rodtep_rates grants — LIVE (migration 1 Oct, frontend 6 Oct)
 Branch run7-rodtep-fixes, fast-forwarded onto recover-untracked-edge-functions
 at d24315d (78576b0, 14785e4, d24315d). Not pushed; main not touched.
 - 78576b0: the 98 rupees-per-unit lines (specificRate in
@@ -1266,7 +1266,25 @@ relacl {postgres=arwdDxtm,anon=rxtm,authenticated=rxtm,service_role=arwdDxtm}
 PostgREST; revoke only if the owner asks). Run via the editor, so prod's
 supabase_migrations has no row for 20261001000001 (as with 20260930000001):
 `db push` would try to re-apply both. Do not repeat.
-Frontend -- not released.
+FRONTEND LIVE 6 Oct (owner approved 1 Oct; HEAD and prod re-checked first,
+unchanged): 3812163 via ONE `vercel --prod` from a CLEAN `git archive HEAD`
+export (+ .env.local, .vercel; npm ci, build, 1192 tests). vercel ls: one new
+deployment, compilance-di3724xi6-... (dpl_6oAHewzzhcXbUYngAu62o8cNAJyv). www and
+apex serve index-B1IBigQT.js, sha256 c6cded64f64b95f44fcb298ad7a2ea72c5878f7c2b
+4777f188a5ebb5c6fb956c, byte-identical (cmp) to the export (was
+index-DUnpCyG6.js). No TS2307 in the Vercel build log. live-state.mjs: 0 changed
+since build, 0 unknown, 0 stale. compliance-ai not touched (v6).
+SIGNED IN 6 Oct (owner, isolated context) as Meridian: open Rs 1.63 L across 4
+(48,239 + 50,123 + 36,666 + 27,764 = 1,62,792), filing-ready Rs 1.35 L (3),
+unchanged. Calculator 21069020: badge "NIL (not eligible)" grey
+rgb(226,232,240) (green is rgb(220,252,231)), rate NIL, Rs 0, no "x %" line.
+85044030: "Per-unit rate (not in table)", rate "Per-unit", Rs 0, no % rate
+(was 0.7% by prefix). Claim CSV (blob captured): the 5 header # lines are one
+cell each incl. "# Exporter:"; TOTAL footer two cells by design.
+DEFECTS FOUND (-> Run 7b): the NIL/per-unit badge tooltip (title) still says
+"8-digit HS code found in Appendix 4R. Filing-ready." (MatchBadge takes the
+hint from MATCH_META); the result card background stays green; the
+Notification 60 note ("50% of this rate") shows for a no-rate line.
 Part B (GSP) and Part C (caps/4RE scope): see the Run 7 report; no code.
 
 ## Next work (phase 2), in order
