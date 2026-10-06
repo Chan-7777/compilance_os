@@ -8,6 +8,7 @@ import {
   sortAlertsBySeverity,
 } from './alert-generator'
 import type { CountryCode } from '@/types'
+import { FTA_DATABASE } from '@/data/fta'
 
 describe('Alert Generator', () => {
   // Mock date for consistent testing
@@ -201,11 +202,23 @@ describe('Alert Generator', () => {
     })
 
     describe('FTA Status Alerts', () => {
+      // Run 9: no built-in country is under negotiation (EU is 'No FTA'), so
+      // the path is exercised by setting the status for the test.
       it('generates FTA alerts for countries under negotiation', () => {
-        const alerts = generateAlerts('textiles', ['EU', 'UK'])
-        const ftaAlerts = alerts.filter(a => a.type === 'fta_update')
+        const saved = FTA_DATABASE.EU.status
+        FTA_DATABASE.EU.status = 'Under Negotiation'
+        try {
+          const alerts = generateAlerts('textiles', ['EU', 'UK'])
+          const ftaAlerts = alerts.filter(a => a.type === 'fta_update')
+          expect(ftaAlerts.map(a => a.country)).toEqual(['EU'])
+        } finally {
+          FTA_DATABASE.EU.status = saved
+        }
+      })
 
-        expect(ftaAlerts.length).toBeGreaterThan(0)
+      it("no FTA alert for EU now that its status is 'No FTA'", () => {
+        const alerts = generateAlerts('textiles', ['EU', 'UK'])
+        expect(alerts.filter(a => a.type === 'fta_update')).toEqual([])
       })
 
       it('FTA negotiation alerts are info severity', () => {

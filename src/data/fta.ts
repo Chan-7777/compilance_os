@@ -8,8 +8,9 @@ import { EU_FTA_NOTE, UK_TRADE_NOTE, US_GSP_NOTE } from '@/lib/gsp'
 export const FTA_DATABASE: FTADatabase = {
   EU: {
     name: 'India-EU FTA',
-    // Concluded 27 Jan 2026, not in force (status enum has no "Concluded").
-    status: 'Under Negotiation',
+    // Concluded 27 Jan 2026, not in force: nothing applies yet, so 'No FTA'
+    // (owner, 6 Oct 2026). The status enum has no "Concluded"; round says it.
+    status: 'No FTA',
     round: 'Concluded, not in force',
     preferentialTariff: false,
     notes: EU_FTA_NOTE,
