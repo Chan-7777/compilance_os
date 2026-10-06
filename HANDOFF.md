@@ -25,10 +25,11 @@ concluding anything is deployed.
 MIGRATIONS RUN IN THE SQL EDITOR (6 Oct): follow each with
 `npx supabase migration repair --status applied <version> --project-ref
 gakmevnkyjldhzmfyyzq`, then `supabase migration list` must show local =
-remote. 20260930000001 and 20261001000001 were repaired 6 Oct (all 11 in sync).
+remote. 20260930000001 and 20261001000001 were repaired 6 Oct; 20261006000001
+(Run 9 grants) repaired 6 Oct: all 12 in sync.
 TEST LOGIN (owner, 6 Oct): hands-off. The owner signs in by hand; no script
-or session reads C:\Users\chand\.complianceos_test_login. NOTE:
-scripts/rodtep_prod_check.mjs still reads it -- to be changed (Run 9).
+or session reads C:\Users\chand\.complianceos_test_login. Run 9 deleted
+scripts/rodtep_prod_check.mjs, the last script that read it.
 `tsc --noEmit` is NOT a sufficient gate — the build runs `tsc -b` with
 noUnusedLocals and catches more. Always `npm run build` before declaring
 done.
@@ -1440,6 +1441,54 @@ FINDINGS — % or Rs still computed from a constant, not data:
 5. hs_tariff_rates in production: row count and provenance UNCONFIRMED;
    any loaded row now produces a shown saving.
 
+## Run 9 (6 Oct 2026): grants audit, EU 'No FTA', jspdf/dompurify, login-file script removed — LIVE
+GRANTS (migration 20261006000001_revoke_truncate_and_unused_writes, run by
+the owner in the SQL editor 6 Oct, then `migration repair --status applied`;
+migration list 12 = 12; recorded in .live-state.json). Before: anon and
+authenticated held ALL (incl. TRUNCATE, which ignores RLS) on almost every
+public table. After (owner's production audit, scripts/sql/run9_grants_audit.sql):
+no TRUNCATE for either role; anon writes only INSERT on cbam_leads (public
+CBAM checker); authenticated writes only where a policy permits the command.
+Revoked from authenticated: all writes on the 10 reference tables
+(certifications, countries, export_schemes, fta_agreements, hs_codes,
+hs_tariff_rates, product_categories, regulatory_changes, sanctions_*), on
+cbam_leads and user_profiles; INSERT/DELETE on companies; UPDATE/DELETE on
+audit_log; DELETE on user_settings. companies UPDATE deliberately untouched:
+production grants it PER COLUMN (22 columns); a table-level REVOKE UPDATE
+would drop those and break profile save. api_keys keeps writes (it has an ALL
+policy; no code uses it). Verified locally first: new
+src/lib/grants.integration.test.ts (every app write path + "permission
+denied" for revoked writes; its 3 privilege tests fail on the old grants),
+39/39 integration tests, and a local click-through (signup, onboarding,
+shipment create, IGST/BRC/AA/EPCG create+edit+delete, Masters buyer) all 2xx.
+Edge functions write with the service role key: unaffected.
+EU (data + code): owner ran scripts/sql/run9_fta_agreements_eu.sql 6 Oct;
+STEP 3 shows only EU changed (status 'No FTA', round still 'Concluded, not
+in force', updated_at 2026-10-06 10:38:03 UTC). Do not repeat. src/data/fta.ts
+EU status 'No FTA' (+ fta.run9.test.ts). Consequence: no "under negotiation"
+alert or risk factor for EU (EU risk -5); EU deal-pack golden edited by hand
+(gray "No FTA" pill, Trade Agreement risk row gone, score 86 -> 81).
+DEPS: jspdf 4.2.1 (dompurify 3.4.16, fflate 0.8.3), ws 8.22.0;
+`npm audit --omit=dev` 0 vulnerabilities. Our jspdf use (text/rect,
+output('blob'), save()) never reached the advisories' paths (.html() ->
+DOMPurify, FreeText annotations, *newwindow outputs). Both PDFs compared
+before/after: byte-identical except /Producer (jsPDF 4.2.x). Dev-only
+advisories needing --force left alone.
+scripts/rodtep_prod_check.mjs DELETED (read the hands-off login file; Run 6
+one-off). Its mention in the Run 6 RELEASES list is history.
+FRONTEND LIVE 6 Oct: f173ece via ONE `vercel --prod` from a CLEAN
+`git archive HEAD` export (+ .env.local, .vercel; npm ci, build, 1238 tests).
+vercel ls before: newest lvnb3qrdd (Run 8); after: one new,
+compilance-f2xh23qvp-... (dpl_H9YshscLPpiRTzuDVJ22LzPTb9FY). www and apex
+serve index-CnDx8JkC.js, sha256
+c0a155f8d02ba7f294dc381321bc339bec255cb6f38755266eb191915cd47dab,
+byte-identical (cmp) to the export (was index-CdSRgown.js). live-state.mjs:
+0 changed, 0 unknown, 0 stale (1 untracked: supabase/.branches/, pre-existing).
+SIGNED IN 6 Oct (owner signed in by hand in an isolated chrome-devtools
+context; no file read): Trade Deals EU card shows "India-EU FTA | No FTA" with
+the unchanged notes; My Checklist -> Generate Doc Pack produced a 2-page,
+41 KB PDF (%PDF-1.3 ... %%EOF, Producer jsPDF 4.2.1).
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
@@ -1499,12 +1548,17 @@ that company's demo rows and rebuilds them.
 - SECURITY: CA linking — consent flow LIVE in Run 3c (table private,
   RPC-only, accepted-only reads). Production audit before it: 0 CA links.
 - Hide GSP/REX where India's preferences are suspended.
-- (Run 8) fta_agreements EU row: status 'Under Negotiation' but round
-  'Concluded, not in force' -- stale. OWNER DECIDED (6 Oct): Run 9 sets EU
-  status to 'No FTA' (nothing in force), keeps round 'Concluded, not in
-  force'; guarded 1-row SQL + same change in src/data/fta.ts with a test.
-  Do NOT add a new status value (CHECK constraint and FTAStatus allow only
-  Active / Under Negotiation / No FTA).
+- DONE (Run 9): fta_agreements EU row is 'No FTA' (data + code, LIVE).
+- (Run 9) Checklist ticks are never saved: the checklist_progress upsert in
+  src/App.tsx handleToggleChecklistItem is never awaited/then'd, so
+  supabase-js never sends it. Fixing it also needs a decision on its
+  onConflict 'company_id,shipment_id,country_code' (shipment_id is null
+  there, so it would insert duplicates instead of updating).
+- (Run 9) Supabase default privileges still give anon/authenticated ALL on
+  any NEW public table: every new-table migration must set its own grants
+  (as masters / invoices / ca_relationships do).
+- (Run 9) Local stack drift: locally authenticated has table-level UPDATE on
+  companies; production has only per-column UPDATE grants (22 columns).
 - (Run 8) Constant-based figures still shown: see Run 8 FINDINGS 1-3.
 - recovery-digest: DELETED in Run 3 (never deployed).
 - api_keys table still exists in production with no code using it; drop it
