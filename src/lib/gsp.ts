@@ -21,6 +21,12 @@
 // - UK: GOV.UK "Country Graduation from the DCTS: India" (4 Sept 2026): "The
 //   UK-India FTA entered into force on 15 July 2026"; India leaves the DCTS on
 //   15 July 2028 and either scheme can be used until then.
+// - UK goods graduation: GOV.UK "Developing Countries Trading Scheme (DCTS):
+//   goods graduation from 1 January 2026 to 31 December 2028" (published
+//   30 Sept 2025, read 6 Oct 2026): "The Standard Preferences tariff rate will
+//   be suspended on these Standard Preferences imports from 12.01am on
+//   1 January 2026 until 11.59pm on 31 December 2028." Section 3.1 lists 19
+//   chapters for India. Legal basis: reg 18(1) and Schedule 3, SI 2023/561.
 // ============================================================================
 
 export interface GspSection {
@@ -81,7 +87,7 @@ export function euGspStatusForIndia(hsCode: string, day: string): EuGspResult {
     return {
       status: 'suspended',
       section: section.code,
-      note: `EU GSP suspended for India in section ${section.code} (${section.description}) from 1 Jan 2026 (${SOURCE}). MFN duty applies: no GSP saving.`,
+      note: `EU GSP suspended for India in section ${section.code} (${section.description}) from 1 Jan 2026 (${SOURCE}). MFN duty applies.`,
     }
   }
   return {
@@ -94,7 +100,60 @@ export const US_GSP_NOTE =
   'No GSP: India\'s designation was terminated effective 5 June 2019 (Proclamation 9902), and the US GSP programme lapsed on 31 Dec 2020 (pending Congressional renewal). No FTA.'
 
 export const UK_TRADE_NOTE =
-  'India-UK CETA in force since 15 July 2026. DCTS preferences can still be claimed until 15 July 2028 (proofs of origin are not interchangeable). CETA preferential rates are not loaded in this app.'
+  'India-UK CETA in force since 15 July 2026. DCTS preferences can still be claimed until 15 July 2028 (proofs of origin are not interchangeable), except in 19 chapters graduated for India from 1 Jan 2026 to 31 Dec 2028 (incl. Ch 52, 62, 63, 71, 73; GOV.UK notice of 30 Sept 2025). CETA preferential rates are not loaded in this app.'
 
 export const EU_FTA_NOTE =
   'India-EU FTA concluded 27 Jan 2026; Commission proposed signature and conclusion to the Council on 11 Sept 2026. Not in force: MFN applies, and EU GSP is suspended for India in 12 sections from 1 Jan 2026 (Reg (EU) 2025/1909).'
+
+export const UK_DCTS_GRADUATED_INDIA = {
+  notice: 'GOV.UK DCTS goods graduation notice (30 Sept 2025)',
+  from: '2026-01-01',
+  until: '2028-12-31',
+  // India leaves the DCTS on 15 July 2028 (GOV.UK, 4 Sept 2026).
+  indiaExit: '2028-07-15',
+  chapters: [11, 15, 28, 29, 42, 50, 51, 52, 53, 54, 55, 56, 57, 58, 62, 63, 68, 71, 73],
+}
+
+export type UkDctsStatus = 'graduated' | 'available' | 'ended' | 'unconfirmed' | 'unknown-hs'
+
+export interface UkDctsResult {
+  status: UkDctsStatus
+  chapter?: number
+  note: string
+}
+
+const CETA = 'India-UK CETA (in force 15 July 2026) can be claimed instead; CETA rates are not loaded in this app.'
+
+/** UK DCTS status for a product of Indian origin entering the UK on `day` (YYYY-MM-DD). */
+export function ukDctsStatusForIndia(hsCode: string, day: string): UkDctsResult {
+  const digits = hsCode.replace(/\D/g, '')
+  if (digits.length < 2) return { status: 'unknown-hs', note: 'Enter an HS code to check UK DCTS status for India.' }
+  const g = UK_DCTS_GRADUATED_INDIA
+  if (day >= g.indiaExit) {
+    return { status: 'ended', note: `India leaves the UK DCTS on 15 July 2028: no DCTS preference. ${CETA}` }
+  }
+  if (day < g.from) {
+    return { status: 'unconfirmed', note: `Before 1 Jan 2026 a different DCTS graduation list applied (not checked here). ${CETA}` }
+  }
+  const chapter = parseInt(digits.slice(0, 2), 10)
+  if (g.chapters.includes(chapter)) {
+    return {
+      status: 'graduated',
+      chapter,
+      note: `UK DCTS preference suspended for India in Ch ${chapter} (goods graduation 1 Jan 2026 to 31 Dec 2028, ${g.notice}): no DCTS saving. ${CETA}`,
+    }
+  }
+  return {
+    status: 'available',
+    note: `Ch ${chapter} is not graduated for India: DCTS can be claimed until 15 July 2028. ${CETA}`,
+  }
+}
+
+/** The EU GSP or UK DCTS note for this market and HS code, if one applies. */
+export function schemeNoteFor(country: string, hsCode: string | undefined, day: string | undefined): string | undefined {
+  if (!hsCode) return undefined
+  const on = day && /^\d{4}-\d{2}-\d{2}/.test(day) ? day.slice(0, 10) : new Date().toISOString().slice(0, 10)
+  if (country === 'EU') return euGspStatusForIndia(hsCode, on).note
+  if (country === 'UK') return ukDctsStatusForIndia(hsCode, on).note
+  return undefined
+}

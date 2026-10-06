@@ -275,8 +275,13 @@ export interface FTAEligibilityResult {
   eligible: boolean
   agreement: string
   mfn_rate: number
-  preferential_rate: number
-  potential_savings: number
+  /** null: no preferential rate loaded for this HS line (no saving shown). */
+  preferential_rate: number | null
+  potential_savings: number | null
+  /** Set when no rate is loaded: where to check the saving instead. */
+  saving_note?: string
+  /** EU GSP / UK DCTS status of this HS code for India, when it applies. */
+  scheme_note?: string
   india_import_duty?: number  // India's own MFN rate on this product (for duty drawback)
 }
 

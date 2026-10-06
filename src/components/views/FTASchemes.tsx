@@ -5,6 +5,7 @@ import { Spinner } from '@/components/Spinner'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { getFTAMeta, ftaAgeDays, FTA_STALE_AFTER_DAYS, type FTASourceMeta } from '@/data/fta'
 import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCountries, fetchIndiaMFNRate, fetchRodtepRate } from '@/lib/api'
+import { schemeNoteFor } from '@/lib/gsp'
 import type { CountryCode, ProductCode } from '@/types'
 
 interface FTAAgreement {
@@ -33,10 +34,12 @@ interface SavingsResult {
   country: string
   agreement?: string
   mfn_rate: number
-  preferential_rate: number
+  /** null when no preferential rate is loaded for the HS line. */
+  preferential_rate: number | null
   mfn_duty: number
-  preferential_duty: number
-  savings: number
+  preferential_duty: number | null
+  savings: number | null
+  check_note?: string
 }
 
 export interface FTASchemesProps {
@@ -188,7 +191,9 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
     agreementMap[a.country_code] = a
   }
 
-  const totalSavings = savingsResults.reduce((s, d) => s + d.savings, 0)
+  // Only rows with a loaded preferential rate carry a saving.
+  const totalSavings = savingsResults.reduce((s, d) => s + (d.savings ?? 0), 0)
+  const today = new Date().toISOString().slice(0, 10)
 
   return (
     <div style={containerStyle}>
@@ -348,16 +353,24 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
                     <div>
                       <div style={{ fontSize: '0.8125rem', fontWeight: 600 }}>{s.agreement || agreementMap[s.country]?.name}</div>
                       <div style={{ fontSize: '0.625rem', color: colors.textMuted }}>
-                        MFN {s.mfn_rate}% → Preferential {s.preferential_rate}%
+                        {s.savings == null
+                          ? s.check_note
+                          : `MFN ${s.mfn_rate}% → Preferential ${s.preferential_rate}%`}
                       </div>
+                      {(() => {
+                        const note = schemeNoteFor(s.country, selectedHsCode ?? undefined, today)
+                        return note ? <div style={{ fontSize: '0.625rem', color: colors.surfaces.amberText }}>{note}</div> : null
+                      })()}
                     </div>
                   </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: colors.status.success, fontFamily: "'JetBrains Mono', monospace" }}>
-                      ₹{s.savings.toLocaleString('en-IN')}
+                  {s.savings != null && (
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: colors.status.success, fontFamily: "'JetBrains Mono', monospace" }}>
+                        ₹{s.savings.toLocaleString('en-IN')}
+                      </div>
+                      <div style={{ fontSize: '0.625rem', color: colors.textMuted }}>saved per shipment</div>
                     </div>
-                    <div style={{ fontSize: '0.625rem', color: colors.textMuted }}>saved per shipment</div>
-                  </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -374,7 +387,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
       {savingsResults.length > 0 && !savingsLoading && savingsInput > 0 && (() => {
         const rodtepRebate = savingsInput * (rodtepRate / 100)
         const totalMfnDuty = savingsResults.reduce((s, d) => s + d.mfn_duty, 0)
-        const totalFtaSavings = savingsResults.reduce((s, d) => s + d.savings, 0)
+        const totalFtaSavings = savingsResults.reduce((s, d) => s + (d.savings ?? 0), 0)
         const netDuty = Math.max(0, totalMfnDuty - totalFtaSavings - rodtepRebate)
         return (
           <div style={{

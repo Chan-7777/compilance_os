@@ -587,16 +587,23 @@ export function Shipments({
                 <div style={{ flex: 1 }}>
                   <strong>FTA Eligibility</strong>
                   <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>
-                    {gate.fta_eligibility?.agreement || 'No FTA'} — MFN: {gate.fta_eligibility?.mfn_rate}% → Pref: {gate.fta_eligibility?.preferential_rate}%
+                    {gate.fta_eligibility?.agreement || 'No FTA'} — {gate.fta_eligibility?.preferential_rate == null
+                      ? gate.fta_eligibility?.saving_note
+                      : `MFN: ${gate.fta_eligibility.mfn_rate}% → Pref: ${gate.fta_eligibility.preferential_rate}%`}
                   </div>
+                  {gate.fta_eligibility?.scheme_note && (
+                    <div style={{ fontSize: '0.75rem', color: colors.surfaces.amberText, marginTop: 2 }}>
+                      {gate.fta_eligibility.scheme_note}
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* FTA Savings Highlight */}
-              {gate.fta_eligibility?.potential_savings > 0 && (
+              {(gate.fta_eligibility?.potential_savings ?? 0) > 0 && (
                 <div style={{ padding: spacing.sm, borderRadius: borderRadius.md, backgroundColor: colors.surfaces.successBg, border: `1px solid ${colors.status.success}44`, textAlign: 'center' }}>
                   <span style={{ fontSize: '1.2rem', fontWeight: 700, color: colors.surfaces.successText }}>
-                    Potential Savings: {formatMoney(gate.fta_eligibility.potential_savings, shipment.valueCurrency)}
+                    Potential Savings: {formatMoney(gate.fta_eligibility.potential_savings ?? 0, shipment.valueCurrency)}
                   </span>
                 </div>
               )}

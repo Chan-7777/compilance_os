@@ -186,6 +186,8 @@ describe('numbers still render', () => {
 // optional HS code / value rows.
 // The goldens predate currency display: their values were printed with a hard-
 // coded ₹. An INR shipment must still render byte-for-byte as they do.
+// Run 8: the UAE golden's FTA block was edited by hand. It printed a 1.5%
+// preferential rate and a Rs 43,750 saving from the invented "MFN - 3.5".
 describe('clean input renders exactly as before', () => {
   const INR_SHIPMENT: Shipment = { ...CLEAN_SHIPMENT, valueCurrency: 'INR' }
   const golden = (name: string) =>

@@ -10,11 +10,8 @@ import { REGULATORY_DB } from '@/data/regulatory-db'
 import { colors } from '@theme/index'
 import { escapeHtml as esc } from './eu-documents'
 import { formatMoney } from './money'
+import { savingCheckNote } from './fta-savings'
 import type { Shipment, CompanyProfile, CountryCode } from '@/types'
-
-const MFN_RATES: Record<string, number> = {
-  EU: 7.5, US: 5.0, UK: 6.0, UAE: 5.0, Japan: 4.0, Australia: 5.0,
-}
 
 const CBAM_PRODUCTS = ['steel', 'chemicals', 'aluminium', 'cement', 'fertilizer', 'electricity']
 
@@ -33,12 +30,10 @@ export function generateBankReadyDealPack(
   const completionPct = total > 0 ? Math.round((completed / total) * 100) : 0
 
   const fta = FTA_DATABASE[shipment.country as CountryCode]
-  const mfnRate = MFN_RATES[shipment.country] ?? 5.0
-  const prefRate = fta?.preferentialTariff ? Math.max(0, mfnRate - 3.5) : mfnRate
+  // The pack loads no tariff rows, so it prints no rate or saving: only where
+  // to check one. (It used to print "MFN - 3.5" as the preferential rate.)
+  const savingNote = savingCheckNote(shipment.country)
   const shipmentValue = shipment.shipmentValue || 0
-  const ftaSavings = fta?.preferentialTariff
-    ? Math.round(shipmentValue * ((mfnRate - prefRate) / 100))
-    : 0
 
   const countryData = REGULATORY_DB[shipment.country as CountryCode]
   const cbamApplicable = !!(countryData?.cbam?.active && CBAM_PRODUCTS.includes(shipment.product))
@@ -266,16 +261,8 @@ export function generateBankReadyDealPack(
         <div style="font-size:11px;color:#888;margin-top:8px">${esc(fta?.notes || '')}</div>
       </div>
       <div>
-        ${fta?.preferentialTariff ? `
-        <div class="grid-2" style="gap:10px;margin-bottom:12px">
-          <div><div class="data-label">MFN Rate</div><div class="data-value mono">${mfnRate}%</div></div>
-          <div><div class="data-label">Preferential Rate</div><div class="data-value mono">${prefRate.toFixed(1)}%</div></div>
-        </div>
-        ${ftaSavings > 0 ? `<div class="savings-box">
-          <div class="savings-label">Estimated Duty Savings on this Shipment</div>
-          <div class="savings-amount">${esc(formatMoney(ftaSavings, shipment.valueCurrency))}</div>
-          <div style="font-size:10px;color:#15803d;margin-top:3px">Certificate of Origin required to unlock</div>
-        </div>` : ''}
+        ${fta?.preferentialTariff || fta?.status === 'Active' ? `
+        <div><div class="data-label">Duty Saving</div><div style="font-size:12px;color:#666;margin-top:4px">${esc(savingNote)}. Certificate of Origin required to claim.</div></div>
         ` : `<div><div class="data-label">Notes</div><div style="font-size:12px;color:#666;margin-top:4px">Standard MFN rates apply. ${esc(fta?.notes || '')}</div></div>`}
       </div>
     </div>

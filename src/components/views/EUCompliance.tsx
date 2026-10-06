@@ -18,6 +18,7 @@ import {
   type EUDRData,
 } from '@/lib/eu-documents'
 import { euGspStatusForIndia, type EuGspResult } from '@/lib/gsp'
+import { savingCheckNote } from '@/lib/fta-savings'
 import type { CompanyProfile, CountryCode, Shipment } from '@/types'
 
 // ─── Props ───────────────────────────────────────────────────────────────────
@@ -155,8 +156,9 @@ function DocumentDraftingTab({
     invoiceDate: '',
     shipmentValue: 0,
     currency: 'USD',
-    mfnRate: 7.5,
-    gspRate: 0,
+    // No rates are loaded for the GSP form, so the statement prints none.
+    mfnRate: null,
+    gspRate: null,
     originDeclaration: 'The exporter of the products covered by this document declares that, except where otherwise clearly indicated, these products are of Indian preferential origin.',
     quantity: '',
     unit: 'pcs',
@@ -168,11 +170,10 @@ function DocumentDraftingTab({
   const gspBlocked = gspStatus.status === 'suspended' || gspStatus.status === 'not-covered'
   const euShipments = shipments.filter(s => s.country === 'EU')
 
+  // No GSP rate is loaded, so no saving is computed (it was a fixed 7.5%).
   const gspDutySaving = gspBlocked
-    ? `No GSP saving: ${gspStatus.note}`
-    : gsp.shipmentValue > 0
-      ? `Duty saving: INR ${(gsp.shipmentValue * 0.075).toLocaleString()} (7.5% MFN − 0% GSP on INR ${gsp.shipmentValue.toLocaleString()})`
-      : 'Enter shipment value to see duty saving estimate'
+    ? 'No GSP saving: MFN duty applies to this HS code (see below).'
+    : savingCheckNote('EU')
 
   const handleGenerateGSP = async () => {
     setGspLoading(true)
@@ -289,6 +290,7 @@ function DocumentDraftingTab({
               <input
                 type="number"
                 style={inputStyle}
+                data-testid="gsp-shipment-value"
                 value={gsp.shipmentValue || ''}
                 placeholder="e.g. 500000"
                 min={0}
@@ -329,7 +331,7 @@ function DocumentDraftingTab({
                 fontWeight: 500,
               }}
             >
-              {gspDutySaving}
+              <span data-testid="gsp-duty-saving">{gspDutySaving}</span>
             </div>
             <GspStatusNote result={gspStatus} />
 
@@ -359,8 +361,10 @@ function DocumentDraftingTab({
       <div style={{ marginBottom: spacing.xl }}>
         <SectionHeader title="REX Supplier's Declaration" />
         <p style={sectionDescStyle}>
-          Registered Exporter (REX) declaration for EU preferential tariff. Required for shipments
-          over EUR 6,000 to claim GSP benefits. Not usable for a product in a GSP section suspended for India.
+          Registered Exporter (REX) declaration for EU preferential tariff. Any exporter may make out
+          a statement on origin for a consignment of originating products worth up to EUR 6,000; above
+          that the exporter must be registered (Art 78(1), Reg (EU) 2015/2447). Not usable for a product
+          in a GSP section suspended for India.
         </p>
         <Card>
           <CardContent>

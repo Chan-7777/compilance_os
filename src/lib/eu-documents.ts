@@ -4,6 +4,8 @@
 // Follows the same pattern as src/lib/deal-pack.ts
 // ============================================================================
 
+import { savingCheckNote } from './fta-savings'
+
 // ── Interfaces ───────────────────────────────────────────────────────────────
 
 export interface GSPStatementData {
@@ -20,8 +22,9 @@ export interface GSPStatementData {
   invoiceDate: string
   shipmentValue: number
   currency: string
-  mfnRate: number
-  gspRate: number
+  /** null: no rate loaded for this HS line; the statement prints no rate or saving. */
+  mfnRate: number | null
+  gspRate: number | null
   originDeclaration: string
 }
 
@@ -183,7 +186,8 @@ export function generateGSPStatement(data: GSPStatementData): void {
   const originDeclaration = data.originDeclaration ||
     'The exporter of the products covered by this document declares that, except where otherwise clearly indicated, these products are of Indian preferential origin.'
 
-  const dutySavings = Math.round(((data.mfnRate - data.gspRate) / 100) * data.shipmentValue)
+  const ratesLoaded = data.mfnRate != null && data.gspRate != null
+  const dutySavings = ratesLoaded ? Math.round(((data.mfnRate! - data.gspRate!) / 100) * data.shipmentValue) : 0
   const savingsPositive = dutySavings > 0
 
   const html = `<!DOCTYPE html>
@@ -269,7 +273,7 @@ export function generateGSPStatement(data: GSPStatementData): void {
   </div>
 
   <!-- Duty Analysis -->
-  <div class="section">
+  ${ratesLoaded ? `<div class="section">
     <div class="section-title">Duty Rate Analysis</div>
     <div class="grid-2">
       <div>
@@ -295,7 +299,13 @@ export function generateGSPStatement(data: GSPStatementData): void {
         </div>`}
       </div>
     </div>
-  </div>
+  </div>` : `<div class="section">
+    <div class="section-title">Duty Rate Analysis</div>
+    <div class="info-box">
+      <div class="data-label">Savings</div>
+      <div style="font-size:12px;color:#666;margin-top:4px">${esc(savingCheckNote('EU'))}</div>
+    </div>
+  </div>`}
 
   <!-- Signature Block -->
   <div class="sig-block">

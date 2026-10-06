@@ -16,17 +16,11 @@ import {
 } from './shipment-lines'
 import { fetchLinkedInvoices } from './invoices'
 import { planShippingBillImport, type ImportAction, type ImportShipment, type ShippingBillRow } from './sb-import'
+import { dutySaving, type TariffRow } from './fta-savings'
+import { schemeNoteFor } from './gsp'
 import type { CountryCode, GateCheckResult, GateStatus, Shipment, CompanyProfile, CompanySize } from '@/types'
 
 // ─── Local Helpers ────────────────────────────────────────────
-
-const MFN_RATES: Record<string, number> = {
-  EU: 7.5, US: 5.0, UK: 6.0, UAE: 5.0, Japan: 4.0, Australia: 5.0,
-}
-
-function getMFNRate(country: string): number {
-  return MFN_RATES[country] ?? 5.0
-}
 
 // ─── RoDTEP Rate Lookup ───────────────────────────────────────
 // Looks up Appendix 4R (rodtep_rates table), unhalved, as notified w.e.f.
@@ -589,9 +583,8 @@ export async function fetchFTASavings(
   _product?: string
 ) {
   const fta = FTA_DATABASE[country as CountryCode]
-  let mfnRate = getMFNRate(country)
-  let prefRate = fta?.preferentialTariff ? Math.max(0, mfnRate - 3.5) : mfnRate
   let agreement: string | undefined = fta?.name
+  let row: TariffRow | null = null
 
   if (hsCode && hsCode.replace(/\D/g, '').length >= 6) {
     const { data } = await supabase
@@ -602,21 +595,12 @@ export async function fetchFTASavings(
       .maybeSingle()
 
     if (data) {
-      mfnRate = data.mfn_rate
-      prefRate = data.preferential_rate
+      row = data
       agreement = data.agreement
     }
   }
 
-  return {
-    country,
-    agreement,
-    mfn_rate: mfnRate,
-    preferential_rate: prefRate,
-    mfn_duty: shipmentValue * (mfnRate / 100),
-    preferential_duty: shipmentValue * (prefRate / 100),
-    savings: shipmentValue * ((mfnRate - prefRate) / 100),
-  }
+  return { country, agreement, ...dutySaving(country, shipmentValue, row) }
 }
 
 export async function classifyProductHSCode(description: string, _destinationCountry: string, category?: string) {
@@ -781,18 +765,8 @@ export async function fetchBatchFTASavings(
   const results = countries.map(country => {
     const fta = FTA_DATABASE[country as CountryCode]
     const db = dbRates[country]
-    const mfnRate = db?.mfn_rate ?? getMFNRate(country)
-    const prefRate = db?.preferential_rate ?? (fta?.preferentialTariff ? Math.max(0, mfnRate - 3.5) : mfnRate)
     const agreement = db?.agreement ?? fta?.name
-    return {
-      country,
-      agreement,
-      mfn_rate: mfnRate,
-      preferential_rate: prefRate,
-      mfn_duty: shipmentValue * (mfnRate / 100),
-      preferential_duty: shipmentValue * (prefRate / 100),
-      savings: shipmentValue * ((mfnRate - prefRate) / 100),
-    }
+    return { country, agreement, ...dutySaving(country, shipmentValue, db) }
   })
   return { results }
 }
@@ -915,8 +889,7 @@ async function gateCheckForHs(
   const shipmentValue = shipment.shipmentValue || 0
 
   // Look up real tariff rates from DB if HS code is available
-  let mfnRate = MFN_RATES[shipment.country] ?? 5.0
-  let prefRate = fta?.preferentialTariff ? Math.max(0, mfnRate - 3.5) : mfnRate
+  let tariffRow: TariffRow | null = null
   let indiaImportDuty: number | undefined
 
   // Sanctions check + CBAM emissions — fire in parallel with tariff lookups
@@ -952,10 +925,7 @@ async function gateCheckForHs(
         .eq('country_code', 'IN')
         .maybeSingle(),
     ])
-    if (destData.data) {
-      mfnRate = destData.data.mfn_rate
-      prefRate = destData.data.preferential_rate
-    }
+    if (destData.data) tariffRow = destData.data
     if (indiaData.data) {
       indiaImportDuty = indiaData.data.mfn_rate
     }
@@ -972,6 +942,8 @@ async function gateCheckForHs(
   if (sanctionsResponse?.data) {
     sanctionsResult = sanctionsResponse.data as import('@/types').SanctionsCheckResult
   }
+
+  const saving = dutySaving(shipment.country, shipmentValue, tariffRow)
 
   // ── Gate decision ─────────────────────────────────────────
   const blockingReasons: string[] = []
@@ -1036,11 +1008,11 @@ async function gateCheckForHs(
     fta_eligibility: {
       eligible: fta?.preferentialTariff ?? false,
       agreement: fta?.name || 'No active FTA',
-      mfn_rate: mfnRate,
-      preferential_rate: prefRate,
-      potential_savings: fta?.preferentialTariff
-        ? Math.round(shipmentValue * ((mfnRate - prefRate) / 100))
-        : 0,
+      mfn_rate: saving.mfn_rate,
+      preferential_rate: saving.preferential_rate,
+      potential_savings: saving.savings == null ? null : Math.round(saving.savings),
+      saving_note: saving.check_note,
+      scheme_note: schemeNoteFor(shipment.country, shipment.hsCode, shipment.date),
       india_import_duty: indiaImportDuty,
     },
     coo_requirement: {
