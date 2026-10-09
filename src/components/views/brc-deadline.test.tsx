@@ -105,3 +105,35 @@ describe('BRC/FIRC realisation deadline', () => {
     })
   })
 })
+
+describe('BRC/FIRC status is never typed as overdue', () => {
+  it('shows a record saved as "overdue" as Pending; the deadline column carries the warning', async () => {
+    results.brc_firc_records = ok([record({ invoice_date: '2025-11-29', status: 'overdue' })])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    expect(await screen.findByText('Confirm with your AD bank')).toBeInTheDocument()
+    expect(screen.queryByText(/^Overdue$/)).not.toBeInTheDocument()
+    expect(screen.getByText('Pending', { selector: 'td span' })).toBeInTheDocument()
+  })
+
+  it('does not offer Overdue as a status to pick', async () => {
+    render(<BRCFIRCTracker companyId="co-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: /add record/i }))
+    expect(screen.queryByRole('option', { name: 'Overdue' })).not.toBeInTheDocument()
+  })
+
+  it('editing a record saved as "overdue" saves it as pending', async () => {
+    results.brc_firc_records = ok([record({ status: 'overdue' })])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+    await waitFor(() => expect(writes.find(w => w.key === 'brc_firc_records:update')).toBeDefined())
+    expect(writes.find(w => w.key === 'brc_firc_records:update')!.payload).toMatchObject({ status: 'pending' })
+  })
+
+  it('counts a record saved as "overdue" as pending', async () => {
+    results.brc_firc_records = ok([record({ status: 'overdue' })])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await screen.findByText('INV-1')
+    expect(screen.getByText('awaiting realization').previousElementSibling).toHaveTextContent('1')
+  })
+})

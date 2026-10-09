@@ -132,8 +132,9 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       return
     }
     // The deadline is worked out per row at render time (it needs the linked
-    // shipment's date); the stored status is shown as entered.
-    setRecords(data as BRCRecord[])
+    // shipment's date). Overdue is computed, never typed: a row saved as
+    // 'overdue' by the old form is shown, counted and re-saved as pending.
+    setRecords((data as BRCRecord[]).map(r => (r.status === 'overdue' ? { ...r, status: 'pending' } : r)))
     setLoading(false)
   }, [])
 
@@ -392,7 +393,6 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
                 <option value="pending">Pending</option>
                 <option value="partial">Partial</option>
                 <option value="realized">Fully Realized</option>
-                <option value="overdue">Overdue</option>
               </select>
             </div>
             <div>

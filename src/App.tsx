@@ -337,11 +337,8 @@ function App() {
           localStorage.setItem(`cos_ob_${userId}`, '1')
           // Clean up any stale localStorage backup now that Supabase has the data
           localStorage.removeItem(`cos_sel_${userId}`)
-          // Show problem selector once per browser session for returning users
-          const sessionKey = `cos_problem_seen_${profile.company_id}`
-          if (!localStorage.getItem(sessionKey)) {
-            setShowProblemSelector(true)
-          }
+          // The problem selector is shown once, right after onboarding. A
+          // returning user goes straight to the dashboard on any browser.
         } else {
           // No saved settings in Supabase — check localStorage backup written during
           // onboarding (happens when auth.profile wasn't loaded yet, so persistSettings
@@ -358,10 +355,6 @@ function App() {
                   .from('user_settings')
                   .upsert({ company_id: profile.company_id, selected_product: p, selected_countries: c }, { onConflict: 'company_id' })
               ).then(() => localStorage.removeItem(`cos_sel_${userId}`), () => {})
-              const sessionKey = `cos_problem_seen_${profile.company_id}`
-              if (!localStorage.getItem(sessionKey)) {
-                setShowProblemSelector(true)
-              }
             } catch {
               // Corrupt backup. Whether to onboard is decided by companies.onboarded_at.
             }
