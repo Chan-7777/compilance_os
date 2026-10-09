@@ -1490,6 +1490,46 @@ context; no file read): Trade Deals EU card shows "India-EU FTA | No FTA" with
 the unchanged notes; My Checklist -> Generate Doc Pack produced a 2-page,
 41 KB PDF (%PDF-1.3 ... %%EOF, Producer jsPDF 4.2.1).
 
+## Run 10 (8-9 Oct 2026): realisation deadline per FEMA 2026 as amended; BRC overdue computed only; problem selector after onboarding only — LIVE
+Spec for all UI/UX work from here: UX-SPEC.md (pipeline, roles, owner rules).
+WHY: src/lib/brc.ts gave exports from 1 Oct 2026 15 months (18 INR), the
+pre-amendment text. FEMA 23(R)/(1)/2026-RB (22 Sept, gazetted 24 Sept, in
+force 1 Oct) substitutes 9 months (12 if invoiced/settled in INR), from
+shipment date for goods. Verified on rbi.org.in (Id=13277 footnotes 2-4).
+RULES TABLE (brc.ts REALISATION_RULES, citation per row):
+  <=13 Nov 2025 9m | 14 Nov 2025-4 Jun 2026 15m UNSETTLED (alt 9m) |
+  5 Jun-30 Sep 2026 9m | >=1 Oct 2026 9m / INR 12m. No INR period before 1 Oct.
+UNSETTLED WINDOW: FEMA 23(R)/(7)/2025-RB (9->15, gazetted 14 Nov 2025) and
+FEMA 23(R)/(8)/2026-RB (15->9, 5 Jun 2026) have NO saving clause; RBI text is
+silent. Owner's lawyer decides. Until then: both dates shown, "Confirm with
+your AD bank", never "overdue" (even past both dates; first such 14 Feb 2027),
+until ad_confirmed_due_date is set.
+OWNER RULES: count from linked shipment date; label "from shipping bill" /
+"from your entered ship date" / "estimated from invoice date". AD-confirmed
+date overrides computed and extended. Reg 13: "overdue" first, advance/LC
+warning only beyond one year past the (extended) due date.
+MIGRATION 20261009000001 (owner ran `supabase db push`): shipments.date_source
+('entered' default | 'shipping_bill', backfilled where shipping_bill_no is set,
+sb-import writes it); brc_firc_records.ad_extended_due_date,
+ad_confirmed_due_date. Any future screen that edits shipments.date by hand
+must set date_source = 'entered'.
+FRONTEND 6f4b41d LIVE 9 Oct (owner ran migration first, then ONE
+`vercel --prod` from a clean export): index-dkT03cuD.js, byte-identical.
+SIGNED IN 9 Oct: Realise-by column correct on all 5 Meridian records; found
+25-26/088 still "Overdue" in the stored Status column -> fixed below.
+FRONTEND 82c197d LIVE 9 Oct: BRC Status drops "Overdue" (rows saved as
+'overdue' show/count/re-save as pending; DB values untouched until edited);
+ProblemSelector no longer shown to returning users (was once per browser via
+localStorage), only right after onboarding. First attempt ran from the wrong
+folder and Vercel's build failed (not promoted); retry served
+index-RgY7hSRS.js, byte-identical. SIGNED IN 9 Oct in a fresh isolated
+context: dashboard with no problem screen; 088 shows Pending, Pending/Partial 3.
+NOT MODELLED: services exports (labelled "estimated" though invoice date is
+correct for services); overseas-warehouse date of sale. ProblemSelector change
+has no automated test (App harness has no signed-in, onboarded user).
+Also confirmed 8 Oct (DGFT PDF): RoDTEP continues to 31 Dec 2026, Notification
+41/2026-27.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
