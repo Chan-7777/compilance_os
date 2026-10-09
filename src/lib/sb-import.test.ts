@@ -49,6 +49,7 @@ describe('planShippingBillImport — nothing on file', () => {
     expect(a.values).toMatchObject({
       company_id: 'co-1', name: 'HR coils', country: 'DE', date: '2026-04-15', hs_code: '72081000',
       shipment_value: 1000, value_currency: 'USD', shipping_bill_no: '1234567', buyer_name: 'Muller GmbH',
+      date_source: 'shipping_bill',
       rodtep_rate: 1.2, rodtep_match_type: 'exact', rodtep_claimed: false, rodtep_claim_status: 'unclaimed',
       status: 'delivered',
     })
@@ -120,6 +121,7 @@ describe('planShippingBillImport — matched through the invoice', () => {
     expect(a.patch).toMatchObject({
       shipping_bill_no: '1234567', date: '2026-04-15', hs_code: '72081000',
       shipment_value: 1000, value_currency: 'USD', rodtep_rate: 1.2, rodtep_match_type: 'exact',
+      date_source: 'shipping_bill',
     })
   })
 

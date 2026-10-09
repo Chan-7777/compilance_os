@@ -15,6 +15,8 @@ export interface ShipmentOption {
   hs_code: string | null
   shipment_value: number | null
   value_currency: string | null
+  /** Where `date` came from: a shipping-bill import or typed in. */
+  date_source: 'shipping_bill' | 'entered' | null
 }
 
 // Loaded once per company. A failed load leaves the list empty and says so;
@@ -28,7 +30,7 @@ export function useCompanyShipments(companyId: string | null) {
     let live = true
     supabase
       .from('shipments')
-      .select('id, name, date, shipping_bill_no, hs_code, shipment_value, value_currency')
+      .select('id, name, date, date_source, shipping_bill_no, hs_code, shipment_value, value_currency')
       .eq('company_id', companyId)
       .order('date', { ascending: false })
       .then(({ data, error }) => {

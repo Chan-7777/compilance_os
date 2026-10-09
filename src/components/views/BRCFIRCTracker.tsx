@@ -7,11 +7,11 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { formatMoney, totalsByCurrency } from '@/lib/money'
 import {
-  isRealisationOverdue,
-  BRC_RULE_CHANGE_DATE,
-  BRC_PERIOD_MONTHS_LEGACY,
-  BRC_PERIOD_MONTHS_STANDARD,
-  BRC_PERIOD_MONTHS_INR,
+  realisationDue,
+  realisationStatus,
+  BASIS_SOURCE_LABEL,
+  type RealisationDue,
+  type RealisationState,
 } from '@/lib/brc'
 import { ShipmentPicker, useCompanyShipments, type ShipmentOption } from './ShipmentPicker'
 import { colors, spacing, borderRadius, shadow, fontSize, fontWeight, transition } from '@theme/index'
@@ -35,6 +35,8 @@ interface BRCRecord {
   ad_code: string | null
   status: BRCStatus
   notes: string | null
+  ad_extended_due_date: string | null
+  ad_confirmed_due_date: string | null
   created_at: string
 }
 
@@ -63,14 +65,25 @@ const fmtDate = (d: string | null) => {
   return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
 }
 
-const isOverdue = (record: Pick<BRCRecord, 'invoice_date' | 'invoice_currency' | 'realized_currency' | 'status'>) =>
-  isRealisationOverdue(
-    record.invoice_date,
-    record.invoice_currency,
-    record.status === 'realized',
-    new Date(),
-    record.realized_currency
-  )
+// The period runs from the linked shipment's date; with no shipment (or one
+// not in the list) it is estimated from the invoice date and labelled so.
+const deadlineFor = (r: BRCRecord, shipments: ShipmentOption[]): { due: RealisationDue | null; state: RealisationState } => {
+  const shipment = r.shipment_id ? shipments.find(s => s.id === r.shipment_id) : undefined
+  const due = realisationDue({
+    invoiceDate: r.invoice_date,
+    invoiceCurrency: r.invoice_currency,
+    settlementCurrency: r.realized_currency,
+    shipmentDate: shipment?.date ?? null,
+    shipmentDateSource: shipment?.date_source ?? null,
+    adExtendedDueDate: r.ad_extended_due_date,
+    adConfirmedDueDate: r.ad_confirmed_due_date,
+  })
+  return { due, state: realisationStatus(due, r.status === 'realized') }
+}
+
+const DUE_SOURCE_NOTE: Record<RealisationDue['dueSource'], string | null> = {
+  computed: null, ad_extended: 'extended by AD bank', ad_confirmed: 'confirmed by AD bank',
+}
 
 const BLANK_FORM = {
   shipment_id: '',
@@ -87,6 +100,8 @@ const BLANK_FORM = {
   ad_code: '',
   status: 'pending' as BRCStatus,
   notes: '',
+  ad_extended_due_date: '',
+  ad_confirmed_due_date: '',
 }
 
 export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
@@ -116,13 +131,9 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       setLoading(false)
       return
     }
-    const rows = data as BRCRecord[]
-    // Auto-flag overdue records in local state (without writing back)
-    const withOverdue = rows.map(r => ({
-      ...r,
-      status: isOverdue(r) ? 'overdue' as BRCStatus : r.status,
-    }))
-    setRecords(withOverdue)
+    // The deadline is worked out per row at render time (it needs the linked
+    // shipment's date); the stored status is shown as entered.
+    setRecords(data as BRCRecord[])
     setLoading(false)
   }, [])
 
@@ -154,6 +165,8 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       ad_code: form.ad_code.trim() || null,
       status: form.status,
       notes: form.notes.trim() || null,
+      ad_extended_due_date: form.ad_extended_due_date || null,
+      ad_confirmed_due_date: form.ad_confirmed_due_date || null,
     }
     // A failed write keeps the form open with what was typed.
     // RLS filters an update/delete instead of refusing it: no error, 0 rows.
@@ -187,6 +200,8 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       ad_code: r.ad_code ?? '',
       status: r.status,
       notes: r.notes ?? '',
+      ad_extended_due_date: r.ad_extended_due_date?.slice(0, 10) ?? '',
+      ad_confirmed_due_date: r.ad_confirmed_due_date?.slice(0, 10) ?? '',
     })
     setEditId(r.id)
     setShowForm(true)
@@ -226,7 +241,11 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
   const fmtTotals = (ts: { currency: string; total: number }[], empty: string) =>
     ts.length === 0 ? [empty] : ts.map(t => (t.currency ? fmtCurrency(t.total, t.currency) : formatMoney(t.total, null)))
   const pendingCount   = records.filter(r => r.status === 'pending' || r.status === 'partial').length
-  const overdueCount   = records.filter(r => r.status === 'overdue').length
+  const deadlines = new Map(records.map(r => [r.id, deadlineFor(r, shipments)]))
+  const stateOf = (r: BRCRecord) => deadlines.get(r.id)!.state.status
+  const overdueCount = records.filter(r => stateOf(r) === 'overdue' || stateOf(r) === 'advance_or_lc_only').length
+  const restrictedCount = records.filter(r => stateOf(r) === 'advance_or_lc_only').length
+  const confirmCount = records.filter(r => stateOf(r) === 'confirm_with_ad').length
 
   const card: React.CSSProperties = {
     backgroundColor: colors.surface, borderRadius: borderRadius.lg,
@@ -287,7 +306,12 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
           { label: 'Total Invoiced',   value: fmtTotals(invoiced.totals, '—'), sub: `${records.length} invoices`, accent: colors.text },
           { label: 'Realized',         value: fmtTotals(realized.totals, '₹0'), sub: `${realizedRecords.length} realized${realized.missingAmount > 0 ? ` · ${realized.missingAmount} with no amount recorded` : ''}`, accent: colors.status.success },
           { label: 'Pending / Partial',value: [String(pendingCount)], sub: 'awaiting realization', accent: colors.status.pending },
-          { label: 'Past realisation deadline', value: [String(overdueCount)], sub: overdueCount > 0 ? 'action required' : 'all on track', accent: overdueCount > 0 ? colors.risk.high : colors.status.success },
+          { label: 'Past realisation deadline', value: [String(overdueCount)],
+            sub: [
+              overdueCount > 0 ? 'action required' : 'none overdue',
+              confirmCount > 0 ? `${confirmCount} to confirm with your AD bank` : null,
+            ].filter(Boolean).join(' · '),
+            accent: overdueCount > 0 ? colors.risk.high : colors.status.success },
         ].map(s => (
           <div key={s.label} style={card}>
             <div style={{ fontSize: fontSize.xs, color: colors.textMuted, fontWeight: fontWeight.medium, marginBottom: '6px' }}>{s.label}</div>
@@ -382,6 +406,16 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
                 onChange={e => setForm(f => ({ ...f, ad_code: e.target.value }))} />
             </div>
             <div>
+              <label htmlFor="brc-ad-extended" style={labelStyle}>AD bank extension: new due date</label>
+              <input id="brc-ad-extended" type="date" style={inputStyle} value={form.ad_extended_due_date}
+                onChange={e => setForm(f => ({ ...f, ad_extended_due_date: e.target.value }))} />
+            </div>
+            <div>
+              <label htmlFor="brc-ad-confirmed" style={labelStyle}>Due date confirmed by AD bank</label>
+              <input id="brc-ad-confirmed" type="date" style={inputStyle} value={form.ad_confirmed_due_date}
+                onChange={e => setForm(f => ({ ...f, ad_confirmed_due_date: e.target.value }))} />
+            </div>
+            <div>
               <label style={labelStyle}>Notes</label>
               <input style={inputStyle} placeholder="Optional notes…" value={form.notes}
                 onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
@@ -416,7 +450,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fontSize.sm }}>
               <thead>
                 <tr style={{ borderBottom: `2px solid ${colors.border}` }}>
-                  {['Type', 'Invoice No', 'Invoice Date', 'Invoice Amt', 'Bank', 'AD Code', 'Realized Amt', 'Realized Date', 'Status', 'Actions'].map(h => (
+                  {['Type', 'Invoice No', 'Invoice Date', 'Invoice Amt', 'Realise by', 'Bank', 'AD Code', 'Realized Amt', 'Realized Date', 'Status', 'Actions'].map(h => (
                     <th key={h} style={{ padding: '10px 12px', textAlign: 'left', fontWeight: fontWeight.semibold, color: colors.textMuted, fontSize: fontSize.xs, whiteSpace: 'nowrap' }}>{h}</th>
                   ))}
                 </tr>
@@ -432,6 +466,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
                     <td style={{ padding: '10px 12px', color: colors.text, fontWeight: fontWeight.medium }}>{r.invoice_no || r.document_no || '—'}</td>
                     <td style={{ padding: '10px 12px', color: colors.textMuted, whiteSpace: 'nowrap' }}>{fmtDate(r.invoice_date)}</td>
                     <td style={{ padding: '10px 12px', color: colors.text, whiteSpace: 'nowrap' }}>{fmtCurrency(r.invoice_amount, r.invoice_currency)}</td>
+                    <td style={{ padding: '10px 12px', minWidth: '170px' }}><RealiseBy {...deadlines.get(r.id)!} /></td>
                     <td style={{ padding: '10px 12px', color: colors.textMuted }}>{r.bank_name || '—'}</td>
                     <td style={{ padding: '10px 12px', color: colors.textMuted, fontSize: fontSize.xs, fontFamily: 'monospace' }}>{r.ad_code || '—'}</td>
                     <td style={{ padding: '10px 12px', color: r.status === 'realized' ? colors.status.success : colors.textMuted, fontWeight: r.status === 'realized' ? fontWeight.semibold : fontWeight.normal, whiteSpace: 'nowrap' }}>
@@ -456,8 +491,31 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       </div>
 
       <div style={{ marginTop: spacing.md, padding: '10px 14px', backgroundColor: colors.surfaces.warningBg, borderRadius: borderRadius.md, fontSize: fontSize.xs, color: colors.surfaces.warningText, border: `1px solid #FCD34D` }}>
-        <strong>Note:</strong> Export proceeds must be realised within {BRC_PERIOD_MONTHS_LEGACY} months for invoices raised before {BRC_RULE_CHANGE_DATE}, and {BRC_PERIOD_MONTHS_STANDARD} months for invoices from that date — {BRC_PERIOD_MONTHS_INR} months where the export is invoiced or settled in rupees. Each invoice is measured against its own deadline. Whether the longer period also extends invoices already outstanding on {BRC_RULE_CHANGE_DATE} should be confirmed with your AD bank.
+        <strong>Note:</strong> For exports from 1 Oct 2026, proceeds must be realised within 9 months of shipment (12 months where invoiced or settled in rupees), under FEMA 23(R)/2026-RB as amended on 22 Sep 2026. Earlier exports keep the period in force when they were shipped. For exports between 14 Nov 2025 and 4 Jun 2026 the period is not settled, so both dates are shown until your AD bank confirms the due date. Your AD bank can extend the period; enter its new date on the record.
+        {restrictedCount > 0 && <> If proceeds stay unrealised more than one year past the due date, further exports may be made only against full advance payment or an irrevocable letter of credit.</>}
       </div>
+    </div>
+  )
+}
+
+function RealiseBy({ due, state }: { due: RealisationDue | null; state: RealisationState }) {
+  if (!due) return <span style={{ color: colors.textMuted }}>—</span>
+  const sub: React.CSSProperties = { fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px' }
+  const chip = (text: string, style: React.CSSProperties) => (
+    <span style={{ ...style, display: 'inline-block', marginTop: '4px', padding: '2px 8px', borderRadius: borderRadius.full, fontSize: fontSize.xs, fontWeight: fontWeight.semibold, whiteSpace: 'normal' }}>{text}</span>
+  )
+  const when = due.needsAdConfirmation && due.dueSource === 'computed' && due.alternateDue
+    ? `${fmtDate(due.alternateDue)} or ${fmtDate(due.computedDue)}`
+    : fmtDate(due.dueDate)
+  const days = state.daysToDue ?? 0
+  return (
+    <div>
+      <div style={{ color: colors.text, whiteSpace: 'nowrap' }}>{when}</div>
+      <div style={sub}>{[BASIS_SOURCE_LABEL[due.basisSource], DUE_SOURCE_NOTE[due.dueSource]].filter(Boolean).join(' · ')}</div>
+      {state.status === 'confirm_with_ad' && chip('Confirm with your AD bank', STATUS_STYLE.partial)}
+      {state.status === 'on_track' && days <= 30 && chip(days === 0 ? 'Due today' : `${days} day${days === 1 ? '' : 's'} left`, STATUS_STYLE.partial)}
+      {state.status === 'overdue' && chip(`Overdue · ${-days} day${days === -1 ? '' : 's'}`, STATUS_STYLE.overdue)}
+      {state.status === 'advance_or_lc_only' && chip('Overdue over 1 year: further exports only against full advance or irrevocable LC', STATUS_STYLE.overdue)}
     </div>
   )
 }

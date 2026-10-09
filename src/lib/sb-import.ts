@@ -170,6 +170,9 @@ export function planShippingBillImport(rows: ShippingBillRow[], ctx: ImportConte
     const sbFields = {
       shipping_bill_no: sb,
       date: r.date,
+      // The realisation deadline runs from this date; the BRC screen says
+      // where it came from.
+      date_source: 'shipping_bill' as const,
       hs_code: hsDigits,
       shipment_value: r.fobValue,
       value_currency: currency,
