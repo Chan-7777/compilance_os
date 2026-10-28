@@ -18,7 +18,7 @@ import type { Shipment, CountryCode, GateCheckResult, GateStatus, LandedCostResu
 import { GateStamp } from '@/components/GateStamp'
 import { buildLCTemplateHtml } from '@/lib/lc-template'
 import { formatMoney } from '@/lib/money'
-import { isBeforeCustoms } from '@/lib/shipment-stage'
+import { isBeforeCustoms, sortShipmentsForList } from '@/lib/shipment-stage'
 
 export interface ShipmentsProps {
   shipments: Shipment[]
@@ -43,6 +43,8 @@ export function Shipments({
   onGateResult,
 }: ShipmentsProps) {
   const isMobile = useMobile()
+  // Shipment rows become wrapping cards under 640px.
+  const isPhone = useMobile(640)
   const [showForm, setShowForm] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [formData, setFormData] = useState<{
@@ -162,6 +164,7 @@ export function Shipments({
   const shipmentCardStyle: React.CSSProperties = {
     display: 'flex',
     alignItems: 'center',
+    ...(isPhone && { flexWrap: 'wrap' as const, minWidth: 0 }),
     gap: spacing.md,
     padding: spacing.md,
     backgroundColor: colors.white,
@@ -173,11 +176,13 @@ export function Shipments({
 
   const shipmentContentStyle: React.CSSProperties = {
     flex: 1,
+    ...(isPhone && { minWidth: 0 }),
   }
 
   const shipmentNameStyle: React.CSSProperties = {
     fontWeight: 600,
     marginBottom: spacing.xs,
+    ...(isPhone && { overflowWrap: 'anywhere' as const }),
   }
 
   const shipmentMetaStyle: React.CSSProperties = {
@@ -186,6 +191,7 @@ export function Shipments({
     gap: spacing.sm,
     fontSize: '0.875rem',
     color: colors.textMuted,
+    ...(isPhone && { flexWrap: 'wrap' as const, minWidth: 0, overflowWrap: 'anywhere' as const }),
   }
 
   const riskScoreStyle: React.CSSProperties = {
@@ -567,6 +573,7 @@ export function Shipments({
           </div>
           <Button
             variant="primary"
+            className="tap-44"
             onClick={() => handleRunGateCheck(shipment.id)}
             disabled={loading}
           >
@@ -673,7 +680,7 @@ export function Shipments({
                   </div>
                 </div>
                 {gate.coo_requirement?.required && (
-                  <Button variant="ghost" onClick={() => handleDownloadCOO(shipment.id)}>
+                  <Button variant="ghost" className="tap-44" onClick={() => handleDownloadCOO(shipment.id)}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                       CoO application worksheet
@@ -1158,7 +1165,7 @@ export function Shipments({
         </div>
       ) : (
         <div style={shipmentListStyle}>
-          {shipments.map(shipment => {
+          {sortShipmentsForList(shipments).map(shipment => {
             const country = REGULATORY_DB[shipment.country as CountryCode]
             const product = PRODUCT_CATEGORIES.find(p => p.id === shipment.product)
             const isExpanded = expandedId === shipment.id
@@ -1189,6 +1196,11 @@ export function Shipments({
                   <span style={{ fontSize: '1.5rem', display: 'inline-flex', alignItems: 'center' }}>{country?.flag || <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.textSubtle }}><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><polygon points="12 22.08 12 12 3 6.92 3 17.08 12 22.08"/><polygon points="12 22.08 21 17.08 21 6.92 12 12 12 22.08"/><polygon points="12 12 21 6.92 12 1.84 3 6.92 12 12"/></svg>}</span>
                   <div style={shipmentContentStyle}>
                     <div style={shipmentNameStyle}>{shipment.name}</div>
+                    {isPhone && shipment.riskScore !== undefined && (
+                      <div style={{ ...riskScoreStyle, fontSize: '1.1rem', marginBottom: spacing.xs, color: getRiskColor(shipment.riskScore) }}>
+                        {shipment.riskScore}
+                      </div>
+                    )}
                     <div style={shipmentMetaStyle}>
                       <span>{product?.label || shipment.product}</span>
                       <span>→</span>
@@ -1239,7 +1251,7 @@ export function Shipments({
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-                    {shipment.riskScore !== undefined && (
+                    {!isPhone && shipment.riskScore !== undefined && (
                       <div style={{ ...riskScoreStyle, color: getRiskColor(shipment.riskScore) }}>
                         {shipment.riskScore}
                       </div>
@@ -1305,6 +1317,7 @@ export function Shipments({
                           </div>
                           <Button
                             variant="primary"
+                            className="tap-44"
                             onClick={() => handleCalculateLandedCost(shipment)}
                             disabled={landedCostLoading[shipment.id]}
                           >
@@ -1403,6 +1416,7 @@ export function Shipments({
                           <Button
                             variant="ghost"
                             size="sm"
+                            className="tap-44"
                             onClick={() => handleCheckHSMismatch(shipment)}
                             disabled={hsMismatchLoading[shipment.id]}
                           >

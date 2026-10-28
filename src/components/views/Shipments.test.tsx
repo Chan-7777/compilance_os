@@ -321,7 +321,7 @@ describe('Shipments', () => {
       const text = (w: number) => {
         window.innerWidth = w
         const { unmount } = render(<Shipments {...defaultProps} shipments={[s]} />)
-        const meta = screen.getByText('Phone Lot').nextElementSibling as HTMLElement
+        const meta = screen.getByText('→').parentElement as HTMLElement
         const out = Array.from(meta.children).map(c => c.textContent)
         unmount()
         return out
