@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 28 Oct 2026, 7:03 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 28 Oct 2026, 9:12 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 28 Oct 2026, 6:59 pm (1h ago) |
-| Deployment | https://compilance-fkb135jni-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 28 Oct 2026, 9:08 pm (1h ago) |
+| Deployment | https://compilance-7vlfge7q3-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -53,7 +53,7 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `climatiq-emissions` | 42d ago | 34d ago | live |
 | `compliance-ai` | 21d ago | 27d ago | STALE - local code is newer |
 | `contract-review` | 21d ago | 34d ago | STALE - local code is newer |
-| `customs-filing` | 48d ago | 29d ago | live |
+| `customs-filing` | 48d ago | 30d ago | live |
 | `document-ocr` | 21d ago | 34d ago | STALE - local code is newer |
 | `document-review` | 21d ago | 34d ago | STALE - local code is newer |
 | `fetch-regulatory-feeds` | 225d ago | 34d ago | live |
@@ -64,9 +64,9 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `razorpay-create-link` | 29d ago | 29d ago | live |
 | `razorpay-webhook` | 140d ago | 34d ago | live |
 | `regulatory-alerts` | 225d ago | 34d ago | live |
-| `sanctions-check` | 140d ago | 29d ago | live |
-| `treds-financing` | 48d ago | 29d ago | live |
-| `whatsapp-alert` | 48d ago | 29d ago | live |
+| `sanctions-check` | 140d ago | 30d ago | live |
+| `treds-financing` | 48d ago | 30d ago | live |
+| `whatsapp-alert` | 48d ago | 30d ago | live |
 | `whatsapp-vendor-outreach` | 243d ago | 34d ago | live |
 | `zonos-classify` | 243d ago | 34d ago | live |
 | `zonos-landed-cost` | 243d ago | 34d ago | live |
@@ -100,7 +100,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `162fa35` - docs(01-04): HANDOFF Release A-4 committed, awaiting owner deploy (1h ago).
+Branch `recover-untracked-edge-functions` at `31628a5` - docs(01-06): HANDOFF Release A-4b deployed, FIX-12 failed at 930px, fix committed, awaiting redeploy (1h ago).
 
 **8 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 

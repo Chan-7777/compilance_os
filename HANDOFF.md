@@ -1773,7 +1773,7 @@ NOT VERIFIED LIVE: the failure path (Couldn't save + Retry; unit-tested only); M
   Reset all (unit-tested only).
 OWNER NEXT: nothing for this release. Plan 01-05 is next.
 
-## Release A-4b (28 Oct 2026): trackers honest while loading, phone layout, BRC 930px, AA Discharged - LIVE except FIX-12 (BRC 930px FAILED); fix committed, awaiting redeploy
+## Release A-4b (28 Oct 2026): trackers honest while loading, phone layout, BRC 930px, AA Discharged - LIVE (28 Oct 2026), second deploy for FIX-12
 Phase 1 plans 01-05 and 01-06 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims).
 Named A-4b because "Release A-4" above is already the checklist-ticks release (01-04, live);
 the plan text called this one A-4. Frontend only: no migration, no edge function.
@@ -1835,14 +1835,27 @@ FIX-12 FIX COMMITTED (not deployed): 58a4ce9 (test f86064a first, 2 of 3 new tes
   BRCFIRCTracker.tsx 1 (baseline), brc-deadline.test.tsx 0.
   The columns after "Realise by" (Bank / AD code ...) still scroll sideways at 930px; that
   is expected, only "Realise by" and the columns before it must be whole.
-STILL NOT VERIFIED: FIX-12 at 929 / 930 / 931px after the fix (needs a redeploy and a
-  signed-in measurement).
-OWNER NEXT (redeploy for FIX-12 only): review, deploy from a clean `git archive HEAD` export (+ .vercel only, no
-  .env.local, as in A-4), compare the live index-*.js with `cmp`, then check signed in:
-  390px: IGST Refunds, BRC / FIRC, AA & EPCG stats 2x2, nothing cut off at the right,
-  Edit / Delete easy to tap, no card flashes Rs 0 on a slow reload; about 930px (also
-  929px and 931px): BRC / FIRC shows "Realise by" without sideways scroll; AA & EPCG:
-  a fulfilled licence (Meridian demo) reads "Discharged". Then `node scripts/live-state.mjs`.
+REDEPLOYED 28 Oct (owner ran `vercel --prod` from %TEMP%\cos-a4c: a clean `git archive` of
+HEAD 31628a5 plus .vercel, no .env.local; export had npm ci, vitest 68 files / 1413 passed,
+tsc clean). Deployment https://compilance-7vlfge7q3-chandans-projects-8e0b4ca0.vercel.app,
+aliased to https://www.complianceos.co.in. www and apex both serve assets/index-D87d2N4n.js
+(1,028.74 kB), byte-identical (cmp) to the reference build in the repo (was
+index-B5ZP2Oxj.js). `node scripts/live-state.mjs` re-run after the redeploy: frontend
+built 28 Oct 9:08 pm, 0 source files changed since. Not pushed.
+SIGNED IN RE-MEASURE (DevTools browser, Meridian, live bundle):
+  PASS FIX-12 at 929, 930 and 931px: wrapper x 281 to 875 / 876 / 877; "Realise by" header
+  686 to 796; all 5 cells end at 796 with text ending at 784 (allInside true); no cell in
+  the columns up to Realise by overflows its box. Two-date rows wrap as "18 Feb 2027 / or /
+  18 Aug 2027" and "29 Aug 2026 / or / 28 Feb 2027", each date whole (screenshot at 930px).
+  The columns after Realise by scroll sideways (about 310px) as expected; "Bank / AD code"
+  is partly visible as a scroll cue. 960px: same positions, all inside.
+  PASS 390px regression: BRC stats 163px + 163px in 2 rows, maxRight 366, no document
+  overflow, Edit / Delete 44x44.
+  The first-deploy passes still stand (390px on all trackers, FIX-02 "Discharged", FIX-04
+  on Slow 3G).
+NOT VERIFIED: the failure path of AA / EPCG Retry live (unit-tested only); the stale-response
+  guard in the IGST / BRC loaders (no dedicated test).
+OWNER NEXT: nothing for this release. Phase 1 plan 01-07 is next.
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
