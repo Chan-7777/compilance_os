@@ -1983,7 +1983,7 @@ SIGNED IN CHECK (DevTools browser, Meridian session, hard reload on the new bund
   NOT CHECKED LIVE: the failed-save alert with Retry (would need a forced write failure on
     production); covered by Shipments.test.tsx only.
 
-## Release A-7 (28 Oct 2026): Label Checker neutral and honest save; Updates and Risk table at 390px - COMMITTED, awaiting owner deploy
+## Release A-7 (28 Oct 2026): Label Checker neutral and honest save; Updates and Risk table at 390px - LIVE (index--ald6h3t.js), tap targets failed; fix is Release A-7b below, COMMITTED, awaiting owner redeploy
 Phase 1 plan 01-09 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-03, FIX-29
 (owner-added) and FIX-23 (last three tabs). Frontend only: no migration, no edge function, no
 backend call changed. Decision D-09.
@@ -2044,6 +2044,50 @@ OWNER STEPS (Task 3): review and approve; clean `git archive HEAD` export plus .
   buttons easy to tap, one page title in the top bar; a second visible page heading on phone may
   remain until Phase 2); Label Checker fresh screen shows the neutral prompt and no
   "Non-Compliant", saving says "in this browser only"; then `node scripts/live-state.mjs`.
+
+### Release A-7b (28 Oct 2026): tap-44 wins over the Button component's inline min-height - COMMITTED, awaiting owner redeploy
+Found by the owner's live check of A-7 (below). Frontend only.
+CODE COMMITTED (not pushed, not deployed): 029ae35.
+LIVE A-7 RESULT (owner deploy from %TEMP%\cos-a7, HEAD ddf98c5): www.complianceos.co.in and
+  complianceos.co.in both serve assets/index--ald6h3t.js, cmp identical to the repo reference
+  build. Signed in, 390x844 (DevTools mobile emulation), all seven tabs (Shipments, BRC / FIRC,
+  IGST Refunds, AA & EPCG, Regulatory Updates, Label Checker, Risk Score):
+  PASS no sideways overflow: documentElement.scrollWidth = main.scrollWidth = 390 on every tab;
+    zero elements past the right edge except inside the intended table-wrap scrollers; one h1
+    per page.
+  PASS Label Checker fresh screen: neutral prompt shown, no "Non-Compliant", no "0%", the text
+    "in this browser" present, no "shipment record" text.
+  FAIL FIX-23 tap targets: every tap-44 on the shared Button component rendered 36px tall.
+    Measured live: Regulatory Updates "Mark all read", All, Urgent, Review soon, FYI, Load more
+    = 36px; Label Checker "Save score in this browser", "Mark All Compliant", "Reset All" =
+    36px; Risk Score "Estimate emissions" = 36px. Plain <button className="tap-44"> (tracker
+    Edit / Delete) was fine at 44px. AA & EPCG "+ Add AA License" was 36px with no tap-44.
+CAUSE: Button.tsx sets an inline style min-height (36px for size sm, 44px md, 52px lg). An
+  inline style beats the class rule `.tap-44 { min-height: 44px }` inside @media (max-width:
+  640px) in src/index.css, so the class never took effect on Button. The same bug affects the
+  tap-44 added to Buttons in earlier releases (A-4b trackers use plain buttons; A-6 Shipments
+  uses Button for some actions); every tap-44 on a Button is fixed by this one rule.
+FIX: in src/index.css the phone .tap-44 rule is now `min-height: 44px !important; min-width:
+  44px !important` (smallest change; Button is untouched, so desktop sizes and other Button
+  uses without tap-44 are unchanged). The two "+ Add AA License" / "+ Add EPCG License" buttons
+  in LicenseTracker.tsx also get tap-44 (same FIX-23 tab; they were plain buttons with no class).
+TEST: src/index.css.test.ts reads index.css and asserts the .tap-44 rule inside the 640px media
+  query has min-height and min-width 44px !important (jsdom cannot evaluate a media-query
+  cascade, so this is a CSS-text test). Confirmed the old CSS fails the same pattern. Order note:
+  the test and the CSS change are in one commit, and the failing-first check was run against the
+  old CSS text rather than as a separate RED commit. LicenseTracker.test.tsx asserts the two Add
+  buttons carry tap-44.
+GATES: npx tsc -b clean; full vitest 72 files / 1480 tests passed; VITE_ALLOW_NO_SUPABASE=true
+  npm run build clean. ESLint: LicenseTracker.tsx 1 (baseline 1), LicenseTracker.test.tsx 0,
+  index.css.test.ts 0.
+NOT VERIFIED: 44px on the live site after A-7b (needs the redeploy; jsdom has no layout).
+OWNER STEPS (redeploy): clean `git archive HEAD` export (HEAD must include 029ae35 and the
+  HANDOFF commit after it), .env.local and .vercel; `npx vercel --prod`; curl the live
+  index-*.js and cmp it with the export's dist/assets file. Signed in at 390px, measure the
+  buttons that failed (Regulatory Updates Mark all read / All / Urgent / Review soon / FYI / Load
+  more; Label Checker Save score in this browser / Mark All Compliant / Reset All; Risk Score
+  Estimate emissions; AA & EPCG + Add AA License / + Add EPCG License): each at least 44px high.
+  Then `node scripts/live-state.mjs`.
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
