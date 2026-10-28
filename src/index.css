@@ -92,6 +92,14 @@ html { scroll-behavior: smooth; }
   .grid-2col { grid-template-columns: 1fr; }
 }
 
+/* Tracker stat rows: four across, two by two on phones (not one tall column). */
+.stats-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+@media (max-width: 640px) {
+  .stats-4 { grid-template-columns: repeat(2, 1fr); }
+  /* Small text buttons (Edit, Delete) get a 44px tap target on phones. */
+  .tap-44 { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+
 /* Make tables scroll horizontally on small screens */
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 

@@ -2,9 +2,10 @@
 // IGST Refund Tracker — track shipping bills, refund status, and credited amounts
 // ============================================================================
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { ShipmentPicker, useCompanyShipments, type ShipmentOption } from './ShipmentPicker'
+import { Banner } from '@/components/Banner'
 import { colors, spacing, borderRadius, shadow, fontSize, fontWeight, transition } from '@theme/index'
 
 type RefundStatus = 'filed' | 'under_processing' | 'sanctioned' | 'credited' | 'deficiency_memo'
@@ -81,9 +82,16 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const { shipments, loadFailed: shipmentsFailed } = useCompanyShipments(companyId)
 
-  // The company comes from App's profile. A failed load shows an error, never
-  // "No IGST claims yet" (or, as before, "Loading claims…" forever).
+  // Only the newest load may write state: a response that arrives after the
+  // company changed, the view unmounted or Retry was pressed again is ignored.
+  const loadSeq = useRef(0)
+
+  // The company comes from App's profile. A failed load shows an error with
+  // Retry, never "No IGST claims yet" (or, as before, "Loading claims…" forever).
+  // Stats read "–" until a load succeeds. The database error goes to the
+  // console only; the screen shows a fixed message.
   const loadClaims = useCallback(async (cid: string) => {
+    const seq = ++loadSeq.current
     setLoading(true)
     setLoadError(null)
     const { data, error } = await supabase
@@ -91,13 +99,18 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
       .select('*')
       .eq('company_id', cid)
       .order('shipping_bill_date', { ascending: false })
-    if (error || !data) setLoadError('Could not load your IGST claims. Reload the page to try again.')
-    else setClaims(data as IGSTClaim[])
+    if (seq !== loadSeq.current) return
+    if (error || !data) {
+      console.error('igst_claims load failed', error)
+      setLoadError("Couldn't load your IGST claims.")
+    } else setClaims(data as IGSTClaim[])
     setLoading(false)
   }, [])
 
   useEffect(() => {
+    const seq = loadSeq
     if (companyId) loadClaims(companyId)
+    return () => { seq.current++ }
   }, [companyId, loadClaims])
 
   const handleSave = async () => {
@@ -216,7 +229,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
           IGST Refund Tracker
         </h2>
         {loadError
-          ? <div role="alert" style={{ ...card, color: colors.status.error, fontSize: fontSize.sm }}>{loadError}</div>
+          ? <Banner kind="error" text={loadError} onRetry={() => { if (companyId) loadClaims(companyId) }} />
           : <div style={{ ...card, color: colors.textMuted, fontSize: fontSize.sm }}>Sign in and complete your company profile to track IGST refunds.</div>}
       </div>
     )
@@ -250,7 +263,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
       </div>
 
       {/* Stats row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: spacing.md, marginBottom: spacing.lg }}>
+      <div className="stats-4">
         {[
           { label: 'Total IGST Paid', value: fmtInr(totalPaid),       sub: `${claims.length} bills`,                    accent: colors.text },
           { label: 'Pending Refund',  value: fmtInr(totalPending),    sub: `${claims.filter(c => c.refund_status !== 'credited').length} pending`,  accent: colors.status.pending },
@@ -259,8 +272,8 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
         ].map(s => (
           <div key={s.label} style={card}>
             <div style={{ fontSize: fontSize.xs, color: colors.textMuted, fontWeight: fontWeight.medium, marginBottom: '6px' }}>{s.label}</div>
-            <div style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: s.accent }}>{s.value}</div>
-            <div style={{ fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px' }}>{s.sub}</div>
+            <div style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: loading ? colors.textMuted : s.accent }}>{loading ? '–' : s.value}</div>
+            <div style={{ fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px', minHeight: '1em' }}>{loading ? '' : s.sub}</div>
           </div>
         ))}
       </div>
@@ -405,8 +418,8 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
                       {c.refund_amount ? fmtInr(c.refund_amount) : (c.refund_status === 'credited' ? fmtInr(c.igst_paid) : '—')}
                     </td>
                     <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                      <button onClick={() => handleEdit(c)} style={{ marginRight: '8px', background: 'none', border: 'none', color: colors.accent, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Edit</button>
-                      <button onClick={() => handleDelete(c.id)} style={{ background: 'none', border: 'none', color: colors.risk.high, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Delete</button>
+                      <button className="tap-44" onClick={() => handleEdit(c)} style={{ marginRight: '8px', background: 'none', border: 'none', color: colors.accent, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Edit</button>
+                      <button className="tap-44" onClick={() => handleDelete(c.id)} style={{ background: 'none', border: 'none', color: colors.risk.high, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Delete</button>
                     </td>
                   </tr>
                 ))}

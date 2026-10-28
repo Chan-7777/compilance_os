@@ -3,7 +3,7 @@
 // failed delete looked like nothing happened. A failed write now shows a
 // role="alert" error and keeps the form open or the row in place.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 const { results, writes, held, reads } = vi.hoisted(() => ({
   // Keyed "table" for reads and "table:insert|update|delete" for writes.
