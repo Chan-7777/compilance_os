@@ -3,12 +3,17 @@
 // failed delete looked like nothing happened. A failed write now shows a
 // role="alert" error and keeps the form open or the row in place.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
-const { results, writes } = vi.hoisted(() => ({
+const { results, writes, held, reads } = vi.hoisted(() => ({
   // Keyed "table" for reads and "table:insert|update|delete" for writes.
   results: {} as Record<string, { data: unknown; error: unknown }>,
   writes: [] as string[],
+  // A key listed here does not answer until its promise resolves, so a test
+  // can look at the screen while a load is still in flight.
+  held: {} as Record<string, Promise<void>>,
+  // One entry per read of a table (not per write), to count loads and Retries.
+  reads: [] as string[],
 }))
 
 vi.mock('@/lib/supabase', () => {
@@ -24,8 +29,11 @@ vi.mock('@/lib/supabase', () => {
     // Like PostgREST: a write returns rows only when .select() is chained;
     // by default that is the one row it touched.
     const fallback = () => ({ data: key === table ? [] : returning ? [{ id: 'x' }] : null, error: null })
-    b.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) =>
-      Promise.resolve(results[key] ?? fallback()).then(ok, fail)
+    b.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) => {
+      if (key === table) reads.push(table)
+      const gate = held[key] ?? Promise.resolve()
+      return gate.then(() => results[key] ?? fallback()).then(ok, fail)
+    }
     return b
   }
   return {
@@ -71,6 +79,8 @@ const epcgRow = {
 beforeEach(() => {
   for (const k of Object.keys(results)) delete results[k]
   writes.length = 0
+  reads.length = 0
+  for (const k of Object.keys(held)) delete held[k]
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
 afterEach(() => vi.restoreAllMocks())
@@ -267,5 +277,67 @@ describe('tracker headings: one h1 per page', () => {
     render(make(null))
     expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
     expect(screen.queryAllByRole('heading', { level: 1 })).toHaveLength(0)
+  })
+})
+
+// A tracker must not show a default as a fact: while its data loads every stat
+// card reads "–" (never "₹0", "0" or "none overdue"), and a failed load says so
+// with a Retry button.
+function hold(key: string) {
+  let release = () => {}
+  held[key] = new Promise<void>(r => { release = r })
+  return release
+}
+const readsOf = (table: string) => reads.filter(t => t === table).length
+const statsOf = (firstLabel: string) => screen.getByText(firstLabel).parentElement!.parentElement!
+
+describe('IGSTTracker loading and failed states', () => {
+  it('shows "–" in all four stat cards while claims load, then the totals', async () => {
+    results.igst_claims = ok([igstRow])
+    const release = hold('igst_claims')
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('Total IGST Paid')
+    expect(screen.queryByText(/₹0/)).toBeNull()
+    expect(screen.getAllByText('–')).toHaveLength(4)
+    release()
+    expect((await screen.findAllByText('₹18,000')).length).toBeGreaterThan(0)
+    expect(screen.queryByText('–')).toBeNull()
+  })
+
+  it('a failed load shows an alert with Retry, and Retry reads again and renders the rows once', async () => {
+    results.igst_claims = failed
+    render(<IGSTTracker companyId="co-1" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your IGST claims.")
+    expect(screen.queryByText(/reload the page/i)).toBeNull()
+    results.igst_claims = ok([igstRow])
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByText('SB-111')
+    expect(readsOf('igst_claims')).toBe(2)
+    expect(screen.getAllByText('SB-111')).toHaveLength(1)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('Retry pressed again after a second failure reads again each time and ends as one clean load', async () => {
+    results.igst_claims = failed
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(readsOf('igst_claims')).toBe(2))
+    await screen.findByRole('alert')
+    results.igst_claims = ok([igstRow])
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByText('SB-111')
+    expect(readsOf('igst_claims')).toBe(3)
+    expect(screen.getAllByText('SB-111')).toHaveLength(1)
+    expect(screen.getAllByText('₹18,000').length).toBeGreaterThan(0)
+  })
+
+  it('the stats row uses the shared stats-4 class and the row actions the tap-44 class', async () => {
+    results.igst_claims = ok([igstRow])
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('SB-111')
+    expect(statsOf('Total IGST Paid')).toHaveClass('stats-4')
+    expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('tap-44')
+    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('tap-44')
   })
 })
