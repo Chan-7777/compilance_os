@@ -1573,12 +1573,17 @@ NOT VERIFIED LIVE: FIX-09 CBAM CTA. Meridian's Dashboard shows the
   does not render for that account; covered by the 4 CBAM cases in
   Dashboard.test.tsx only. The Plans view (not in the sidebar) was not visited.
 
-## Release A-2 (28 Oct 2026): shared Banner, Settings save state, Checklist open items - COMMITTED, awaiting owner deploy
+## Release A-2 (28 Oct 2026): shared Banner, Settings save state, Checklist open items - LIVE (28 Oct 2026)
 Phase 1 plan 01-02 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims).
-No migration, no edge function: frontend only. NOT LIVE: the commits sit on
-recover-untracked-edge-functions, nothing is pushed or deployed; production
-still serves the Release A-1 bundle (index-BAnIHJZW.js) until the owner deploys.
-Needs the owner's approval (HR-3) and deploy (HR-4); checklist at the end.
+No migration, no edge function: frontend only.
+FRONTEND LIVE 28 Oct (owner approved): code HEAD ce4f281 (815f4a6 is a docs-only
+commit on top) via `vercel --prod` from a CLEAN `git archive HEAD` export at
+%TEMP%\cos-a2 (+ .env.local, .vercel), aliased to www.complianceos.co.in. The
+deployment URL and the export's test count were not reported back, so they are
+not recorded here. www and apex both serve index-C0ObwTRe.js, byte-identical
+(cmp) to the export's build (was index-BAnIHJZW.js, Release A-1). Not pushed.
+live-state.mjs not run yet (owner runs `node scripts/live-state.mjs` to refresh
+LIVE_STATE.md).
 FIX-13 (Settings says whether it saved):
   src/components/Banner.tsx (new) is the Invoices Banner moved out unchanged in
   look (role alert for errors, status for ok) plus an optional Retry button;
@@ -1624,15 +1629,26 @@ KNOWN GAPS (not in this release): updateNotificationSettings (api.ts) does not
   tick persistence on the Checklist is FIX-24 (plans 01-03 done, 01-04 next);
   the "Saved" banner stays until the next edit; in the Open view a ticked item
   leaves the list at once (All items shows it).
-OWNER NEXT: 1) review the two commits and approve. 2) Clean `git archive HEAD`
-  export plus .env.local and .vercel, `npx vercel --prod` from it. 3) curl the
-  live index-*.js named on https://www.complianceos.co.in/ and cmp it with the
-  export's dist/assets file (expect identical). 4) Signed in by hand: Settings,
-  edit a company field -> "Saving..." then "Saved"; change product or a market
-  -> "Saved"; Notifications tab, Save -> "Notification preferences saved"; Send
-  Test -> on-screen result. My Checklist -> open items grouped by phase, no
-  "0 immediate actions"; "All items" shows ticked ones. 5) `node
-  scripts/live-state.mjs`. Then mark this section LIVE with the deployment id.
+VERIFIED signed in on production 28 Oct (owner signed in by hand; assistant read
+  the pages via Chrome DevTools). My Checklist: h1 "My Compliance Checklist",
+  "31 open of 35", phase headings (One-time, Pre-production, Pre-shipment,
+  Per-shipment, Annual, Quarterly) under each market (18 phase groups across EU,
+  US, UK), Open items / All items toggle; All items shows 105 checkbox rows,
+  Open items back to 93; no "immediate actions" text. Settings > Profile &
+  Markets: clicking the already-selected company size "Medium" (no change)
+  showed "Saved"; turning United Arab Emirates on and then off each showed
+  "Saved" under Product/markets, and the selection ended back at EU, US, UK.
+  Notifications tab: Save Notification Settings with unchanged values showed
+  "Notification preferences saved". No role=alert on screen, no secret or env
+  name on screen, no console errors or warnings.
+PRODUCTION DATA TOUCHED by the check: the Meridian company row was written 3
+  times with net-zero change (size re-save, UAE on, UAE off) and the user's
+  notification settings once with unchanged values.
+NOT VERIFIED LIVE: Send Test (skipped, it could send a real WhatsApp message);
+  the "Couldn't save" + Retry path (needs a failing write; unit-tested only);
+  the Invoices banner roles (unit-tested only).
+OWNER NEXT: `node scripts/live-state.mjs` to refresh LIVE_STATE.md. Then 01-04
+  (FIX-24 tick persistence in the Checklist) is the next plan.
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
