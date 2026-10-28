@@ -3,7 +3,7 @@
 // failed delete looked like nothing happened. A failed write now shows a
 // role="alert" error and keeps the form open or the row in place.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 const { results, writes, held, reads } = vi.hoisted(() => ({
   // Keyed "table" for reads and "table:insert|update|delete" for writes.
@@ -339,5 +339,124 @@ describe('IGSTTracker loading and failed states', () => {
     expect(statsOf('Total IGST Paid')).toHaveClass('stats-4')
     expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('tap-44')
     expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('tap-44')
+  })
+})
+
+describe('BRCFIRCTracker loading and failed states', () => {
+  it('shows no "₹0" and no "none overdue" while records load', async () => {
+    results.brc_firc_records = ok([brcRow])
+    const release = hold('brc_firc_records')
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await screen.findByText('Total Invoiced')
+    expect(screen.queryByText(/₹0/)).toBeNull()
+    expect(screen.queryByText(/none overdue/)).toBeNull()
+    expect(screen.getAllByText('–')).toHaveLength(4)
+    release()
+    await screen.findByText('INV-222')
+    expect(screen.queryByText('–')).toBeNull()
+    expect(screen.getByText(/none overdue/)).toBeInTheDocument()
+  })
+
+  it('the overdue card waits for the shipments, the other cards do not', async () => {
+    results.brc_firc_records = ok([brcRow])
+    const release = hold('shipments')
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await screen.findByText('INV-222')
+    expect(screen.queryByText(/none overdue/)).toBeNull()
+    expect(screen.getAllByText('–')).toHaveLength(1)
+    expect(screen.getByText('Past realisation deadline').parentElement).toHaveTextContent('–')
+    expect(screen.getByText('Total Invoiced').parentElement).toHaveTextContent('USD 5,000.00')
+    release()
+    expect(await screen.findByText(/none overdue/)).toBeInTheDocument()
+  })
+
+  it('a failed load shows an alert with Retry that reads again', async () => {
+    results.brc_firc_records = failed
+    render(<BRCFIRCTracker companyId="co-1" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your BRC / FIRC records.")
+    expect(screen.queryByText(/reload the page/i)).toBeNull()
+    results.brc_firc_records = ok([brcRow])
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await screen.findByText('INV-222')
+    expect(readsOf('brc_firc_records')).toBe(2)
+    expect(screen.getAllByText('INV-222')).toHaveLength(1)
+  })
+
+  it('the stats row uses the shared stats-4 class and the row actions the tap-44 class', async () => {
+    results.brc_firc_records = ok([brcRow])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await screen.findByText('INV-222')
+    expect(statsOf('Total Invoiced')).toHaveClass('stats-4')
+    expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('tap-44')
+    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('tap-44')
+  })
+})
+
+describe('BRCFIRCTracker table columns', () => {
+  const cellOf = (rowText: string, header: string) => {
+    const table = screen.getByRole('table')
+    const col = within(table).getAllByRole('columnheader').findIndex(h => h.textContent === header)
+    expect(col).toBeGreaterThanOrEqual(0)
+    const row = screen.getByText(rowText).closest('tr')!
+    return within(row).getAllByRole('cell')[col]
+  }
+  const bankCell = async (row: Record<string, unknown>) => {
+    results.brc_firc_records = ok([row])
+    const view = render(<BRCFIRCTracker companyId="co-1" />)
+    await screen.findByText('INV-222')
+    const cell = cellOf('INV-222', 'Bank / AD code')
+    return { cell, view }
+  }
+  const realizedCell = async (row: Record<string, unknown>) => {
+    results.brc_firc_records = ok([row])
+    const view = render(<BRCFIRCTracker companyId="co-1" />)
+    await screen.findByText('INV-222')
+    return { cell: cellOf('INV-222', 'Realized Amt'), view }
+  }
+
+  it('has 9 columns in the old order, with Bank and AD code merged and Realized date folded in', async () => {
+    results.brc_firc_records = ok([brcRow])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await screen.findByText('INV-222')
+    expect(within(screen.getByRole('table')).getAllByRole('columnheader').map(h => h.textContent)).toEqual([
+      'Type', 'Invoice No', 'Invoice Date', 'Invoice Amt', 'Realise by',
+      'Bank / AD code', 'Realized Amt', 'Status', 'Actions',
+    ])
+  })
+
+  it('shows the bank on one line and the AD code on the next, in one cell', async () => {
+    const { cell } = await bankCell({ ...brcRow, bank_name: 'HDFC', ad_code: '0510005' })
+    expect(within(cell).getByText('HDFC')).toBeInTheDocument()
+    expect(within(cell).getByText('0510005')).toBeInTheDocument()
+    expect(cell.querySelectorAll('div')).toHaveLength(2)
+  })
+
+  it('shows only the bank when there is no AD code, with no stray separator', async () => {
+    const { cell } = await bankCell({ ...brcRow, bank_name: 'HDFC', ad_code: null })
+    expect(cell.textContent).toBe('HDFC')
+    expect(cell.querySelectorAll('div')).toHaveLength(1)
+  })
+
+  it('shows only the AD code when there is no bank', async () => {
+    const { cell } = await bankCell({ ...brcRow, bank_name: null, ad_code: '0510005' })
+    expect(cell.textContent).toBe('0510005')
+  })
+
+  it('shows a dash when there is neither bank nor AD code', async () => {
+    const { cell } = await bankCell({ ...brcRow, bank_name: null, ad_code: null })
+    expect(cell.textContent).toBe('—')
+  })
+
+  it('puts the realized date under the realized amount', async () => {
+    const { cell } = await realizedCell({ ...brcRow, status: 'realized', realized_amount: 4000, realization_date: '2026-09-01' })
+    expect(cell.querySelectorAll('div')).toHaveLength(2)
+    expect(cell).toHaveTextContent('₹4,000')
+    expect(cell).toHaveTextContent(/01 Sep.* 2026/)
+  })
+
+  it('shows only the amount, with no empty second line, when there is no realized date', async () => {
+    const { cell } = await realizedCell({ ...brcRow, status: 'realized', realized_amount: 4000, realization_date: null })
+    expect(cell.querySelectorAll('div')).toHaveLength(1)
+    expect(cell.textContent).toBe('₹4,000')
   })
 })
