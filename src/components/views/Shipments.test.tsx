@@ -1,7 +1,30 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Shipments } from './Shipments'
-import type { Shipment, CountryCode } from '@/types'
+import type { Shipment, CountryCode, GateCheckResult } from '@/types'
+
+// Only the two network calls the gate tests drive are replaced; the rest of the
+// module stays real.
+vi.mock('@/lib/api', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
+  return { ...actual, runGateCheck: vi.fn(), checkHSMismatch: vi.fn() }
+})
+
+import { runGateCheck, checkHSMismatch } from '@/lib/api'
+
+function gateResult(status: GateCheckResult['gate_status']): GateCheckResult {
+  return {
+    shipment_id: 'x',
+    gate_status: status,
+    blocking_reasons: status === 'blocked' ? ['Missing CoO'] : [],
+    hs_validation: { valid: true, description: 'ok' } as GateCheckResult['hs_validation'],
+    fta_eligibility: { eligible: false, agreement: 'None', saving_note: 'n/a' } as GateCheckResult['fta_eligibility'],
+    coo_requirement: { required: false } as GateCheckResult['coo_requirement'],
+    rules_of_origin: { applicable: false, rule_text: 'n/a' } as GateCheckResult['rules_of_origin'],
+    checklist_progress: { completed_items: 0, total_items: 1, completion_percentage: 0, critical_pending: 0 } as GateCheckResult['checklist_progress'],
+    checked_at: '2026-10-28T00:00:00Z',
+  }
+}
 
 describe('Shipments', () => {
   const mockShipments: Shipment[] = [
@@ -180,6 +203,76 @@ describe('Shipments', () => {
 
       const createButton = screen.getByRole('button', { name: /create/i })
       expect(createButton).toBeDisabled()
+    })
+  })
+
+  describe('Gate before Customs only (FIX-08)', () => {
+    const base: Shipment = { id: 'g1', name: 'Gate Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', gateStatus: 'pending' }
+    const open = (s: Shipment, extra: Partial<React.ComponentProps<typeof Shipments>> = {}) => {
+      render(<Shipments {...defaultProps} shipments={[s]} {...extra} />)
+      fireEvent.click(screen.getByText(s.name))
+    }
+
+    beforeEach(() => {
+      vi.mocked(runGateCheck).mockReset()
+      vi.mocked(checkHSMismatch).mockReset()
+    })
+
+    it('a delivered shipment shows the stored gate status and no Run button', () => {
+      open({ ...base, name: 'Delivered Lot', status: 'delivered', gateStatus: 'approved' })
+      expect(screen.queryByRole('button', { name: /run compliance check/i })).not.toBeInTheDocument()
+      expect(screen.getByText('Gate status on file: Approved')).toBeInTheDocument()
+      expect(screen.getByText('Past Customs: the gate check is not run again.')).toBeInTheDocument()
+    })
+
+    it('a pending shipment with a shipping bill is past Customs', () => {
+      open({ ...base, name: 'Billed Lot', shippingBillNo: 'SB-1', gateStatus: 'blocked' })
+      expect(screen.queryByRole('button', { name: /run compliance check/i })).not.toBeInTheDocument()
+      expect(screen.getByText('Gate status on file: Blocked')).toBeInTheDocument()
+    })
+
+    it('an in_transit shipment is past Customs and a pending gate reads not cleared', () => {
+      open({ ...base, name: 'Transit Lot', status: 'in_transit', gateStatus: 'pending' })
+      expect(screen.queryByRole('button', { name: /run compliance check/i })).not.toBeInTheDocument()
+      expect(screen.getByText('Gate status on file: Pending (not cleared before Customs)')).toBeInTheDocument()
+    })
+
+    it('a pending shipment without a shipping bill offers the gate and stores the result', async () => {
+      vi.mocked(runGateCheck).mockResolvedValue(gateResult('blocked'))
+      const onGateResult = vi.fn().mockResolvedValue(true)
+      open(base, { onGateResult })
+      fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
+      await waitFor(() => expect(onGateResult).toHaveBeenCalledTimes(1))
+      expect(onGateResult).toHaveBeenCalledWith('g1', 'blocked')
+    })
+
+    it('a failed save shows an alert with Retry that saves again', async () => {
+      vi.mocked(runGateCheck).mockResolvedValue(gateResult('approved'))
+      const onGateResult = vi.fn().mockResolvedValue(false)
+      open(base, { onGateResult })
+      fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent("Couldn't save the gate result.")
+      fireEvent.click(screen.getByRole('button', { name: /retry/i }))
+      await waitFor(() => expect(onGateResult).toHaveBeenCalledTimes(2))
+      expect(onGateResult).toHaveBeenLastCalledWith('g1', 'approved')
+      expect(runGateCheck).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('Messages are visible (toasts were never rendered)', () => {
+    it('a failed HS check shows a role=alert and keeps the raw error out of the text', async () => {
+      vi.mocked(checkHSMismatch).mockRejectedValue(new Error('upstream 500 secret detail'))
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      const s: Shipment = { id: 'h1', name: 'Hs Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', hsCode: '7304' }
+      render(<Shipments {...defaultProps} shipments={[s]} />)
+      fireEvent.click(screen.getByText('Hs Lot'))
+      fireEvent.click(screen.getByRole('button', { name: /check hs code/i }))
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent(/HS check failed/i)
+      expect(alert).not.toHaveTextContent('secret detail')
+      expect(spy).toHaveBeenCalled()
+      spy.mockRestore()
     })
   })
 })
