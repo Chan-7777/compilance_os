@@ -6,6 +6,13 @@ import App from './App'
 // user_settings to be read set a stable profile (App effects depend on its identity).
 const { authState } = vi.hoisted(() => ({ authState: { profile: null as null | Record<string, unknown> } }))
 
+// App reads SUPABASE_ENABLED at import, so set the env before App loads; otherwise the
+// result depends on whether a .env.local happens to exist (a clean export has none).
+vi.hoisted(() => {
+  vi.stubEnv('VITE_SUPABASE_URL', 'https://test.supabase.co')
+  vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-anon-key')
+})
+
 // Mock auth hook to simulate an authenticated user
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({
