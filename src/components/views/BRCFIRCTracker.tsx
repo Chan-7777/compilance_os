@@ -3,7 +3,7 @@
 // Required for RoDTEP claims and AD code compliance
 // ============================================================================
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { formatMoney, totalsByCurrency } from '@/lib/money'
 import {
@@ -13,6 +13,7 @@ import {
   type RealisationDue,
   type RealisationState,
 } from '@/lib/brc'
+import { Banner } from '@/components/Banner'
 import { ShipmentPicker, useCompanyShipments, type ShipmentOption } from './ShipmentPicker'
 import { colors, spacing, borderRadius, shadow, fontSize, fontWeight, transition } from '@theme/index'
 
@@ -114,11 +115,17 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
   const [error, setError]           = useState<string | null>(null)
   const [loadError, setLoadError]   = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
-  const { shipments, loadFailed: shipmentsFailed } = useCompanyShipments(companyId)
+  const { shipments, loadFailed: shipmentsFailed, loading: shipmentsLoading } = useCompanyShipments(companyId)
 
-  // The company comes from App's profile. A failed load shows an error, never
-  // "No BRC / FIRC records yet" and zero totals.
+  // Only the newest load may write state: a response that arrives after the
+  // company changed, the view unmounted or Retry was pressed again is ignored.
+  const loadSeq = useRef(0)
+
+  // The company comes from App's profile. A failed load shows an error with
+  // Retry, never "No BRC / FIRC records yet" and zero totals. Stats read "–"
+  // until a load succeeds. The database error goes to the console only.
   const loadRecords = useCallback(async (cid: string) => {
+    const seq = ++loadSeq.current
     setLoading(true)
     setLoadError(null)
     const { data, error } = await supabase
@@ -126,8 +133,10 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       .select('*')
       .eq('company_id', cid)
       .order('invoice_date', { ascending: false })
+    if (seq !== loadSeq.current) return
     if (error || !data) {
-      setLoadError('Could not load your BRC / FIRC records. Reload the page to try again.')
+      console.error('brc_firc_records load failed', error)
+      setLoadError("Couldn't load your BRC / FIRC records.")
       setLoading(false)
       return
     }
@@ -139,7 +148,9 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
   }, [])
 
   useEffect(() => {
+    const seq = loadSeq
     if (companyId) loadRecords(companyId)
+    return () => { seq.current++ }
   }, [companyId, loadRecords])
 
   const handleSave = async () => {
@@ -269,7 +280,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
           BRC / FIRC Tracker
         </h2>
         {loadError
-          ? <div role="alert" style={{ ...card, color: colors.status.error, fontSize: fontSize.sm }}>{loadError}</div>
+          ? <Banner kind="error" text={loadError} onRetry={() => { if (companyId) loadRecords(companyId) }} />
           : <div style={{ ...card, color: colors.textMuted, fontSize: fontSize.sm }}>Sign in and complete your company profile to track bank realisation.</div>}
       </div>
     )
@@ -302,12 +313,13 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       </div>
 
       {/* Stats row */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: spacing.md, marginBottom: spacing.lg }}>
+      <div className="stats-4">
         {[
-          { label: 'Total Invoiced',   value: fmtTotals(invoiced.totals, '—'), sub: `${records.length} invoices`, accent: colors.text },
-          { label: 'Realized',         value: fmtTotals(realized.totals, '₹0'), sub: `${realizedRecords.length} realized${realized.missingAmount > 0 ? ` · ${realized.missingAmount} with no amount recorded` : ''}`, accent: colors.status.success },
-          { label: 'Pending / Partial',value: [String(pendingCount)], sub: 'awaiting realization', accent: colors.status.pending },
-          { label: 'Past realisation deadline', value: [String(overdueCount)],
+          { label: 'Total Invoiced',   waiting: loading, value: fmtTotals(invoiced.totals, '—'), sub: `${records.length} invoices`, accent: colors.text },
+          { label: 'Realized',         waiting: loading, value: fmtTotals(realized.totals, '₹0'), sub: `${realizedRecords.length} realized${realized.missingAmount > 0 ? ` · ${realized.missingAmount} with no amount recorded` : ''}`, accent: colors.status.success },
+          { label: 'Pending / Partial',waiting: loading, value: [String(pendingCount)], sub: 'awaiting realization', accent: colors.status.pending },
+          // The deadline needs each row's linked shipment, so it waits for both loads.
+          { label: 'Past realisation deadline', waiting: loading || shipmentsLoading, value: [String(overdueCount)],
             sub: [
               overdueCount > 0 ? 'action required' : 'none overdue',
               confirmCount > 0 ? `${confirmCount} to confirm with your AD bank` : null,
@@ -316,10 +328,10 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
         ].map(s => (
           <div key={s.label} style={card}>
             <div style={{ fontSize: fontSize.xs, color: colors.textMuted, fontWeight: fontWeight.medium, marginBottom: '6px' }}>{s.label}</div>
-            {s.value.map(v => (
-              <div key={v} style={{ fontSize: s.value.length > 1 ? fontSize.lg : fontSize['2xl'], fontWeight: fontWeight.bold, color: s.accent }}>{v}</div>
+            {(s.waiting ? ['–'] : s.value).map(v => (
+              <div key={v} style={{ fontSize: !s.waiting && s.value.length > 1 ? fontSize.lg : fontSize['2xl'], fontWeight: fontWeight.bold, color: s.waiting ? colors.textMuted : s.accent }}>{v}</div>
             ))}
-            <div style={{ fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px' }}>{s.sub}</div>
+            <div style={{ fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px', minHeight: '1em' }}>{s.waiting ? '' : s.sub}</div>
           </div>
         ))}
       </div>
@@ -450,7 +462,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fontSize.sm }}>
               <thead>
                 <tr style={{ borderBottom: `2px solid ${colors.border}` }}>
-                  {['Type', 'Invoice No', 'Invoice Date', 'Invoice Amt', 'Realise by', 'Bank', 'AD Code', 'Realized Amt', 'Realized Date', 'Status', 'Actions'].map(h => (
+                  {['Type', 'Invoice No', 'Invoice Date', 'Invoice Amt', 'Realise by', 'Bank / AD code', 'Realized Amt', 'Status', 'Actions'].map(h => (
                     <th key={h} style={{ padding: '10px 12px', textAlign: 'left', fontWeight: fontWeight.semibold, color: colors.textMuted, fontSize: fontSize.xs, whiteSpace: 'nowrap' }}>{h}</th>
                   ))}
                 </tr>
@@ -467,20 +479,23 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
                     <td style={{ padding: '10px 12px', color: colors.textMuted, whiteSpace: 'nowrap' }}>{fmtDate(r.invoice_date)}</td>
                     <td style={{ padding: '10px 12px', color: colors.text, whiteSpace: 'nowrap' }}>{fmtCurrency(r.invoice_amount, r.invoice_currency)}</td>
                     <td style={{ padding: '10px 12px', minWidth: '170px' }}><RealiseBy {...deadlines.get(r.id)!} /></td>
-                    <td style={{ padding: '10px 12px', color: colors.textMuted }}>{r.bank_name || '—'}</td>
-                    <td style={{ padding: '10px 12px', color: colors.textMuted, fontSize: fontSize.xs, fontFamily: 'monospace' }}>{r.ad_code || '—'}</td>
-                    <td style={{ padding: '10px 12px', color: r.status === 'realized' ? colors.status.success : colors.textMuted, fontWeight: r.status === 'realized' ? fontWeight.semibold : fontWeight.normal, whiteSpace: 'nowrap' }}>
-                      {fmtCurrency(r.realized_amount, r.realized_currency ?? 'INR')}
+                    <td style={{ padding: '10px 12px', color: colors.textMuted }}>
+                      {!r.bank_name && !r.ad_code && '—'}
+                      {r.bank_name && <div>{r.bank_name}</div>}
+                      {r.ad_code && <div style={{ fontSize: fontSize.xs, fontFamily: 'monospace' }}>{r.ad_code}</div>}
                     </td>
-                    <td style={{ padding: '10px 12px', color: colors.textMuted, whiteSpace: 'nowrap' }}>{fmtDate(r.realization_date)}</td>
+                    <td style={{ padding: '10px 12px', color: r.status === 'realized' ? colors.status.success : colors.textMuted, fontWeight: r.status === 'realized' ? fontWeight.semibold : fontWeight.normal, whiteSpace: 'nowrap' }}>
+                      <div>{fmtCurrency(r.realized_amount, r.realized_currency ?? 'INR')}</div>
+                      {r.realization_date && <div style={{ fontSize: fontSize.xs, fontWeight: fontWeight.normal, color: colors.textSubtle, marginTop: '2px' }}>{fmtDate(r.realization_date)}</div>}
+                    </td>
                     <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
                       <span style={{ ...STATUS_STYLE[r.status], padding: '2px 8px', borderRadius: borderRadius.full, fontSize: fontSize.xs, fontWeight: fontWeight.semibold }}>
                         {STATUS_LABELS[r.status]}
                       </span>
                     </td>
                     <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                      <button onClick={() => handleEdit(r)} style={{ marginRight: '8px', background: 'none', border: 'none', color: colors.accent, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Edit</button>
-                      <button onClick={() => handleDelete(r.id)} style={{ background: 'none', border: 'none', color: colors.risk.high, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Delete</button>
+                      <button className="tap-44" onClick={() => handleEdit(r)} style={{ marginRight: '8px', background: 'none', border: 'none', color: colors.accent, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Edit</button>
+                      <button className="tap-44" onClick={() => handleDelete(r.id)} style={{ background: 'none', border: 'none', color: colors.risk.high, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Delete</button>
                     </td>
                   </tr>
                 ))}

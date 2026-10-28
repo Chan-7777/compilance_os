@@ -24,6 +24,9 @@ export interface ShipmentOption {
 export function useCompanyShipments(companyId: string | null) {
   const [shipments, setShipments] = useState<ShipmentOption[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
+  // The company the last response was for. Loading is derived from it, so it is
+  // already true on the first render that has a company (no flash of "loaded").
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
 
   useEffect(() => {
     if (!companyId) return
@@ -37,11 +40,12 @@ export function useCompanyShipments(companyId: string | null) {
         if (!live) return
         if (error || !data) { setLoadFailed(true); setShipments([]) }
         else { setLoadFailed(false); setShipments(data as ShipmentOption[]) }
+        setLoadedFor(companyId)
       })
     return () => { live = false }
   }, [companyId])
 
-  return { shipments, loadFailed }
+  return { shipments, loadFailed, loading: companyId != null && loadedFor !== companyId }
 }
 
 const optionLabel = (s: ShipmentOption) =>

@@ -49,7 +49,7 @@ describe('IGSTTracker', () => {
   it('shows an error, not "No IGST claims yet", when the claims load fails', async () => {
     results.igst_claims = failed
     render(<IGSTTracker companyId="co-1" />)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't load/i)
     expect(screen.queryByText(/no igst claims yet/i)).toBeNull()
     expect(screen.queryByText(/loading claims/i)).toBeNull()
     expect(screen.queryByText(/total igst paid/i)).toBeNull()
@@ -71,7 +71,7 @@ describe('BRCFIRCTracker', () => {
   it('shows an error, not empty records or zero totals, when the load fails', async () => {
     results.brc_firc_records = failed
     render(<BRCFIRCTracker companyId="co-1" />)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't load/i)
     expect(screen.queryByText(/no brc \/ firc records yet/i)).toBeNull()
     expect(screen.queryByText(/loading records/i)).toBeNull()
     expect(screen.queryByText(/total invoiced/i)).toBeNull()
