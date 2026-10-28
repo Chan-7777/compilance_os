@@ -17,7 +17,20 @@ import { REGULATORY_DB } from '@/data/regulatory-db'
 import { searchHSProducts } from '@/data/hs-product-db'
 import { fetchHSLookup, generateChecklistPDF } from '@/lib/api'
 import type { HSLookupResult } from '@/lib/api'
-import type { ChecklistItem, CountryCode } from '@/types'
+import type { ChecklistItem, ChecklistPhase, CountryCode } from '@/types'
+
+// Phases in the order a shipment meets them (ChecklistPhase order). Items whose
+// phase is not one of these still show, in a trailing "Other" group.
+const PHASE_ORDER: Array<{ phase: ChecklistPhase; label: string }> = [
+  { phase: 'immediate', label: 'Immediate' },
+  { phase: 'one-time', label: 'One-time' },
+  { phase: 'pre-production', label: 'Pre-production' },
+  { phase: 'pre-shipment', label: 'Pre-shipment' },
+  { phase: 'per-shipment', label: 'Per-shipment' },
+  { phase: 'annual', label: 'Annual' },
+  { phase: 'quarterly', label: 'Quarterly' },
+]
+const OTHER_PHASE_LABEL = 'Other'
 
 export interface ChecklistProps {
   selectedProduct: string
@@ -40,7 +53,7 @@ export function Checklist({
 }: ChecklistProps) {
   const isMobile = useMobile()
   const [activeTab, setActiveTab] = useState(0)
-  const [showAllPhases, setShowAllPhases] = useState(false)
+  const [view, setView] = useState<'open' | 'all'>('open')
   const [pdfLoading, setPdfLoading] = useState(false)
   const { toasts, removeToast, success } = useToast()
   const { states: aiStates, explainItem } = useComplianceAI()
@@ -102,9 +115,25 @@ export function Checklist({
   const completedCount = checklist.filter(item => checkedItems[String(item.id)]).length
   const progress = checklist.length > 0 ? Math.round((completedCount / checklist.length) * 100) : 0
 
-  // Phase filtering
-  const immediateItems = checklist.filter(item => item.phase?.toLowerCase() === 'immediate')
-  const displayedChecklist = showAllPhases ? checklist : immediateItems
+  // Open view: unticked items only. All view: every item.
+  const openCount = checklist.length - completedCount
+  const displayedChecklist = view === 'all' ? checklist : checklist.filter(item => !checkedItems[String(item.id)])
+
+  // One group per phase, in PHASE_ORDER; items keep the generator's order.
+  const phaseGroups = (() => {
+    const known = new Set<string>(PHASE_ORDER.map(p => p.phase))
+    const groups: Array<{ key: string; label: string; items: ChecklistItem[] }> = PHASE_ORDER.map(({ phase, label }) => ({
+      key: phase,
+      label,
+      items: displayedChecklist.filter(item => item.phase?.toLowerCase() === phase),
+    }))
+    groups.push({
+      key: 'other',
+      label: OTHER_PHASE_LABEL,
+      items: displayedChecklist.filter(item => !known.has(item.phase?.toLowerCase())),
+    })
+    return groups.filter(g => g.items.length > 0)
+  })()
 
   const containerStyle: React.CSSProperties = {
     padding: spacing.lg,
@@ -150,6 +179,15 @@ export function Checklist({
     width: `${progress}%`,
     backgroundColor: progress === 100 ? colors.risk.low : colors.accent,
     transition: 'width 0.4s ease',
+  }
+
+  const phaseTitleStyle: React.CSSProperties = {
+    fontSize: '1.05rem',
+    fontWeight: 700,
+    margin: `0 0 ${spacing.md}`,
+    color: colors.primary,
+    paddingBottom: spacing.xs,
+    borderBottom: `2px solid ${colors.border}`,
   }
 
   const categoryStyle: React.CSSProperties = {
@@ -232,8 +270,8 @@ export function Checklist({
     )
   }
 
-  const handleMarkCategory = (category: string, checked: boolean) => {
-    const categoryItems = displayedChecklist.filter(item => item.category === category)
+  const handleMarkCategory = (category: string, checked: boolean, groupItems: ChecklistItem[]) => {
+    const categoryItems = groupItems.filter(item => item.category === category)
     categoryItems.forEach(item => {
       const isCurrentlyChecked = !!checkedItems[String(item.id)]
       if (isCurrentlyChecked !== checked) {
@@ -268,178 +306,173 @@ export function Checklist({
   }
 
   const renderChecklist = () => {
-    const displayCategories = [...new Set(displayedChecklist.map(item => item.category))]
+    const toggleButton = (target: 'open' | 'all', label: string) => (
+      <button
+        type="button"
+        aria-pressed={view === target}
+        onClick={() => setView(target)}
+        style={{
+          background: view === target ? colors.primary : 'none',
+          color: view === target ? colors.white : colors.primary,
+          border: `1px solid ${colors.primary}`,
+          borderRadius: borderRadius.md, cursor: 'pointer', fontWeight: 600, fontSize: '0.8rem',
+          fontFamily: 'inherit', padding: '4px 12px',
+        }}
+      >
+        {label}
+      </button>
+    )
+    const allDone = openCount === 0 && checklist.length > 0
     return (
       <>
-        {/* Phase filter banner */}
-        {!showAllPhases && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: `${spacing.sm} ${spacing.md}`,
-            backgroundColor: colors.accentSurface,
-            borderRadius: borderRadius.md,
-            border: `1px solid ${colors.accent}33`,
-            marginBottom: spacing.md,
-            fontSize: '0.875rem',
-          }}>
-            <span style={{ color: colors.text }}>
-              Showing <strong>{immediateItems.length}</strong> immediate actions.
-            </span>
-            <button
-              onClick={() => setShowAllPhases(true)}
-              style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                color: colors.primary, fontWeight: 600, fontSize: '0.875rem',
-                fontFamily: 'inherit', padding: 0,
-              }}
-            >
-              Show all {checklist.length} tasks →
-            </button>
-          </div>
-        )}
-        {showAllPhases && (
-          <div style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: `${spacing.sm} ${spacing.md}`,
-            backgroundColor: colors.surface,
-            borderRadius: borderRadius.md,
-            border: `1px solid ${colors.border}`,
-            marginBottom: spacing.md,
-            fontSize: '0.875rem',
-          }}>
-            <span style={{ color: colors.text }}>
-              Showing all <strong>{checklist.length}</strong> tasks across all phases.
-            </span>
-            <button
-              onClick={() => setShowAllPhases(false)}
-              style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                color: colors.primary, fontWeight: 600, fontSize: '0.875rem',
-                fontFamily: 'inherit', padding: 0,
-              }}
-            >
-              Show immediate only →
-            </button>
-          </div>
-        )}
+        {/* View switch: open (unticked) items or all items */}
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: spacing.sm,
+          flexWrap: 'wrap',
+          padding: `${spacing.sm} ${spacing.md}`,
+          backgroundColor: view === 'open' ? colors.accentSurface : colors.surface,
+          borderRadius: borderRadius.md,
+          border: `1px solid ${view === 'open' ? colors.accent + '33' : colors.border}`,
+          marginBottom: spacing.md,
+          fontSize: '0.875rem',
+        }}>
+          <span style={{ color: colors.text }}>
+            {view === 'open'
+              ? (allDone
+                ? `All ${checklist.length} items are done.`
+                : `${openCount} open of ${checklist.length}`)
+              : `Showing all ${checklist.length} items.`}
+          </span>
+          <span style={{ display: 'inline-flex', gap: spacing.xs }}>
+            {toggleButton('open', 'Open items')}
+            {toggleButton('all', 'All items')}
+          </span>
+        </div>
 
-        {displayCategories.map(category => {
-          const categoryItems = displayedChecklist.filter(item => item.category === category)
-          const categoryComplete = categoryItems.filter(item => checkedItems[String(item.id)]).length
-          const allComplete = categoryComplete === categoryItems.length
-
+        {phaseGroups.map(group => {
+          const displayCategories = [...new Set(group.items.map(item => item.category))]
           return (
-            <div key={category} style={categoryStyle}>
-              <div style={{ ...categoryTitleStyle, justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-                  <span>{category}</span>
-                  <Badge variant={allComplete ? 'success' : 'default'} size="sm">
-                    {categoryComplete}/{categoryItems.length}
-                  </Badge>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleMarkCategory(category, !allComplete)}
-                >
-                  {allComplete ? 'Reset All' : 'Mark All'}
-                </Button>
-              </div>
-              <div style={itemListStyle}>
-                {categoryItems.map(item => {
-                  const isChecked = !!checkedItems[String(item.id)]
-                  const aiState = aiStates[String(item.id)]
-                  return (
-                    <div
-                      key={item.id}
-                      style={{ transition: 'transform 0.2s ease, box-shadow 0.2s ease', borderRadius: borderRadius.md }}
-                      onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = shadow.md }}
-                      onMouseLeave={e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
-                    >
-                      <label
-                        style={{
-                          ...itemStyle(isChecked),
-                          borderRadius: aiState
-                            ? `${borderRadius.md} ${borderRadius.md} 0 0`
-                            : borderRadius.md,
-                          ...(item.priority === 'critical' && { borderLeft: `3px solid ${colors.risk.high}` }),
-                          ...(item.priority === 'high' && { borderLeft: `3px solid ${colors.risk.medium}` }),
-                        }}
-                        onClick={e => e.stopPropagation()}
+            <section key={group.key} data-testid="phase-group" style={{ marginBottom: spacing.xl }}>
+              <h3 style={phaseTitleStyle}>{group.label}</h3>
+              {displayCategories.map(category => {
+                const categoryItems = group.items.filter(item => item.category === category)
+                const categoryComplete = categoryItems.filter(item => checkedItems[String(item.id)]).length
+                const allComplete = categoryComplete === categoryItems.length
+
+                return (
+                  <div key={category} style={categoryStyle}>
+                    <div style={{ ...categoryTitleStyle, justifyContent: 'space-between' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
+                        <span>{category}</span>
+                        <Badge variant={allComplete ? 'success' : 'default'} size="sm">
+                          {categoryComplete}/{categoryItems.length}
+                        </Badge>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleMarkCategory(category, !allComplete, group.items)}
                       >
-                        <input
-                          type="checkbox"
-                          checked={isChecked}
-                          onChange={() => handleToggle(item.id)}
-                          style={checkboxStyle}
-                          aria-label={item.item}
-                        />
-                        <span style={itemTextStyle(isChecked)}>{item.item}</span>
-                        <Badge variant={getPriorityVariant(item.priority)} size="sm">
-                          {item.priority}
-                        </Badge>
-                        <Badge variant="default" size="sm">
-                          {item.phase}
-                        </Badge>
-                        <button
-                          onClick={e => {
-                            e.preventDefault()
-                            explainItem(item.id, item.item, {
-                              hsCode: selectedHsCode,
-                              product: selectedProduct,
-                              countries: selectedCountries,
-                            })
-                          }}
-                          style={{
-                            background: 'none',
-                            border: `1px solid ${aiState ? colors.accent : colors.accent + '44'}`,
-                            borderRadius: '50%',
-                            width: 20, height: 20,
-                            cursor: 'pointer',
-                            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                            flexShrink: 0,
-                            fontSize: '0.65rem', fontWeight: 700,
-                            color: aiState ? colors.white : colors.accent,
-                            backgroundColor: aiState ? colors.accent : 'transparent',
-                            transition: 'all 0.15s',
-                          }}
-                          title="Explain this requirement"
-                        >
-                          ?
-                        </button>
-                      </label>
-                      {aiState && (
-                        <div style={{
-                          padding: `${spacing.sm} ${spacing.md}`,
-                          backgroundColor: colors.accentSurface,
-                          borderRadius: `0 0 ${borderRadius.md} ${borderRadius.md}`,
-                          border: `1px solid ${colors.accent}22`,
-                          borderTop: 'none',
-                          fontSize: '0.8rem',
-                          color: colors.text,
-                          lineHeight: 1.6,
-                        }}>
-                          {aiState.loading ? (
-                            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, color: colors.textMuted }}>
-                              <Spinner size="sm" />
-                              <span>Asking Claude…</span>
-                            </div>
-                          ) : aiState.error ? (
-                            <span style={{ color: colors.surfaces.dangerText }}>{aiState.error}</span>
-                          ) : (
-                            <span style={{ whiteSpace: 'pre-wrap' as const }}>{aiState.answer}</span>
-                          )}
-                        </div>
-                      )}
+                        {allComplete ? 'Reset All' : 'Mark All'}
+                      </Button>
                     </div>
-                  )
-                })}
-              </div>
-            </div>
+                    <div style={itemListStyle}>
+                      {categoryItems.map(item => {
+                        const isChecked = !!checkedItems[String(item.id)]
+                        const aiState = aiStates[String(item.id)]
+                        return (
+                          <div
+                            key={item.id}
+                            style={{ transition: 'transform 0.2s ease, box-shadow 0.2s ease', borderRadius: borderRadius.md }}
+                            onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = shadow.md }}
+                            onMouseLeave={e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
+                          >
+                            <label
+                              style={{
+                                ...itemStyle(isChecked),
+                                borderRadius: aiState
+                                  ? `${borderRadius.md} ${borderRadius.md} 0 0`
+                                  : borderRadius.md,
+                                ...(item.priority === 'critical' && { borderLeft: `3px solid ${colors.risk.high}` }),
+                                ...(item.priority === 'high' && { borderLeft: `3px solid ${colors.risk.medium}` }),
+                              }}
+                              onClick={e => e.stopPropagation()}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => handleToggle(item.id)}
+                                style={checkboxStyle}
+                                aria-label={item.item}
+                              />
+                              <span style={itemTextStyle(isChecked)}>{item.item}</span>
+                              <Badge variant={getPriorityVariant(item.priority)} size="sm">
+                                {item.priority}
+                              </Badge>
+                              <Badge variant="default" size="sm">
+                                {item.phase}
+                              </Badge>
+                              <button
+                                onClick={e => {
+                                  e.preventDefault()
+                                  explainItem(item.id, item.item, {
+                                    hsCode: selectedHsCode,
+                                    product: selectedProduct,
+                                    countries: selectedCountries,
+                                  })
+                                }}
+                                style={{
+                                  background: 'none',
+                                  border: `1px solid ${aiState ? colors.accent : colors.accent + '44'}`,
+                                  borderRadius: '50%',
+                                  width: 20, height: 20,
+                                  cursor: 'pointer',
+                                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                                  flexShrink: 0,
+                                  fontSize: '0.65rem', fontWeight: 700,
+                                  color: aiState ? colors.white : colors.accent,
+                                  backgroundColor: aiState ? colors.accent : 'transparent',
+                                  transition: 'all 0.15s',
+                                }}
+                                title="Explain this requirement"
+                              >
+                                ?
+                              </button>
+                            </label>
+                            {aiState && (
+                              <div style={{
+                                padding: `${spacing.sm} ${spacing.md}`,
+                                backgroundColor: colors.accentSurface,
+                                borderRadius: `0 0 ${borderRadius.md} ${borderRadius.md}`,
+                                border: `1px solid ${colors.accent}22`,
+                                borderTop: 'none',
+                                fontSize: '0.8rem',
+                                color: colors.text,
+                                lineHeight: 1.6,
+                              }}>
+                                {aiState.loading ? (
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, color: colors.textMuted }}>
+                                    <Spinner size="sm" />
+                                    <span>Asking Claude…</span>
+                                  </div>
+                                ) : aiState.error ? (
+                                  <span style={{ color: colors.surfaces.dangerText }}>{aiState.error}</span>
+                                ) : (
+                                  <span style={{ whiteSpace: 'pre-wrap' as const }}>{aiState.answer}</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
+            </section>
           )
         })}
       </>

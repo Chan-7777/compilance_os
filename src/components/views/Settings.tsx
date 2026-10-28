@@ -7,7 +7,7 @@ import { useMobile } from '@/hooks/useMobile'
 import { Card, CardContent } from '@/components/Card'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
-import { Banner, type SaveState } from '@/components/Banner'
+import { Banner, type BannerMessage, type SaveState } from '@/components/Banner'
 import { Tabs, TabList, Tab, TabPanels, TabPanel } from '@/components/Tabs'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { PRODUCT_CATEGORIES } from '@/data'
@@ -16,7 +16,6 @@ import { DGFT_STATES, DGFT_PORTS } from '@/lib/dgft-reference-maps'
 import { resolveStatePick, resolvePortPick, applyStatePick } from '@/lib/reference-pickers'
 import { fetchNotificationSettings, updateNotificationSettings, sendWhatsAppAlert } from '@/lib/api'
 import type { NotificationSettings } from '@/lib/api'
-import { useToast } from '@/hooks/useToast'
 import { AccountantAccess } from './AccountantAccess'
 import type { CountryCode, CompanyProfile, CompanySize } from '@/types'
 
@@ -28,6 +27,9 @@ export interface SettingsProps {
   /** Whether the last company profile edit reached the database. */
   profileSaveState?: SaveState
   onRetryProfileSave?: () => void
+  /** Whether the last product / target-market change reached the database. */
+  settingsSaveState?: SaveState
+  onRetrySettingsSave?: () => void
   onSelectProduct: (productId: string) => void
   onToggleCountry: (country: CountryCode) => void
   onNavigateToDashboard?: () => void
@@ -60,6 +62,8 @@ export function Settings({
   onUpdateProfile,
   profileSaveState = 'idle',
   onRetryProfileSave,
+  settingsSaveState = 'idle',
+  onRetrySettingsSave,
   onSelectProduct,
   onToggleCountry,
   onNavigateToDashboard,
@@ -68,13 +72,14 @@ export function Settings({
 }: SettingsProps) {
   const isMobile = useMobile()
   const [activeTab, setActiveTab] = useState(0)
-  const { success: toastSuccess, error: toastError } = useToast()
 
   // Notifications state
   const [notifSettings, setNotifSettings] = useState<NotificationSettings>({ whatsapp_number: null, whatsapp_alerts: false })
   const [notifLoading, setNotifLoading] = useState(false)
   const [notifSaving, setNotifSaving] = useState(false)
   const [testSending, setTestSending] = useState(false)
+  // Result of the last notification save or test message, shown on screen.
+  const [notifMessage, setNotifMessage] = useState<BannerMessage | null>(null)
 
   useEffect(() => {
     setNotifLoading(true)
@@ -84,13 +89,16 @@ export function Settings({
       .finally(() => setNotifLoading(false))
   }, [])
 
+  // Error detail goes to the console only; the screen gets fixed neutral text.
   const handleSaveNotifications = async () => {
     setNotifSaving(true)
+    setNotifMessage(null)
     try {
       await updateNotificationSettings(notifSettings)
-      toastSuccess('Notification settings saved')
-    } catch (err: any) {
-      toastError(`Failed to save: ${err?.message}`)
+      setNotifMessage({ kind: 'ok', text: 'Notification preferences saved' })
+    } catch (err) {
+      console.error('Notification preferences were not saved:', err)
+      setNotifMessage({ kind: 'error', text: "Couldn't save notification preferences." })
     } finally {
       setNotifSaving(false)
     }
@@ -99,6 +107,7 @@ export function Settings({
   const handleTestWhatsApp = async () => {
     if (!notifSettings.whatsapp_number) return
     setTestSending(true)
+    setNotifMessage(null)
     try {
       const result = await sendWhatsAppAlert({
         to: notifSettings.whatsapp_number,
@@ -107,12 +116,16 @@ export function Settings({
         message: 'This is a test alert from ComplianceOS. Your WhatsApp notifications are working correctly.',
       })
       if (result.simulated) {
-        toastSuccess('Test sent (sandbox mode — configure META_WHATSAPP_TOKEN to go live)')
+        // Sandbox: nothing was delivered, so do not say it was.
+        setNotifMessage({ kind: 'error', text: 'Not sent: WhatsApp sending is not switched on yet.' })
+      } else if (result.success && !result.skipped) {
+        setNotifMessage({ kind: 'ok', text: 'Test message sent to your WhatsApp.' })
       } else {
-        toastSuccess('Test message sent to your WhatsApp!')
+        setNotifMessage({ kind: 'error', text: 'Test not sent.' })
       }
-    } catch (err: any) {
-      toastError(`Test failed: ${err?.message}`)
+    } catch (err) {
+      console.error('WhatsApp test message was not sent:', err)
+      setNotifMessage({ kind: 'error', text: 'Test not sent.' })
     } finally {
       setTestSending(false)
     }
@@ -487,6 +500,13 @@ export function Settings({
             {/* Product Category Section */}
             <div style={sectionStyle}>
               <h3 style={sectionTitleStyle}>Product Category</h3>
+              {settingsSaveState === 'saving' && (
+                <div aria-live="polite" style={{ color: colors.textMuted, fontSize: '0.85rem', marginBottom: spacing.md }}>Saving…</div>
+              )}
+              {settingsSaveState === 'saved' && <Banner kind="ok" text="Saved" />}
+              {settingsSaveState === 'failed' && (
+                <Banner kind="error" text="Couldn't save your product and markets." onRetry={onRetrySettingsSave} />
+              )}
               <div style={gridStyle}>
                 {PRODUCT_CATEGORIES.map(product => (
                   <div
@@ -569,6 +589,7 @@ export function Settings({
           <TabPanel>
             <div style={sectionStyle}>
               <h3 style={sectionTitleStyle}>WhatsApp Alerts</h3>
+              {notifMessage && <Banner {...notifMessage} />}
               <div style={{ padding: spacing.sm, marginBottom: spacing.md, backgroundColor: colors.surface, borderRadius: borderRadius.md, fontSize: '0.8rem', color: colors.textMuted, lineHeight: 1.6 }}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ display: 'inline-flex', marginRight: '6px', verticalAlign: 'middle', color: colors.accent }}>
                   <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>

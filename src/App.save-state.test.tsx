@@ -12,11 +12,13 @@ vi.stubEnv('VITE_SUPABASE_URL', 'https://test.supabase.co')
 vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-anon-key')
 
 type Outcome = { data: unknown; error: unknown }
-const { writes, nextOutcomes } = vi.hoisted(() => ({
-  // Every payload sent to companies.update, in order.
+const { writes, nextOutcomes, nextSettingsOutcomes } = vi.hoisted(() => ({
+  // Every payload sent to companies.update / user_settings.upsert, in order.
   writes: [] as Array<{ table: string; payload: Record<string, unknown> }>,
-  // Outcomes handed to successive writes; each may be held back by a promise.
+  // Outcomes handed to successive companies updates; each may be held back by a promise.
   nextOutcomes: [] as Array<() => Promise<{ data: unknown; error: unknown }>>,
+  // Same, for user_settings upserts (product and markets).
+  nextSettingsOutcomes: [] as Array<() => Promise<{ data: unknown; error: unknown }>>,
 }))
 
 vi.mock('@/hooks/useAuth', () => {
@@ -46,6 +48,12 @@ vi.mock('@/lib/supabase', () => {
               writes.push({ table, payload })
               const next = nextOutcomes.shift()
               const outcome = next ? next() : Promise.resolve({ data: [{ id: 'co-1' }], error: null })
+              return outcome.then(resolve, reject)
+            }
+            if (table === 'user_settings' && op === 'upsert') {
+              writes.push({ table, payload })
+              const next = nextSettingsOutcomes.shift()
+              const outcome = next ? next() : Promise.resolve({ data: [{ company_id: 'co-1' }], error: null })
               return outcome.then(resolve, reject)
             }
             if (op === 'update' || op === 'upsert') {
@@ -98,6 +106,7 @@ beforeAll(async () => {
 beforeEach(() => {
   writes.length = 0
   nextOutcomes.length = 0
+  nextSettingsOutcomes.length = 0
 })
 
 const ok = (): Promise<Outcome> => Promise.resolve({ data: [{ id: 'co-1' }], error: null })
@@ -113,6 +122,7 @@ async function openSettings() {
 }
 
 const profileWrites = () => writes.filter(w => w.table === 'companies')
+const settingsWrites = () => writes.filter(w => w.table === 'user_settings')
 
 describe('Settings company profile save state', () => {
   it('says Saved only after the update returns a changed row', async () => {
@@ -166,6 +176,64 @@ describe('Settings company profile save state', () => {
     expect(profileWrites()).toHaveLength(2)
 
     // The older request now fails; it must not flip the newer success to failed.
+    await act(async () => { failOlder(); await Promise.resolve() })
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('Saved')).toBeInTheDocument()
+  })
+})
+
+describe('Settings product and markets save state', () => {
+  const settingsOk = (): Promise<Outcome> => Promise.resolve({ data: [{ company_id: 'co-1' }], error: null })
+  const settingsNoRow = (): Promise<Outcome> => Promise.resolve({ data: [], error: null })
+  const settingsError = (): Promise<Outcome> => Promise.resolve({ data: null, error: { message: 'permission denied' } })
+
+  it('says Saved after a product change is confirmed by a written row', async () => {
+    nextSettingsOutcomes.push(settingsOk)
+    await openSettings()
+
+    fireEvent.click(screen.getByTestId('product-textiles'))
+
+    expect(await screen.findByText('Saved', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(settingsWrites()).toHaveLength(1)
+    expect(settingsWrites()[0].payload).toMatchObject({ company_id: 'co-1', selected_product: 'textiles' })
+  })
+
+  it("reports a market change that wrote no row as Couldn't save, never Saved", async () => {
+    nextSettingsOutcomes.push(settingsNoRow)
+    await openSettings()
+
+    fireEvent.click(screen.getByTestId('country-Japan'))
+
+    expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent("Couldn't save your product and markets.")
+    expect(screen.queryByText('Saved')).not.toBeInTheDocument()
+  })
+
+  it('Retry re-sends the latest product and markets, and then says Saved', async () => {
+    nextSettingsOutcomes.push(settingsError, settingsOk)
+    await openSettings()
+
+    fireEvent.click(screen.getByTestId('country-Japan'))
+    const alert = await screen.findByRole('alert', {}, { timeout: 3000 })
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+
+    expect(await screen.findByText('Saved', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(settingsWrites()).toHaveLength(2)
+    expect(settingsWrites()[1].payload).toEqual(settingsWrites()[0].payload)
+    expect(settingsWrites()[0].payload.selected_countries).toContain('Japan')
+  })
+
+  it('does not let an older product/markets result overwrite a newer one', async () => {
+    let failOlder!: () => void
+    const older = () => new Promise<Outcome>(resolve => { failOlder = () => resolve({ data: null, error: { message: 'late failure' } }) })
+    nextSettingsOutcomes.push(older, settingsOk)
+    await openSettings()
+
+    fireEvent.click(screen.getByTestId('country-Japan'))
+    fireEvent.click(screen.getByTestId('country-US'))
+    await screen.findByText('Saved', {}, { timeout: 3000 })
+    expect(settingsWrites()).toHaveLength(2)
+
     await act(async () => { failOlder(); await Promise.resolve() })
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getByText('Saved')).toBeInTheDocument()

@@ -433,10 +433,11 @@ function App() {
   // Persist changes to Supabase
   // -------------------------------------------------------------------------
 
+  // Resolves true only when the database returns the written row.
   const persistSettings = useCallback(
-    async (product: string, countries: CountryCode[]) => {
-      if (!SUPABASE_ENABLED || !auth.profile) return
-      await supabase
+    async (product: string, countries: CountryCode[]): Promise<boolean> => {
+      if (!SUPABASE_ENABLED || !auth.profile) return false
+      const { data: savedRows, error: saveError } = await supabase
         .from('user_settings')
         .upsert(
           {
@@ -446,6 +447,12 @@ function App() {
           },
           { onConflict: 'company_id' }
         )
+        .select('company_id')
+      if (saveError || !savedRows?.length) {
+        console.error('Product and markets were not saved:', saveError?.message ?? 'no row written; check the user_settings policies')
+        return false
+      }
+      return true
     },
     [auth.profile]
   )
@@ -751,25 +758,53 @@ function App() {
     void runProfileSave(profile, seq)
   }, [runProfileSave])
 
+  // Product / target-market save state for Settings, same sequence guard as the
+  // company profile: only the newest request may set the state.
+  const [settingsSaveState, setSettingsSaveState] = useState<SaveState>('idle')
+  const settingsSaveSeqRef = useRef(0)
+  const latestSelectionRef = useRef<{ product: string; countries: CountryCode[] } | null>(null)
+
+  const saveSettings = useCallback(
+    (product: string, countries: CountryCode[]) => {
+      if (!SUPABASE_ENABLED) return
+      latestSelectionRef.current = { product, countries }
+      const seq = ++settingsSaveSeqRef.current
+      setSettingsSaveState('saving')
+      void (async () => {
+        let saved = false
+        try {
+          saved = await persistSettings(product, countries)
+        } catch (err) {
+          console.error('Product and markets were not saved:', err)
+        }
+        if (seq === settingsSaveSeqRef.current) setSettingsSaveState(saved ? 'saved' : 'failed')
+      })()
+    },
+    [persistSettings]
+  )
+
+  const retrySettingsSave = useCallback(() => {
+    const selection = latestSelectionRef.current
+    if (selection) saveSettings(selection.product, selection.countries)
+  }, [saveSettings])
+
   const handleSelectProduct = useCallback(
     (productId: string) => {
       setSelectedProduct(productId)
-      persistSettings(productId, selectedCountries)
+      saveSettings(productId, selectedCountries)
     },
-    [selectedCountries, persistSettings]
+    [selectedCountries, saveSettings]
   )
 
   const handleToggleCountry = useCallback(
     (country: CountryCode) => {
-      setSelectedCountries(prev => {
-        const updated = prev.includes(country)
-          ? prev.filter(c => c !== country)
-          : [...prev, country]
-        persistSettings(selectedProduct, updated)
-        return updated
-      })
+      const updated = selectedCountries.includes(country)
+        ? selectedCountries.filter(c => c !== country)
+        : [...selectedCountries, country]
+      setSelectedCountries(updated)
+      saveSettings(selectedProduct, updated)
     },
-    [selectedProduct, persistSettings]
+    [selectedProduct, selectedCountries, saveSettings]
   )
 
   // -------------------------------------------------------------------------
@@ -930,6 +965,8 @@ function App() {
             onUpdateProfile={handleUpdateProfile}
             profileSaveState={profileSaveState}
             onRetryProfileSave={retryProfileSave}
+            settingsSaveState={settingsSaveState}
+            onRetrySettingsSave={retrySettingsSave}
             onSelectProduct={handleSelectProduct}
             onToggleCountry={handleToggleCountry}
             onNavigateToDashboard={() => handleNavigate('dashboard')}

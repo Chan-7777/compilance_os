@@ -1,7 +1,27 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Settings } from './Settings'
 import type { CompanyProfile, CountryCode } from '@/types'
+
+// The notification handlers talk to Supabase through these three; the rest of
+// the module keeps its real implementation.
+const { fetchNotificationSettings, updateNotificationSettings, sendWhatsAppAlert } = vi.hoisted(() => ({
+  fetchNotificationSettings: vi.fn(),
+  updateNotificationSettings: vi.fn(),
+  sendWhatsAppAlert: vi.fn(),
+}))
+vi.mock('@/lib/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  fetchNotificationSettings,
+  updateNotificationSettings,
+  sendWhatsAppAlert,
+}))
+
+beforeEach(() => {
+  fetchNotificationSettings.mockReset().mockResolvedValue({ whatsapp_number: '+919876543210', whatsapp_alerts: true })
+  updateNotificationSettings.mockReset().mockResolvedValue(undefined)
+  sendWhatsAppAlert.mockReset().mockResolvedValue({ success: true })
+})
 
 describe('Settings', () => {
   const mockProfile: CompanyProfile = {
@@ -200,6 +220,94 @@ describe('Settings', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       expect(screen.queryByText('Saved')).not.toBeInTheDocument()
       expect(screen.queryByText(/Saving/)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Product and markets save state', () => {
+    it("shows Couldn't save your product and markets with a Retry that calls onRetrySettingsSave", () => {
+      const onRetrySettingsSave = vi.fn()
+      render(<Settings {...defaultProps} settingsSaveState="failed" onRetrySettingsSave={onRetrySettingsSave} />)
+
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save your product and markets.")
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      expect(onRetrySettingsSave).toHaveBeenCalledTimes(1)
+    })
+
+    it('says Saved when the product and markets save is confirmed', () => {
+      render(<Settings {...defaultProps} settingsSaveState="saved" />)
+
+      expect(screen.getByText('Saved').closest('[role="status"]')).not.toBeNull()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('keeps the profile and product states independent', () => {
+      render(<Settings {...defaultProps} profileSaveState="saved" settingsSaveState="failed" />)
+
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save your product and markets.")
+      expect(screen.getByText('Saved')).toBeInTheDocument()
+    })
+  })
+
+  describe('Notification results are visible on screen', () => {
+    const openNotifications = async () => {
+      render(<Settings {...defaultProps} />)
+      fireEvent.click(screen.getByRole('tab', { name: 'Notifications' }))
+      // The number loads asynchronously; Send Test needs it.
+      await waitFor(() => expect(screen.getByLabelText(/whatsapp number/i)).toHaveValue('+919876543210'))
+    }
+
+    it("shows Couldn't save notification preferences and keeps the error detail off screen", async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      updateNotificationSettings.mockRejectedValue(new Error('relation "companies" permission denied (db detail)'))
+      await openNotifications()
+
+      fireEvent.click(screen.getByRole('button', { name: /save notification/i }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save notification preferences.")
+      expect(document.body.textContent).not.toMatch(/permission denied|db detail/i)
+      expect(consoleError).toHaveBeenCalled()
+      consoleError.mockRestore()
+    })
+
+    it('says "Notification preferences saved" after a successful save', async () => {
+      await openNotifications()
+
+      fireEvent.click(screen.getByRole('button', { name: /save notification/i }))
+
+      expect(await screen.findByText('Notification preferences saved')).toBeInTheDocument()
+      expect(updateNotificationSettings).toHaveBeenCalledTimes(1)
+    })
+
+    it('a sandbox Send Test says Not sent, never claims a message went out, and names no secret', async () => {
+      sendWhatsAppAlert.mockResolvedValue({ success: true, simulated: true })
+      await openNotifications()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send Test' }))
+
+      expect(await screen.findByText('Not sent: WhatsApp sending is not switched on yet.')).toBeInTheDocument()
+      expect(screen.queryByText(/Test message sent/)).not.toBeInTheDocument()
+      expect(document.body.textContent).not.toMatch(/META_WHATSAPP_TOKEN/)
+    })
+
+    it('a real Send Test says the message was sent', async () => {
+      sendWhatsAppAlert.mockResolvedValue({ success: true })
+      await openNotifications()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send Test' }))
+
+      expect(await screen.findByText('Test message sent to your WhatsApp.')).toBeInTheDocument()
+    })
+
+    it('a failed Send Test says "Test not sent." without the provider error', async () => {
+      const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+      sendWhatsAppAlert.mockRejectedValue(new Error('Edge Function returned a non-2xx status code (secret provider detail)'))
+      await openNotifications()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send Test' }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Test not sent.')
+      expect(document.body.textContent).not.toMatch(/non-2xx|provider detail/i)
+      consoleError.mockRestore()
     })
   })
 })

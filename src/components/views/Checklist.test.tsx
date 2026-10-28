@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { Checklist } from './Checklist'
 import type { ChecklistItem, CountryCode } from '@/types'
 
@@ -115,6 +115,8 @@ describe('Checklist', () => {
       const checkedItems = { 'doc-1': true }
       render(<Checklist {...defaultProps} checkedItems={checkedItems} />)
 
+      // Ticked items are hidden in the default Open view.
+      fireEvent.click(screen.getByRole('button', { name: 'All items' }))
       const checkbox = screen.getByLabelText(/commercial invoice/i)
       expect(checkbox).toBeChecked()
     })
@@ -152,6 +154,121 @@ describe('Checklist', () => {
     it('shows message when no checklist items', () => {
       render(<Checklist {...defaultProps} checklist={[]} />)
       expect(screen.getByText(/no checklist items/i)).toBeInTheDocument()
+    })
+  })
+
+  describe('Open items by phase', () => {
+    const item = (id: string, category: string, name: string, phase: ChecklistItem['phase']): ChecklistItem => ({
+      id, category, item: name, required: true, phase, priority: 'medium',
+    })
+
+    it('opens on unticked items when none are in the immediate phase, and never says "immediate actions"', () => {
+      const checklist = [
+        item('a', 'Documentation', 'Shipping Bill filing', 'pre-shipment'),
+        item('b', 'Documentation', 'Bill of Lading check', 'pre-shipment'),
+      ]
+      render(<Checklist {...defaultProps} checklist={checklist} />)
+
+      expect(screen.getByText('Shipping Bill filing')).toBeInTheDocument()
+      expect(screen.getByText('Bill of Lading check')).toBeInTheDocument()
+      expect(screen.queryByText(/immediate actions/i)).not.toBeInTheDocument()
+      expect(screen.getByText(/2 open of 2/)).toBeInTheDocument()
+    })
+
+    it('groups by phase in ChecklistPhase order, with category subheadings inside each phase', () => {
+      const checklist = [
+        item('q', 'Reporting', 'Quarterly return', 'quarterly'),
+        item('s', 'Documentation', 'Pre-shipment inspection', 'pre-shipment'),
+        item('i', 'Certifications', 'Register on portal', 'immediate'),
+        item('p', 'Documentation', 'Pre-production sample', 'pre-production'),
+      ]
+      render(<Checklist {...defaultProps} checklist={checklist} />)
+
+      const phaseHeadings = screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)
+      expect(phaseHeadings).toEqual(['Immediate', 'Pre-production', 'Pre-shipment', 'Quarterly'])
+    })
+
+    it('keeps an immediate and a pre-shipment item of the same category in separate phase groups', () => {
+      const checklist = [
+        item('pre', 'Documentation', 'Pre-shipment paperwork', 'pre-shipment'),
+        item('imm', 'Documentation', 'Immediate paperwork', 'immediate'),
+      ]
+      render(<Checklist {...defaultProps} checklist={checklist} />)
+
+      const groups = screen.getAllByTestId('phase-group')
+      expect(groups).toHaveLength(2)
+      expect(within(groups[0]).getByRole('heading', { level: 3 })).toHaveTextContent('Immediate')
+      expect(within(groups[0]).getByText('Documentation')).toBeInTheDocument()
+      expect(within(groups[0]).getByText('Immediate paperwork')).toBeInTheDocument()
+      expect(within(groups[0]).queryByText('Pre-shipment paperwork')).not.toBeInTheDocument()
+      expect(within(groups[1]).getByRole('heading', { level: 3 })).toHaveTextContent('Pre-shipment')
+      expect(within(groups[1]).getByText('Documentation')).toBeInTheDocument()
+      expect(within(groups[1]).getByText('Pre-shipment paperwork')).toBeInTheDocument()
+    })
+
+    it('keeps the generator order of items inside a phase group', () => {
+      const checklist = [
+        item('1', 'Documentation', 'Zeta document', 'immediate'),
+        item('2', 'Certifications', 'Alpha certificate', 'immediate'),
+        item('3', 'Documentation', 'Beta document', 'immediate'),
+      ]
+      render(<Checklist {...defaultProps} checklist={checklist} />)
+
+      const labels = screen.getAllByRole('checkbox').map(c => c.getAttribute('aria-label'))
+      // Category blocks appear in order of first item; items keep their order inside each.
+      expect(labels).toEqual(['Zeta document', 'Beta document', 'Alpha certificate'])
+    })
+
+    it('hides ticked items by default and shows them after choosing All items', () => {
+      const checklist = [
+        item('a', 'Documentation', 'Ticked document', 'immediate'),
+        item('b', 'Documentation', 'Open document', 'pre-shipment'),
+      ]
+      render(<Checklist {...defaultProps} checklist={checklist} checkedItems={{ a: true }} />)
+
+      expect(screen.queryByText('Ticked document')).not.toBeInTheDocument()
+      expect(screen.getByText('Open document')).toBeInTheDocument()
+      expect(screen.getByText(/1 open of 2/)).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'All items' }))
+      expect(screen.getByText('Ticked document')).toBeInTheDocument()
+      expect(screen.getByText('Open document')).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open items' }))
+      expect(screen.queryByText('Ticked document')).not.toBeInTheDocument()
+    })
+
+    it('says all items are done when every item is ticked, and offers All items', () => {
+      const checkedItems = { 'doc-1': true, 'doc-2': true, 'cert-1': true, 'cbam-1': true }
+      render(<Checklist {...defaultProps} checkedItems={checkedItems} />)
+
+      expect(screen.getByText(/all 4 items are done/i)).toBeInTheDocument()
+      expect(screen.queryByText(/immediate actions/i)).not.toBeInTheDocument()
+      expect(screen.queryByText('Commercial Invoice')).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'All items' }))
+      expect(screen.getByText('Commercial Invoice')).toBeInTheDocument()
+    })
+
+    it('shows the empty state, not "0 immediate actions", for an empty checklist', () => {
+      render(<Checklist {...defaultProps} checklist={[]} />)
+
+      expect(screen.getByText(/no checklist items/i)).toBeInTheDocument()
+      expect(screen.queryByText(/immediate actions/i)).not.toBeInTheDocument()
+    })
+
+    it("Mark All in a phase group ticks only that group's items of the category", () => {
+      const onToggleItem = vi.fn()
+      const checklist = [
+        item('imm', 'Documentation', 'Immediate paperwork', 'immediate'),
+        item('pre', 'Documentation', 'Pre-shipment paperwork', 'pre-shipment'),
+      ]
+      render(<Checklist {...defaultProps} checklist={checklist} onToggleItem={onToggleItem} />)
+
+      const first = screen.getAllByTestId('phase-group')[0]
+      fireEvent.click(within(first).getByRole('button', { name: 'Mark All' }))
+
+      expect(onToggleItem).toHaveBeenCalledTimes(1)
+      expect(onToggleItem).toHaveBeenCalledWith('imm')
     })
   })
 })
