@@ -1573,6 +1573,67 @@ NOT VERIFIED LIVE: FIX-09 CBAM CTA. Meridian's Dashboard shows the
   does not render for that account; covered by the 4 CBAM cases in
   Dashboard.test.tsx only. The Plans view (not in the sidebar) was not visited.
 
+## Release A-2 (28 Oct 2026): shared Banner, Settings save state, Checklist open items - COMMITTED, awaiting owner deploy
+Phase 1 plan 01-02 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims).
+No migration, no edge function: frontend only. NOT LIVE: the commits sit on
+recover-untracked-edge-functions, nothing is pushed or deployed; production
+still serves the Release A-1 bundle (index-BAnIHJZW.js) until the owner deploys.
+Needs the owner's approval (HR-3) and deploy (HR-4); checklist at the end.
+FIX-13 (Settings says whether it saved):
+  src/components/Banner.tsx (new) is the Invoices Banner moved out unchanged in
+  look (role alert for errors, status for ok) plus an optional Retry button;
+  exports Banner, BannerMessage and SaveState. Invoices imports it; its local
+  copy is gone.
+  App.tsx: persistProfile and persistSettings now return Promise<boolean>, true
+  only when the write returns a changed row (error, or zero rows from an RLS
+  no-op, is a failure). profileSaveState / settingsSaveState each carry a request
+  sequence number taken at edit time and at Retry, so a slow older result can
+  never overwrite a newer one. retryProfileSave / retrySettingsSave re-send the
+  latest values. The 600 ms profile debounce is unchanged.
+  Settings: company profile shows "Saving...", "Saved", or "Couldn't save your
+  company details." with Retry; product and target markets show the same with
+  "Couldn't save your product and markets."; notification save and Send Test
+  results are on screen (the old toast hook never rendered a toast and is gone):
+  "Notification preferences saved", "Couldn't save notification preferences.",
+  "Test message sent to your WhatsApp.", "Test not sent." and, in sandbox,
+  "Not sent: WhatsApp sending is not switched on yet." (nothing was delivered,
+  so it is shown as a failure). Provider and database detail goes to
+  console.error only; no env var or secret name is rendered.
+FIX-01 (Checklist): opens on Open items (unticked) grouped by phase in
+  ChecklistPhase order (immediate, one-time, pre-production, pre-shipment,
+  per-shipment, annual, quarterly; any other phase under "Other", so no item is
+  dropped), category subheadings inside each phase, items in generator order.
+  "N open of M"; when all are ticked "All M items are done."; Open items / All
+  items toggle. Mark All / Reset All act on that phase group's items of the
+  category. The "immediate actions" text and the immediate-only filter are gone.
+  PDF, copy and AI explain are untouched.
+COMMITS: 32add55 (Banner, Invoices, App profile state, Settings profile state +
+  tests), ce4f281 (settings state, notification results, Checklist + tests).
+TESTS (written first, shown failing, then green): Settings.test.tsx (+12),
+  Checklist.test.tsx (+8; "shows checked state" now selects All items first
+  because ticked items are hidden in the default view), App.save-state.test.tsx
+  (new, 8: saved only after a changed row, RLS no-op, DB error, Retry re-sends
+  the same payload, stale result ignored, for both profile and product/markets).
+  Failing-first: 7 failed of 26 before task 1, 15 failed of 51 before task 2.
+GATES: npx tsc -b clean; npx vitest run 63 files / 1343 tests pass (was 62 /
+  1315); VITE_ALLOW_NO_SUPABASE=true npm run build OK; eslint on the 8 changed
+  files: App.tsx 16 (= baseline), Settings.tsx 0 (baseline 2, the two
+  explicit-any catches are gone), all others 0.
+KNOWN GAPS (not in this release): updateNotificationSettings (api.ts) does not
+  check for a zero-row update, so an RLS no-op there would still say saved;
+  tick persistence on the Checklist is FIX-24 (plans 01-03 done, 01-04 next);
+  the "Saved" banner stays until the next edit; in the Open view a ticked item
+  leaves the list at once (All items shows it).
+OWNER NEXT: 1) review the two commits and approve. 2) Clean `git archive HEAD`
+  export plus .env.local and .vercel, `npx vercel --prod` from it. 3) curl the
+  live index-*.js named on https://www.complianceos.co.in/ and cmp it with the
+  export's dist/assets file (expect identical). 4) Signed in by hand: Settings,
+  edit a company field -> "Saving..." then "Saved"; change product or a market
+  -> "Saved"; Notifications tab, Save -> "Notification preferences saved"; Send
+  Test -> on-screen result. My Checklist -> open items grouped by phase, no
+  "0 immediate actions"; "All items" shows ticked ones. 5) `node
+  scripts/live-state.mjs`. Then mark this section LIVE with the deployment id.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
