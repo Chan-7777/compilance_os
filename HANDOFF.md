@@ -1918,7 +1918,7 @@ NOTE FOR LATER (not fixed here): the Trade Deals tile reads "?" / "AVAILABLE" / 
   current markets" for Meridian. Plans 01-13 / 01-14 touch Trade Deals.
 OWNER NEXT: nothing for this release. Phase 1 plan 01-08 is next.
 
-## Release A-6 (28 Oct 2026): gate before Customs only, gate result stored, needs-action first, phone cards - COMMITTED, awaiting owner deploy
+## Release A-6 (28 Oct 2026): gate before Customs only, gate result stored, needs-action first, phone cards - LIVE
 Phase 1 plan 01-08 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-07,
 FIX-08, FIX-11 (Shipments part) and FIX-23. Frontend only: no migration, no edge function.
 gate_status is written through the existing company_shipments_update RLS policy.
@@ -1958,18 +1958,30 @@ NOT VERIFIED: no App-level test of handleGateResult (the Shipments side is teste
 FLAGGED ASSUMPTIONS (from the plan): "before Customs" has no LEO data until Phase 9, so a shipping
   bill is the Customs signal; a shipment whose status moves back to pending after a shipping bill
   exists stays past Customs. The 640px breakpoint is shared with the tracker stats (01-05/01-06).
-OWNER NEXT (Task 3 of plan 01-08):
-  1. Review and approve; clean `git archive HEAD` export plus .env.local and .vercel;
-     `npx vercel --prod`.
-  2. curl the live index-*.js and `cmp` it with the export's dist/assets file; expect identical.
-  3. Signed in (isolated context): a Meridian shipment that is pending with no shipping bill
-     offers "Run Compliance Check"; run it, refresh, and the list badge shows the same result. A
-     delivered shipment shows "Gate status on file" and no Run button. The list starts with
-     blocked / sanctions-flagged shipments. At 390px width each shipment is a card with nothing
-     cut off.
-  4. Read-only SQL: `select name, status, gate_status from public.shipments order by name;`
-     shows the run's gate_status stored.
-  5. `node scripts/live-state.mjs`.
+DEPLOYED 28 Oct (owner ran `vercel --prod` from %TEMP%cos-a6: a clean `git archive` of
+HEAD 1cf8f0a plus .vercel, no .env.local; export had npm ci, vitest 69 files / 1464 passed).
+www.complianceos.co.in and complianceos.co.in both serve assets/index-B5K-LL41.js
+(1,034.25 kB), byte-identical (cmp) to the reference build in the repo (was
+index-HuTpzQ-m.js). `node scripts/live-state.mjs` run after the deploy (LIVE_STATE.md
+refreshed); "6 stale" functions and 8 uncommitted source files are the owner's earlier
+edge-function edits, not part of this release. Not pushed.
+SIGNED IN CHECK (DevTools browser, Meridian session, hard reload on the new bundle):
+  PASS FIX-07: list order is MTA/UK/2625 (pending, gate blocked, SANCTIONS FLAG) first, then
+    MTA/EU/2624 (preparing, gate pending), then the rest newest date first (2620 in transit,
+    2611, 2607, 2604, 2603, 2602 delivered).
+  PASS FIX-08 past Customs: MTA/EU/2611 (delivered, shipping bill 7720931) expanded shows "Gate
+    status on file: Approved" and "Past Customs: the gate check is not run again."; no Run button.
+  PASS FIX-08 before Customs + stored: MTA/UK/2625 (pending, no shipping bill) offers "Run
+    Compliance Check"; run gave BLOCKED (12 critical checklist items open, 12% complete); no
+    save-failure alert. SQL after the run: 2625 gate_status 'blocked', updated_at moved to
+    2026-10-28 17:13:41 UTC (the write landed through company_shipments_update). Net-zero on
+    data: the stored value was already 'blocked' before the run; only updated_at changed. After
+    reload the badge still reads blocked.
+  PASS FIX-11 / FIX-23: emulated 390x844 mobile viewport, Shipments: each shipment is a card,
+    risk score directly under the name, document scrollWidth 390 = viewport (no sideways
+    scroll), no element in main extends past the right edge.
+  NOT CHECKED LIVE: the failed-save alert with Retry (would need a forced write failure on
+    production); covered by Shipments.test.tsx only.
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration

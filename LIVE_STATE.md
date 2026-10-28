@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 28 Oct 2026, 9:59 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 28 Oct 2026, 10:45 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 28 Oct 2026, 9:55 pm (1h ago) |
-| Deployment | https://compilance-hz9xgjo82-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 28 Oct 2026, 10:39 pm (1h ago) |
+| Deployment | https://compilance-21kn1ozl8-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -63,7 +63,7 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `label-vision` | 218d ago | 34d ago | live |
 | `razorpay-create-link` | 29d ago | 29d ago | live |
 | `razorpay-webhook` | 140d ago | 34d ago | live |
-| `regulatory-alerts` | 225d ago | 34d ago | live |
+| `regulatory-alerts` | 226d ago | 34d ago | live |
 | `sanctions-check` | 140d ago | 30d ago | live |
 | `treds-financing` | 48d ago | 30d ago | live |
 | `whatsapp-alert` | 48d ago | 30d ago | live |
@@ -100,7 +100,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `a6f66b7` - test(01-07): App tests set the Supabase env themselves so they pass without .env.local (1h ago).
+Branch `recover-untracked-edge-functions` at `1cf8f0a` - docs(01-08): HANDOFF Release A-6 committed, awaiting owner deploy (1h ago).
 
 **8 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
