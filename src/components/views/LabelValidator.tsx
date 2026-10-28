@@ -30,6 +30,12 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
     const [scanUnavailable, setScanUnavailable] = useState(false)
     const [linkedShipmentId, setLinkedShipmentId] = useState<string | null>(null)
     const [savedToShipment, setSavedToShipment] = useState(false)
+    // True once an uploaded image has been read by the scanner and its answers applied.
+    const [imageChecked, setImageChecked] = useState(false)
+
+    // Neutral until the user has answered at least one rule or an image was checked.
+    // Decided by the number of answered rule keys, never by the length of any text.
+    const isNeutral = Object.keys(answers).length === 0 && !imageChecked
 
     // Get applicable rules
     const rules = useMemo(
@@ -69,6 +75,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
 
     const handleResetAll = () => {
         setAnswers({})
+        setImageChecked(false)
         setExpandedRules({})
     }
 
@@ -81,12 +88,14 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
     const handleCountryChange = (country: CountryCode) => {
         setActiveCountry(country)
         setAnswers({})
+        setImageChecked(false)
         setExpandedRules({})
     }
 
     const handleProductChange = (product: string) => {
         setActiveProduct(product)
         setAnswers({})
+        setImageChecked(false)
         setExpandedRules({})
     }
 
@@ -131,6 +140,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
             }
 
             setAnswers(result.answers)
+            setImageChecked(true)
 
             // Auto-expand failed rules
             const newExpanded: Record<string, boolean> = { ...expandedRules }
@@ -237,6 +247,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                         {(Object.keys(REGULATORY_DB) as CountryCode[]).map(code => (
                             <button
                                 key={code}
+                                className="tap-44"
                                 onClick={() => handleCountryChange(code)}
                                 style={{
                                     padding: `${spacing.xs} ${spacing.sm}`,
@@ -378,7 +389,23 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                 </div>
             </div>
 
-            {/* Score Card */}
+            {/* Score Card: neutral prompt until a rule is answered or an image is checked */}
+            {isNeutral ? (
+                <div style={{
+                    padding: spacing.lg,
+                    marginBottom: spacing.lg,
+                    backgroundColor: colors.surface,
+                    borderRadius: borderRadius.lg,
+                    border: `1px solid ${colors.border}`,
+                    textAlign: 'center',
+                    color: colors.textMuted,
+                    fontSize: '0.9rem',
+                    lineHeight: 1.5,
+                    overflowWrap: 'anywhere',
+                }}>
+                    Upload a label image or answer the rules below to see a score.
+                </div>
+            ) : (
             <div style={{
                 display: 'flex',
                 gap: spacing.lg,
@@ -456,6 +483,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                     </div>
                 </div>
             </div>
+            )}
 
             {/* Link to Shipment */}
             {shipments && shipments.length > 0 && (
@@ -463,12 +491,15 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                 <div style={{ fontSize: '0.75rem', fontWeight: 600, color: colors.textMuted, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: spacing.sm }}>
                   Link to Shipment
                 </div>
-                <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center' }}>
+                <div style={{ display: 'flex', gap: spacing.sm, alignItems: 'center', flexWrap: 'wrap', minWidth: 0 }}>
                   <select
+                    aria-label="Shipment to link"
                     value={linkedShipmentId ?? ''}
                     onChange={e => { setLinkedShipmentId(e.target.value || null); setSavedToShipment(false) }}
                     style={{
-                      flex: 1,
+                      flex: '1 1 200px',
+                      minWidth: 0,
+                      maxWidth: '100%',
                       padding: `${spacing.xs} ${spacing.sm}`,
                       borderRadius: borderRadius.md,
                       border: `1px solid ${colors.border}`,
@@ -485,10 +516,12 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={!linkedShipmentId || savedToShipment}
+                    className="tap-44"
+                    disabled={!linkedShipmentId || isNeutral || savedToShipment}
                     onClick={() => {
-                      if (!linkedShipmentId) return
-                      // Save label score to localStorage keyed by shipment id
+                      if (!linkedShipmentId || isNeutral) return
+                      // Save label score to this browser's localStorage, keyed by shipment id.
+                      // Nothing is written to the shipment record in the database.
                       const key = `label_validation_${linkedShipmentId}`
                       localStorage.setItem(key, JSON.stringify({
                         score: result.score,
@@ -502,45 +535,59 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                       setSavedToShipment(true)
                     }}
                   >
-                    {savedToShipment ? 'Saved' : 'Save Score'}
+                    {savedToShipment ? 'Saved' : 'Save score in this browser'}
                   </Button>
                 </div>
+                {!savedToShipment && !linkedShipmentId && (
+                  <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
+                    Choose a shipment first
+                  </div>
+                )}
+                {!savedToShipment && linkedShipmentId && isNeutral && (
+                  <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
+                    Answer a rule or check an image first
+                  </div>
+                )}
                 {savedToShipment && (
-                  <div style={{ fontSize: '0.75rem', color: colors.risk.low, marginTop: spacing.xs }}>
-                    Label compliance score saved to shipment record.
+                  <div style={{ fontSize: '0.75rem', color: colors.risk.low, marginTop: spacing.xs, overflowWrap: 'anywhere' }}>
+                    Score saved in this browser only. It is not stored on the shipment record.
                   </div>
                 )}
               </div>
             )}
 
             {/* Action Buttons */}
-            <div style={{ display: 'flex', gap: spacing.sm, marginBottom: spacing.lg }}>
-                <Button variant="secondary" size="sm" onClick={handleMarkAllCompliant}>
+            <div style={{ display: 'flex', gap: spacing.sm, marginBottom: spacing.lg, flexWrap: 'wrap', minWidth: 0 }}>
+                <Button variant="secondary" size="sm" className="tap-44" onClick={handleMarkAllCompliant}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}><polyline points="20 6 9 17 4 12" /></svg>
                     Mark All Compliant
                 </Button>
-                <Button variant="ghost" size="sm" onClick={handleResetAll}>
+                <Button variant="ghost" size="sm" className="tap-44" onClick={handleResetAll}>
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '4px' }}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
                     Reset All
                 </Button>
             </div>
 
-            {/* Progress Bar */}
-            <div style={{
-                height: 6,
-                backgroundColor: colors.border,
-                borderRadius: borderRadius.full,
-                overflow: 'hidden',
-                marginBottom: spacing.xl,
-            }}>
+            {/* Progress Bar (hidden while neutral) */}
+            {isNeutral ? (
+                <div style={{ marginBottom: spacing.xl }} />
+            ) : (
                 <div style={{
-                    height: '100%',
-                    width: `${result.score}%`,
-                    backgroundColor: scoreColor,
-                    transition: 'width 0.4s ease, background-color 0.4s ease',
+                    height: 6,
+                    backgroundColor: colors.border,
                     borderRadius: borderRadius.full,
-                }} />
-            </div>
+                    overflow: 'hidden',
+                    marginBottom: spacing.xl,
+                }}>
+                    <div style={{
+                        height: '100%',
+                        width: `${result.score}%`,
+                        backgroundColor: scoreColor,
+                        transition: 'width 0.4s ease, background-color 0.4s ease',
+                        borderRadius: borderRadius.full,
+                    }} />
+                </div>
+            )}
 
             {/* Rules by Category */}
             {categories.map(category => {
@@ -625,11 +672,12 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                                             </div>
 
                                             {/* Rule Text */}
-                                            <div style={{ flex: 1 }}>
+                                            <div style={{ flex: 1, minWidth: 0 }}>
                                                 <div style={{
                                                     fontSize: '0.875rem',
                                                     color: colors.text,
                                                     fontWeight: 500,
+                                                    overflowWrap: 'anywhere',
                                                 }}>
                                                     {rule.rule}
                                                 </div>
@@ -645,6 +693,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
 
                                             {/* Expand button */}
                                             <button
+                                                className="tap-44"
                                                 onClick={e => { e.stopPropagation(); handleToggleExpand(rule.id) }}
                                                 style={{
                                                     background: 'none',
@@ -676,6 +725,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                                                 fontSize: '0.8rem',
                                                 borderTop: `1px solid ${colors.border}`,
                                                 paddingTop: spacing.sm,
+                                                overflowWrap: 'anywhere',
                                             }}>
                                                 <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
                                                     <div>

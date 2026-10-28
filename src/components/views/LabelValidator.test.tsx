@@ -101,6 +101,12 @@ describe('LabelValidator save wording', () => {
     expect(screen.getByRole('button', { name: 'Save score in this browser' })).toBeInTheDocument()
   })
 
+  it('gives the save and reset buttons the 44px phone tap class', () => {
+    renderView(true)
+    expect(screen.getByRole('button', { name: 'Save score in this browser' })).toHaveClass('tap-44')
+    expect(screen.getByRole('button', { name: /reset all/i })).toHaveClass('tap-44')
+  })
+
   it('with no shipment chosen the save button is disabled, a hint says so, and nothing is written', () => {
     renderView(true)
     answerFirstRule()
