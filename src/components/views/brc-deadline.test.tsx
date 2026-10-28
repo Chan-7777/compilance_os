@@ -106,6 +106,38 @@ describe('BRC/FIRC realisation deadline', () => {
   })
 })
 
+// FIX-12: at a 930px window the table area is only about 594px, so the
+// "Realise by" column must stay narrow. jsdom cannot measure layout; this pins
+// the three things that make it narrow (checked in a real browser at 929, 930
+// and 931px): a small minimum width, the two-date text allowed to wrap at "or",
+// and each date kept whole.
+describe('BRC/FIRC Realise by column is narrow enough for a 930px window', () => {
+  const NBSP = ' '
+
+  it('lets two candidate dates wrap at "or" without splitting a date', async () => {
+    results.shipments = ok([shipment('s1', '2025-12-01', 'shipping_bill')])
+    results.brc_firc_records = ok([record({ shipment_id: 's1', invoice_date: '2025-11-20' })])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    const when = await screen.findByText(/2026 or .*2027/)
+    expect(when).toHaveStyle({ whiteSpace: 'normal' })
+    expect(when.textContent).toMatch(new RegExp(`^\d\d${NBSP}\w{3}${NBSP}\d{4} or \d\d${NBSP}\w{3}${NBSP}\d{4}$`))
+  })
+
+  it('keeps a single date on one line', async () => {
+    results.brc_firc_records = ok([record({ invoice_date: '2026-07-01', ad_confirmed_due_date: '2027-03-31' })])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    const when = await screen.findByText(/31 Mar 2027/)
+    expect(when).toHaveStyle({ whiteSpace: 'nowrap' })
+  })
+
+  it('the Realise by cell asks for no more than 110px', async () => {
+    results.brc_firc_records = ok([record({ invoice_date: '2026-07-01' })])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    const cell = (await screen.findByText(/estimated from invoice date/)).closest('td')!
+    expect(parseInt(cell.style.minWidth, 10)).toBeLessThanOrEqual(110)
+  })
+})
+
 describe('BRC/FIRC status is never typed as overdue', () => {
   it('shows a record saved as "overdue" as Pending; the deadline column carries the warning', async () => {
     results.brc_firc_records = ok([record({ invoice_date: '2025-11-29', status: 'overdue' })])
