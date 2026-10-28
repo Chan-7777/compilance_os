@@ -214,4 +214,89 @@ describe('Dashboard', () => {
       expect(screen.getAllByText(/2 markets/i).length).toBeGreaterThan(0)
     })
   })
+
+  describe('Risk and alerts load states (FIX-04)', () => {
+    it('risk failed: says so with Retry, and does not show a risk level', () => {
+      const onRetryInsights = vi.fn()
+      render(<Dashboard {...defaultProps} riskResults={[]} riskStatus="failed" onRetryInsights={onRetryInsights} />)
+      const banner = screen.getByRole('alert')
+      expect(banner).toHaveTextContent("Couldn't load risk scores.")
+      fireEvent.click(within(banner).getByRole('button', { name: /retry/i }))
+      expect(onRetryInsights).toHaveBeenCalledTimes(1)
+      expect(screen.queryByText('MEDIUM')).toBeNull()
+    })
+
+    it('alerts failed: says so with Retry instead of an empty list', () => {
+      const onRetryInsights = vi.fn()
+      render(<Dashboard {...defaultProps} alerts={[]} alertsStatus="failed" onRetryInsights={onRetryInsights} />)
+      const banner = screen.getByRole('alert')
+      expect(banner).toHaveTextContent("Couldn't load regulatory updates.")
+      fireEvent.click(within(banner).getByRole('button', { name: /retry/i }))
+      expect(onRetryInsights).toHaveBeenCalledTimes(1)
+    })
+
+    it('risk and alerts loading: a dash for the risk figure, no alert rows', () => {
+      render(<Dashboard {...defaultProps} riskStatus="loading" alertsStatus="loading" />)
+      expect(screen.queryByText('MEDIUM')).toBeNull()
+      expect(screen.queryByText(/run risk analysis/i)).toBeNull()
+      const risk = screen.getByText(/compliance risk/i).closest('div')!.parentElement!
+      expect(within(risk).getByText('–')).toBeInTheDocument()
+      expect(screen.queryByText(/CBAM deadline - 30 days remaining/i)).toBeNull()
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+  })
+
+  describe('RoDTEP headline and indicative estimate (FIX-27)', () => {
+    const estimate = { amountInr: 1_125_000, turnoverMidpointInr: 150_000_000, ratePct: 0.75, hsCode: '72081000', hsFromCategory: false }
+    const rodtepTile = () => screen.getByText(/rodtep refund est/i).closest('div')!.parentElement!
+
+    it('unclaimed on shipping bills is the headline; the estimate is a labelled secondary line with its basis', () => {
+      render(<Dashboard {...defaultProps} rodtepUnclaimed={250000} rodtepEstimate={estimate} />)
+      const tile = rodtepTile()
+      expect(within(tile).getByText('₹2.5 L')).toBeInTheDocument()
+      expect(within(tile).getByText(/unclaimed on your shipping bills/i)).toBeInTheDocument()
+      const line = within(tile).getByText(/indicative/i)
+      expect(line).toHaveTextContent('₹15.0 Cr')
+      expect(line).toHaveTextContent('0.75%')
+      expect(line).toHaveTextContent('72081000')
+      expect(line).not.toHaveTextContent(/product category/i)
+      expect(screen.queryByText(/rough estimate from your turnover band/i)).toBeNull()
+    })
+
+    it('no shipping bills: the headline is the import prompt, not a rupee figure; the estimate stays secondary', () => {
+      render(<Dashboard {...defaultProps} rodtepUnclaimed={null} rodtepEstimate={estimate} />)
+      const tile = rodtepTile()
+      expect(within(tile).getByText('Import shipping bills to see what you are owed')).toBeInTheDocument()
+      // The only rupee text is inside the indicative line.
+      const rupeeNodes = within(tile).queryAllByText(/₹/)
+      expect(rupeeNodes).toHaveLength(1)
+      expect(rupeeNodes[0]).toHaveTextContent(/indicative/i)
+    })
+
+    it('says when the HS code came from the product category', () => {
+      render(<Dashboard {...defaultProps} rodtepEstimate={{ ...estimate, hsFromCategory: true }} />)
+      expect(within(rodtepTile()).getByText(/indicative/i)).toHaveTextContent(/HS from your product category/i)
+    })
+
+    it('the estimate is never in the large result styling', () => {
+      render(<Dashboard {...defaultProps} rodtepUnclaimed={null} rodtepEstimate={estimate} />)
+      const line = within(rodtepTile()).getByText(/indicative/i)
+      expect(line.style.fontSize).not.toBe('2.25rem')
+      expect(line.style.color).not.toBe('')
+      expect(line.style.color).not.toMatch(/22c55e|16a34a|rgb\(22, 163, 74\)|rgb\(34, 197, 94\)/i)
+    })
+
+    it('HS code not in the schedule: shows the note and no estimate figure', () => {
+      render(<Dashboard {...defaultProps} rodtepUnclaimed={null} rodtepEstimate={null} rodtepEstimateNote="No RoDTEP rate on file for HS 99999999." />)
+      const tile = rodtepTile()
+      expect(within(tile).getByText(/No RoDTEP rate on file for HS 99999999/)).toBeInTheDocument()
+      expect(within(tile).queryByText(/indicative/i)).toBeNull()
+      expect(within(tile).queryAllByText(/₹/)).toHaveLength(0)
+    })
+
+    it('no estimate and no note: no estimate line at all', () => {
+      render(<Dashboard {...defaultProps} rodtepUnclaimed={null} rodtepEstimate={null} />)
+      expect(within(rodtepTile()).queryByText(/indicative/i)).toBeNull()
+    })
+  })
 })
