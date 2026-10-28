@@ -1530,9 +1530,16 @@ has no automated test (App harness has no signed-in, onboarded user).
 Also confirmed 8 Oct (DGFT PDF): RoDTEP continues to 31 Dec 2026, Notification
 41/2026-27.
 
-## Release A-1 (28 Oct 2026): header titles, dead top-bar controls, CBAM link - COMMITTED, awaiting owner deploy
+## Release A-1 (28 Oct 2026): header titles, dead top-bar controls, CBAM link - LIVE (28 Oct 2026)
 Phase 1 plan 01-01 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims).
 No migration, no edge function: frontend only.
+FRONTEND LIVE 28 Oct (owner approved): HEAD ff02fd0 via `vercel --prod` from a
+CLEAN `git archive HEAD` export (+ .env.local, .vercel), deployment
+compilance-4wd14e5ek-chandans-projects-8e0b4ca0.vercel.app. Export: npm ci,
+full vitest 62 files / 1315 tests passing, build clean. www and apex both serve
+index-BAnIHJZW.js (1,022,568 bytes), byte-identical (cmp) to the export's build
+(was index-RgY7hSRS.js). Not pushed. live-state.mjs not run yet (owner runs
+`node scripts/live-state.mjs` to refresh LIVE_STATE.md).
 FIX-05: TopBar TITLES is Record<ViewType, string>; the 7 missing titles added
   (EU Compliance, RoDTEP Recovery, IGST Refunds, BRC / FIRC, AA & EPCG,
   Contract Review, Plans). One h1 per page: the BRC, IGST and AA & EPCG
@@ -1549,11 +1556,22 @@ TESTS (written first, shown failing, then green): src/components/TopBar.test.tsx
   (new, 39), src/components/views/Dashboard.test.tsx (4 CBAM cases added),
   src/components/views/tracker-writes.test.tsx (6 heading cases added).
 GATES: npx tsc -b clean; npx vitest run 61 files / 1309 tests pass;
-  VITE_ALLOW_NO_SUPABASE=true npm run build OK (bundle index-BAnIHJZW.js is a
-  LOCAL build name, not the live one); eslint on the 9 changed files: App.tsx 16,
+  VITE_ALLOW_NO_SUPABASE=true npm run build OK (same index-BAnIHJZW.js the clean
+  export built and the live site serves); eslint on the 9 changed files: App.tsx 16,
   BRCFIRCTracker 1, IGSTTracker 1, LicenseTracker 1, all others 0 (= baseline).
-NOT VERIFIED: signed-in, live bundle (owner deploys and checks; see plan 01-01
-  task 3).
+VERIFIED signed in on production 28 Oct (owner signed in by hand; assistant read
+  the pages via Chrome DevTools): all 18 sidebar views show exactly one h1 with a
+  human title (Dashboard "Compliance Dashboard", My Checklist "My Compliance
+  Checklist", Risk Score "Compliance Risk Analysis", Trade Deals "Trade Deals &
+  Savings", Masters "Buyers, Products, Banks & Signatories", and so on); BRC,
+  IGST and AA & EPCG tracker headings render as h2. The only control outside
+  sidebar and main is the "Account menu" button; no search box, Add new,
+  Filters or Notifications. Avatar menu shows the email and one Sign out item;
+  Escape closes it. Sign out NOT clicked. No console errors or warnings.
+NOT VERIFIED LIVE: FIX-09 CBAM CTA. Meridian's Dashboard shows the
+  higher-precedence "ACTION NEEDED" alert banner, so "Set up CBAM compliance"
+  does not render for that account; covered by the 4 CBAM cases in
+  Dashboard.test.tsx only. The Plans view (not in the sidebar) was not visited.
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
