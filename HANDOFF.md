@@ -1857,7 +1857,7 @@ NOT VERIFIED: the failure path of AA / EPCG Retry live (unit-tested only); the s
   guard in the IGST / BRC loaders (no dedicated test).
 OWNER NEXT: nothing for this release. Phase 1 plan 01-07 is next.
 
-## Release A-5 (28 Oct 2026): Dashboard honest while loading; RoDTEP estimate labelled - COMMITTED, awaiting owner deploy
+## Release A-5 (28 Oct 2026): Dashboard honest while loading; RoDTEP estimate labelled - LIVE (28 Oct 2026)
 Phase 1 plan 01-07 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-04 (Dashboard
 part) and FIX-27. Frontend only: no migration, no edge function.
 CODE COMMITTED (not pushed, not deployed):
@@ -1891,12 +1891,32 @@ TEST NOTE: App.test.tsx now has a profile-aware auth mock (authState) so the thr
   user_settings loaded; one new test pins that the default product is not shown before.
 NOT VERIFIED: a real failed shipments / risk / alerts fetch on the live site (unit-tested
   only); the App-level shipments error path (no dedicated App test, Dashboard side is tested).
-OWNER NEXT: review, then deploy (clean `git archive HEAD` export plus .env.local and .vercel,
-  `npx vercel --prod`); curl the live index-*.js and `cmp` it with the export's dist/assets
-  file; signed in with the network throttled (Slow 4G) reload the Dashboard: no "No shipments
-  yet", Rs 0 or EU / UAE / steel flash before the real values; the RoDTEP tile shows the
-  unclaimed figure (Meridian has shipping bills) and a small "Indicative" line below it;
-  then `node scripts/live-state.mjs`.
+DEVIATION BEFORE DEPLOY: a6f66b7 (test only). The three new App.test.tsx tests had passed
+  only because the repo has .env.local; in the clean export (no .env.local) they failed 3 of
+  1430. App.test.tsx now stubs VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY itself (vi.hoisted +
+  vi.stubEnv). Export after the fix: vitest 68 files / 1430 passed; App.test.tsx ESLint 3
+  (baseline 3). No source file changed.
+DEPLOYED 28 Oct (owner ran `vercel --prod` from %TEMP%\cos-a5: a clean `git archive` of
+HEAD a6f66b7 plus .vercel, no .env.local; export had npm ci, vitest 68 files / 1430 passed).
+www.complianceos.co.in and complianceos.co.in both serve assets/index-HuTpzQ-m.js
+(1,031.34 kB), byte-identical (cmp) to the reference build in the repo (was
+index-D87d2N4n.js). `node scripts/live-state.mjs` run after the deploy (LIVE_STATE.md
+refreshed). It reports functions "6 stale" and 8 uncommitted source files: those are the
+owner's earlier uncommitted edge-function edits, not part of this release. Not pushed.
+SIGNED IN CHECK (DevTools browser, Meridian session, network throttled to Slow 4G, hard
+reload, a MutationObserver recorded every text that appeared from page start):
+  PASS FIX-04 (Dashboard) and FIX-27: "No shipments yet", "Rs 0", "2 markets" (the in-code
+  EU + UAE default) and "Rough estimate" never appeared during load. "Steel & Iron Products
+  · 3 markets" first appeared at about 4.9 s, from the saved settings (3 markets, not the
+  2-market default). RoDTEP tile: headline "Rs 1.6 L" captioned "Unclaimed on your shipping
+  bills"; below it a small grey line (rgb(100,116,139), 11.52px): "Indicative: Rs 56.3 L if
+  your whole turnover band midpoint (Rs 62.5 Cr) were exports at 0.9% RoDTEP for HS
+  73043111". No role=alert banner (every load succeeded).
+NOT VERIFIED: the failed-load paths (shipments, risk, alerts, Retry) on the live site;
+  unit-tested only. The App-level shipments error path has no dedicated App test.
+NOTE FOR LATER (not fixed here): the Trade Deals tile reads "?" / "AVAILABLE" / "No FTAs for
+  current markets" for Meridian. Plans 01-13 / 01-14 touch Trade Deals.
+OWNER NEXT: nothing for this release. Phase 1 plan 01-08 is next.
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration

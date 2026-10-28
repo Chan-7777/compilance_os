@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 28 Oct 2026, 9:12 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 28 Oct 2026, 9:59 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 28 Oct 2026, 9:08 pm (1h ago) |
-| Deployment | https://compilance-7vlfge7q3-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 28 Oct 2026, 9:55 pm (1h ago) |
+| Deployment | https://compilance-hz9xgjo82-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -51,15 +51,15 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | Function | Code last changed | Last recorded deploy | Status |
 |---|---|---|---|
 | `climatiq-emissions` | 42d ago | 34d ago | live |
-| `compliance-ai` | 21d ago | 27d ago | STALE - local code is newer |
-| `contract-review` | 21d ago | 34d ago | STALE - local code is newer |
+| `compliance-ai` | 22d ago | 27d ago | STALE - local code is newer |
+| `contract-review` | 22d ago | 34d ago | STALE - local code is newer |
 | `customs-filing` | 48d ago | 30d ago | live |
-| `document-ocr` | 21d ago | 34d ago | STALE - local code is newer |
-| `document-review` | 21d ago | 34d ago | STALE - local code is newer |
+| `document-ocr` | 22d ago | 34d ago | STALE - local code is newer |
+| `document-review` | 22d ago | 34d ago | STALE - local code is newer |
 | `fetch-regulatory-feeds` | 225d ago | 34d ago | live |
-| `hs-checklist` | 21d ago | 34d ago | STALE - local code is newer |
+| `hs-checklist` | 22d ago | 34d ago | STALE - local code is newer |
 | `hs-lookup` | 224d ago | 34d ago | live |
-| `hs-mismatch-check` | 21d ago | 34d ago | STALE - local code is newer |
+| `hs-mismatch-check` | 22d ago | 34d ago | STALE - local code is newer |
 | `label-vision` | 218d ago | 34d ago | live |
 | `razorpay-create-link` | 29d ago | 29d ago | live |
 | `razorpay-webhook` | 140d ago | 34d ago | live |
@@ -100,7 +100,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `31628a5` - docs(01-06): HANDOFF Release A-4b deployed, FIX-12 failed at 930px, fix committed, awaiting redeploy (1h ago).
+Branch `recover-untracked-edge-functions` at `a6f66b7` - test(01-07): App tests set the Supabase env themselves so they pass without .env.local (1h ago).
 
 **8 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
