@@ -478,7 +478,7 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
                     <td style={{ padding: '10px 12px', color: colors.text, fontWeight: fontWeight.medium }}>{r.invoice_no || r.document_no || '—'}</td>
                     <td style={{ padding: '10px 12px', color: colors.textMuted, whiteSpace: 'nowrap' }}>{fmtDate(r.invoice_date)}</td>
                     <td style={{ padding: '10px 12px', color: colors.text, whiteSpace: 'nowrap' }}>{fmtCurrency(r.invoice_amount, r.invoice_currency)}</td>
-                    <td style={{ padding: '10px 12px', minWidth: '170px' }}><RealiseBy {...deadlines.get(r.id)!} /></td>
+                    <td style={{ padding: '10px 12px', minWidth: '110px' }}><RealiseBy {...deadlines.get(r.id)!} /></td>
                     <td style={{ padding: '10px 12px', color: colors.textMuted }}>
                       {!r.bank_name && !r.ad_code && '—'}
                       {r.bank_name && <div>{r.bank_name}</div>}
@@ -519,13 +519,18 @@ function RealiseBy({ due, state }: { due: RealisationDue | null; state: Realisat
   const chip = (text: string, style: React.CSSProperties) => (
     <span style={{ ...style, display: 'inline-block', marginTop: '4px', padding: '2px 8px', borderRadius: borderRadius.full, fontSize: fontSize.xs, fontWeight: fontWeight.semibold, whiteSpace: 'normal' }}>{text}</span>
   )
-  const when = due.needsAdConfirmation && due.dueSource === 'computed' && due.alternateDue
-    ? `${fmtDate(due.alternateDue)} or ${fmtDate(due.computedDue)}`
+  // Two candidate dates ("A or B") may wrap onto two lines at "or" so the column
+  // can be narrow; each date keeps its own spaces non-breaking so it never
+  // splits mid-date. One date stays on one line.
+  const twoDates = due.needsAdConfirmation && due.dueSource === 'computed' && due.alternateDue
+  const noBreak = (d: string) => d.replace(/ /g, '\xa0')
+  const when = twoDates
+    ? `${noBreak(fmtDate(due.alternateDue))} or ${noBreak(fmtDate(due.computedDue))}`
     : fmtDate(due.dueDate)
   const days = state.daysToDue ?? 0
   return (
     <div>
-      <div style={{ color: colors.text, whiteSpace: 'nowrap' }}>{when}</div>
+      <div style={{ color: colors.text, whiteSpace: twoDates ? 'normal' : 'nowrap' }}>{when}</div>
       <div style={sub}>{[BASIS_SOURCE_LABEL[due.basisSource], DUE_SOURCE_NOTE[due.dueSource]].filter(Boolean).join(' · ')}</div>
       {state.status === 'confirm_with_ad' && chip('Confirm with your AD bank', STATUS_STYLE.partial)}
       {state.status === 'on_track' && days <= 30 && chip(days === 0 ? 'Due today' : `${days} day${days === 1 ? '' : 's'} left`, STATUS_STYLE.partial)}
