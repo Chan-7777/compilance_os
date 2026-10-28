@@ -73,6 +73,7 @@ export function RiskAnalysis({ selectedProduct, riskResults, companyProfile, hsC
 
   const containerStyle: React.CSSProperties = {
     padding: spacing.lg,
+    minWidth: 0,
   }
 
   const headerStyle: React.CSSProperties = {
@@ -323,7 +324,7 @@ export function RiskAnalysis({ selectedProduct, riskResults, companyProfile, hsC
       </div>
 
       {showCbamSection && (
-        <section style={{ marginTop: spacing.xl }} aria-labelledby="cbam-heading">
+        <section style={{ marginTop: spacing.xl, minWidth: 0 }} aria-labelledby="cbam-heading">
           <h2 id="cbam-heading" style={{ ...titleStyle, fontSize: '1.375rem' }}>CBAM</h2>
           <p style={subtitleStyle}>
             Carbon border rules for your {productLabel.toLowerCase()} exports. The EU charges from 2026, and the UK from January 2027.
@@ -336,6 +337,9 @@ export function RiskAnalysis({ selectedProduct, riskResults, companyProfile, hsC
               backgroundColor: colors.surface,
               borderRadius: borderRadius.lg,
               border: `1px solid ${colors.border}`,
+              minWidth: 0,
+              maxWidth: '100%',
+              boxSizing: 'border-box',
             }}>
               <h3 style={{ margin: 0, fontSize: '1.25rem', color: colors.text }}>Embedded emissions estimate</h3>
               <p style={{ margin: `${spacing.xs} 0 ${spacing.md} 0`, color: colors.textMuted, fontSize: '0.875rem' }}>
@@ -359,7 +363,7 @@ export function RiskAnalysis({ selectedProduct, riskResults, companyProfile, hsC
                   }}
                 />
                 <span style={{ fontSize: '0.8125rem', color: colors.textMuted }}>kg</span>
-                <Button variant="primary" size="sm" onClick={handleEstimateEmissions} disabled={isEstimating}>
+                <Button variant="primary" size="sm" className="tap-44" onClick={handleEstimateEmissions} disabled={isEstimating}>
                   {isEstimating ? 'Calculating…' : 'Estimate emissions'}
                 </Button>
               </div>

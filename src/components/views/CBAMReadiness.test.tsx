@@ -41,7 +41,7 @@ describe('CBAMReadiness phone layout', () => {
     expect(table).not.toBeNull()
     const wrap = table.parentElement as HTMLElement
     expect(wrap).toHaveClass('table-wrap')
-    expect((wrap.parentElement as HTMLElement).style.minWidth).toBe('0px')
+    expect(parseFloat((wrap.parentElement as HTMLElement).style.minWidth)).toBe(0)
   })
 
   it('gives the declaration and request buttons the 44px phone tap class', async () => {

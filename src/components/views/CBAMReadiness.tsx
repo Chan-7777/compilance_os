@@ -125,7 +125,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
     }
   }
 
-  const sectionStyle: React.CSSProperties = { marginTop: spacing.xl, padding: spacing.xl, backgroundColor: colors.surface, borderRadius: borderRadius.lg, border: `1px solid ${colors.border}` }
+  const sectionStyle: React.CSSProperties = { marginTop: spacing.xl, padding: spacing.xl, backgroundColor: colors.surface, borderRadius: borderRadius.lg, border: `1px solid ${colors.border}`, minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }
   const inputStyle: React.CSSProperties = { padding: spacing.sm, border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, fontSize: '0.875rem', outline: 'none', width: '100%', boxSizing: 'border-box' }
   const kpi = (label: string, value: string | number, color: string) => (
     <div style={{ padding: spacing.sm, backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}`, minWidth: 120 }}>
@@ -139,18 +139,18 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
       {/* ── Which of my SKUs are actually in CBAM scope? ── */}
       <div style={sectionStyle}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md, gap: spacing.md, flexWrap: 'wrap' }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '1.25rem', color: colors.text }}>Which shipments need a CBAM declaration</h3>
+          <div style={{ minWidth: 0 }}>
+            <h3 style={{ margin: 0, fontSize: '1.25rem', color: colors.text, overflowWrap: 'anywhere' }}>Which shipments need a CBAM declaration</h3>
             <p style={{ margin: `${spacing.xs} 0 0 0`, color: colors.textMuted, fontSize: '0.875rem' }}>
               Every HS code on file checked against Annex I of Regulation (EU) 2023/956. Only EU-bound goods in these headings need a declaration.
             </p>
           </div>
           {inQuarter.length > 0 && (
-            <div style={{ display: 'flex', gap: spacing.xs, alignItems: 'center' }}>
+            <div style={{ display: 'flex', gap: spacing.xs, alignItems: 'center', flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
               <select value={quarter} onChange={e => setQuarter(e.target.value)} style={{ ...inputStyle, width: 'auto', padding: '8px 10px' }}>
                 {quarters.map(q => <option key={q} value={q}>{q}</option>)}
               </select>
-              <Button variant="primary" onClick={handleDeclaration} disabled={generating}>
+              <Button variant="primary" className="tap-44" onClick={handleDeclaration} disabled={generating}>
                 {generating ? 'Calculating emissions…' : `Generate ${quarter} declaration · ${inQuarter.length} consignment${inQuarter.length === 1 ? '' : 's'}`}
               </Button>
             </div>
@@ -179,7 +179,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
                 None of your EU-bound HS codes fall under CBAM Annex I. No declaration required today. We'll flag it if the scope expands to your products.
               </div>
             ) : (
-              <div style={{ overflowX: 'auto' }}>
+              <div className="table-wrap" style={{ minWidth: 0 }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
                   <thead>
                     <tr style={{ color: colors.textMuted, textAlign: 'left' }}>
@@ -194,7 +194,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
                           <td style={{ padding: '6px 8px', fontFamily: "'JetBrains Mono', monospace" }}>{hs}</td>
                           <td style={{ padding: '6px 8px' }}><Badge variant="warning">{ships[0].sector}</Badge></td>
                           <td style={{ padding: '6px 8px' }}>{ships.length}</td>
-                          <td style={{ padding: '6px 8px', color: colors.textMuted }}>{ships[0].date}{ships[0].shipping_bill_no ? ` · SB ${ships[0].shipping_bill_no}` : ''}</td>
+                          <td style={{ padding: '6px 8px', color: colors.textMuted, overflowWrap: 'anywhere' }}>{ships[0].date}{ships[0].shipping_bill_no ? ` · SB ${ships[0].shipping_bill_no}` : ''}</td>
                         </tr>
                       )
                     })}
@@ -216,8 +216,8 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
 
       {/* ── Supplier data collection (existing) ── */}
       <div style={sectionStyle}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md }}>
-          <div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md, gap: spacing.md, flexWrap: 'wrap', minWidth: 0 }}>
+          <div style={{ minWidth: 0 }}>
             <h3 style={{ margin: 0, fontSize: '1.25rem', color: colors.text, display: 'flex', alignItems: 'center', gap: spacing.xs }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent, flexShrink: 0 }}><circle cx="12" cy="12" r="10" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /><path d="M2 12h20" /></svg>
               <span>Supplier emissions data</span>
@@ -241,7 +241,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
               <input style={inputStyle} value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="+91 98765 43210" />
             </div>
             <div style={{ alignSelf: 'flex-end' }}>
-              <Button variant="primary" onClick={handleSendRequest} disabled={isSending || !vendorName || !phoneNumber}>
+              <Button variant="primary" className="tap-44" onClick={handleSendRequest} disabled={isSending || !vendorName || !phoneNumber}>
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
                   <span>{isSending ? 'Generating...' : 'Preview Request'}</span>

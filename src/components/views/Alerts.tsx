@@ -172,6 +172,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
 
   const containerStyle: React.CSSProperties = {
     padding: spacing.lg,
+    minWidth: 0,
   }
 
   const headerStyle: React.CSSProperties = {
@@ -198,6 +199,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
     display: 'flex',
     gap: spacing.lg,
     marginBottom: spacing.lg,
+    flexWrap: 'wrap',
   }
 
   const countItemStyle: React.CSSProperties = {
@@ -214,6 +216,9 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
     backgroundColor: colors.surface,
     borderRadius: borderRadius.lg,
     width: 'fit-content',
+    maxWidth: '100%',
+    flexWrap: 'wrap',
+    boxSizing: 'border-box',
   }
 
   const alertListStyle: React.CSSProperties = {
@@ -230,6 +235,9 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
     backgroundColor: colors.white,
     border: `1px solid ${colors.border}`,
     borderRadius: borderRadius.lg,
+    minWidth: 0,
+    maxWidth: '100%',
+    boxSizing: 'border-box',
   }
 
   const alertIconStyle: React.CSSProperties = {
@@ -238,6 +246,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
 
   const alertContentStyle: React.CSSProperties = {
     flex: 1,
+    minWidth: 0,
   }
 
   const alertHeaderStyle: React.CSSProperties = {
@@ -245,6 +254,8 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
     alignItems: 'center',
     gap: spacing.sm,
     marginBottom: spacing.xs,
+    flexWrap: 'wrap',
+    minWidth: 0,
   }
 
   const alertTypeStyle: React.CSSProperties = {
@@ -257,6 +268,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
     fontSize: '0.875rem',
     color: colors.text,
     marginBottom: spacing.xs,
+    overflowWrap: 'anywhere',
   }
 
   const emptyStyle: React.CSSProperties = {
@@ -327,7 +339,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
         }}
         aria-expanded={isExpanded}
       >
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: spacing.md, width: '100%' }}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: spacing.md, width: '100%', minWidth: 0 }}>
           <span style={alertIconStyle}>{alert.flag}</span>
           <div style={alertContentStyle}>
             <div style={alertHeaderStyle}>
@@ -347,6 +359,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
               fontWeight: 500,
               marginBottom: spacing.xs,
               lineHeight: 1.4,
+              overflowWrap: 'anywhere',
             }}>
               {getImpactText(alert.severity)}
             </div>
@@ -355,6 +368,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
           {/* Dismiss button */}
           {!isDismissed && (
             <button
+              className="tap-44"
               onClick={e => dismissAlert(alert.id, e)}
               title="Dismiss alert"
               style={{
@@ -413,6 +427,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
             {notifSettings?.whatsapp_number && (
               <div style={{ marginTop: spacing.sm }}>
                 <button
+                  className="tap-44"
                   onClick={e => { e.stopPropagation(); handleSendToWhatsApp(alert) }}
                   disabled={waSending.has(alert.id) || waSent.has(alert.id)}
                   style={{
@@ -456,6 +471,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
           <Button
             variant="ghost"
             size="sm"
+            className="tap-44"
             onClick={markAllRead}
             title="Dismiss all visible alerts"
           >
@@ -510,6 +526,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
               key={option.id}
               variant={activeFilter === option.id ? 'primary' : 'ghost'}
               size="sm"
+              className="tap-44"
               onClick={() => onFilterChange(option.id)}
             >
               {option.label}
@@ -555,6 +572,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
               <Button
                 variant="ghost"
                 size="sm"
+                className="tap-44"
                 onClick={() => setVisibleCount(c => c + PAGE_SIZE)}
               >
                 Load more
@@ -565,11 +583,12 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
           {/* Dismissed alerts section */}
           {dismissedCount > 0 && (
             <div style={{ marginTop: spacing.xl }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.8rem', color: colors.textMuted }}>
                   {dismissedCount} dismissed
                 </span>
                 <button
+                  className="tap-44"
                   onClick={() => setShowDismissed(v => !v)}
                   style={{
                     background: 'none',
@@ -585,6 +604,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
                 </button>
                 {showDismissed && (
                   <button
+                    className="tap-44"
                     onClick={() => setDismissedIds([])}
                     style={{
                       background: 'none',

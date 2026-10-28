@@ -155,12 +155,12 @@ describe('Alerts', () => {
       const cards = screen.getAllByTestId('alert-card')
       expect(cards).toHaveLength(3)
       cards.forEach(card => {
-        expect(card.style.minWidth).toBe('0px')
+        expect(parseFloat(card.style.minWidth)).toBe(0)
         // header row = the row holding the country name and the severity badge
         const nameEl = within(card).getAllByText(/european union|united kingdom/i)[0]
         const headerRow = nameEl.parentElement as HTMLElement
         expect(headerRow.style.flexWrap).toBe('wrap')
-        expect(headerRow.style.minWidth).toBe('0px')
+        expect(parseFloat(headerRow.style.minWidth)).toBe(0)
       })
     })
 
@@ -168,7 +168,7 @@ describe('Alerts', () => {
       render(<Alerts {...defaultProps} />)
       const card = screen.getAllByTestId('alert-card')[0]
       const message = within(card).getByText(/CBAM financial adjustments/i)
-      expect((message.parentElement as HTMLElement).style.minWidth).toBe('0px')
+      expect(parseFloat((message.parentElement as HTMLElement).style.minWidth)).toBe(0)
     })
 
     it('marks the card, toolbar and dismiss buttons as 44px tap targets', () => {
