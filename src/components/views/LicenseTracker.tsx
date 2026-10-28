@@ -375,7 +375,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
 
           {/* AA Add button */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: spacing.md }}>
-            <button onClick={() => { setShowAAForm(true); setAAEditId(null); setAAForm(BLANK_AA); setAAError(null) }}
+            <button className="tap-44" onClick={() => { setShowAAForm(true); setAAEditId(null); setAAForm(BLANK_AA); setAAError(null) }}
               style={{ backgroundColor: colors.accent, color: colors.white, border: 'none', borderRadius: borderRadius.md, padding: '9px 16px', fontSize: fontSize.sm, fontWeight: fontWeight.semibold, cursor: 'pointer', transition: `background ${transition.fast}` }}
               onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.accentHover }}
               onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.accent }}>
@@ -504,7 +504,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
 
           {/* EPCG Add button */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: spacing.md }}>
-            <button onClick={() => { setShowEPCGForm(true); setEPCGEditId(null); setEPCGForm(BLANK_EPCG); setEPCGError(null) }}
+            <button className="tap-44" onClick={() => { setShowEPCGForm(true); setEPCGEditId(null); setEPCGForm(BLANK_EPCG); setEPCGError(null) }}
               style={{ backgroundColor: colors.accent, color: colors.white, border: 'none', borderRadius: borderRadius.md, padding: '9px 16px', fontSize: fontSize.sm, fontWeight: fontWeight.semibold, cursor: 'pointer', transition: `background ${transition.fast}` }}
               onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.accentHover }}
               onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.accent }}>

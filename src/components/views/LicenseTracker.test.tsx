@@ -186,6 +186,7 @@ describe('LicenseTracker phone layout classes', () => {
     await screen.findByText('AA-NEW')
     expect(screen.getByText('Active Licenses').parentElement!.parentElement).toHaveClass('stats-4')
     expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('tap-44')
+    expect(screen.getByRole('button', { name: '+ Add AA License' })).toHaveClass('tap-44')
     expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('tap-44')
   })
 
@@ -196,6 +197,7 @@ describe('LicenseTracker phone layout classes', () => {
     await screen.findByText('EPCG-1')
     expect(screen.getByText('Total Duty Saved').parentElement!.parentElement).toHaveClass('stats-4')
     expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('tap-44')
+    expect(screen.getByRole('button', { name: '+ Add EPCG License' })).toHaveClass('tap-44')
     expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('tap-44')
   })
 })

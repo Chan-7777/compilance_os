@@ -96,8 +96,9 @@ html { scroll-behavior: smooth; }
 .stats-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
 @media (max-width: 640px) {
   .stats-4 { grid-template-columns: repeat(2, 1fr); }
-  /* Small text buttons (Edit, Delete) get a 44px tap target on phones. */
-  .tap-44 { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  /* Small buttons (Edit, Delete, Button component) get a 44px tap target on phones. !important is
+     needed because Button sets an inline min-height that would otherwise win. */
+  .tap-44 { min-height: 44px !important; min-width: 44px !important; display: inline-flex; align-items: center; justify-content: center; }
 }
 
 /* Make tables scroll horizontally on small screens */
