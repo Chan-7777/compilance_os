@@ -6,17 +6,19 @@ import { useState, useEffect } from 'react'
 import { useMobile } from '@/hooks/useMobile'
 import { Badge } from '@/components/Badge'
 import { Button } from '@/components/Button'
-import { useToast } from '@/hooks/useToast'
+import { Banner } from '@/components/Banner'
+import type { BannerMessage } from '@/components/Banner'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { PRODUCT_CATEGORIES } from '@/data/products'
 import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
 import { runGateCheck, generateCoOApplicationSheet, generateDealPack, classifyProductHSCode, calculateLandedCost, generateCustomsPayload, processInvoiceOCR, submitTReDSFinancing, checkHSMismatch } from '@/lib/api'
 import type { HSMismatchResult } from '@/lib/api'
-import type { Shipment, CountryCode, GateCheckResult, LandedCostResult, CompanyProfile } from '@/types'
+import type { Shipment, CountryCode, GateCheckResult, GateStatus, LandedCostResult, CompanyProfile } from '@/types'
 import { GateStamp } from '@/components/GateStamp'
 import { buildLCTemplateHtml } from '@/lib/lc-template'
 import { formatMoney } from '@/lib/money'
+import { isBeforeCustoms } from '@/lib/shipment-stage'
 
 export interface ShipmentsProps {
   shipments: Shipment[]
@@ -26,6 +28,8 @@ export interface ShipmentsProps {
   checkedItems: Record<string, boolean>
   onAddShipment: (shipment: Omit<Shipment, 'id' | 'status' | 'riskScore'>) => void
   onSelectShipment: (id: string) => void
+  /** Stores a gate result on the shipment. Resolves false when it could not be saved. */
+  onGateResult?: (id: string, status: GateStatus) => Promise<boolean>
 }
 
 export function Shipments({
@@ -36,6 +40,7 @@ export function Shipments({
   checkedItems,
   onAddShipment,
   onSelectShipment,
+  onGateResult,
 }: ShipmentsProps) {
   const isMobile = useMobile()
   const [showForm, setShowForm] = useState(false)
@@ -59,6 +64,10 @@ export function Shipments({
     shipmentValue: '',
     buyerName: '',
   })
+  // Every result the user must not miss is shown here, in the page. (The toast hook
+  // this screen used before never rendered anywhere.)
+  const [message, setMessage] = useState<BannerMessage | null>(null)
+  const [messageRetry, setMessageRetry] = useState<(() => void) | null>(null)
   const [gateResults, setGateResults] = useState<Record<string, GateCheckResult>>({})
   const [gateLoading, setGateLoading] = useState<Record<string, boolean>>({})
   const [isClassifying, setIsClassifying] = useState(false)
@@ -282,7 +291,12 @@ export function Shipments({
 
   const isFormValid = formData.name && formData.product && formData.country && formData.date
 
-  const { success: toastSuccess, error: toastError } = useToast()
+  const showOk = (text: string) => { setMessage({ kind: 'ok', text }); setMessageRetry(null) }
+  const showError = (text: string, onRetry?: () => void) => {
+    setMessage({ kind: 'error', text })
+    setMessageRetry(onRetry ? () => onRetry : null)
+  }
+  const clearMessage = () => { setMessage(null); setMessageRetry(null) }
 
   const handleDropOCR = async (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault()
@@ -293,10 +307,11 @@ export function Shipments({
     const file = e.dataTransfer.files?.[0]
     if (!file) return
     if (file.type !== 'application/pdf' && !file.type.startsWith('image/')) {
-      toastError('Please upload a PDF or Image file.')
+      showError('Please upload a PDF or Image file.')
       return
     }
 
+    clearMessage()
     setIsProcessingOCR(true)
 
     try {
@@ -321,13 +336,16 @@ export function Shipments({
           shipmentValue: response.data.value.toString(),
           hsCode: response.data.hsCode,
         }))
-        toastSuccess('OCR Extraction Complete: Form auto-populated!')
+        const done = 'OCR Extraction Complete: Form auto-populated!'
         if (response.warnings && response.warnings.length > 0) {
-          response.warnings.forEach((w: string) => toastError(`OCR Warning: ${w}`))
+          showError([done, ...response.warnings.map((w: string) => `OCR Warning: ${w}`)].join('\n'))
+        } else {
+          showOk(done)
         }
       }
     } catch (err: any) {
-      toastError(`OCR Failed: ${err.message}`)
+      console.error('OCR failed', err)
+      showError('OCR failed. Please try again or fill the form by hand.')
     } finally {
       setIsProcessingOCR(false)
     }
@@ -362,6 +380,7 @@ export function Shipments({
 
   const handleCheckHSMismatch = async (shipment: Shipment) => {
     if (!shipment.hsCode || !shipment.product) return
+    clearMessage()
     setHsMismatchLoading(prev => ({ ...prev, [shipment.id]: true }))
     try {
       const result = await checkHSMismatch({
@@ -372,21 +391,41 @@ export function Shipments({
       })
       setHsMismatchResults(prev => ({ ...prev, [shipment.id]: result }))
     } catch (err: any) {
-      toastError(`HS check failed: ${err?.message ?? 'Unknown error'}`)
+      console.error('HS check failed', err)
+      showError('HS check failed. Please try again.')
     } finally {
       setHsMismatchLoading(prev => ({ ...prev, [shipment.id]: false }))
     }
   }
 
+  // Stores a gate result on the shipment. A failed save is shown with Retry, which
+  // saves the same result again; it does not re-run the gate.
+  const saveGateResult = async (shipmentId: string, status: GateStatus) => {
+    if (!onGateResult) return
+    let saved = false
+    try {
+      saved = await onGateResult(shipmentId, status)
+    } catch (err) {
+      console.error('Gate result save failed', err)
+    }
+    if (saved) clearMessage()
+    else showError("Couldn't save the gate result.", () => { void saveGateResult(shipmentId, status) })
+  }
+
   const handleRunGateCheck = async (shipmentId: string) => {
     const shipment = shipments.find(s => s.id === shipmentId)
     if (!shipment) return
+    // Once past Customs the stored result stands; the gate is not run again.
+    if (!isBeforeCustoms(shipment)) return
+    clearMessage()
     setGateLoading(prev => ({ ...prev, [shipmentId]: true }))
     try {
       const result = await runGateCheck(shipment, checkedItems, companyProfile)
       setGateResults(prev => ({ ...prev, [shipmentId]: result }))
+      await saveGateResult(shipmentId, result.gate_status)
     } catch (err: any) {
-      toastError(`Gate check failed: ${err?.message ?? 'Unknown error'}`)
+      console.error('Gate check failed', err)
+      showError('Gate check failed. Please try again.')
     } finally {
       setGateLoading(prev => ({ ...prev, [shipmentId]: false }))
     }
@@ -411,13 +450,15 @@ export function Shipments({
         updateFormData(prev => ({ ...prev, hsCode: result.hs_code }))
       }
     } catch (err: any) {
-      toastError(`HS classification failed: ${err.message}`)
+      console.error('HS classification failed', err)
+      showError('HS classification failed. Please try again.')
     } finally {
       setIsClassifying(false)
     }
   }
 
   const handleDownloadCOO = async (shipmentId: string) => {
+    clearMessage()
     try {
       const s = shipments.find(x => x.id === shipmentId)
       const blob = await generateCoOApplicationSheet(shipmentId, s)
@@ -428,7 +469,8 @@ export function Shipments({
       a.click()
       URL.revokeObjectURL(url)
     } catch (err: any) {
-      toastError(`Worksheet download failed: ${err?.message ?? 'Please try again'}`)
+      console.error('Worksheet download failed', err)
+      showError('Worksheet download failed. Please try again.')
     }
   }
 
@@ -437,24 +479,28 @@ export function Shipments({
     const value = shipment.shipmentValue
     if (!hsCode || !value) return
 
+    clearMessage()
     setLandedCostLoading(prev => ({ ...prev, [shipment.id]: true }))
     try {
       const result = await calculateLandedCost(hsCode, value, shipment.country)
       setLandedCosts(prev => ({ ...prev, [shipment.id]: result }))
     } catch (err: any) {
-      toastError(`Landed cost calculation failed: ${err?.message ?? 'Please add HS code and value'}`)
+      console.error('Landed cost calculation failed', err)
+      showError('Landed cost calculation failed. Check the HS code and value, then try again.')
     } finally {
       setLandedCostLoading(prev => ({ ...prev, [shipment.id]: false }))
     }
   }
 
   const handleFileToCustoms = async (shipment: Shipment) => {
+    clearMessage()
     setFilingLoading(prev => ({ ...prev, [shipment.id]: true }))
     try {
       const result = await generateCustomsPayload(shipment)
       setFilingResults(prev => ({ ...prev, [shipment.id]: result }))
     } catch (err: any) {
-      toastError(`Customs filing failed: ${err?.message ?? 'Please try again'}`)
+      console.error('Customs filing failed', err)
+      showError('Customs filing failed. Please try again.')
     } finally {
       setFilingLoading(prev => ({ ...prev, [shipment.id]: false }))
     }
@@ -465,10 +511,11 @@ export function Shipments({
     // TReDS keys off the ICEGATE shipping bill reference. A draft payload has
     // none, so there is nothing to finance yet.
     if (!filingResults[shipment.id].reference_number) {
-      toastError('TReDS needs a submitted shipping bill. This filing is still a draft with no ICEGATE reference.')
+      showError('TReDS needs a submitted shipping bill. This filing is still a draft with no ICEGATE reference.')
       return
     }
 
+    clearMessage()
     setTredsLoading(prev => ({ ...prev, [shipment.id]: true }))
     try {
       const result = await submitTReDSFinancing({
@@ -479,7 +526,7 @@ export function Shipments({
         referenceNumber: filingResults[shipment.id].reference_number
       })
       setTredsResults(prev => ({ ...prev, [shipment.id]: result }))
-      toastSuccess('Factoring unit created on the financing platform.')
+      showOk('Factoring unit created on the financing platform.')
     } catch (err: any) {
       // supabase-js wraps a non-2xx as FunctionsHttpError, whose .message is
       // the generic "Edge Function returned a non-2xx status code" — the real
@@ -488,10 +535,10 @@ export function Shipments({
       // not for an exporter.
       const body = await err?.context?.json?.().catch(() => null)
       console.error('TReDS financing failed', { detail: body?.error ?? err?.message })
-      toastError(
+      showError(
         body?.error
           ? 'Export invoice financing is not connected yet. We have logged this — no action needed from you.'
-          : `Financing request failed: ${err.message}`
+          : 'Financing request failed. Please try again.'
       )
     } finally {
       setTredsLoading(prev => ({ ...prev, [shipment.id]: false }))
@@ -754,6 +801,20 @@ export function Shipments({
     )
   }
 
+  // Past Customs the gate is not offered; the result stored before Customs is shown.
+  const renderStoredGate = (shipment: Shipment) => {
+    const label = shipment.gateStatus === 'approved' ? 'Approved'
+      : shipment.gateStatus === 'blocked' ? 'Blocked'
+      : 'Pending (not cleared before Customs)'
+    return (
+      <div style={{ marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}` }}>
+        <h4 style={{ margin: 0, marginBottom: spacing.xs, fontSize: '1rem', fontWeight: 600 }}>Pre-Shipment Compliance Gate</h4>
+        <div style={{ fontWeight: 600 }}>{`Gate status on file: ${label}`}</div>
+        <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginTop: spacing.xs }}>Past Customs: the gate check is not run again.</div>
+      </div>
+    )
+  }
+
   return (
     <div style={containerStyle}>
       <div style={headerStyle}>
@@ -762,6 +823,12 @@ export function Shipments({
           + New Shipment
         </Button>
       </div>
+
+      {message && (
+        <div style={{ position: 'sticky', top: 0, zIndex: 5 }}>
+          <Banner {...message} onRetry={messageRetry ?? undefined} />
+        </div>
+      )}
 
       {/* Finance This Order — always visible entry point */}
       <div style={{ marginBottom: spacing.lg }}>
@@ -1322,7 +1389,7 @@ export function Shipments({
                     )}
 
                     {/* Pre-Shipment Compliance Gate Panel */}
-                    {renderGateCheckPanel(shipment)}
+                    {isBeforeCustoms(shipment) ? renderGateCheckPanel(shipment) : renderStoredGate(shipment)}
 
                     {/* HS Code Mismatch Detector */}
                     {shipment.hsCode && (

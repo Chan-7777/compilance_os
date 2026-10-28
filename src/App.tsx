@@ -50,6 +50,7 @@ import type {
   CountryCode,
   CompanyProfile,
   Shipment,
+  GateStatus,
   AlertSeverity,
   RiskResult,
 } from '@/types'
@@ -367,6 +368,7 @@ function App() {
         shipmentValue: s.shipment_value ? parseFloat(s.shipment_value) : undefined,
         valueCurrency: s.value_currency ?? undefined,
         gateStatus: s.gate_status,
+        shippingBillNo: s.shipping_bill_no ?? undefined,
         buyerName: s.buyer_name,
         sanctionsRisk: s.sanctions_risk ?? undefined,
       }))
@@ -737,6 +739,34 @@ function App() {
     // Expand shipment detail — handled in Shipments view
   }, [])
 
+  // Stores a Pre-Shipment Compliance Gate result on the shipment (Release A-6).
+  // Writes only gate_status, on one id, under the user's own RLS scope
+  // (company_shipments_update). Row-level security drops an update that matches
+  // no policy without an error, so check that a row actually changed.
+  const handleGateResult = useCallback(async (id: string, status: GateStatus): Promise<boolean> => {
+    if (id.startsWith('local-') || id.startsWith('ship-')) {
+      // Never reached the database (offline fallback / demo mode): keep it on screen only.
+      setShipments(prev => prev.map(s => s.id === id ? { ...s, gateStatus: status } : s))
+      return true
+    }
+    try {
+      const { data, error } = await supabase
+        .from('shipments')
+        .update({ gate_status: status })
+        .eq('id', id)
+        .select('id')
+      if (error || !data?.length) {
+        console.error('Gate result was not saved:', error?.message ?? 'no row updated; check the shipments UPDATE policy')
+        return false
+      }
+    } catch (err) {
+      console.error('Gate result was not saved:', err)
+      return false
+    }
+    setShipments(prev => prev.map(s => s.id === id ? { ...s, gateStatus: status } : s))
+    return true
+  }, [])
+
   const persistDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Company profile save state for Settings. Every edit and every Retry takes a
@@ -995,6 +1025,7 @@ function App() {
             checkedItems={checkedItems}
             onAddShipment={handleAddShipment}
             onSelectShipment={handleSelectShipment}
+            onGateResult={handleGateResult}
           />
         )
       case 'settings':
