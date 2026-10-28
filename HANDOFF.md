@@ -1650,6 +1650,96 @@ NOT VERIFIED LIVE: Send Test (skipped, it could send a real WhatsApp message);
 OWNER NEXT: `node scripts/live-state.mjs` to refresh LIVE_STATE.md. Then 01-04
   (FIX-24 tick persistence in the Checklist) is the next plan.
 
+## Release A-4 (28 Oct 2026): checklist ticks saved and kept (FIX-24) - COMMITTED, awaiting owner deploy
+Phase 1 plan 01-04 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), the
+frontend half of FIX-24. Frontend only: no migration and no edge function in this release.
+NOT DEPLOYED. The database half is already LIVE: migration
+20261027000001_checklist_progress_nulls_not_distinct.sql (plan 01-03) was pushed by the
+owner on 28 Oct 2026 (recorded in .live-state.json at 03:08Z). Production figures from
+01-03: PostgreSQL 17.6; before the push 1 row and 0 duplicate groups, constraint
+UNIQUE (company_id, shipment_id, country_code); after it the same-named constraint
+checklist_progress_company_id_shipment_id_country_code_key is UNIQUE NULLS NOT DISTINCT
+and 20261027000001 is in supabase_migrations.schema_migrations. Dedupe rule chosen by the
+owner: merge-then-delete (the newest row of a duplicate group keeps the union of the
+ticks, newest value of a key wins, then older rows are deleted); on production both
+statements were no-ops. The frontend needs that constraint: with it, the unchanged
+onConflict 'company_id,shipment_id,country_code' now updates one row per company and
+country instead of inserting a new row on every save (a NULL shipment_id never conflicted
+before). Migration first, frontend second (HR-4); the migration is already in place.
+WHY TICKS WERE NEVER SAVED: handleToggleChecklistItem built the upsert inside a setState
+updater and never awaited it; supabase-js sends a request only when awaited, so nothing
+reached the database.
+WHAT CHANGED:
+  src/hooks/useChecklistProgress.ts (new). Loads select('checked_items, product,
+  country_code, updated_at') for the company ordered by updated_at ascending (sorted
+  again client-side) and merges oldest first, so the newest value of a key wins; an old
+  positional key is translated with the row's own product and country_code. toggle()
+  computes the next map from a ref (never inside a state updater), updates the screen at
+  once and schedules one save 400 ms later. The save is ONE awaited
+  upsert({ company_id, shipment_id: null, country_code, product, checked_items }, {
+  onConflict: 'company_id,shipment_id,country_code' }).select('id'); saved only when no
+  error and a row came back (an RLS no-op is a failure; detail goes to console.error).
+  Only one save is in flight: a tick made meanwhile is sent once more after it settles,
+  carrying the latest whole map, so an older save never overwrites a newer one; only the
+  last request's result sets the state. "Mark all" in a category is several synchronous
+  toggles and therefore one save. retrySave() re-sends the latest map now. If the saved
+  ticks could not be read, nothing is saved (it would replace ticks the user already
+  has); ticks made then are held and saved after a successful reload.
+  App.tsx: the checkedItems state, the inline checklist_progress load and
+  handleToggleChecklistItem are gone; the hook feeds Checklist and Shipments. Above the
+  Checklist: Banner error "Couldn't save your last change." with Retry, and Banner error
+  "Couldn't load your saved ticks." with Retry (reload). Same Banner/SaveState as A-2.
+  src/lib/checklist-keys.ts (new): checklistItemKey(category, item) = lower-case slug of
+  each, joined by ':' (runs of non-letters/digits become '-', ends trimmed), for example
+  'documentation:commercial-invoice-with-all-required-fields'; assignStableIds (repeats
+  get '-2', '-3'); translateLegacyKeys (an all-digit key N becomes the key of item N of
+  generateChecklist(row product, row country); '9001' becomes
+  'indian-compliance:duty-drawback'; other keys, and positions the list no longer has,
+  are kept so no saved tick is dropped).
+  checklist-generator.ts: ids are no longer a positional counter; every item gets its
+  stable key, order unchanged, so changing product, first country or HS code can no longer
+  move a tick to another item. api.ts fetchChecklist: AI items from hs-checklist are
+  re-keyed from category and text; the duty drawback item has the fixed id
+  'indian-compliance:duty-drawback' (its text contains a rate that can change). The gate
+  (gateCheckForHs), deal pack and checklist PDF still read checkedItems[String(c.id)] and
+  now read the same stable keys.
+EXISTING TICKS: the seeded Meridian row (EU, steel, keys 1, 2, 4, 7) is translated on
+  load to the keys of the first, second, fourth and seventh EU items; the stored row
+  keeps the old keys until the next tick is saved, which then writes the translated map.
+SIDE EFFECT TO KNOW: ticks now persist, so gate completion % changes with them and with
+  it the gate verdict ("Checklist only X% complete - below 40%" blocks). The gate
+  compares against the same stable keys.
+COMMITS: c699c41 (hook, App wiring, banners, legacy translation, hook + app tests),
+  546c233 (stable keys, generator, fetchChecklist re-keying, tests).
+TESTS (written first, shown failing, then green): useChecklistProgress.test.tsx (new,
+  16): one upsert with null shipment, country, product, onConflict and .select('id');
+  three ticks in the window = one upsert; tick during a save = one more upsert after it
+  with the latest map; older failure does not hide a newer success; error, no row and a
+  thrown request = failed, Retry re-sends; unticking sends false; no save when disabled
+  or after unmount; load order and newest wins; legacy key translated; failed load and
+  reload; no save over unreadable ticks. App.checklist-save.test.tsx (new, 3): tick sent
+  once through the real App; failed save shows the alert with Retry and Retry re-sends;
+  failed load shows its alert and Retry applies the saved tick. checklist-keys.test.ts
+  (new, 13), fetch-checklist.test.ts (new, 5), checklist-generator.test.ts (+3, and two
+  assertions that assumed numbers/positions updated to the string-key contract).
+  Failing-first: hook 15 failed of 16, app-level 3 of 3 (against the pre-change App.tsx),
+  keys + generator 11 failed of 120, fetchChecklist 5 of 5.
+GATES: npx tsc -b clean; npx vitest run 67 files / 1383 tests pass (was 63 / 1343);
+  VITE_ALLOW_NO_SUPABASE=true npm run build OK; eslint on the 10 changed files: App.tsx
+  16 (= baseline), api.ts 10 (= baseline), all others 0.
+KNOWN GAPS: a tick made in the last 400 ms before the tab is closed is not saved (the
+  hook lives in App and flushes on the timer only). The save writes the whole map into the
+  row of the first selected country (as before); loading merges every row of the company
+  into one map, so the same tick shows under every market tab.
+OWNER NEXT (HR-4, HR-6): 1. Confirm `npx supabase migration list` shows 20261027000001
+  local and remote; stop if not. 2. Approve the A-4 commits, clean `git archive HEAD`
+  export + .env.local + .vercel, `npx vercel --prod`. 3. curl the live index-*.js and cmp
+  with the export's dist/assets file. 4. Signed in: tick one item in My Checklist, wait
+  two seconds, refresh, it is still ticked; use Mark all in one category, refresh, still
+  ticked; the seeded Meridian ticks still show. Read-only SQL: select country_code,
+  shipment_id, count(*) from public.checklist_progress group by 1, 2; shows one row per
+  country. 5. `node scripts/live-state.mjs`.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
