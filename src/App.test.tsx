@@ -2,12 +2,16 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import App from './App'
 
+// The signed-in profile. null models a profile that never loaded; tests that need
+// user_settings to be read set a stable profile (App effects depend on its identity).
+const { authState } = vi.hoisted(() => ({ authState: { profile: null as null | Record<string, unknown> } }))
+
 // Mock auth hook to simulate an authenticated user
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({
     user: { id: 'test-user', email: 'test@example.com' },
     session: null,
-    profile: null,
+    profile: authState.profile,
     loading: false,
     signUp: vi.fn(),
     signIn: vi.fn(),
@@ -44,6 +48,8 @@ vi.mock('@/lib/api', () => ({
   sendWhatsAppAlert: vi.fn().mockResolvedValue({ success: true, simulated: true }),
   fetchRodtepRate: vi.fn().mockResolvedValue(0.5),
   fetchRodtepRateDetailed: vi.fn().mockResolvedValue({ rate: 0.5, matchType: 'default', matchedHs: null }),
+  fetchShipmentLineFigures: vi.fn().mockResolvedValue(new Map()),
+  loadFTAAgreements: vi.fn(() => new Promise(() => {})),
 }))
 
 import {
@@ -57,6 +63,7 @@ import {
 } from '@/lib/api'
 
 beforeEach(() => {
+  authState.profile = null
   vi.mocked(fetchBatchRiskScore).mockResolvedValue({
     results: [
       {
@@ -254,14 +261,29 @@ describe('App Component', () => {
       })
     })
 
+    // The Dashboard shows product and markets only once user_settings has been read
+    // (Dashboard.test.tsx pins the before-load dash); a signed-in profile triggers that read.
+    const settingsProfile = { id: 'test-user', email: 'test@example.com', company_id: 'co-1', role: 'member', company: null }
+
     it('displays selected product', async () => {
+      authState.profile = settingsProfile
       render(<App />)
       await waitFor(() => {
         expect(screen.getByText(/steel/i)).toBeInTheDocument()
       })
     })
 
+    it('does not show the default product as a choice while settings have not loaded', async () => {
+      render(<App />)
+      await waitFor(() => {
+        expect(screen.getByText(/good to see you/i)).toBeInTheDocument()
+      })
+      expect(screen.queryByText(/steel/i)).toBeNull()
+      expect(screen.queryByText(/2 markets/i)).toBeNull()
+    })
+
     it('displays selected countries', async () => {
+      authState.profile = settingsProfile
       render(<App />)
       await waitFor(() => {
         // Dashboard subtitle shows market count for selected countries

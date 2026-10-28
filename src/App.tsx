@@ -44,6 +44,7 @@ import { supabase } from '@/lib/supabase'
 import { fetchBatchRiskScore, fetchChecklist, fetchAlerts, fetchRodtepRate, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
 import { unclaimedRodtepInr } from '@/lib/rodtep-claims'
 import { colors, spacing } from '@theme/index'
+import type { LoadStatus } from '@/components/views/Dashboard'
 import type {
   ViewType,
   CountryCode,
@@ -110,6 +111,11 @@ function App() {
   const [activeAlertFilter, setActiveAlertFilter] = useState<'all' | AlertSeverity>('all')
 
   const [shipments, setShipments] = useState<Shipment[]>([])
+  // Tri-state so the Dashboard never reads "not loaded yet" or "load failed" as "no shipments".
+  const [shipmentsStatus, setShipmentsStatus] = useState<LoadStatus>(SUPABASE_ENABLED ? 'loading' : 'ready')
+  // False until user_settings has been read: before that, product and markets are in-code defaults.
+  const [settingsLoaded, setSettingsLoaded] = useState<boolean>(!SUPABASE_ENABLED)
+  const shipmentsRequestRef = useRef(0)
   // The HS code actually in play: onboarding's choice if it is still in memory,
   // otherwise the most recent shipment on file.
   const activeHsCode = useMemo(
@@ -300,6 +306,64 @@ function App() {
     setShowOnboarding(!onboardedAt)
   }, [auth.loading, profileCompanyId, companyLoaded, onboardedAt])
 
+  // Shipments for the signed-in company. Reads both data and error: a failed query
+  // is 'failed' (the Dashboard offers Retry), never an empty account. A newer call
+  // makes an older response stale, so a slow first answer cannot overwrite a retry.
+  const shipmentsCompanyId = auth.profile?.company_id ?? null
+  const loadShipments = useCallback(async () => {
+    if (!shipmentsCompanyId) return
+    const requestId = ++shipmentsRequestRef.current
+    setShipmentsStatus('loading')
+    const { data, error } = await supabase
+      .from('shipments')
+      .select('*')
+      .eq('company_id', shipmentsCompanyId)
+      .order('created_at', { ascending: false })
+    if (requestId !== shipmentsRequestRef.current) return
+    if (error) {
+      console.error('Failed to load shipments:', error.message)
+      setShipmentsStatus('failed')
+      return
+    }
+    setShipments(
+      (data ?? []).map((s: any) => ({
+        id: s.id,
+        name: s.name,
+        product: s.product,
+        country: s.country,
+        date: s.date,
+        status: s.status,
+        riskScore: s.risk_score,
+        hsCode: s.hs_code,
+        shipmentValue: s.shipment_value ? parseFloat(s.shipment_value) : undefined,
+        valueCurrency: s.value_currency ?? undefined,
+        gateStatus: s.gate_status,
+        buyerName: s.buyer_name,
+        sanctionsRisk: s.sanctions_risk ?? undefined,
+      }))
+    )
+    setShipmentsStatus('ready')
+
+    // Real unclaimed RoDTEP: the same function RoDTEP Recovery totals with
+    // (src/lib/rodtep-claims.ts), so the two screens cannot disagree.
+    const unclaimed = unclaimedRodtepInr(data ?? [], new Map()).totalInr
+    setRodtepUnclaimed(unclaimed > 0 ? unclaimed : null)
+
+    // Shipments with an issued commercial invoice: HS code of the
+    // highest-value line, every distinct line HS for the gate check, and
+    // RoDTEP per line. The rest keep the single-HS figures set above.
+    void fetchShipmentLineFigures((data ?? []).map((s: any) => ({ id: s.id, date: s.date }))).then(fig => {
+      if (requestId !== shipmentsRequestRef.current) return
+      if (fig.size === 0) return
+      setShipments(prev => prev.map(s => {
+        const f = fig.get(s.id)
+        return f ? { ...s, hsCode: f.primaryHs ?? s.hsCode, lineHsCodes: f.hsCodes } : s
+      }))
+      const total = unclaimedRodtepInr(data ?? [], fig).totalInr
+      setRodtepUnclaimed(total > 0 ? total : null)
+    }, () => { /* invoice lines unavailable: single-HS figures stand */ })
+  }, [shipmentsCompanyId])
+
   useEffect(() => {
     if (!SUPABASE_ENABLED || !auth.profile) return
     // Skip re-loading on token refreshes (e.g. browser tab switches) — settings
@@ -343,6 +407,7 @@ function App() {
       .eq('company_id', profile.company_id)
       .single()
       .then(({ data }) => {
+        setSettingsLoaded(true)
         const userId = profile.id
         if (data && data.selected_product) {
           setSelectedProduct(data.selected_product)
@@ -379,53 +444,11 @@ function App() {
         }
       })
 
-    // Load shipments
-    supabase
-      .from('shipments')
-      .select('*')
-      .eq('company_id', auth.profile.company_id)
-      .order('created_at', { ascending: false })
-      .then(({ data }) => {
-        setShipments(
-          (data ?? []).map((s: any) => ({
-            id: s.id,
-            name: s.name,
-            product: s.product,
-            country: s.country,
-            date: s.date,
-            status: s.status,
-            riskScore: s.risk_score,
-            hsCode: s.hs_code,
-            shipmentValue: s.shipment_value ? parseFloat(s.shipment_value) : undefined,
-            valueCurrency: s.value_currency ?? undefined,
-            gateStatus: s.gate_status,
-            buyerName: s.buyer_name,
-            sanctionsRisk: s.sanctions_risk ?? undefined,
-          }))
-        )
-
-        // Real unclaimed RoDTEP: the same function RoDTEP Recovery totals with
-        // (src/lib/rodtep-claims.ts), so the two screens cannot disagree.
-        const unclaimed = unclaimedRodtepInr(data ?? [], new Map()).totalInr
-        setRodtepUnclaimed(unclaimed > 0 ? unclaimed : null)
-
-        // Shipments with an issued commercial invoice: HS code of the
-        // highest-value line, every distinct line HS for the gate check, and
-        // RoDTEP per line. The rest keep the single-HS figures set above.
-        void fetchShipmentLineFigures((data ?? []).map((s: any) => ({ id: s.id, date: s.date }))).then(fig => {
-          if (fig.size === 0) return
-          setShipments(prev => prev.map(s => {
-            const f = fig.get(s.id)
-            return f ? { ...s, hsCode: f.primaryHs ?? s.hsCode, lineHsCodes: f.hsCodes } : s
-          }))
-          const total = unclaimedRodtepInr(data ?? [], fig).totalInr
-          setRodtepUnclaimed(total > 0 ? total : null)
-        }, () => { /* invoice lines unavailable: single-HS figures stand */ })
-      })
+    void loadShipments()
 
     // Trade agreement status: database first, built-in table as fallback.
     void loadFTAAgreements().then(meta => setFtaMeta(meta))
-  }, [auth.profile])
+  }, [auth.profile, loadShipments])
 
   // -------------------------------------------------------------------------
   // Persist changes to Supabase
@@ -867,6 +890,9 @@ function App() {
             alerts={alerts}
             onNavigate={handleNavigate}
             shipments={shipments}
+            shipmentsStatus={shipmentsStatus}
+            onRetryShipments={loadShipments}
+            settingsLoaded={settingsLoaded}
             rodtepEstimate={rodtepEstimate}
             rodtepUnclaimed={rodtepUnclaimed}
           />

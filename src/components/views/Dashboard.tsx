@@ -3,12 +3,15 @@
 // ============================================================================
 
 import { Badge } from '@/components/Badge'
+import { Banner } from '@/components/Banner'
 import { Button } from '@/components/Button'
 import { EmptyState } from '@/components/EmptyState'
 import { J } from '@/components/JargonTip'
 import { colors, spacing, borderRadius, shadow, fontFamily } from '@theme/index'
 import { PRODUCT_CATEGORIES } from '@/data/products'
 import type { RiskResult, Alert, CompanyProfile, ViewType, CountryCode } from '@/types'
+
+export type LoadStatus = 'loading' | 'ready' | 'failed'
 
 export interface DashboardProps {
   companyProfile: CompanyProfile
@@ -18,6 +21,11 @@ export interface DashboardProps {
   alerts: Alert[]
   onNavigate: (view: ViewType) => void
   shipments?: { gateStatus?: string }[]
+  /** Load state of the shipments query: never read an unloaded list as "no shipments". */
+  shipmentsStatus?: LoadStatus
+  onRetryShipments?: () => void
+  /** False until user_settings has been read; before that the product and markets are in-code defaults. */
+  settingsLoaded?: boolean
   rodtepEstimate?: number | null
   /** Real unclaimed RoDTEP from shipping bills on file. */
   rodtepUnclaimed?: number | null
@@ -55,7 +63,7 @@ const TruckIcon = () => (
   </svg>
 )
 
-export function Dashboard({ companyProfile, selectedProduct, selectedCountries, riskResults, alerts, onNavigate, shipments = [], rodtepEstimate = null, rodtepUnclaimed = null }: DashboardProps) {
+export function Dashboard({ companyProfile, selectedProduct, selectedCountries, riskResults, alerts, onNavigate, shipments = [], shipmentsStatus = 'ready', onRetryShipments, settingsLoaded = true, rodtepEstimate = null, rodtepUnclaimed = null }: DashboardProps) {
   const overallRisk = riskResults.length > 0 ? {
     score: Math.round(riskResults.reduce((s, r) => s + r.score, 0) / riskResults.length),
     level: (() => {
@@ -65,8 +73,13 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
   } : null
 
   // Prefer money actually owed on shipping bills over a turnover-band guess.
-  const rodtepValue = rodtepUnclaimed ?? rodtepEstimate
-  const rodtepCaption = rodtepUnclaimed != null
+  const shipmentsLoading = shipmentsStatus === 'loading'
+  const shipmentsFailed = shipmentsStatus === 'failed'
+  const shipmentsKnown = shipmentsStatus === 'ready'
+  // While the list is loading or failed, the unclaimed figure is unknown, not zero.
+  const rodtepValue = shipmentsLoading || shipmentsFailed ? null : (rodtepUnclaimed ?? rodtepEstimate)
+  const rodtepCaption = shipmentsLoading || shipmentsFailed ? ''
+    : rodtepUnclaimed != null
     ? 'Unclaimed on your shipping bills'
     : rodtepEstimate != null
       ? 'Rough estimate from your turnover band'
@@ -74,8 +87,9 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
 
   const criticalAlerts = alerts.filter(a => a.severity === 'critical')
   const productId = PRODUCT_CATEGORIES.find(p => p.label === selectedProduct)?.id || selectedProduct
-  const showCBAM = selectedCountries.includes('EU') && CBAM_PRODUCTS.includes(productId)
-  const activeFTACount = selectedCountries.filter(c => ['UAE', 'Japan', 'Australia'].includes(c)).length
+  // Before user_settings loads, the product and markets are in-code defaults, not the user's choice.
+  const showCBAM = settingsLoaded && selectedCountries.includes('EU') && CBAM_PRODUCTS.includes(productId)
+  const activeFTACount = settingsLoaded ? selectedCountries.filter(c => ['UAE', 'Japan', 'Australia'].includes(c)).length : 0
 
   // Derive the single most important action for this user right now
   const priorityAction: { label: string; detail: string; cta: string; view: ViewType; color: string; bg: string } | null = (() => {
@@ -146,12 +160,14 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
           Good to see you{companyProfile.name ? `, ${companyProfile.name.split(' ')[0]}` : ''}
         </h2>
         <p style={{ color: colors.textMuted, fontSize: '0.875rem', margin: 0 }}>
-          {selectedProduct} · {selectedCountries.length} market{selectedCountries.length !== 1 ? 's' : ''}
+          {settingsLoaded
+            ? <>{selectedProduct} · {selectedCountries.length} market{selectedCountries.length !== 1 ? 's' : ''}</>
+            : '–'}
         </p>
       </div>
 
       {/* Empty state */}
-      {(selectedCountries.length === 0 || !selectedProduct) && (
+      {settingsLoaded && (selectedCountries.length === 0 || !selectedProduct) && (
         <EmptyState
           icon={
             <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent }}>
@@ -202,6 +218,10 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
             </div>
           )}
 
+          {shipmentsFailed && (
+            <Banner kind="error" text="Couldn't load your shipments." onRetry={onRetryShipments} />
+          )}
+
           {/* ── Section 2: Your savings at a glance ── */}
           <div style={{
             display: 'flex', gap: spacing.md, flexWrap: 'wrap' as const,
@@ -224,7 +244,7 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                 <span style={{ color: rodtepValue != null ? colors.status.success : colors.textSubtle }}><RupeeIcon /></span>
               </div>
               <div style={{ ...bigNum, color: rodtepValue != null ? colors.status.success : colors.textMuted }}>
-                {rodtepValue != null ? formatINR(rodtepValue) : '—'}
+                {shipmentsLoading || shipmentsFailed ? '–' : rodtepValue != null ? formatINR(rodtepValue) : '—'}
               </div>
               <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
                 {rodtepCaption}
@@ -248,10 +268,10 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                 <span style={{ color: activeFTACount > 0 ? colors.accent : colors.textSubtle }}><GlobeHandshakeIcon /></span>
               </div>
               <div style={{ ...bigNum, color: activeFTACount > 0 ? colors.status.success : colors.textMuted }}>
-                {activeFTACount > 0 ? activeFTACount : '—'}
+                {!settingsLoaded ? '–' : activeFTACount > 0 ? activeFTACount : '—'}
               </div>
               <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
-                {activeFTACount > 0 ? 'for your selected markets' : 'No FTAs for current markets'}
+                {!settingsLoaded ? '' : activeFTACount > 0 ? 'for your selected markets' : 'No FTAs for current markets'}
               </div>
             </div>
 
@@ -299,13 +319,13 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
                 <span style={tileLabelStyle}>Active shipments</span>
-                <span style={{ color: shipments.length > 0 ? colors.accent : colors.textSubtle }}><TruckIcon /></span>
+                <span style={{ color: shipmentsKnown && shipments.length > 0 ? colors.accent : colors.textSubtle }}><TruckIcon /></span>
               </div>
-              <div style={{ ...bigNum, color: shipments.length > 0 ? colors.accent : colors.textMuted }}>
-                {shipments.length > 0 ? shipments.length : '—'}
+              <div style={{ ...bigNum, color: shipmentsKnown && shipments.length > 0 ? colors.accent : colors.textMuted }}>
+                {!shipmentsKnown ? '–' : shipments.length > 0 ? shipments.length : '—'}
               </div>
               <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
-                {shipments.length > 0 ? 'in progress' : 'No shipments yet'}
+                {!shipmentsKnown ? '' : shipments.length > 0 ? 'in progress' : 'No shipments yet'}
               </div>
             </div>
           </div>
