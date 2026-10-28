@@ -1,18 +1,22 @@
 // ============================================================================
-// TopBar - Fixed top header with page title, search and user avatar
+// TopBar - Fixed top header with the page title and the account (sign-out) menu
 // ============================================================================
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { colors, spacing, borderRadius } from '@theme/index'
+import type { ViewType } from '@/types'
 
 export interface TopBarProps {
   title: string
   userName?: string
+  userEmail?: string
   isMobile?: boolean
   onMenuToggle?: () => void
+  onSignOut?: () => void | Promise<void>
 }
 
-const TITLES: Record<string, string> = {
+// Exhaustive: adding a ViewType without a title here is a compile error.
+const TITLES: Record<ViewType, string> = {
   dashboard: 'Compliance Dashboard',
   risk: 'Compliance Risk Analysis',
   checklist: 'My Compliance Checklist',
@@ -25,12 +29,50 @@ const TITLES: Record<string, string> = {
   'ca-dashboard': 'CA Dashboard',
   'label-validator': 'Label Checker',
   settings: 'Settings',
+  'eu-compliance': 'EU Compliance',
+  rodtep: 'RoDTEP Recovery',
+  'igst-tracker': 'IGST Refunds',
+  'brc-firc': 'BRC / FIRC',
+  'license-tracker': 'AA & EPCG',
+  'contract-review': 'Contract Review',
+  upgrade: 'Plans',
 }
 
-export function TopBar({ title, userName = 'User', isMobile = false, onMenuToggle }: TopBarProps) {
-  const [search, setSearch] = useState('')
+export function TopBar({ title, userName = 'User', userEmail, isMobile = false, onMenuToggle, onSignOut }: TopBarProps) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const signingOutRef = useRef(false)
+  const menuRef = useRef<HTMLDivElement>(null)
 
-  const pageTitle = TITLES[title] || title
+  const pageTitle = (TITLES as Record<string, string>)[title] || title
+
+  // Close on Escape or on a press outside the menu container, only while open.
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false) }
+    const onMouseDown = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false)
+    }
+    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('mousedown', onMouseDown)
+    return () => {
+      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('mousedown', onMouseDown)
+    }
+  }, [menuOpen])
+
+  const handleSignOut = async () => {
+    if (signingOutRef.current) return
+    signingOutRef.current = true
+    setSigningOut(true)
+    try {
+      await onSignOut?.()
+    } finally {
+      signingOutRef.current = false
+      setSigningOut(false)
+      setMenuOpen(false)
+    }
+  }
 
   return (
     <div style={{
@@ -70,83 +112,60 @@ export function TopBar({ title, userName = 'User', isMobile = false, onMenuToggl
       {/* Spacer */}
       <div style={{ flex: 1 }} />
 
-      {/* Search — hidden on small mobile */}
-      {!isMobile && (
-        <div style={{ position: 'relative', width: 220 }}>
-          <span style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: colors.textSubtle, display: 'flex', alignItems: 'center' }}>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-            </svg>
-          </span>
-          <input
-            type="text"
-            placeholder="Search..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
+      {/* Avatar: the account menu */}
+      <div ref={menuRef} style={{ position: 'relative', flexShrink: 0 }}>
+        <button
+          type="button"
+          aria-label="Account menu"
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          title={userName}
+          onClick={() => setMenuOpen(o => !o)}
+          style={{
+            width: 32, height: 32, borderRadius: '50%', border: 'none', padding: 0,
+            backgroundColor: colors.primary,
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            color: colors.white, fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+            fontFamily: 'inherit',
+          }}
+        >
+          {userName.charAt(0).toUpperCase()}
+        </button>
+        {menuOpen && (
+          <div
+            role="menu"
+            aria-label="Account"
             style={{
-              width: '100%', paddingLeft: 30, paddingRight: 12, paddingTop: 7, paddingBottom: 7,
-              border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg,
-              backgroundColor: colors.surface, color: colors.text,
-              fontSize: '0.8rem', outline: 'none', fontFamily: 'inherit',
+              position: 'absolute', top: 40, right: 0, minWidth: 200, maxWidth: 280,
+              backgroundColor: colors.white, border: `1px solid ${colors.border}`,
+              borderRadius: borderRadius.md, boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+              padding: spacing.xs, zIndex: 200,
             }}
-          />
-        </div>
-      )}
-
-      {/* Action icons — hide add/filter on mobile */}
-      {!isMobile && (
-        <IconBtn title="Add new">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-          </svg>
-        </IconBtn>
-      )}
-
-      {!isMobile && (
-        <IconBtn title="Filters">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="4" y1="6" x2="20" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="11" y1="18" x2="13" y2="18"/>
-          </svg>
-        </IconBtn>
-      )}
-
-      <IconBtn title="Notifications">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>
-        </svg>
-      </IconBtn>
-
-      {/* Avatar */}
-      <div style={{
-        width: 32, height: 32, borderRadius: '50%',
-        backgroundColor: colors.primary,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        color: colors.white, fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer', flexShrink: 0,
-      }}
-        title={userName}
-      >
-        {userName.charAt(0).toUpperCase()}
+          >
+            <div style={{
+              padding: `${spacing.xs} ${spacing.sm}`, fontSize: '0.75rem', color: colors.textMuted,
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+            }}>
+              {userEmail || userName}
+            </div>
+            <button
+              type="button"
+              role="menuitem"
+              disabled={signingOut}
+              onClick={handleSignOut}
+              style={{
+                display: 'block', width: '100%', textAlign: 'left',
+                padding: `${spacing.xs} ${spacing.sm}`, border: 'none', borderRadius: borderRadius.sm,
+                backgroundColor: 'transparent', color: colors.text, fontSize: '0.8rem',
+                fontFamily: 'inherit', cursor: signingOut ? 'default' : 'pointer',
+                opacity: signingOut ? 0.6 : 1,
+              }}
+            >
+              Sign out
+            </button>
+          </div>
+        )}
       </div>
     </div>
-  )
-}
-
-function IconBtn({ children, title }: { children: React.ReactNode; title: string }) {
-  return (
-    <button
-      title={title}
-      aria-label={title}
-      style={{
-        width: 32, height: 32, borderRadius: borderRadius.md,
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        border: `1px solid ${colors.border}`, backgroundColor: colors.white,
-        color: colors.textMuted, cursor: 'pointer', flexShrink: 0,
-        transition: 'all 150ms ease',
-      }}
-      onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.surface }}
-      onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.white }}
-    >
-      {children}
-    </button>
   )
 }

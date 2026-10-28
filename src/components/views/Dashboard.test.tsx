@@ -123,6 +123,34 @@ describe('Dashboard', () => {
     })
   })
 
+  describe('CBAM call to action (FIX-09)', () => {
+    it('"Set up CBAM compliance" opens the Risk Score screen', () => {
+      const onNavigate = vi.fn()
+      render(<Dashboard {...defaultProps} alerts={[]} onNavigate={onNavigate} />)
+      fireEvent.click(screen.getByRole('button', { name: /set up cbam compliance/i }))
+      expect(onNavigate).toHaveBeenCalledTimes(1)
+      expect(onNavigate).toHaveBeenCalledWith('risk')
+    })
+
+    it('a critical alert still wins over the CBAM banner', () => {
+      const onNavigate = vi.fn()
+      render(<Dashboard {...defaultProps} onNavigate={onNavigate} />)
+      expect(screen.queryByRole('button', { name: /set up cbam compliance/i })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: /view alert/i }))
+      expect(onNavigate).toHaveBeenCalledWith('alerts')
+    })
+
+    it('shows no CBAM call to action when EU is not selected', () => {
+      render(<Dashboard {...defaultProps} alerts={[]} selectedCountries={['UAE']} />)
+      expect(screen.queryByRole('button', { name: /set up cbam compliance/i })).toBeNull()
+    })
+
+    it('shows no CBAM call to action for a product outside CBAM scope', () => {
+      render(<Dashboard {...defaultProps} alerts={[]} selectedProduct="textiles" />)
+      expect(screen.queryByRole('button', { name: /set up cbam compliance/i })).toBeNull()
+    })
+  })
+
   describe('Recent Alerts', () => {
     it('displays recent alerts section', () => {
       render(<Dashboard {...defaultProps} />)

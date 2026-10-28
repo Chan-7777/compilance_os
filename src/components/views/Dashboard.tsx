@@ -95,7 +95,7 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
         label: 'Your EU export now has a carbon levy',
         detail: 'The EU charges a carbon tax on your product type from Jan 2026. You need emission data from suppliers.',
         cta: 'Set up CBAM compliance →',
-        view: 'settings',
+        view: 'risk',
         color: colors.surfaces.warningText,
         bg: colors.surfaces.warningBg,
       }

@@ -985,6 +985,8 @@ function App() {
         isMobile={isMobile}
         onMenuToggle={() => setSidebarOpen(o => !o)}
         userName={auth.user?.email || companyProfile.name || 'User'}
+        userEmail={auth.user?.email ?? undefined}
+        onSignOut={() => auth.signOut()}
       />
 
       {/* Mobile overlay backdrop */}
