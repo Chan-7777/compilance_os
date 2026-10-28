@@ -11,6 +11,7 @@ import { Spinner } from '@/components/Spinner'
 import { Onboarding } from '@/components/Onboarding'
 import { ProblemSelector } from '@/components/ProblemSelector'
 import { TopBar } from '@/components/TopBar'
+import type { SaveState } from '@/components/Banner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useMobile } from '@/hooks/useMobile'
 import {
@@ -449,9 +450,11 @@ function App() {
     [auth.profile]
   )
 
+  // Resolves true only when the database confirms a changed row; the Settings
+  // screen shows "Saved" from this and nothing else.
   const persistProfile = useCallback(
-    async (profile: CompanyProfile, markOnboarded = false) => {
-      if (!SUPABASE_ENABLED || !auth.profile) return
+    async (profile: CompanyProfile, markOnboarded = false): Promise<boolean> => {
+      if (!SUPABASE_ENABLED || !auth.profile) return false
       const { data: savedRows, error: saveError } = await supabase
         .from('companies')
         .update({
@@ -482,7 +485,9 @@ function App() {
       // matches, so check that a row actually changed.
       if (saveError || !savedRows?.length) {
         console.error('Company profile was not saved:', saveError?.message ?? 'no row updated; check the companies UPDATE policy')
+        return false
       }
+      return true
     },
     [auth.profile]
   )
@@ -704,14 +709,47 @@ function App() {
 
   const persistDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const handleUpdateProfile = useCallback(
-    (profile: CompanyProfile) => {
-      setCompanyProfile(profile)
-      if (persistDebounceRef.current) clearTimeout(persistDebounceRef.current)
-      persistDebounceRef.current = setTimeout(() => persistProfile(profile), 600)
+  // Company profile save state for Settings. Every edit and every Retry takes a
+  // new sequence number; a result is applied only if its number is still the
+  // latest, so a slow older request can never overwrite a newer one's state.
+  const [profileSaveState, setProfileSaveState] = useState<SaveState>('idle')
+  const profileSaveSeqRef = useRef(0)
+  const latestProfileRef = useRef<CompanyProfile | null>(null)
+
+  const runProfileSave = useCallback(
+    async (profile: CompanyProfile, seq: number) => {
+      let saved = false
+      try {
+        saved = await persistProfile(profile)
+      } catch (err) {
+        console.error('Company profile was not saved:', err)
+      }
+      if (seq === profileSaveSeqRef.current) setProfileSaveState(saved ? 'saved' : 'failed')
     },
     [persistProfile]
   )
+
+  const handleUpdateProfile = useCallback(
+    (profile: CompanyProfile) => {
+      setCompanyProfile(profile)
+      if (!SUPABASE_ENABLED) return
+      latestProfileRef.current = profile
+      const seq = ++profileSaveSeqRef.current
+      setProfileSaveState('saving')
+      if (persistDebounceRef.current) clearTimeout(persistDebounceRef.current)
+      persistDebounceRef.current = setTimeout(() => { void runProfileSave(profile, seq) }, 600)
+    },
+    [runProfileSave]
+  )
+
+  const retryProfileSave = useCallback(() => {
+    const profile = latestProfileRef.current
+    if (!profile) return
+    if (persistDebounceRef.current) clearTimeout(persistDebounceRef.current)
+    const seq = ++profileSaveSeqRef.current
+    setProfileSaveState('saving')
+    void runProfileSave(profile, seq)
+  }, [runProfileSave])
 
   const handleSelectProduct = useCallback(
     (productId: string) => {
@@ -890,6 +928,8 @@ function App() {
             selectedProduct={selectedProduct}
             selectedCountries={selectedCountries}
             onUpdateProfile={handleUpdateProfile}
+            profileSaveState={profileSaveState}
+            onRetryProfileSave={retryProfileSave}
             onSelectProduct={handleSelectProduct}
             onToggleCountry={handleToggleCountry}
             onNavigateToDashboard={() => handleNavigate('dashboard')}

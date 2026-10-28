@@ -167,4 +167,39 @@ describe('Settings', () => {
       expect(onToggleCountry).toHaveBeenCalledWith('UK')
     })
   })
+
+  describe('Company profile save state', () => {
+    it('shows "Couldn\'t save" with a Retry button when the profile save failed', () => {
+      const onRetryProfileSave = vi.fn()
+      render(<Settings {...defaultProps} profileSaveState="failed" onRetryProfileSave={onRetryProfileSave} />)
+
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save your company details.")
+      fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+      expect(onRetryProfileSave).toHaveBeenCalledTimes(1)
+    })
+
+    it('says Saved only once the save is confirmed', () => {
+      render(<Settings {...defaultProps} profileSaveState="saved" />)
+
+      // Badge also uses role="status", so find the banner by its text.
+      expect(screen.getByText('Saved').closest('[role="status"]')).not.toBeNull()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+
+    it('shows Saving while the save is in flight, without an alert or a Saved status', () => {
+      render(<Settings {...defaultProps} profileSaveState="saving" />)
+
+      expect(screen.getByText(/Saving/)).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.queryByText('Saved')).not.toBeInTheDocument()
+    })
+
+    it('shows nothing when idle', () => {
+      render(<Settings {...defaultProps} profileSaveState="idle" />)
+
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.queryByText('Saved')).not.toBeInTheDocument()
+      expect(screen.queryByText(/Saving/)).not.toBeInTheDocument()
+    })
+  })
 })

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Card, CardContent } from '@/components/Card'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
+import { Banner, type BannerMessage } from '@/components/Banner'
 import { useMobile } from '@/hooks/useMobile'
 import { colors, spacing, borderRadius } from '@theme/index'
 import {
@@ -157,7 +158,7 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   const [list, setList] = useState<InvoiceListItem[]>([])
   const [editing, setEditing] = useState<{ id: string | null; header: InvoiceHeaderInput; lines: InvoiceLineInput[] } | null>(null)
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null)
+  const [message, setMessage] = useState<BannerMessage | null>(null)
   // Header grids reflow on their own (fluidGrid). The invoice list becomes
   // cards on phones; the line table needs ~1100px of form, which only a wide
   // desktop has, so lines become cards below that.
@@ -575,16 +576,5 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
         </CardContent>
       </Card>
     </div>
-  )
-}
-
-function Banner({ kind, text }: { kind: 'error' | 'ok'; text: string }) {
-  const error = kind === 'error'
-  return (
-    <div role={error ? 'alert' : 'status'} style={{
-      whiteSpace: 'pre-line', padding: '10px 14px', borderRadius: borderRadius.md, marginBottom: spacing.md, fontSize: '0.85rem',
-      background: error ? '#FEF2F2' : '#F0FDF4', color: error ? '#991B1B' : '#166534',
-      border: `1px solid ${error ? '#FECACA' : '#BBF7D0'}`,
-    }}>{text}</div>
   )
 }

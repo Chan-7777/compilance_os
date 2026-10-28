@@ -7,6 +7,7 @@ import { useMobile } from '@/hooks/useMobile'
 import { Card, CardContent } from '@/components/Card'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
+import { Banner, type SaveState } from '@/components/Banner'
 import { Tabs, TabList, Tab, TabPanels, TabPanel } from '@/components/Tabs'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { PRODUCT_CATEGORIES } from '@/data'
@@ -24,6 +25,9 @@ export interface SettingsProps {
   selectedProduct: string
   selectedCountries: CountryCode[]
   onUpdateProfile: (profile: CompanyProfile) => void
+  /** Whether the last company profile edit reached the database. */
+  profileSaveState?: SaveState
+  onRetryProfileSave?: () => void
   onSelectProduct: (productId: string) => void
   onToggleCountry: (country: CountryCode) => void
   onNavigateToDashboard?: () => void
@@ -54,6 +58,8 @@ export function Settings({
   selectedProduct,
   selectedCountries,
   onUpdateProfile,
+  profileSaveState = 'idle',
+  onRetryProfileSave,
   onSelectProduct,
   onToggleCountry,
   onNavigateToDashboard,
@@ -202,6 +208,13 @@ export function Settings({
             {/* Company Profile Section */}
             <div style={sectionStyle}>
               <h3 style={sectionTitleStyle}>Company Profile</h3>
+              {profileSaveState === 'saving' && (
+                <div aria-live="polite" style={{ color: colors.textMuted, fontSize: '0.85rem', marginBottom: spacing.md }}>Saving…</div>
+              )}
+              {profileSaveState === 'saved' && <Banner kind="ok" text="Saved" />}
+              {profileSaveState === 'failed' && (
+                <Banner kind="error" text="Couldn't save your company details." onRetry={onRetryProfileSave} />
+              )}
               <Card>
                 <CardContent>
                   <div style={{ marginBottom: spacing.md }}>
