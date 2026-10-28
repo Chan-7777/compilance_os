@@ -11,9 +11,10 @@ import { Spinner } from '@/components/Spinner'
 import { Onboarding } from '@/components/Onboarding'
 import { ProblemSelector } from '@/components/ProblemSelector'
 import { TopBar } from '@/components/TopBar'
-import type { SaveState } from '@/components/Banner'
+import { Banner, type SaveState } from '@/components/Banner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useMobile } from '@/hooks/useMobile'
+import { useChecklistProgress } from '@/hooks/useChecklistProgress'
 import {
   Dashboard,
   RiskAnalysis,
@@ -42,7 +43,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { fetchBatchRiskScore, fetchChecklist, fetchAlerts, fetchRodtepRate, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
 import { unclaimedRodtepInr } from '@/lib/rodtep-claims'
-import { colors } from '@theme/index'
+import { colors, spacing } from '@theme/index'
 import type {
   ViewType,
   CountryCode,
@@ -92,7 +93,20 @@ function App() {
   const [selectedHsProductName, setSelectedHsProductName] = useState<string | null>(null)
   const [selectedCountries, setSelectedCountries] = useState<CountryCode[]>(['EU', 'UAE'])
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile>(DEFAULT_PROFILE)
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({})
+  // Checklist ticks: loaded per company, saved with one awaited upsert at a time.
+  const {
+    checkedItems,
+    toggle: toggleChecklistItem,
+    saveState: checklistSaveState,
+    loadState: checklistLoadState,
+    retrySave: retryChecklistSave,
+    reload: reloadChecklist,
+  } = useChecklistProgress({
+    companyId: auth.profile?.company_id ?? null,
+    countryCode: selectedCountries[0] || 'EU',
+    product: selectedProduct,
+    enabled: SUPABASE_ENABLED && !!auth.profile,
+  })
   const [activeAlertFilter, setActiveAlertFilter] = useState<'all' | AlertSeverity>('all')
 
   const [shipments, setShipments] = useState<Shipment[]>([])
@@ -411,22 +425,6 @@ function App() {
 
     // Trade agreement status: database first, built-in table as fallback.
     void loadFTAAgreements().then(meta => setFtaMeta(meta))
-
-    // Load checklist progress
-    supabase
-      .from('checklist_progress')
-      .select('checked_items')
-      .eq('company_id', auth.profile.company_id)
-      .then(({ data }) => {
-        if (data && data.length > 0) {
-          const merged: Record<string, boolean> = {}
-          for (const row of data) {
-            const items = row.checked_items as Record<string, boolean>
-            Object.assign(merged, items)
-          }
-          setCheckedItems(merged)
-        }
-      })
   }, [auth.profile])
 
   // -------------------------------------------------------------------------
@@ -582,33 +580,6 @@ function App() {
       })
     },
     [startTransition]
-  )
-
-  const handleToggleChecklistItem = useCallback(
-    (itemId: string | number) => {
-      const key = String(itemId)
-      setCheckedItems(prev => {
-        const updated = { ...prev, [key]: !prev[key] }
-
-        // Persist to Supabase
-        if (SUPABASE_ENABLED && auth.profile) {
-          supabase
-            .from('checklist_progress')
-            .upsert(
-              {
-                company_id: auth.profile.company_id,
-                country_code: selectedCountries[0] || 'EU',
-                product: selectedProduct,
-                checked_items: updated,
-              },
-              { onConflict: 'company_id,shipment_id,country_code' }
-            )
-        }
-
-        return updated
-      })
-    },
-    [auth.profile, selectedCountries, selectedProduct]
   )
 
   const handleAddShipment = useCallback(
@@ -912,18 +883,30 @@ function App() {
         )
       case 'checklist':
         return gate('Compliance Checklist') ?? (
-          <Checklist
-            selectedProduct={selectedHsProductName ? `${selectedHsProductName} (${selectedHsCode})` : productInfo.label}
-            selectedCountries={selectedCountries}
-            selectedHsCode={selectedHsCode}
-            checklist={checklist}
-            checkedItems={checkedItems}
-            onToggleItem={handleToggleChecklistItem}
-            onUpdateHsProduct={(hsCode, hsName) => {
-              setSelectedHsCode(hsCode ?? null)
-              setSelectedHsProductName(hsName ?? null)
-            }}
-          />
+          <>
+            {(checklistSaveState === 'failed' || checklistLoadState === 'failed') && (
+              <div style={{ padding: `${spacing.md} ${spacing.lg} 0` }}>
+                {checklistLoadState === 'failed' && (
+                  <Banner kind="error" text="Couldn't load your saved ticks." onRetry={reloadChecklist} />
+                )}
+                {checklistSaveState === 'failed' && (
+                  <Banner kind="error" text="Couldn't save your last change." onRetry={retryChecklistSave} />
+                )}
+              </div>
+            )}
+            <Checklist
+              selectedProduct={selectedHsProductName ? `${selectedHsProductName} (${selectedHsCode})` : productInfo.label}
+              selectedCountries={selectedCountries}
+              selectedHsCode={selectedHsCode}
+              checklist={checklist}
+              checkedItems={checkedItems}
+              onToggleItem={id => toggleChecklistItem(String(id))}
+              onUpdateHsProduct={(hsCode, hsName) => {
+                setSelectedHsCode(hsCode ?? null)
+                setSelectedHsProductName(hsName ?? null)
+              }}
+            />
+          </>
         )
       case 'alerts':
         return (
