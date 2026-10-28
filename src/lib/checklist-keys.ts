@@ -6,9 +6,38 @@
 // so a saved tick would land on a different item later. translateLegacyKeys
 // converts ticks saved under those positions; the stable-key helpers live
 // beside it.
+//
+// This file and checklist-generator.ts import each other. Both only call the
+// other's functions while running, never while loading, so the cycle is safe.
 // ============================================================================
 
+import type { ChecklistItem } from '@/types'
 import { generateChecklist } from '@/utils/checklist-generator'
+
+const slug = (text: string) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '')
+
+/**
+ * The stable key of a checklist item: the lower-case slug of its category and
+ * of its text, joined by ':'. The same item gets the same key whatever product,
+ * country or HS code the list was built for.
+ */
+export function checklistItemKey(category: string, item: string): string {
+  return `${slug(category)}:${slug(item)}`
+}
+
+/**
+ * Give every item its stable key as id, keeping the order. A key that repeats
+ * gets '-2', '-3' so ids stay unique. The input list is not changed.
+ */
+export function assignStableIds(items: Array<Omit<ChecklistItem, 'id'> & { id?: ChecklistItem['id'] }>): ChecklistItem[] {
+  const seen = new Map<string, number>()
+  return items.map(it => {
+    const key = checklistItemKey(it.category, it.item)
+    const count = (seen.get(key) ?? 0) + 1
+    seen.set(key, count)
+    return { ...it, id: count === 1 ? key : `${key}-${count}` }
+  })
+}
 
 /** The duty drawback item's text carries a rate that can change, so its key is fixed. */
 export const DUTY_DRAWBACK_KEY = 'indian-compliance:duty-drawback'

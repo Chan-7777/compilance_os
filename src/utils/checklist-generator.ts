@@ -6,6 +6,7 @@ import type { ChecklistItem, ChecklistPhase, ChecklistPriority, CountryCode } fr
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { FTA_DATABASE } from '@/data/fta'
 import { getHSProduct } from '@/data/hs-product-db'
+import { assignStableIds } from '@/lib/checklist-keys'
 
 /**
  * Generate a comprehensive compliance checklist for a product-country combination.
@@ -15,61 +16,52 @@ export function generateChecklist(product: string, country: string, hsCode?: str
   const countryData = REGULATORY_DB[country as CountryCode]
   if (!countryData) return []
 
-  const checklist: ChecklistItem[] = []
-  let id = 1
+  const checklist: Omit<ChecklistItem, 'id'>[] = []
 
   // ─── PRE-SHIPMENT DOCUMENTATION ───────────────────────────────────────
   checklist.push({
-    id: id++,
     category: 'Documentation',
     item: 'Commercial Invoice with all required fields',
     priority: 'critical',
     phase: 'pre-shipment',
   })
   checklist.push({
-    id: id++,
     category: 'Documentation',
     item: 'Packing List',
     priority: 'critical',
     phase: 'pre-shipment',
   })
   checklist.push({
-    id: id++,
     category: 'Documentation',
     item: 'Bill of Lading / Airway Bill',
     priority: 'critical',
     phase: 'pre-shipment',
   })
   checklist.push({
-    id: id++,
     category: 'Documentation',
     item: 'Proforma Invoice (preliminary quote for buyer/customs)',
     priority: 'medium',
     phase: 'pre-shipment',
   })
   checklist.push({
-    id: id++,
     category: 'Documentation',
     item: 'Shipping Bill (Indian Customs)',
     priority: 'critical',
     phase: 'pre-shipment',
   })
   checklist.push({
-    id: id++,
     category: 'Customs',
     item: 'Customs Declaration (for destination country import clearance)',
     priority: 'critical',
     phase: 'pre-shipment',
   })
   checklist.push({
-    id: id++,
     category: 'Documentation',
     item: 'Letter of Credit / Payment Terms Documentation',
     priority: 'high',
     phase: 'pre-shipment',
   })
   checklist.push({
-    id: id++,
     category: 'Documentation',
     item: 'Insurance Certificate',
     priority: 'high',
@@ -80,23 +72,20 @@ export function generateChecklist(product: string, country: string, hsCode?: str
   const fta = FTA_DATABASE[country as CountryCode]
   if (fta?.preferentialTariff) {
     checklist.push({
-      id: id++,
-      category: 'Trade Agreement',
+        category: 'Trade Agreement',
       item: `Certificate of Origin (for ${fta.name} preferential tariff)`,
       priority: 'critical',
       phase: 'pre-shipment',
     })
     checklist.push({
-      id: id++,
-      category: 'Trade Agreement',
+        category: 'Trade Agreement',
       item: 'Rules of Origin compliance documentation',
       priority: 'high',
       phase: 'pre-shipment',
     })
   } else {
     checklist.push({
-      id: id++,
-      category: 'Documentation',
+        category: 'Documentation',
       item: 'Non-preferential Certificate of Origin',
       priority: 'high',
       phase: 'pre-shipment',
@@ -108,8 +97,7 @@ export function generateChecklist(product: string, country: string, hsCode?: str
     countryData.certifications?.[product] || countryData.certifications?.general || []
   certs.forEach(cert => {
     checklist.push({
-      id: id++,
-      category: 'Certification',
+        category: 'Certification',
       item: cert,
       priority: 'critical',
       phase: 'pre-production',
@@ -124,29 +112,25 @@ export function generateChecklist(product: string, country: string, hsCode?: str
 
     if (isCovered) {
       checklist.push({
-        id: id++,
-        category: 'CBAM',
+            category: 'CBAM',
         item: 'Embedded emissions calculation (direct + indirect)',
         priority: 'critical',
         phase: 'pre-shipment',
       })
       checklist.push({
-        id: id++,
-        category: 'CBAM',
+            category: 'CBAM',
         item: 'Carbon content declaration to importer',
         priority: 'critical',
         phase: 'pre-shipment',
       })
       checklist.push({
-        id: id++,
-        category: 'CBAM',
+            category: 'CBAM',
         item: 'Verification by accredited verifier',
         priority: 'high',
         phase: 'quarterly',
       })
       checklist.push({
-        id: id++,
-        category: 'CBAM',
+            category: 'CBAM',
         item: 'CBAM registry registration (via importer)',
         priority: 'high',
         phase: 'one-time',
@@ -157,8 +141,7 @@ export function generateChecklist(product: string, country: string, hsCode?: str
   // ─── ESG REQUIREMENTS ─────────────────────────────────────────────────
   if (countryData.esg?.scope3Required) {
     checklist.push({
-      id: id++,
-      category: 'ESG',
+        category: 'ESG',
       item: 'Scope 1, 2, 3 emissions data prepared',
       priority: 'high',
       phase: 'annual',
@@ -166,8 +149,7 @@ export function generateChecklist(product: string, country: string, hsCode?: str
   }
   if (countryData.esg?.csrd) {
     checklist.push({
-      id: id++,
-      category: 'ESG',
+        category: 'ESG',
       item: 'ESRS-aligned sustainability data for buyer',
       priority: 'medium',
       phase: 'annual',
@@ -178,8 +160,7 @@ export function generateChecklist(product: string, country: string, hsCode?: str
   const packaging = countryData.packaging || []
   packaging.forEach(pkg => {
     checklist.push({
-      id: id++,
-      category: 'Packaging',
+        category: 'Packaging',
       item: pkg,
       priority: 'medium',
       phase: 'pre-production',
@@ -190,8 +171,7 @@ export function generateChecklist(product: string, country: string, hsCode?: str
   const labeling = countryData.labeling || []
   labeling.forEach(lbl => {
     checklist.push({
-      id: id++,
-      category: 'Labeling',
+        category: 'Labeling',
       item: lbl,
       priority: 'high',
       phase: 'pre-production',
@@ -202,8 +182,7 @@ export function generateChecklist(product: string, country: string, hsCode?: str
   const customs = countryData.customs || []
   customs.forEach(cust => {
     checklist.push({
-      id: id++,
-      category: 'Customs',
+        category: 'Customs',
       item: cust,
       priority: 'high',
       phase: 'pre-shipment',
@@ -214,8 +193,7 @@ export function generateChecklist(product: string, country: string, hsCode?: str
   const sanctions = countryData.sanctions || []
   sanctions.forEach(s => {
     checklist.push({
-      id: id++,
-      category: 'Sanctions',
+        category: 'Sanctions',
       item: s,
       priority: 'critical',
       phase: 'pre-shipment',
@@ -224,42 +202,36 @@ export function generateChecklist(product: string, country: string, hsCode?: str
 
   // ─── INDIAN EXPORT COMPLIANCE (ALWAYS REQUIRED) ───────────────────────
   checklist.push({
-    id: id++,
     category: 'Indian Compliance',
     item: 'IEC (Import Export Code) valid and active',
     priority: 'critical',
     phase: 'one-time',
   })
   checklist.push({
-    id: id++,
     category: 'Indian Compliance',
     item: 'AD Code registered with bank',
     priority: 'critical',
     phase: 'one-time',
   })
   checklist.push({
-    id: id++,
     category: 'Indian Compliance',
     item: 'GST & LUT for export without IGST payment',
     priority: 'critical',
     phase: 'annual',
   })
   checklist.push({
-    id: id++,
     category: 'Indian Compliance',
     item: 'FEMA compliance for foreign exchange receipt',
     priority: 'high',
     phase: 'per-shipment',
   })
   checklist.push({
-    id: id++,
     category: 'Indian Compliance',
     item: 'RBI reporting (EDPMS)',
     priority: 'high',
     phase: 'per-shipment',
   })
   checklist.push({
-    id: id++,
     category: 'Indian Compliance',
     item: 'E-way bill (if applicable)',
     priority: 'medium',
@@ -269,16 +241,14 @@ export function generateChecklist(product: string, country: string, hsCode?: str
   const INSPECTION_CERT_PRODUCTS = ['food', 'pharma', 'chemicals', 'steel', 'textiles']
   if (INSPECTION_CERT_PRODUCTS.includes(product)) {
     checklist.push({
-      id: id++,
-      category: 'Documentation',
+        category: 'Documentation',
       item: 'Inspection Certificate / Pre-shipment Inspection Report',
       priority: product === 'food' || product === 'pharma' ? 'critical' : 'high',
       phase: 'pre-shipment',
     })
   } else {
     checklist.push({
-      id: id++,
-      category: 'Indian Compliance',
+        category: 'Indian Compliance',
       item: 'Quality pre-shipment inspection (if mandated)',
       priority: 'high',
       phase: 'pre-shipment',
@@ -294,8 +264,7 @@ export function generateChecklist(product: string, country: string, hsCode?: str
   }
   if (EXPORT_LICENSE_RULES[product]) {
     checklist.push({
-      id: id++,
-      category: 'Indian Compliance',
+        category: 'Indian Compliance',
       item: EXPORT_LICENSE_RULES[product],
       priority: 'critical',
       phase: 'pre-shipment',
@@ -308,7 +277,6 @@ export function generateChecklist(product: string, country: string, hsCode?: str
     const hsItems = hsProduct?.additionalItems?.[country] || []
     hsItems.forEach(hsItem => {
       checklist.push({
-        id: id++,
         category: hsItem.category,
         item: `[${hsProduct!.hsCode}] ${hsItem.item}`,
         priority: hsItem.priority,
@@ -319,7 +287,9 @@ export function generateChecklist(product: string, country: string, hsCode?: str
     })
   }
 
-  return checklist
+  // Each item's id is a key built from its category and text, so a saved tick
+  // follows the item when the product, first country or HS code changes.
+  return assignStableIds(checklist)
 }
 
 /**

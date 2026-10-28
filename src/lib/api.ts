@@ -1,6 +1,7 @@
 import { supabase } from './supabase'
 import { calculateRiskScore } from '@/utils/risk-scoring'
 import { generateChecklist } from '@/utils/checklist-generator'
+import { assignStableIds, DUTY_DRAWBACK_KEY } from '@/lib/checklist-keys'
 import { generateBankReadyDealPack } from './deal-pack'
 import { FTA_DATABASE, applyFTARows, getFTAMeta, type FTAAgreementRow, type FTASourceMeta } from '@/data/fta'
 import { INDIAN_EXPORT_SCHEMES } from '@/data/indian-schemes'
@@ -544,8 +545,10 @@ export async function fetchChecklist(
       const name = hsProductName || hsCode
       const aiItems = await fetchAIChecklist(hsCode, name, countries)
 
-      // Merge: base items first (documentation, COO, packaging etc.), then AI-specific items
-      const merged = [...baseItems, ...aiItems]
+      // Merge: base items first (documentation, COO, packaging etc.), then AI-specific items.
+      // The function's own ids mean nothing to a saved tick, so every item is re-keyed
+      // from its category and text.
+      const merged = assignStableIds([...baseItems, ...aiItems])
       const withDrawback = await injectDutyDrawbackItem(merged, hsCode)
       return { items: withDrawback }
     }
@@ -564,7 +567,7 @@ async function injectDutyDrawbackItem(items: import('@/types').ChecklistItem[], 
   if (!indiaRate || indiaRate <= 0) return items
 
   const drawbackItem: import('@/types').ChecklistItem = {
-    id: 9001,
+    id: DUTY_DRAWBACK_KEY, // 'indian-compliance:duty-drawback', fixed: the item text carries a rate that can change
     category: 'Indian Compliance',
     item: `Claim Duty Drawback — India's import duty on HS ${normaliseHS(hsCode)} is ${indiaRate}%`,
     priority: 'high',

@@ -26,7 +26,7 @@ describe('Checklist Generator', () => {
           expect(item).toHaveProperty('item')
           expect(item).toHaveProperty('priority')
           expect(item).toHaveProperty('phase')
-          expect(typeof item.id).toBe('number')
+          expect(typeof item.id).toBe('string')
           expect(typeof item.category).toBe('string')
           expect(typeof item.item).toBe('string')
         })
@@ -38,6 +38,30 @@ describe('Checklist Generator', () => {
         const uniqueIds = new Set(ids)
 
         expect(uniqueIds.size).toBe(ids.length)
+      })
+
+      it('ids are stable keys built from category and item text', () => {
+        const checklist = generateChecklist('steel', 'EU')
+
+        expect(checklist[0].id).toBe('documentation:commercial-invoice-with-all-required-fields')
+        checklist.forEach(item => expect(item.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$/))
+      })
+
+      it('base item ids are identical with and without an HS code (HS items are appended, not shifting)', () => {
+        const plain = generateChecklist('food', 'EU')
+        const withHs = generateChecklist('food', 'EU', '0904.21')
+
+        expect(withHs.length).toBeGreaterThan(plain.length)
+        expect(withHs.slice(0, plain.length).map(c => c.id)).toEqual(plain.map(c => c.id))
+        expect(new Set(withHs.map(c => c.id)).size).toBe(withHs.length)
+      })
+
+      it('the same item keeps its id when the product changes', () => {
+        const steel = generateChecklist('steel', 'EU').find(c => c.item === 'Packing List')
+        const food = generateChecklist('food', 'EU').find(c => c.item === 'Packing List')
+
+        expect(steel?.id).toBe('documentation:packing-list')
+        expect(food?.id).toBe(steel?.id)
       })
 
       it('returns empty array for unknown country', () => {
@@ -442,7 +466,7 @@ describe('Checklist Generator', () => {
     describe('getChecklistProgress', () => {
       it('calculates progress correctly', () => {
         const checklist = generateChecklist('steel', 'EU')
-        const checkedItems = { '1': true, '2': true }
+        const checkedItems = { [String(checklist[0].id)]: true, [String(checklist[1].id)]: true }
 
         const progress = getChecklistProgress(checklist, checkedItems)
 
