@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Shipments } from './Shipments'
 import type { Shipment, CountryCode, GateCheckResult } from '@/types'
@@ -275,4 +275,65 @@ describe('Shipments', () => {
       spy.mockRestore()
     })
   })
+
+  describe('Needs-action first (FIX-07)', () => {
+    const mk = (id: string, over: Partial<Shipment>): Shipment => ({
+      id, name: `Lot ${id}`, product: 'steel', country: 'EU', date: '2026-10-01', status: 'in_progress', gateStatus: 'approved', ...over,
+    })
+
+    it('renders the blocked shipment first even when it is last in the props', () => {
+      const list = [
+        mk('ok', { date: '2026-10-09' }),
+        mk('pend', { gateStatus: 'pending' }),
+        mk('blk', { gateStatus: 'blocked', date: '2026-01-01' }),
+      ]
+      render(<Shipments {...defaultProps} shipments={list} />)
+      const order = ['Lot blk', 'Lot pend', 'Lot ok'].map(n => screen.getByText(n))
+      for (let i = 0; i < order.length - 1; i++) {
+        expect(order[i].compareDocumentPosition(order[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      }
+    })
+  })
+
+  describe('Phone cards (FIX-11, FIX-23)', () => {
+    const original = window.innerWidth
+    const row = (name: string) => screen.getByText(name).closest('[role="button"]') as HTMLElement
+    const s: Shipment = { id: 'p1', name: 'Phone Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', riskScore: 65, gateStatus: 'approved' }
+    afterEach(() => { window.innerWidth = original })
+
+    it('at 390px the row wraps and the risk score sits in the name block', () => {
+      window.innerWidth = 390
+      render(<Shipments {...defaultProps} shipments={[s]} />)
+      expect(row('Phone Lot')).toHaveStyle({ flexWrap: 'wrap' })
+      const nameBlock = screen.getByText('Phone Lot').parentElement as HTMLElement
+      expect(nameBlock).toContainElement(screen.getByText('65'))
+    })
+
+    it('at desktop width the layout is unchanged: no wrap, risk score outside the name block', () => {
+      window.innerWidth = 1280
+      render(<Shipments {...defaultProps} shipments={[s]} />)
+      expect(row('Phone Lot')).not.toHaveStyle({ flexWrap: 'wrap' })
+      const nameBlock = screen.getByText('Phone Lot').parentElement as HTMLElement
+      expect(nameBlock).not.toContainElement(screen.getByText('65'))
+    })
+
+    it('the phone card shows the same fields in the same order as the desktop row', () => {
+      const text = (w: number) => {
+        window.innerWidth = w
+        const { unmount } = render(<Shipments {...defaultProps} shipments={[s]} />)
+        const meta = screen.getByText('Phone Lot').nextElementSibling as HTMLElement
+        const out = Array.from(meta.children).map(c => c.textContent)
+        unmount()
+        return out
+      }
+      expect(text(390)).toEqual(text(1280))
+    })
+
+    it('long identifiers may wrap', () => {
+      window.innerWidth = 390
+      render(<Shipments {...defaultProps} shipments={[{ ...s, name: 'A'.repeat(80) }]} />)
+      expect(screen.getByText('A'.repeat(80))).toHaveStyle({ overflowWrap: 'anywhere' })
+    })
+  })
 })
+
