@@ -80,3 +80,6 @@ __pycache__/
 .pytest_cache/
 *.pyc
 .vercel
+
+# GSD planning docs stay local
+.planning/
