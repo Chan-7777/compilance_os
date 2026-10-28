@@ -41,10 +41,10 @@ const Settings = lazy(() => import('@/components/views/Settings').then(m => ({ d
 import { getProductById } from '@/data'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
-import { fetchBatchRiskScore, fetchChecklist, fetchAlerts, fetchRodtepRate, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
+import { fetchBatchRiskScore, fetchChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
 import { unclaimedRodtepInr } from '@/lib/rodtep-claims'
 import { colors, spacing } from '@theme/index'
-import type { LoadStatus } from '@/components/views/Dashboard'
+import type { LoadStatus, RodtepEstimate } from '@/components/views/Dashboard'
 import type {
   ViewType,
   CountryCode,
@@ -123,7 +123,10 @@ function App() {
     [selectedHsCode, shipments]
   )
 
-  const [rodtepEstimate, setRodtepEstimate] = useState<number | null>(null)
+  // Turnover-band guess with its basis, or the reason there is none. Secondary to the unclaimed figure.
+  const [rodtepEstimateState, setRodtepEstimateState] = useState<{ estimate: RodtepEstimate | null; note: string | null }>({ estimate: null, note: null })
+  const rodtepEstimate = rodtepEstimateState.estimate
+  const rodtepEstimateNote = rodtepEstimateState.note
   const [rodtepUnclaimed, setRodtepUnclaimed] = useState<number | null>(null)
   const [ftaMeta, setFtaMeta] = useState(getFTAMeta())
 
@@ -135,6 +138,17 @@ function App() {
   const [checklist, setChecklist] = useState<any[]>([])
   const [alerts, setAlerts] = useState<any[]>([])
   const [alertCounts, setAlertCounts] = useState({ critical: 0, warning: 0, info: 0 })
+  // Risk and alerts load status is derived from which request last finished: a result
+  // counts only if it answers the request now in flight, so a change of product,
+  // markets or Retry reads 'loading' until the new answer lands (no stale list shown as fact).
+  const [insightsReloadKey, setInsightsReloadKey] = useState(0)
+  const onRetryInsights = useCallback(() => setInsightsReloadKey(k => k + 1), [])
+  const riskRequestKey = `${selectedProduct}|${selectedCountries.join(',')}|${companyProfile.size}|${insightsReloadKey}`
+  const alertsRequestKey = `${selectedProduct}|${selectedCountries.join(',')}|${insightsReloadKey}`
+  const [riskDone, setRiskDone] = useState<{ key: string; failed: boolean } | null>(null)
+  const [alertsDone, setAlertsDone] = useState<{ key: string; failed: boolean } | null>(null)
+  const riskStatus: LoadStatus = riskDone?.key === riskRequestKey ? (riskDone.failed ? 'failed' : 'ready') : 'loading'
+  const alertsStatus: LoadStatus = alertsDone?.key === alertsRequestKey ? (alertsDone.failed ? 'failed' : 'ready') : 'loading'
 
   // Pending accountant (CA) access requests, for the badge on Settings.
   // Only owners/admins can answer them (list_incoming_ca_links returns
@@ -182,17 +196,20 @@ function App() {
 
     fetchBatchRiskScore(selectedProduct, selectedCountries, companyProfile.size)
       .then(data => {
-        if (!cancelled) setRiskResults(data.results)
+        if (!cancelled) {
+          setRiskResults(data.results)
+          setRiskDone({ key: riskRequestKey, failed: false })
+        }
       })
       .catch(() => {
-        if (!cancelled) setRiskResults([])
-      })
-      .finally(() => {
-        // loading complete
+        if (!cancelled) {
+          setRiskResults([])
+          setRiskDone({ key: riskRequestKey, failed: true })
+        }
       })
 
     return () => { cancelled = true }
-  }, [selectedProduct, selectedCountries, companyProfile.size, auth.user])
+  }, [selectedProduct, selectedCountries, companyProfile.size, auth.user, riskRequestKey])
 
   // Fetch checklist from API
   useEffect(() => {
@@ -242,20 +259,19 @@ function App() {
             warning: alertsList.filter(a => a.severity === 'warning').length,
             info: alertsList.filter(a => a.severity === 'info').length,
           })
+          setAlertsDone({ key: alertsRequestKey, failed: false })
         }
       })
       .catch(() => {
         if (!cancelled) {
           setAlerts([])
           setAlertCounts({ critical: 0, warning: 0, info: 0 })
+          setAlertsDone({ key: alertsRequestKey, failed: true })
         }
-      })
-      .finally(() => {
-        // loading complete
       })
 
     return () => { cancelled = true }
-  }, [selectedProduct, selectedCountries, auth.user])
+  }, [selectedProduct, selectedCountries, auth.user, alertsRequestKey])
 
   // Compute RoDTEP ₹ entitlement estimate for dashboard
   useEffect(() => {
@@ -269,12 +285,25 @@ function App() {
     const midpoint = companyProfile.turnoverRange ? TURNOVER_MIDPOINTS[companyProfile.turnoverRange] : null
     // Onboarding's HS code lives only in memory, so after a reload fall back to
     // the most recent shipment on file before the product's generic prefix.
+    const hsFromCategory = !activeHsCode
     const hsCode = activeHsCode || (productInfo.hsPrefix?.[0] ?? null)
-    if (!midpoint || !hsCode) { setRodtepEstimate(null); return }
+    if (!midpoint || !hsCode) { setRodtepEstimateState({ estimate: null, note: null }); return }
     let cancelled = false
-    fetchRodtepRate(hsCode).then(rate => {
-      if (!cancelled) setRodtepEstimate(midpoint * (rate / 100))
-    }).catch(() => { if (!cancelled) setRodtepEstimate(null) })
+    fetchRodtepRateDetailed(hsCode).then(r => {
+      if (cancelled) return
+      // 'default' is the 0.5% fallback for an HS code absent from the schedule:
+      // not a rate anyone is owed, so no estimate is built from it.
+      if (r.matchType === 'default') {
+        setRodtepEstimateState({ estimate: null, note: `No RoDTEP rate on file for HS ${hsCode}.` })
+      } else if (!(r.rate > 0)) {
+        setRodtepEstimateState({ estimate: null, note: `RoDTEP for HS ${hsCode} is not a percentage of value, so no estimate is shown.` })
+      } else {
+        setRodtepEstimateState({
+          estimate: { amountInr: midpoint * (r.rate / 100), turnoverMidpointInr: midpoint, ratePct: r.rate, hsCode, hsFromCategory },
+          note: null,
+        })
+      }
+    }).catch(() => { if (!cancelled) setRodtepEstimateState({ estimate: null, note: null }) })
     return () => { cancelled = true }
   }, [activeHsCode, companyProfile.turnoverRange, productInfo.hsPrefix])
 
@@ -893,7 +922,11 @@ function App() {
             shipmentsStatus={shipmentsStatus}
             onRetryShipments={loadShipments}
             settingsLoaded={settingsLoaded}
+            riskStatus={riskStatus}
+            alertsStatus={alertsStatus}
+            onRetryInsights={onRetryInsights}
             rodtepEstimate={rodtepEstimate}
+            rodtepEstimateNote={rodtepEstimateNote}
             rodtepUnclaimed={rodtepUnclaimed}
           />
         )

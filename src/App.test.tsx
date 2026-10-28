@@ -60,10 +60,12 @@ import {
   fetchExportSchemes,
   fetchBatchFTASavings,
   fetchCountries,
+  fetchRodtepRateDetailed,
 } from '@/lib/api'
 
 beforeEach(() => {
   authState.profile = null
+  vi.mocked(fetchRodtepRateDetailed).mockResolvedValue({ rate: 0.5, matchType: 'default', matchedHs: null })
   vi.mocked(fetchBatchRiskScore).mockResolvedValue({
     results: [
       {
@@ -292,9 +294,37 @@ describe('App Component', () => {
     })
 
     it('calculates and displays risk scores', async () => {
+      authState.profile = settingsProfile
       render(<App />)
       await waitFor(() => {
         expect(screen.getByText(/medium/i)).toBeInTheDocument()
+      })
+    })
+
+    describe('RoDTEP estimate basis (FIX-27)', () => {
+      const withTurnover = {
+        ...settingsProfile,
+        company: { name: 'Meridian Exports', size: 'small', turnover_range: '₹5–25 Crore', onboarded_at: '2026-01-01' },
+      }
+
+      it('an HS code outside the schedule gets a note, not an estimate built from the 0.5% default', async () => {
+        authState.profile = withTurnover
+        vi.mocked(fetchRodtepRateDetailed).mockResolvedValue({ rate: 0.5, matchType: 'default', matchedHs: null })
+        render(<App />)
+        await waitFor(() => {
+          expect(screen.getByText(/No RoDTEP rate on file for HS/i)).toBeInTheDocument()
+        })
+        expect(screen.queryByText(/indicative/i)).toBeNull()
+      })
+
+      it('a scheduled HS code gets a labelled indicative line with its basis', async () => {
+        authState.profile = withTurnover
+        vi.mocked(fetchRodtepRateDetailed).mockResolvedValue({ rate: 0.9, matchType: 'prefix', matchedHs: '72081000' })
+        render(<App />)
+        const line = await screen.findByText(/indicative/i)
+        expect(line).toHaveTextContent('₹15.0 Cr')
+        expect(line).toHaveTextContent('0.9% RoDTEP')
+        expect(line).toHaveTextContent(/HS from your product category/i)
       })
     })
 

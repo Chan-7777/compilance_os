@@ -13,6 +13,15 @@ import type { RiskResult, Alert, CompanyProfile, ViewType, CountryCode } from '@
 
 export type LoadStatus = 'loading' | 'ready' | 'failed'
 
+export interface RodtepEstimate {
+  amountInr: number
+  turnoverMidpointInr: number
+  ratePct: number
+  hsCode: string
+  /** True when the HS code came from the product category, not the user's own shipment or onboarding choice. */
+  hsFromCategory: boolean
+}
+
 export interface DashboardProps {
   companyProfile: CompanyProfile
   selectedProduct: string
@@ -26,7 +35,14 @@ export interface DashboardProps {
   onRetryShipments?: () => void
   /** False until user_settings has been read; before that the product and markets are in-code defaults. */
   settingsLoaded?: boolean
-  rodtepEstimate?: number | null
+  /** Turnover-band guess with its basis. Shown only as a labelled secondary line, never as the headline. */
+  rodtepEstimate?: RodtepEstimate | null
+  /** Why there is no estimate (e.g. HS code not in the RoDTEP schedule). */
+  rodtepEstimateNote?: string | null
+  riskStatus?: LoadStatus
+  alertsStatus?: LoadStatus
+  /** Re-runs the risk and alerts fetches. */
+  onRetryInsights?: () => void
   /** Real unclaimed RoDTEP from shipping bills on file. */
   rodtepUnclaimed?: number | null
 }
@@ -63,8 +79,15 @@ const TruckIcon = () => (
   </svg>
 )
 
-export function Dashboard({ companyProfile, selectedProduct, selectedCountries, riskResults, alerts, onNavigate, shipments = [], shipmentsStatus = 'ready', onRetryShipments, settingsLoaded = true, rodtepEstimate = null, rodtepUnclaimed = null }: DashboardProps) {
-  const overallRisk = riskResults.length > 0 ? {
+export function Dashboard({ companyProfile, selectedProduct, selectedCountries, riskResults, alerts, onNavigate, shipments = [], shipmentsStatus = 'ready', onRetryShipments, settingsLoaded = true, riskStatus = 'ready', alertsStatus = 'ready', onRetryInsights, rodtepEstimate = null, rodtepEstimateNote = null, rodtepUnclaimed = null }: DashboardProps) {
+  // Risk is computed for the in-code default markets until user_settings loads, so it is not the user's yet.
+  const riskLoading = riskStatus === 'loading' || !settingsLoaded
+  const riskFailed = riskStatus === 'failed'
+  const alertsLoading = alertsStatus === 'loading' || !settingsLoaded
+  const alertsFailed = alertsStatus === 'failed'
+  const alertList = alertsStatus === 'ready' && settingsLoaded ? alerts : []
+
+  const overallRisk = !riskLoading && !riskFailed && riskResults.length > 0 ? {
     score: Math.round(riskResults.reduce((s, r) => s + r.score, 0) / riskResults.length),
     level: (() => {
       const avg = riskResults.reduce((s, r) => s + r.score, 0) / riskResults.length
@@ -72,20 +95,13 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
     })() as 'high' | 'medium' | 'low',
   } : null
 
-  // Prefer money actually owed on shipping bills over a turnover-band guess.
-  const shipmentsLoading = shipmentsStatus === 'loading'
+  // The headline is only money actually owed on shipping bills. The turnover-band
+  // guess is a secondary labelled line; it is never the headline.
   const shipmentsFailed = shipmentsStatus === 'failed'
   const shipmentsKnown = shipmentsStatus === 'ready'
-  // While the list is loading or failed, the unclaimed figure is unknown, not zero.
-  const rodtepValue = shipmentsLoading || shipmentsFailed ? null : (rodtepUnclaimed ?? rodtepEstimate)
-  const rodtepCaption = shipmentsLoading || shipmentsFailed ? ''
-    : rodtepUnclaimed != null
-    ? 'Unclaimed on your shipping bills'
-    : rodtepEstimate != null
-      ? 'Rough estimate from your turnover band'
-      : 'Import shipping bills to see this'
+  const rodtepValue = shipmentsKnown ? rodtepUnclaimed : null
 
-  const criticalAlerts = alerts.filter(a => a.severity === 'critical')
+  const criticalAlerts = alertList.filter(a => a.severity === 'critical')
   const productId = PRODUCT_CATEGORIES.find(p => p.label === selectedProduct)?.id || selectedProduct
   // Before user_settings loads, the product and markets are in-code defaults, not the user's choice.
   const showCBAM = settingsLoaded && selectedCountries.includes('EU') && CBAM_PRODUCTS.includes(productId)
@@ -221,6 +237,12 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
           {shipmentsFailed && (
             <Banner kind="error" text="Couldn't load your shipments." onRetry={onRetryShipments} />
           )}
+          {riskFailed && (
+            <Banner kind="error" text="Couldn't load risk scores." onRetry={onRetryInsights} />
+          )}
+          {alertsFailed && (
+            <Banner kind="error" text="Couldn't load regulatory updates." onRetry={onRetryInsights} />
+          )}
 
           {/* ── Section 2: Your savings at a glance ── */}
           <div style={{
@@ -243,12 +265,29 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                 <span style={tileLabelStyle}>RoDTEP refund est.</span>
                 <span style={{ color: rodtepValue != null ? colors.status.success : colors.textSubtle }}><RupeeIcon /></span>
               </div>
-              <div style={{ ...bigNum, color: rodtepValue != null ? colors.status.success : colors.textMuted }}>
-                {shipmentsLoading || shipmentsFailed ? '–' : rodtepValue != null ? formatINR(rodtepValue) : '—'}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
-                {rodtepCaption}
-              </div>
+              {shipmentsKnown && rodtepValue == null ? (
+                <div style={{ fontSize: '0.95rem', fontWeight: 600, lineHeight: 1.3, color: colors.textMuted }}>
+                  Import shipping bills to see what you are owed
+                </div>
+              ) : (
+                <div style={{ ...bigNum, color: rodtepValue != null ? colors.status.success : colors.textMuted }}>
+                  {rodtepValue != null ? formatINR(rodtepValue) : '–'}
+                </div>
+              )}
+              {rodtepValue != null && (
+                <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
+                  Unclaimed on your shipping bills
+                </div>
+              )}
+              {rodtepEstimate ? (
+                <div style={{ fontSize: '0.72rem', color: colors.textMuted, marginTop: spacing.sm, lineHeight: 1.4 }}>
+                  {`Indicative: ${formatINR(rodtepEstimate.amountInr)} if your whole turnover band midpoint (${formatINR(rodtepEstimate.turnoverMidpointInr)}) were exports at ${rodtepEstimate.ratePct}% RoDTEP for HS ${rodtepEstimate.hsCode}${rodtepEstimate.hsFromCategory ? ' (HS from your product category)' : ''}`}
+                </div>
+              ) : rodtepEstimateNote ? (
+                <div style={{ fontSize: '0.72rem', color: colors.textMuted, marginTop: spacing.sm, lineHeight: 1.4 }}>
+                  {rodtepEstimateNote}
+                </div>
+              ) : null}
             </div>
 
             {/* Trade deals tile */}
@@ -298,10 +337,10 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                   : overallRisk?.level === 'low' ? colors.risk.low
                   : colors.textMuted,
               }}>
-                {overallRisk ? overallRisk.level.toUpperCase() : '—'}
+                {riskLoading || riskFailed ? '–' : overallRisk ? overallRisk.level.toUpperCase() : '—'}
               </div>
               <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
-                {overallRisk ? `Score ${overallRisk.score}/100` : 'Run risk analysis'}
+                {riskLoading || riskFailed ? '' : overallRisk ? `Score ${overallRisk.score}/100` : 'Run risk analysis'}
               </div>
             </div>
 
@@ -331,7 +370,15 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
           </div>
 
           {/* ── Section 3: Recent regulatory updates ── */}
-          {alerts.length > 0 && (
+          {alertsLoading && (
+            <div>
+              <h3 style={{ fontSize: '1rem', fontWeight: 600, color: colors.text, margin: 0, marginBottom: spacing.md }}>
+                Recent regulatory updates
+              </h3>
+              <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>–</div>
+            </div>
+          )}
+          {alertList.length > 0 && (
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
                 <h3 style={{ fontSize: '1rem', fontWeight: 600, color: colors.text, margin: 0 }}>
@@ -340,7 +387,7 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                 <Button variant="ghost" size="sm" onClick={() => onNavigate('alerts')}>View all →</Button>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column' as const, gap: spacing.sm }}>
-                {alerts.slice(0, 4).map(alert => (
+                {alertList.slice(0, 4).map(alert => (
                   <div
                     key={alert.id}
                     style={{
