@@ -1773,7 +1773,7 @@ NOT VERIFIED LIVE: the failure path (Couldn't save + Retry; unit-tested only); M
   Reset all (unit-tested only).
 OWNER NEXT: nothing for this release. Plan 01-05 is next.
 
-## Release A-4b (28 Oct 2026): trackers honest while loading, phone layout, BRC 930px, AA Discharged - COMMITTED, awaiting owner deploy
+## Release A-4b (28 Oct 2026): trackers honest while loading, phone layout, BRC 930px, AA Discharged - LIVE except FIX-12 (BRC 930px FAILED); fix committed, awaiting redeploy
 Phase 1 plans 01-05 and 01-06 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims).
 Named A-4b because "Release A-4" above is already the checklist-ticks release (01-04, live);
 the plan text called this one A-4. Frontend only: no migration, no edge function.
@@ -1802,7 +1802,42 @@ GATES (assistant, 28 Oct): tsc -b clean; full vitest 68 files / 1410 tests passe
 Also changed: company-lookup.test.tsx (two matchers follow the new "Couldn't load" wording).
 NOT VERIFIED: 390px / 930px layout, signed in. jsdom cannot measure layout. Stale-response
   guard in IGST / BRC loaders has no dedicated test.
-OWNER NEXT: review, deploy from a clean `git archive HEAD` export (+ .vercel only, no
+DEPLOYED 28 Oct (owner ran `vercel --prod` from %TEMP%\cos-a4b: a clean `git archive` of
+HEAD 7f93821 plus .vercel, no .env.local; export had npm ci, vitest 68 files / 1410 passed,
+tsc clean). Deployment https://compilance-26klgvn8q-chandans-projects-8e0b4ca0.vercel.app,
+aliased to https://www.complianceos.co.in. www and apex both serve assets/index-B5ZP2Oxj.js
+(1,028.69 kB), byte-identical (cmp) to the reference build in the repo. `node
+scripts/live-state.mjs` run after the deploy (LIVE_STATE.md refreshed, 0 files changed since
+build). Not pushed.
+SIGNED IN CHECKS (DevTools browser, Meridian, 28 Oct):
+  PASS 390px (mobile emulation): IGST, BRC and AA & EPCG (both tabs) have .stats-4 at 163px +
+  163px in 2 rows, maxRight 366, no clipped text, no document or main horizontal overflow;
+  Edit / Delete are 44x44 on all three.
+  PASS FIX-02: AA/0310/2024/00219 (Fulfilled) reads "Discharged" in Days Left; the active
+  one reads "2d"; the Expired card shows 0.
+  PASS FIX-04 on Slow 3G: each tracker's stats showed only "-" and then the real values;
+  BRC "Past realisation deadline" stayed "-" until shipments loaded, then "0 none overdue
+  · 2 to confirm with your AD bank". Rs 0 never appeared as fact.
+  FAIL FIX-12 at 929, 930 and 931px: the BRC table wrapper was x 281 to 875-877 (594px; the
+  sidebar is 228px; the plan had assumed a 698px main area). Table 1008px wide, wrapper
+  scrolls by 412px. "Realise by" ran 686-899, about 22px past the visible edge; two-date
+  cells ("18 Feb 2027 or 18 Aug 2027") were cut off at the right edge. At a 960px viewport
+  it fits (wrapRight 906 >= 899).
+FIX-12 FIX COMMITTED (not deployed): 58a4ce9 (test f86064a first, 2 of 3 new tests failed).
+  The Realise by cell min width 170px -> 110px; a two-date cell ("A or B") may wrap at "or"
+  with each date kept whole (non-breaking spaces; the text content is otherwise unchanged);
+  a single date stays on one line. Column order and every figure unchanged. Expected effect:
+  the column renders about 134px wide instead of 213px, so it ends about 539px into a
+  594px wrapper (about 55px spare). A static-page check in headless Chrome with the same
+  markup and wrapper width gave the column 198px -> 134px and "fits" in both. jsdom cannot
+  measure layout; the new tests pin min width <= 110px, wrap at "or", whole dates.
+  Gates after the fix: tsc -b clean; vitest 68 files / 1413 tests; build clean; ESLint
+  BRCFIRCTracker.tsx 1 (baseline), brc-deadline.test.tsx 0.
+  The columns after "Realise by" (Bank / AD code ...) still scroll sideways at 930px; that
+  is expected, only "Realise by" and the columns before it must be whole.
+STILL NOT VERIFIED: FIX-12 at 929 / 930 / 931px after the fix (needs a redeploy and a
+  signed-in measurement).
+OWNER NEXT (redeploy for FIX-12 only): review, deploy from a clean `git archive HEAD` export (+ .vercel only, no
   .env.local, as in A-4), compare the live index-*.js with `cmp`, then check signed in:
   390px: IGST Refunds, BRC / FIRC, AA & EPCG stats 2x2, nothing cut off at the right,
   Edit / Delete easy to tap, no card flashes Rs 0 on a slow reload; about 930px (also
