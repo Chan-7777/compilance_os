@@ -5,6 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
+import { Banner } from '@/components/Banner'
 import { colors, spacing, borderRadius, shadow, fontSize, fontWeight, transition } from '@theme/index'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -73,6 +74,33 @@ const EPCG_STATUS_STYLE: Record<EPCGStatus, React.CSSProperties> = {
   extended:  { backgroundColor: colors.surfaces.warningBg,  color: colors.surfaces.warningText },
 }
 
+// What the "Days Left" cell says about a licence. It follows the licence's
+// status: a fulfilled licence is Discharged and a surrendered one Surrendered
+// whatever its date; only an open licence (AA: active; EPCG: active or
+// extended) whose date has passed is Expired. The Expired stat card and the
+// table cell both ask this helper, so they cannot disagree. A status this
+// code does not know falls back to the day count.
+type ValidityTone = 'success' | 'muted' | 'danger' | 'warning'
+
+function licenceValidityLabel(kind: 'aa' | 'epcg', status: string, days: number): { text: string; tone: ValidityTone } {
+  if (status === 'fulfilled')   return { text: 'Discharged', tone: 'success' }
+  if (status === 'surrendered') return { text: 'Surrendered', tone: 'muted' }
+  if (status === 'defaulted')   return { text: 'Defaulted', tone: 'danger' }
+  if (status === 'expired')     return { text: 'Expired', tone: 'danger' }
+  const open = status === 'active' || (kind === 'epcg' && status === 'extended')
+  if (days <= 0) return open ? { text: 'Expired', tone: 'danger' } : { text: '—', tone: 'muted' }
+  const warnWithin = kind === 'aa' ? 90 : 180
+  const text = kind === 'epcg' && days > 365 ? `${Math.floor(days / 365)}y ${Math.floor((days % 365) / 30)}m` : `${days}d`
+  return { text, tone: days <= warnWithin ? 'warning' : 'success' }
+}
+
+const VALIDITY_TONE_COLOR: Record<ValidityTone, string> = {
+  success: colors.status.success,
+  muted:   colors.textMuted,
+  danger:  colors.risk.high,
+  warning: colors.status.pending,
+}
+
 // ── Progress bar ──────────────────────────────────────────────────────────────
 function ProgressBar({ value, color = colors.accent }: { value: number; color?: string }) {
   return (
@@ -130,8 +158,10 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     setAALoading(true)
     setAALoadError(null)
     const { data, error } = await supabase.from('aa_licenses').select('*').eq('company_id', cid).order('validity_date', { ascending: true })
-    if (error || !data) setAALoadError('Could not load your AA licenses. Reload the page to try again.')
-    else setAALicenses(data as AALicense[])
+    if (error || !data) {
+      console.error('aa_licenses load failed', error)
+      setAALoadError("Couldn't load your AA licences.")
+    } else setAALicenses(data as AALicense[])
     setAALoading(false)
   }, [])
 
@@ -139,8 +169,10 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     setEPCGLoading(true)
     setEPCGLoadError(null)
     const { data, error } = await supabase.from('epcg_licenses').select('*').eq('company_id', cid).order('validity_date', { ascending: true })
-    if (error || !data) setEPCGLoadError('Could not load your EPCG licenses. Reload the page to try again.')
-    else setEPCGLicenses(data as EPCGLicense[])
+    if (error || !data) {
+      console.error('epcg_licenses load failed', error)
+      setEPCGLoadError("Couldn't load your EPCG licences.")
+    } else setEPCGLicenses(data as EPCGLicense[])
     setEPCGLoading(false)
   }, [])
 
@@ -263,6 +295,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
   // ── Computed stats ────────────────────────────────────────────────────────────
   const aaActive   = aaLicenses.filter(l => l.status === 'active')
   const aaExpiring = aaActive.filter(l => daysUntil(l.validity_date) <= 90)
+  const aaExpired  = aaLicenses.filter(l => licenceValidityLabel('aa', l.status, daysUntil(l.validity_date)).text === 'Expired')
   const epcgActive = epcgLicenses.filter(l => l.status === 'active')
   const epcgDuty   = epcgLicenses.reduce((s, l) => s + Number(l.duty_saved), 0)
   const epcgObl    = epcgLicenses.reduce((s, l) => s + Number(l.export_obligation), 0)
@@ -322,20 +355,20 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       </div>
 
       {/* ── AA Tab ── */}
-      {tab === 'aa' && (aaLoadError ? <div role="alert" style={{ ...card, color: colors.status.error, fontSize: fontSize.sm }}>{aaLoadError}</div> : (
+      {tab === 'aa' && (aaLoadError ? <Banner kind="error" text={aaLoadError} onRetry={() => loadAA(companyId)} /> : (
         <>
           {/* AA Stats */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: spacing.md, marginBottom: spacing.lg }}>
+          <div className="stats-4">
             {[
               { label: 'Active Licenses', value: String(aaActive.length), sub: `${aaLicenses.length} total`, accent: colors.text },
               { label: 'Expiring ≤90 days', value: String(aaExpiring.length), sub: aaExpiring.length > 0 ? 'action required' : 'none expiring soon', accent: aaExpiring.length > 0 ? colors.risk.high : colors.status.success },
               { label: 'Fulfilled', value: String(aaLicenses.filter(l => l.status === 'fulfilled').length), sub: 'fully discharged', accent: colors.status.success },
-              { label: 'Expired', value: String(aaLicenses.filter(l => l.status === 'expired').length), sub: 'need review', accent: aaLicenses.filter(l => l.status === 'expired').length > 0 ? colors.status.error : colors.textSubtle },
+              { label: 'Expired', value: String(aaExpired.length), sub: 'need review', accent: aaExpired.length > 0 ? colors.status.error : colors.textSubtle },
             ].map(s => (
               <div key={s.label} style={card}>
                 <div style={{ fontSize: fontSize.xs, color: colors.textMuted, fontWeight: fontWeight.medium, marginBottom: '6px' }}>{s.label}</div>
-                <div style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: s.accent }}>{s.value}</div>
-                <div style={{ fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px' }}>{s.sub}</div>
+                <div style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: aaLoading ? colors.textMuted : s.accent }}>{aaLoading ? '–' : s.value}</div>
+                <div style={{ fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px', minHeight: '1em' }}>{aaLoading ? '' : s.sub}</div>
               </div>
             ))}
           </div>
@@ -404,7 +437,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
                   </thead>
                   <tbody>
                     {aaLicenses.map((l, i) => {
-                      const days = daysUntil(l.validity_date)
+                      const validity = licenceValidityLabel('aa', l.status, daysUntil(l.validity_date))
                       const expPct = pct(l.export_fulfilled, l.export_obligation)
                       const impPct = pct(l.import_fulfilled, l.import_obligation)
                       return (
@@ -413,8 +446,8 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
                           <td style={{ padding: '10px 12px', color: colors.textMuted, whiteSpace: 'nowrap' }}>{fmtDate(l.issue_date)}</td>
                           <td style={{ padding: '10px 12px', color: colors.textMuted, whiteSpace: 'nowrap' }}>{fmtDate(l.validity_date)}</td>
                           <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                            <span style={{ color: days <= 0 ? colors.risk.high : days <= 90 ? colors.status.pending : colors.status.success, fontWeight: fontWeight.semibold }}>
-                              {days <= 0 ? 'Expired' : `${days}d`}
+                            <span style={{ color: VALIDITY_TONE_COLOR[validity.tone], fontWeight: fontWeight.semibold }}>
+                              {validity.text}
                             </span>
                           </td>
                           <td style={{ padding: '10px 12px', color: colors.textMuted, fontSize: fontSize.xs }}>{(l.hs_codes ?? []).join(', ') || '—'}</td>
@@ -432,8 +465,8 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
                             <span style={{ ...AA_STATUS_STYLE[l.status], padding: '2px 8px', borderRadius: borderRadius.full, fontSize: fontSize.xs, fontWeight: fontWeight.semibold, textTransform: 'capitalize' }}>{l.status}</span>
                           </td>
                           <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                            <button onClick={() => handleEditAA(l)} style={{ marginRight: '8px', background: 'none', border: 'none', color: colors.accent, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Edit</button>
-                            <button onClick={() => handleDeleteAA(l.id)} style={{ background: 'none', border: 'none', color: colors.risk.high, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Delete</button>
+                            <button className="tap-44" onClick={() => handleEditAA(l)} style={{ marginRight: '8px', background: 'none', border: 'none', color: colors.accent, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Edit</button>
+                            <button className="tap-44" onClick={() => handleDeleteAA(l.id)} style={{ background: 'none', border: 'none', color: colors.risk.high, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Delete</button>
                           </td>
                         </tr>
                       )
@@ -451,10 +484,10 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       ))}
 
       {/* ── EPCG Tab ── */}
-      {tab === 'epcg' && (epcgLoadError ? <div role="alert" style={{ ...card, color: colors.status.error, fontSize: fontSize.sm }}>{epcgLoadError}</div> : (
+      {tab === 'epcg' && (epcgLoadError ? <Banner kind="error" text={epcgLoadError} onRetry={() => loadEPCG(companyId)} /> : (
         <>
           {/* EPCG Stats */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: spacing.md, marginBottom: spacing.lg }}>
+          <div className="stats-4">
             {[
               { label: 'Active Licenses', value: String(epcgActive.length), sub: `${epcgLicenses.length} total`, accent: colors.text },
               { label: 'Total Duty Saved', value: fmtInr(epcgDuty), sub: 'across all licenses', accent: colors.status.success },
@@ -463,8 +496,8 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
             ].map(s => (
               <div key={s.label} style={card}>
                 <div style={{ fontSize: fontSize.xs, color: colors.textMuted, fontWeight: fontWeight.medium, marginBottom: '6px' }}>{s.label}</div>
-                <div style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: s.accent }}>{s.value}</div>
-                <div style={{ fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px' }}>{s.sub}</div>
+                <div style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: epcgLoading ? colors.textMuted : s.accent }}>{epcgLoading ? '–' : s.value}</div>
+                <div style={{ fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px', minHeight: '1em' }}>{epcgLoading ? '' : s.sub}</div>
               </div>
             ))}
           </div>
@@ -542,7 +575,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
                   </thead>
                   <tbody>
                     {epcgLicenses.map((l, i) => {
-                      const days = daysUntil(l.validity_date)
+                      const validity = licenceValidityLabel('epcg', l.status, daysUntil(l.validity_date))
                       const fulfillPct = pct(l.export_fulfilled, l.export_obligation)
                       const remaining = Math.max(0, Number(l.export_obligation) - Number(l.export_fulfilled))
                       return (
@@ -551,8 +584,8 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
                           <td style={{ padding: '10px 12px', color: colors.textMuted, whiteSpace: 'nowrap' }}>{fmtDate(l.issue_date)}</td>
                           <td style={{ padding: '10px 12px', color: colors.textMuted, whiteSpace: 'nowrap' }}>{fmtDate(l.validity_date)}</td>
                           <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                            <span style={{ color: days <= 0 ? colors.risk.high : days <= 180 ? colors.status.pending : colors.status.success, fontWeight: fontWeight.semibold }}>
-                              {days <= 0 ? 'Expired' : days <= 365 ? `${days}d` : `${Math.floor(days / 365)}y ${Math.floor((days % 365) / 30)}m`}
+                            <span style={{ color: VALIDITY_TONE_COLOR[validity.tone], fontWeight: fontWeight.semibold }}>
+                              {validity.text}
                             </span>
                           </td>
                           <td style={{ padding: '10px 12px', color: colors.text, whiteSpace: 'nowrap' }}>{fmtInr(l.duty_saved)}</td>
@@ -567,8 +600,8 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
                             <span style={{ ...EPCG_STATUS_STYLE[l.status], padding: '2px 8px', borderRadius: borderRadius.full, fontSize: fontSize.xs, fontWeight: fontWeight.semibold, textTransform: 'capitalize' }}>{l.status}</span>
                           </td>
                           <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                            <button onClick={() => handleEditEPCG(l)} style={{ marginRight: '8px', background: 'none', border: 'none', color: colors.accent, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Edit</button>
-                            <button onClick={() => handleDeleteEPCG(l.id)} style={{ background: 'none', border: 'none', color: colors.risk.high, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Delete</button>
+                            <button className="tap-44" onClick={() => handleEditEPCG(l)} style={{ marginRight: '8px', background: 'none', border: 'none', color: colors.accent, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Edit</button>
+                            <button className="tap-44" onClick={() => handleDeleteEPCG(l.id)} style={{ background: 'none', border: 'none', color: colors.risk.high, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Delete</button>
                           </td>
                         </tr>
                       )

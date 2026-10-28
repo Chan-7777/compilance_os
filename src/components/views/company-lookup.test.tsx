@@ -93,7 +93,7 @@ describe('LicenseTracker', () => {
   it('shows an error, not "No AA licenses yet", when the AA load fails', async () => {
     results.aa_licenses = failed
     render(<LicenseTracker companyId="co-1" />)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't load/i)
     expect(screen.queryByText(/no aa licenses yet/i)).toBeNull()
     expect(screen.queryByText(/loading licenses/i)).toBeNull()
   })
@@ -104,7 +104,7 @@ describe('LicenseTracker', () => {
     // AA loaded fine; its empty state is honest.
     expect(await screen.findByText(/no aa licenses yet/i)).toBeInTheDocument()
     screen.getByRole('button', { name: /epcg licenses/i }).click()
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load/i)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't load/i)
     expect(screen.queryByText(/no epcg licenses yet/i)).toBeNull()
   })
 
