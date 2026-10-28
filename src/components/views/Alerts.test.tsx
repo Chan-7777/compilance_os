@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, within } from '@testing-library/react'
 import { Alerts } from './Alerts'
 import type { Alert } from '@/types'
 
@@ -146,6 +146,39 @@ describe('Alerts', () => {
       const alertsWithoutInfo = mockAlerts.filter(a => a.severity !== 'info')
       render(<Alerts {...defaultProps} alerts={alertsWithoutInfo} activeFilter="info" />)
       expect(screen.getByText(/no.*alerts/i)).toBeInTheDocument()
+    })
+  })
+
+  describe('Phone layout (390px)', () => {
+    it('lets every alert card and its header row shrink and wrap instead of widening the page', () => {
+      render(<Alerts {...defaultProps} />)
+      const cards = screen.getAllByTestId('alert-card')
+      expect(cards).toHaveLength(3)
+      cards.forEach(card => {
+        expect(card.style.minWidth).toBe('0px')
+        // header row = the row holding the country name and the severity badge
+        const nameEl = within(card).getAllByText(/european union|united kingdom/i)[0]
+        const headerRow = nameEl.parentElement as HTMLElement
+        expect(headerRow.style.flexWrap).toBe('wrap')
+        expect(headerRow.style.minWidth).toBe('0px')
+      })
+    })
+
+    it('gives the card content column minWidth 0 so long messages wrap inside the card', () => {
+      render(<Alerts {...defaultProps} />)
+      const card = screen.getAllByTestId('alert-card')[0]
+      const message = within(card).getByText(/CBAM financial adjustments/i)
+      expect((message.parentElement as HTMLElement).style.minWidth).toBe('0px')
+    })
+
+    it('marks the card, toolbar and dismiss buttons as 44px tap targets', () => {
+      render(<Alerts {...defaultProps} />)
+      screen.getAllByRole('button', { name: 'Dismiss alert' }).forEach(btn => {
+        expect(btn).toHaveClass('tap-44')
+      })
+      expect(screen.getByRole('button', { name: /mark all read/i })).toHaveClass('tap-44')
+      expect(screen.getAllByRole('button', { name: /^all$/i })[0]).toHaveClass('tap-44')
+      expect(screen.getAllByRole('button', { name: /^fyi$/i })[0]).toHaveClass('tap-44')
     })
   })
 
