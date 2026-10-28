@@ -1918,6 +1918,59 @@ NOTE FOR LATER (not fixed here): the Trade Deals tile reads "?" / "AVAILABLE" / 
   current markets" for Meridian. Plans 01-13 / 01-14 touch Trade Deals.
 OWNER NEXT: nothing for this release. Phase 1 plan 01-08 is next.
 
+## Release A-6 (28 Oct 2026): gate before Customs only, gate result stored, needs-action first, phone cards - COMMITTED, awaiting owner deploy
+Phase 1 plan 01-08 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-07,
+FIX-08, FIX-11 (Shipments part) and FIX-23. Frontend only: no migration, no edge function.
+gate_status is written through the existing company_shipments_update RLS policy.
+CODE COMMITTED (not pushed, not deployed):
+  Task 1 (gate + messages): c5f333b (tests, 6 failing first), ae0f9bd (implementation)
+  Task 2 (order + phone cards): 18c6ff3 (tests, 19 failing first), 4e31665 (implementation)
+WHAT CHANGED:
+  Before Customs = status pending, preparing or in_progress AND no shipping bill number
+  (isBeforeCustoms in src/lib/shipment-stage.ts; App now maps shipments.shipping_bill_no to
+  Shipment.shippingBillNo). Only then does the expanded shipment offer "Run Compliance Check".
+  After Customs (in_transit, delivered, or a shipping bill exists) it shows "Gate status on
+  file: Approved / Blocked / Pending (not cleared before Customs)" and "Past Customs: the gate
+  check is not run again." The stored value is never re-run or overwritten once past Customs.
+  Stored result: every gate run before Customs calls App.handleGateResult, which does
+  supabase.from('shipments').update({ gate_status }).eq('id', id).select('id'). No row back
+  (RLS drops a no-match update silently) or an error = false. The list badge updates from state
+  on success. A failed save shows an alert "Couldn't save the gate result." with Retry, which
+  saves the same result again (it does not re-run the gate). Shipments that never reached the
+  database (local-/ship- ids: offline fallback or demo mode) are updated on screen only.
+  Visible messages: the Shipments screen called useToast() but never rendered a toast, so
+  every success/failure there was invisible. All of them now show in a sticky Banner at the top
+  of the screen. Raw error text (err.message) is no longer printed; it goes to console.error and
+  the Banner shows a fixed neutral sentence (for example "HS check failed. Please try again.").
+  Order (needsActionRank / sortShipmentsForList): rank 0 = gate blocked or sanctions flag/block;
+  rank 1 = gate pending and not delivered; rank 2 = the rest. Newest date first inside a rank,
+  a missing date after dated ones, equal rank and date keep App's created_at-desc order (stable).
+  Phone cards (under 640px, useMobile(640)): the row and its meta line wrap, the risk score sits
+  under the shipment name, long identifiers wrap (overflow-wrap: anywhere), same fields in the
+  same order; the gate / landed cost / HS check / CoO worksheet buttons get tap-44. Desktop
+  layout is unchanged.
+GATES: npx tsc -b clean; full vitest 69 files / 1464 tests passed; VITE_ALLOW_NO_SUPABASE=true
+  npm run build clean. ESLint: App.tsx 16 (baseline 16), Shipments.tsx 11 (baseline 11),
+  types/index.ts 0, shipment-stage.ts 0, shipment-stage.test.ts 0, Shipments.test.tsx 0.
+NOT VERIFIED: no App-level test of handleGateResult (the Shipments side is tested with a mocked
+  onGateResult); layout at 390px is owner-checked only (jsdom has no layout); the RLS update
+  against the real database.
+FLAGGED ASSUMPTIONS (from the plan): "before Customs" has no LEO data until Phase 9, so a shipping
+  bill is the Customs signal; a shipment whose status moves back to pending after a shipping bill
+  exists stays past Customs. The 640px breakpoint is shared with the tracker stats (01-05/01-06).
+OWNER NEXT (Task 3 of plan 01-08):
+  1. Review and approve; clean `git archive HEAD` export plus .env.local and .vercel;
+     `npx vercel --prod`.
+  2. curl the live index-*.js and `cmp` it with the export's dist/assets file; expect identical.
+  3. Signed in (isolated context): a Meridian shipment that is pending with no shipping bill
+     offers "Run Compliance Check"; run it, refresh, and the list badge shows the same result. A
+     delivered shipment shows "Gate status on file" and no Run button. The list starts with
+     blocked / sanctions-flagged shipments. At 390px width each shipment is a card with nothing
+     cut off.
+  4. Read-only SQL: `select name, status, gate_status from public.shipments order by name;`
+     shows the run's gate_status stored.
+  5. `node scripts/live-state.mjs`.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
