@@ -1530,6 +1530,31 @@ has no automated test (App harness has no signed-in, onboarded user).
 Also confirmed 8 Oct (DGFT PDF): RoDTEP continues to 31 Dec 2026, Notification
 41/2026-27.
 
+## Release A-1 (28 Oct 2026): header titles, dead top-bar controls, CBAM link - COMMITTED, awaiting owner deploy
+Phase 1 plan 01-01 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims).
+No migration, no edge function: frontend only.
+FIX-05: TopBar TITLES is Record<ViewType, string>; the 7 missing titles added
+  (EU Compliance, RoDTEP Recovery, IGST Refunds, BRC / FIRC, AA & EPCG,
+  Contract Review, Plans). One h1 per page: the BRC, IGST and AA & EPCG
+  trackers now render their own heading as h2 (visible duplicates wait for the
+  Phase 2 PageHeader).
+FIX-06: top bar loses the search box and the Add new, Filters and Notifications
+  buttons (they did nothing). The avatar is now a button opening a menu with the
+  signed-in email and Sign out (auth.signOut()); Escape or an outside click
+  closes it; a second click while sign-out is pending is ignored.
+FIX-09: Dashboard "Set up CBAM compliance" opens Risk Score (view risk), where
+  CBAMReadiness lives, instead of Settings. Banner precedence unchanged.
+COMMITS: 9eb8724 (TopBar, App, Dashboard + tests), 3d7e5e4 (tracker h2 + test).
+TESTS (written first, shown failing, then green): src/components/TopBar.test.tsx
+  (new, 39), src/components/views/Dashboard.test.tsx (4 CBAM cases added),
+  src/components/views/tracker-writes.test.tsx (6 heading cases added).
+GATES: npx tsc -b clean; npx vitest run 61 files / 1309 tests pass;
+  VITE_ALLOW_NO_SUPABASE=true npm run build OK (bundle index-BAnIHJZW.js is a
+  LOCAL build name, not the live one); eslint on the 9 changed files: App.tsx 16,
+  BRCFIRCTracker 1, IGSTTracker 1, LicenseTracker 1, all others 0 (= baseline).
+NOT VERIFIED: signed-in, live bundle (owner deploys and checks; see plan 01-01
+  task 3).
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
