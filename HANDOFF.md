@@ -1857,6 +1857,47 @@ NOT VERIFIED: the failure path of AA / EPCG Retry live (unit-tested only); the s
   guard in the IGST / BRC loaders (no dedicated test).
 OWNER NEXT: nothing for this release. Phase 1 plan 01-07 is next.
 
+## Release A-5 (28 Oct 2026): Dashboard honest while loading; RoDTEP estimate labelled - COMMITTED, awaiting owner deploy
+Phase 1 plan 01-07 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-04 (Dashboard
+part) and FIX-27. Frontend only: no migration, no edge function.
+CODE COMMITTED (not pushed, not deployed):
+  Task 1 (shipments + settings): 66d01d1 (tests, 3 failing first), f1e1419 (implementation)
+  Task 2 (risk, alerts, estimate): f0f1d2e (tests, 8 failing first), ebf195c (implementation)
+WHAT CHANGED:
+  Shipments: App keeps shipmentsStatus (loading / ready / failed). While loading, the
+  Active shipments tile and the RoDTEP headline read a dash, never "No shipments yet" or
+  Rs 0. A failed load shows "Couldn't load your shipments." with Retry that re-runs the
+  load (the database message goes to the console only). "No shipments yet" now means a
+  load that succeeded with no rows.
+  Settings: until user_settings has been read (settingsLoaded), the Dashboard shows a dash
+  instead of the default product (steel) and markets (EU, UAE), and does not raise the
+  CBAM banner, FTA count, risk level or alerts computed from those defaults.
+  Risk and alerts: each has a status derived from whether the answer matches the request
+  now in flight. Loading shows a dash (risk) or a dash under "Recent regulatory updates";
+  failed shows "Couldn't load risk scores." / "Couldn't load regulatory updates." with
+  Retry (re-runs both fetches). The checklist fetch is unchanged (01-04 owns its screen).
+  RoDTEP tile: the headline is the unclaimed amount on shipping bills ("Unclaimed on your
+  shipping bills"), or the text "Import shipping bills to see what you are owed" with no
+  rupee figure. The turnover-band guess is a small grey line below it: "Indicative: Rs X
+  if your whole turnover band midpoint (Rs M) were exports at Y% RoDTEP for HS Z", plus
+  "(HS from your product category)" when the HS came from the category. If the HS code is
+  not in the RoDTEP schedule (matchType 'default', the 0.5% fallback) no estimate is
+  made; the line says "No RoDTEP rate on file for HS Z." No turnover band: no line.
+GATES: npx tsc -b clean; full vitest 68 files / 1430 tests passed; VITE_ALLOW_NO_SUPABASE=true
+  npm run build clean. ESLint: App.tsx 16 (baseline 16), Dashboard.tsx 0, Dashboard.test.tsx 0,
+  App.test.tsx 3 (baseline 3).
+TEST NOTE: App.test.tsx now has a profile-aware auth mock (authState) so the three
+  Data Integration tests that read the Dashboard's product, markets and risk run with
+  user_settings loaded; one new test pins that the default product is not shown before.
+NOT VERIFIED: a real failed shipments / risk / alerts fetch on the live site (unit-tested
+  only); the App-level shipments error path (no dedicated App test, Dashboard side is tested).
+OWNER NEXT: review, then deploy (clean `git archive HEAD` export plus .env.local and .vercel,
+  `npx vercel --prod`); curl the live index-*.js and `cmp` it with the export's dist/assets
+  file; signed in with the network throttled (Slow 4G) reload the Dashboard: no "No shipments
+  yet", Rs 0 or EU / UAE / steel flash before the real values; the RoDTEP tile shows the
+  unclaimed figure (Meridian has shipping bills) and a small "Indicative" line below it;
+  then `node scripts/live-state.mjs`.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
