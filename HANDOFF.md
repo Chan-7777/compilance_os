@@ -1650,10 +1650,26 @@ NOT VERIFIED LIVE: Send Test (skipped, it could send a real WhatsApp message);
 OWNER NEXT: `node scripts/live-state.mjs` to refresh LIVE_STATE.md. Then 01-04
   (FIX-24 tick persistence in the Checklist) is the next plan.
 
-## Release A-4 (28 Oct 2026): checklist ticks saved and kept (FIX-24) - COMMITTED, awaiting owner deploy
+## Release A-4 (28 Oct 2026): checklist ticks saved and kept (FIX-24) - LIVE (28 Oct 2026)
 Phase 1 plan 01-04 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), the
 frontend half of FIX-24. Frontend only: no migration and no edge function in this release.
-NOT DEPLOYED. The database half is already LIVE: migration
+FRONTEND LIVE 28 Oct (owner ran the deploy): code HEAD 546c233 (162fa35 is a docs-only
+commit on top) via `vercel --prod` from the NEW kind of export: a clean `git archive HEAD`
+of 162fa35 at %TEMP%\cos-a4 plus .vercel ONLY, NO .env.local. A secret-read hook blocked
+copying .env.local into the export; Vercel builds remotely with its own Production env
+vars (VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are present there), so the deploy
+does not need the local file. Use this method from now on (A-1 and A-2 exports did
+include .env.local). Export checks: npm ci, vitest 67 files / 1383 tests passed. The
+auto-mode classifier denied the assistant's `vercel --prod`, so the owner ran it.
+Deployment https://compilance-fkb135jni-chandans-projects-8e0b4ca0.vercel.app, aliased
+to https://www.complianceos.co.in. www and apex both serve assets/index-jrA841Wc.js
+(1,027.71 kB), byte-identical (cmp) to a reference build made in the repo with src clean
+against HEAD (was index-C0ObwTRe.js, Release A-2). Not pushed. LIVE_STATE.md refreshed
+28 Oct 7:03 pm with `node scripts/live-state.mjs`: frontend built 28 Oct 6:59 pm, 0
+source files changed since; edge functions 0 unknown, 6 stale (compliance-ai,
+contract-review, document-ocr, document-review, hs-checklist, hs-mismatch-check: the
+pre-existing uncommitted supabase/functions edits, not this release).
+The database half was LIVE before this: migration
 20261027000001_checklist_progress_nulls_not_distinct.sql (plan 01-03) was pushed by the
 owner on 28 Oct 2026 (recorded in .live-state.json at 03:08Z). Production figures from
 01-03: PostgreSQL 17.6; before the push 1 row and 0 duplicate groups, constraint
@@ -1731,14 +1747,31 @@ KNOWN GAPS: a tick made in the last 400 ms before the tab is closed is not saved
   hook lives in App and flushes on the timer only). The save writes the whole map into the
   row of the first selected country (as before); loading merges every row of the company
   into one map, so the same tick shows under every market tab.
-OWNER NEXT (HR-4, HR-6): 1. Confirm `npx supabase migration list` shows 20261027000001
-  local and remote; stop if not. 2. Approve the A-4 commits, clean `git archive HEAD`
-  export + .env.local + .vercel, `npx vercel --prod`. 3. curl the live index-*.js and cmp
-  with the export's dist/assets file. 4. Signed in: tick one item in My Checklist, wait
-  two seconds, refresh, it is still ticked; use Mark all in one category, refresh, still
-  ticked; the seeded Meridian ticks still show. Read-only SQL: select country_code,
-  shipment_id, count(*) from public.checklist_progress group by 1, 2; shows one row per
-  country. 5. `node scripts/live-state.mjs`.
+PRE-DEPLOY DB CHECK (read-only SQL): schema_migrations has 20261027000001; constraint
+  UNIQUE NULLS NOT DISTINCT (company_id, shipment_id, country_code); 1 row (EU,
+  shipment_id null, steel, updated 2026-09-15) with checked_items {"1":true,"2":true,
+  "4":true,"7":true}.
+VERIFIED signed in on production 28 Oct (owner's session in the Chrome DevTools browser;
+  assistant read the pages and the database read-only). My Checklist: h1 "My Compliance
+  Checklist", "31 open of 35" before any tick (the legacy keys were translated correctly);
+  All items: 105 rows, 12 checked = 4 items x 3 markets (Commercial Invoice with all
+  required fields, Packing List, Proforma Invoice (preliminary quote for buyer/customs),
+  Letter of Credit / Payment Terms Documentation). Ticked "Insurance Certificate": the DB
+  row became stable keys with 5 true including documentation:insurance-certificate, still
+  1 row in total, updated_at 2026-10-28 13:32:11 UTC. Reload: "30 open of 35" and
+  Insurance Certificate still ticked. Unticked it; reload: "31 open of 35". No "Couldn't"
+  banners, no console errors or warnings.
+PRODUCTION DATA TOUCHED by the check: the one checklist_progress row (Meridian, EU) was
+  rewritten twice. It was migrated from positional keys (1, 2, 4, 7) to stable keys, as
+  intended, so it is NOT byte-revertible. Final row: 1 row, EU, shipment_id null, keys
+  documentation:packing-list, documentation:commercial-invoice-with-all-required-fields,
+  documentation:letter-of-credit-payment-terms-documentation and
+  documentation:proforma-invoice-preliminary-quote-for-buyer-customs = true,
+  documentation:insurance-certificate = false; updated_at 2026-10-28 13:32:39 UTC. The
+  same 4 ticks as before.
+NOT VERIFIED LIVE: the failure path (Couldn't save + Retry; unit-tested only); Mark all /
+  Reset all (unit-tested only).
+OWNER NEXT: nothing for this release. Plan 01-05 is next.
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
