@@ -73,6 +73,19 @@ describe('signed-in app writes still work', () => {
     await ok(db.from('checklist_progress').upsert({ ...row, checked_items: { 1: false } }, { onConflict: 'company_id,shipment_id,country_code' }))
   })
 
+  // FIX-24: shipment_id is nullable and the constraint is NULLS NOT DISTINCT
+  // (migration 20261027000001), so the app's upsert with no shipment must hit
+  // the same row the second time instead of inserting a duplicate.
+  it('checklist_progress upsert with a NULL shipment_id leaves exactly one row', async () => {
+    const key = 'company_id,shipment_id,country_code'
+    const row = { company_id: companyId, shipment_id: null, country_code: 'EU', product: 'steel', checked_items: { 'documentation:packing-list': true } }
+    await ok(db.from('checklist_progress').upsert(row, { onConflict: key }))
+    await ok(db.from('checklist_progress').upsert({ ...row, checked_items: { 'documentation:packing-list': false } }, { onConflict: key }))
+    const found = await rows(db.from('checklist_progress').select('checked_items').eq('company_id', companyId).eq('country_code', 'EU').is('shipment_id', null))
+    expect(found).toHaveLength(1)
+    expect(found[0].checked_items).toEqual({ 'documentation:packing-list': false })
+  })
+
   it('companies update (profile save)', async () => {
     const updated = await rows(db.from('companies').update({ name: 'Grants Test Pvt Ltd' }).eq('id', companyId).select('id'))
     expect(updated).toHaveLength(1)
