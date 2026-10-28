@@ -247,3 +247,25 @@ describe('writes that touch no row', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })
+
+// The top bar owns the page's only h1 (FIX-05). A tracker names itself with an
+// h2 so a page never carries two level-1 headings.
+describe('tracker headings: one h1 per page', () => {
+  const pages: Array<[string, (id: string | null) => React.ReactElement, RegExp]> = [
+    ['BRCFIRCTracker', id => <BRCFIRCTracker companyId={id} />, /BRC \/ FIRC Tracker/],
+    ['IGSTTracker', id => <IGSTTracker companyId={id} />, /IGST Refund Tracker/],
+    ['LicenseTracker', id => <LicenseTracker companyId={id} />, /License Tracker/],
+  ]
+
+  it.each(pages)('%s with a company has no h1 and one h2 with its name', async (_n, make, name) => {
+    render(make('co-1'))
+    expect(await screen.findByRole('heading', { level: 2, name })).toBeInTheDocument()
+    expect(screen.queryAllByRole('heading', { level: 1 })).toHaveLength(0)
+  })
+
+  it.each(pages)('%s without a company has no h1 and one h2 with its name', (_n, make, name) => {
+    render(make(null))
+    expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
+    expect(screen.queryAllByRole('heading', { level: 1 })).toHaveLength(0)
+  })
+})

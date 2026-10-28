@@ -212,9 +212,9 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
   if (!companyId || loadError) {
     return (
       <div style={{ padding: spacing.lg, maxWidth: '1100px', margin: '0 auto' }}>
-        <h1 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: `0 0 ${spacing.lg}` }}>
+        <h2 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: `0 0 ${spacing.lg}` }}>
           IGST Refund Tracker
-        </h1>
+        </h2>
         {loadError
           ? <div role="alert" style={{ ...card, color: colors.status.error, fontSize: fontSize.sm }}>{loadError}</div>
           : <div style={{ ...card, color: colors.textMuted, fontSize: fontSize.sm }}>Sign in and complete your company profile to track IGST refunds.</div>}
@@ -227,9 +227,9 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.lg }}>
         <div>
-          <h1 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: 0 }}>
+          <h2 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: 0 }}>
             IGST Refund Tracker
-          </h1>
+          </h2>
           <p style={{ fontSize: fontSize.sm, color: colors.textMuted, margin: '4px 0 0' }}>
             Track your IGST refunds from the GST portal — from filing to bank credit.
           </p>

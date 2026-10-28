@@ -265,9 +265,9 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
   if (!companyId || loadError) {
     return (
       <div style={{ padding: spacing.lg, maxWidth: '1100px', margin: '0 auto' }}>
-        <h1 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: `0 0 ${spacing.lg}` }}>
+        <h2 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: `0 0 ${spacing.lg}` }}>
           BRC / FIRC Tracker
-        </h1>
+        </h2>
         {loadError
           ? <div role="alert" style={{ ...card, color: colors.status.error, fontSize: fontSize.sm }}>{loadError}</div>
           : <div style={{ ...card, color: colors.textMuted, fontSize: fontSize.sm }}>Sign in and complete your company profile to track bank realisation.</div>}
@@ -280,9 +280,9 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.lg }}>
         <div>
-          <h1 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: 0 }}>
+          <h2 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: 0 }}>
             BRC / FIRC Tracker
-          </h1>
+          </h2>
           <p style={{ fontSize: fontSize.sm, color: colors.textMuted, margin: '4px 0 0' }}>
             Track bank realization of export invoices. Required for RoDTEP claims and AD code compliance.
           </p>

@@ -295,9 +295,9 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
   if (!companyId) {
     return (
       <div style={{ padding: spacing.lg, maxWidth: '1100px', margin: '0 auto' }}>
-        <h1 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: `0 0 ${spacing.lg}` }}>
+        <h2 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: `0 0 ${spacing.lg}` }}>
           License Tracker
-        </h1>
+        </h2>
         <div style={{ ...card, color: colors.textMuted, fontSize: fontSize.sm }}>Sign in and complete your company profile to track your licenses.</div>
       </div>
     )
@@ -307,9 +307,9 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     <div style={{ padding: spacing.lg, maxWidth: '1100px', margin: '0 auto' }}>
       {/* Header */}
       <div style={{ marginBottom: spacing.lg }}>
-        <h1 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: 0 }}>
+        <h2 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: 0 }}>
           License Tracker
-        </h1>
+        </h2>
         <p style={{ fontSize: fontSize.sm, color: colors.textMuted, margin: '4px 0 0' }}>
           Advance Authorization and EPCG licenses — track obligations and avoid default penalties.
         </p>
