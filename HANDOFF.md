@@ -1773,6 +1773,42 @@ NOT VERIFIED LIVE: the failure path (Couldn't save + Retry; unit-tested only); M
   Reset all (unit-tested only).
 OWNER NEXT: nothing for this release. Plan 01-05 is next.
 
+## Release A-4b (28 Oct 2026): trackers honest while loading, phone layout, BRC 930px, AA Discharged - COMMITTED, awaiting owner deploy
+Phase 1 plans 01-05 and 01-06 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims).
+Named A-4b because "Release A-4" above is already the checklist-ticks release (01-04, live);
+the plan text called this one A-4. Frontend only: no migration, no edge function.
+CODE COMMITTED (not pushed, not deployed):
+  01-05 IGST tracker: eb7550f (tests, failing first), 006c8a5 (fix)
+  01-05 BRC / FIRC tracker: abccdf0 (tests, failing first), 0596478 (fix)
+  01-06 AA & EPCG: 2563143 (tests, 10 of 12 failing first), 79c0edc (fix)
+WHAT CHANGED:
+  IGST, BRC / FIRC, AA and EPCG stat cards read a dash until their load succeeds (never
+  Rs 0, 0 or "none overdue"); a failed load shows the Banner with Retry that re-runs the
+  loader (the "Reload the page" texts are gone). BRC "overdue" also waits for the
+  company's shipments. Stat rows use .stats-4 (4 across, 2x2 at 640px and below); Edit /
+  Delete use .tap-44 (44px at 640px and below). BRC table is 9 columns (Bank and AD code
+  share a cell, realised date sits under realised amount) so "Realise by" fits at 930px.
+  AA & EPCG "Days Left" cell follows the status (licenceValidityLabel): fulfilled reads
+  "Discharged" (success colour), surrendered "Surrendered" (grey), EPCG defaulted
+  "Defaulted" (red); red "Expired" only for status expired, or active (EPCG: active or
+  extended) with a past validity date. The AA Expired stat card uses the same helper, so
+  card and cells agree (before, an active licence past its date showed red "Expired" in
+  the table but was not counted in the card). Unknown status with a past date shows a
+  grey dash.
+GATES (assistant, 28 Oct): tsc -b clean; full vitest 68 files / 1410 tests passed;
+  VITE_ALLOW_NO_SUPABASE=true npm run build clean. ESLint: LicenseTracker.tsx 1 (baseline
+  1), LicenseTracker.test.tsx 0, IGSTTracker.tsx 1, BRCFIRCTracker.tsx 1,
+  ShipmentPicker.tsx 1, tracker-writes.test.tsx 0 (all at baseline).
+Also changed: company-lookup.test.tsx (two matchers follow the new "Couldn't load" wording).
+NOT VERIFIED: 390px / 930px layout, signed in. jsdom cannot measure layout. Stale-response
+  guard in IGST / BRC loaders has no dedicated test.
+OWNER NEXT: review, deploy from a clean `git archive HEAD` export (+ .vercel only, no
+  .env.local, as in A-4), compare the live index-*.js with `cmp`, then check signed in:
+  390px: IGST Refunds, BRC / FIRC, AA & EPCG stats 2x2, nothing cut off at the right,
+  Edit / Delete easy to tap, no card flashes Rs 0 on a slow reload; about 930px (also
+  929px and 931px): BRC / FIRC shows "Realise by" without sideways scroll; AA & EPCG:
+  a fulfilled licence (Meridian demo) reads "Discharged". Then `node scripts/live-state.mjs`.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
