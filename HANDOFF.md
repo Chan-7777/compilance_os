@@ -1983,7 +1983,7 @@ SIGNED IN CHECK (DevTools browser, Meridian session, hard reload on the new bund
   NOT CHECKED LIVE: the failed-save alert with Retry (would need a forced write failure on
     production); covered by Shipments.test.tsx only.
 
-## Release A-7 (28 Oct 2026): Label Checker neutral and honest save; Updates and Risk table at 390px - LIVE (index--ald6h3t.js), tap targets failed; fix is Release A-7b below, COMMITTED, awaiting owner redeploy
+## Release A-7 (28 Oct 2026): Label Checker neutral and honest save; Updates and Risk table at 390px - LIVE (28 Oct 2026) as index-BGF8ZDps.js after A-7b
 Phase 1 plan 01-09 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-03, FIX-29
 (owner-added) and FIX-23 (last three tabs). Frontend only: no migration, no edge function, no
 backend call changed. Decision D-09.
@@ -2045,7 +2045,7 @@ OWNER STEPS (Task 3): review and approve; clean `git archive HEAD` export plus .
   remain until Phase 2); Label Checker fresh screen shows the neutral prompt and no
   "Non-Compliant", saving says "in this browser only"; then `node scripts/live-state.mjs`.
 
-### Release A-7b (28 Oct 2026): tap-44 wins over the Button component's inline min-height - COMMITTED, awaiting owner redeploy
+### Release A-7b (28 Oct 2026): tap-44 wins over the Button component's inline min-height - LIVE (28 Oct 2026)
 Found by the owner's live check of A-7 (below). Frontend only.
 CODE COMMITTED (not pushed, not deployed): 029ae35.
 LIVE A-7 RESULT (owner deploy from %TEMP%\cos-a7, HEAD ddf98c5): www.complianceos.co.in and
@@ -2088,6 +2088,25 @@ OWNER STEPS (redeploy): clean `git archive HEAD` export (HEAD must include 029ae
   more; Label Checker Save score in this browser / Mark All Compliant / Reset All; Risk Score
   Estimate emissions; AA & EPCG + Add AA License / + Add EPCG License): each at least 44px high.
   Then `node scripts/live-state.mjs`.
+
+DEPLOYED (A-7b) 28 Oct: owner ran `vercel --prod` from %TEMP%\cos-a7b (clean `git archive` of
+  HEAD 5295b07 plus .vercel, no .env.local; export had npm ci, vitest 72 files / 1480 passed).
+  www.complianceos.co.in and complianceos.co.in both serve assets/index-BGF8ZDps.js (1,036.07
+  kB), byte-identical (cmp) to the repo reference build (was index--ald6h3t.js from A-7).
+  `node scripts/live-state.mjs` run after the deploy (LIVE_STATE.md refreshed); "6 stale"
+  functions and 8 uncommitted source files are the owner's earlier edge-function edits, not
+  part of this release. Not pushed.
+SIGNED IN CHECK (DevTools browser, Meridian session, hard reload, emulated 390x844):
+  PASS FIX-23 on all seven tabs (Shipments, BRC / FIRC, IGST Refunds, AA & EPCG, Regulatory
+    Updates, Label Checker, Risk Score): documentElement.scrollWidth = main.scrollWidth = 390;
+    zero visible buttons in main under 44x44 on any tab. The buttons that failed on A-7 (Mark
+    all read, filter chips, Load more, Save score in this browser, Mark All Compliant, Reset
+    All, Estimate emissions, + Add AA License) are now at least 44px.
+  PASS FIX-03 / FIX-29 Label Checker (net-zero): fresh screen shows the neutral prompt; Save is
+    disabled with "Choose a shipment first". Mark All Compliant, linked MTA/EU/2607, Save shows
+    "Score saved in this browser only. It is not stored on the shipment record." (score 100%);
+    localStorage key label_validation_a0b5e311-... was created, then removed and Reset All
+    clicked; no label_validation_ keys remain. No database write.
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
