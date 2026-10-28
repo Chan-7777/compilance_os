@@ -1983,6 +1983,68 @@ SIGNED IN CHECK (DevTools browser, Meridian session, hard reload on the new bund
   NOT CHECKED LIVE: the failed-save alert with Retry (would need a forced write failure on
     production); covered by Shipments.test.tsx only.
 
+## Release A-7 (28 Oct 2026): Label Checker neutral and honest save; Updates and Risk table at 390px - COMMITTED, awaiting owner deploy
+Phase 1 plan 01-09 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-03, FIX-29
+(owner-added) and FIX-23 (last three tabs). Frontend only: no migration, no edge function, no
+backend call changed. Decision D-09.
+CODE COMMITTED (not pushed, not deployed):
+  Task 1 (Label Checker): 8ccdc37 (tests, 6 failing first), 77f8a54 (implementation)
+  Task 2 (Updates + Risk table): 3d4f2ff (tests, 5 failing first), a2b3e95 (implementation)
+WHAT CHANGED:
+  Label Checker (src/components/views/LabelValidator.tsx). It opens neutral: a grey card "Upload
+  a label image or answer the rules below to see a score." replaces the score panel, the four
+  stat cards and the progress bar. No percentage and no "Non-Compliant" until the user answers
+  at least one rule or an uploaded image has been read by the scanner. The decision is the count
+  of answered keys in the answers map plus an imageChecked flag (isNeutral), never any text
+  length. Answering a rule "no" (key present, value false) counts as answered. Reset All, a
+  country change and a product change return to neutral. validateLabel is unchanged (it still
+  scores unanswered rules as failures); the view just does not show that score before a check.
+  Save (FIX-29): the button reads "Save score in this browser" and the confirmation reads
+  "Score saved in this browser only. It is not stored on the shipment record." The old text
+  "saved to shipment record" is gone. The localStorage key is unchanged
+  (label_validation_<shipment id>), so a score saved before this release is still found. The
+  button is disabled, with the hint "Choose a shipment first", when no shipment is picked, and
+  also disabled with "Answer a rule or check an image first" while the screen is neutral (a
+  0% verdict is never saved for a label nobody has checked). Nothing is written to the database.
+  Phone width: the save row, shipment picker, action row and rule text wrap (flexWrap, minWidth
+  0, overflow-wrap anywhere); the save, Mark All Compliant, Reset All, country and expand
+  buttons carry tap-44.
+  Regulatory Updates (Alerts.tsx): each alert card, its country/badge header row and its content
+  column have minWidth 0 and wrap; message and impact text wrap (overflow-wrap: anywhere); the
+  counts row and filter bar wrap; Mark all read, filters, Dismiss, Send to WhatsApp, Load more
+  and the dismissed-list toggles carry tap-44.
+  Risk Score CBAM (CBAMReadiness.tsx, RiskAnalysis.tsx): the CBAM shipments table now sits in a
+  table-wrap element (was an inline overflow-x div) whose parent section has minWidth 0; the
+  section cards, the header rows and the quarter/Generate row wrap; Generate declaration,
+  Preview Request and Estimate emissions carry tap-44. Layout properties only; no text or logic
+  change. The main content area already clips sideways overflow (overflow-x hidden), so these
+  changes stop content being cut off rather than widening the page.
+  New file beyond the plan list: src/components/views/CBAMReadiness.test.tsx (the table-wrap and
+  tap-44 checks needed a test home; CBAMReadiness had none).
+GATES: npx tsc -b clean; full vitest 71 files / 1478 tests passed; VITE_ALLOW_NO_SUPABASE=true
+  npm run build clean. ESLint: RiskAnalysis.tsx 1 (baseline 1), CBAMReadiness.tsx 2 (baseline 2),
+  LabelValidator.tsx 0, LabelValidator.test.tsx 0, Alerts.tsx 0, Alerts.test.tsx 0,
+  CBAMReadiness.test.tsx 0.
+NOT VERIFIED: layout at 390px (jsdom has no layout; owner-checked only). A tab with no rows at
+  390px showing its empty state without clipping, and long unbroken strings (SB numbers, IEC, HS
+  codes, CN codes) wrapping inside cards, are owner-verified in a browser. The Label Checker
+  "Verify with AI Vision" path (alert() calls unchanged by this plan) was not exercised.
+FIX-23 SEVEN TABS, which release fixed each at 390px:
+  1. Shipments ............... Release A-6 (01-08): wrapping cards under 640px. Checked live.
+  2. BRC / FIRC .............. Release A-4b (01-05/01-06): stats 2x2, Realise by column narrowed;
+                               later columns scroll sideways at 930px by design. Checked live.
+  3. IGST Refunds ............ Release A-4b (01-05/01-06): stats 2x2, tap-44. Checked live.
+  4. AA & EPCG ............... Release A-4b (01-05/01-06): both tabs, stats 2x2, tap-44. Checked live.
+  5. Regulatory Updates ...... Release A-7 (this release, Alerts.tsx).
+  6. Label Checker ........... Release A-7 (this release, LabelValidator.tsx).
+  7. Risk Score (CBAM table) . Release A-7 (this release, CBAMReadiness.tsx / RiskAnalysis.tsx).
+OWNER STEPS (Task 3): review and approve; clean `git archive HEAD` export plus .env.local and
+  .vercel; `npx vercel --prod`; curl the live index-*.js and cmp it with the export's
+  dist/assets file; signed in at 390px open all seven tabs (nothing cut off at the right edge,
+  buttons easy to tap, one page title in the top bar; a second visible page heading on phone may
+  remain until Phase 2); Label Checker fresh screen shows the neutral prompt and no
+  "Non-Compliant", saving says "in this browser only"; then `node scripts/live-state.mjs`.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
