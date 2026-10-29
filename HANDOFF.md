@@ -2204,6 +2204,120 @@ FOLLOW-UPS found in the signed-in check (none blocks A-8):
   4. TEST-A8-001 remains issued and linked to MTA/EU/2607 in production. Owner to decide whether to
      cancel it.
 
+## Release A-9 (29 Oct 2026): one emissions weight, CBAM levy basis, GSP/REX blocked, No FTA in force, one destination risk - COMMITTED, awaiting owner deploy
+Phase 1 plans 01-12 and 01-13 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-17,
+FIX-31, FIX-19 (01-12) and FIX-18, FIX-16 (01-13). FRONTEND ONLY: no edge function, no migration.
+CODE COMMITTED (not pushed; deploy from a clean `git archive HEAD` export so none of the working-tree
+edits ship):
+  01-12 Gate + estimator weights, levy:  33422a8 (tests, failing first), a3af344 (Gate, cbam-price.ts),
+                                         9a9981e (lint refactor)
+  01-12 estimator + declaration:         618a523 (tests, failing first), 46c8364 (implementation)
+  01-12 GSP/REX block, Use this shipment: 320abf0 (tests, failing first), edb9e0d (implementation),
+                                         02ba885 (exact-label refactor)
+  01-13 No FTA in force:                 68adea8 (tests, failing first), 67e3e93 (implementation)
+  01-13 one destination risk:            22fe07b (tests + hand-edited goldens, failing first),
+                                         3e9ccff (implementation)
+WHAT CHANGED (01-12):
+  Emissions weight: the Gate and the CBAM declaration estimator take the weight from the shipment's
+  issued invoice (sum of line net weights). No invoice, a line without a net weight (a partial set
+  counts as not on file) or a failed read means no estimate; the Gate says "enter net weights on the
+  shipment's issued invoice" (or "could not be read"). Nothing is derived from value any more (the
+  old value / 150 is gone). The estimator's Generate declaration button is disabled, with the reason,
+  until every consignment in the quarter has a weight.
+  Levy basis: src/data/cbam-price.ts CBAM_LEVY_BASIS = the Commission's published CBAM certificate
+  price for Q3 2026, EUR 82.32 per tCO2e (replaces the unsourced EUR 65; levy figures are about 27%
+  higher). The Gate and the declaration print the basis beside the figure (no free-allocation or India
+  carbon-price deduction; not a bill).
+  GSP statement and REX declaration: blocked for a blank, suspended or not-covered HS code, with the
+  reason beside the button; "unconfirmed" needs an "I have read this note" tick; each EU shipment row
+  has "Use this shipment" to prefill HS, buyer, product, value and currency. The GSP form's value now
+  has a currency select (it labelled INR but printed USD).
+WHAT CHANGED (01-13):
+  FTA status (FIX-18): src/data/fta.ts gives every destination a `source` (official page, date read,
+  quoted line). The Gate result gains fta_eligibility.in_force. Where no FTA is in force (EU concluded
+  but not in force; US none) the Gate shows "No FTA in force" with no agreement name and no MFN -> Pref
+  line, whatever tariff row is loaded. UK CETA is in force with no rates loaded: it says so and that the
+  preferential rate depends on the HS line, with the official tool named; no rate is invented. An
+  in-force agreement with a loaded tariff row (UAE, Japan, Australia) keeps its MFN -> Pref line and is
+  marked "(indicative: the preferential rate is not yet from a published schedule)" (RESEARCH R4).
+  A fta_agreements database row that changes a status drops the built-in citation (it no longer backs it).
+  Japan corrected: the name and note said "+ RCEP"; India is not an RCEP party. Now "India-Japan CEPA".
+  Destination risk (FIX-16, CONTEXT D-06): the list row, the expanded row, the Gate reasons and the deal
+  pack all show calculateRiskScore(product, country, profile), labelled "Destination risk" (expanded row:
+  "N/100"; tooltip: not a rating of your own compliance). The UI no longer reads shipments.risk_score
+  (grep shipment.riskScore in Shipments.tsx prints 0); the database column is untouched. This supersedes
+  the literal "(36)" in the roadmap: 36 was seed data nothing writes. Gate reason wording is now "Destination
+  risk is high (N/100)" and "Moderate destination risk (N/100)". The deal pack section is titled
+  "Destination Risk Assessment" with one caption line saying it is the risk of the product and market,
+  not a rating of the exporting company.
+PRIMARY SOURCES (all official government or EU pages, read 29 Oct 2026; no news or consultancy):
+  CBAM price: https://taxation-customs.ec.europa.eu/carbon-border-adjustment-mechanism/price-cbam-certificates_en
+    "Q3 2026, published 5 October 2026, EUR 82.32"; legal basis Regulation (EU) 2023/956 Article 21 as
+    amended by Regulation (EU) 2025/2083 (OJ 17.10.2025), https://eur-lex.europa.eu/eli/reg/2025/2083/oj
+  EU (not in force): https://policy.trade.ec.europa.eu/eu-trade-relationships-country-and-region/countries-and-regions/india_en
+    "On 27 January 2026, the EU and India concluded negotiations for a Free Trade Agreement." and the
+    11 September 2026 press release "the European Commission has put forward its proposals to the Council
+    for the signature and conclusion of Free Trade Agreement (FTA) between the European Union and India".
+  US (none): https://ustr.gov/trade-agreements/free-trade-agreements
+    "The United States has comprehensive free trade agreements in force with 20 countries." India is not
+    in the list.
+  UK (in force 15 Jul 2026): https://www.gov.uk/government/collections/uk-india-trade-deal
+    "Page updated to reflect that the agreement entered in to force on 15 July 2026."
+    Also https://www.gov.uk/guidance/uk-trade-agreements-in-effect lists India, "Full ratification".
+  UAE (in force 1 May 2022): https://www.moet.gov.ae/en/cepa_india
+    "The UAE-India CEPA entered into force on May 1, 2022."
+  Japan (in force): https://www.customs.go.jp/english/epa/index.htm
+    lists "Japan-India EPA" under "In force".
+  Australia (in force 29 Dec 2022): https://www.austrade.gov.au/en/how-we-can-help-you/australian-exporters/free-trade-agreements/india
+    "The Australia-India Economic Cooperation and Trade Agreement (ECTA) benefits, including tariff
+    reductions, started 29 December 2022."
+  India not in RCEP: https://www.austrade.gov.au/en/how-we-can-help-you/australian-exporters/free-trade-agreements/regional-comprehensive-economic-partnership-agreement-rcep
+    RCEP "entered into force on 1 January 2022 for: Australia, Brunei Darussalam, Cambodia, China, Japan,
+    Laos, New Zealand, Singapore, Thailand, Vietnam" (later Korea, Malaysia, Indonesia, Philippines).
+  Nothing contradicted a status in fta.ts; the only correction was Japan's RCEP wording.
+GOLDEN HAND EDITS (src/lib/__snapshots__/deal-pack/*.html; edited by hand, vitest never run with -u):
+  all three files, same three edits: line 104 reason text ("Risk score is high" -> "Destination risk is
+  high", "Risk score within acceptable range" -> "Destination risk within acceptable range", "Moderate risk
+  score" -> "Moderate destination risk"; the numbers 81 / 0 / 51 are unchanged); line 123 section title
+  "Compliance Risk Assessment" -> "Destination Risk Assessment"; line 130 "<level> risk" ->
+  "<level> destination risk" plus one new caption line after it. Score and level are unchanged. The
+  byte-level test (the only byte-level change is the apostrophe entity) still passes. Separately, 01-12
+  regenerated src/lib/__snapshots__/cbam-report/q3-2026.html (a different snapshot): its diff is exactly
+  the price 65 -> 82.32, the two levy totals 5,249 -> 6,647 and one added footer line.
+GATES (after 3e9ccff): npx tsc -b clean; full vitest 76 files / 1580 tests passed;
+  VITE_ALLOW_NO_SUPABASE=true npm run build clean. ESLint: api.ts 10 (baseline 10), Shipments.tsx 11
+  (baseline 11), CBAMReadiness.tsx 2 (baseline 2), types/index.ts, fta.ts, deal-pack.ts and every test
+  file 0.
+OPEN ITEMS (read before approving):
+  1. Japan's effective date 2011-08-01 in fta.ts was NOT re-read from a primary page. The Japanese
+     government pages that state it (mofa.go.jp, emb-japan.go.jp) refuse automated requests and no
+     workaround was attempted. The Japan Customs page backs the status (in force), not the date. The
+     date shows on the deal pack ("Effective: 2011-08-01"). Owner: confirm in a browser at
+     https://www.mofa.go.jp/region/asia-paci/india/epa201102/index.html and tell the executor if it differs.
+  2. The production fta_agreements rows override fta.ts at runtime. A Japan row may still say
+     "+ RCEP"; any row that disagrees with the statuses above is the owner's decision to change (HR-4).
+     src/data/regulatory-db.ts still mentions RCEP for Japan (lines 344, 349, 390): outside this plan,
+     logged for a later pass.
+  3. The deal pack still prints the EU FTA name with a gray "No FTA" pill (existing, golden-pinned).
+  4. The levy price needs a manual refresh: Q4 2026 is due 4 January 2027, then weekly prices from 2027.
+  5. Shipments without invoice net weights now read "Weight needed" and their quarter's declaration
+     cannot be generated until net weights are entered (intended). A multi-HS shipment gives the first
+     CBAM-scope HS the whole invoice weight (overstates when mixed with non-CBAM lines).
+  6. List risk numbers change: the list previously showed the stored column (seed 36 and similar), now the
+     computed destination risk, so the numbers will differ from before.
+OWNER STEPS (Release A-9):
+  1. Read-only SQL: `select country_code, name, status, effective_date, preferential_tariff from
+     public.fta_agreements order by 1;` and compare with the cited statuses above (EU No FTA, US No FTA,
+     UK Active 2026-07-15, UAE Active 2022-05-01, Japan Active, Australia Active 2022-12-29).
+  2. Approve; clean `git archive HEAD` export (HEAD = the commit after this entry); `npx vercel --prod`.
+  3. curl the live index-*.js and `cmp` it with the export's dist/assets file; expect identical.
+  4. Signed in (isolated context), Meridian EU steel shipment: the Gate shows "No FTA in force" and no
+     Pref line; the list, the expanded row and the Gate reasons show the same "Destination risk" number;
+     the emissions line either uses invoice weights or says weights are needed, and the levy carries
+     its basis label; Risk Score's CBAM table shows the same emissions as the Gate. EU Compliance: a
+     blank HS cannot generate a GSP statement and says why.
+  5. `node scripts/live-state.mjs`.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
