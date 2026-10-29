@@ -2640,6 +2640,76 @@ NOT DONE / LATER: lawyer replacement wording for any item on the list above (app
   price values and names (D2, FIX-28, plan 01-17); "Free for your first shipment" (D1); the CBAM reason
   hidden under a BLOCKED gate (todo above).
 
+## Release A-13 (29 Oct 2026): checklist tick kept on refresh or close, failed product-and-markets load shown with Retry, Gate and CBAM estimator weight per HS line - COMMITTED, awaiting owner deploy
+Phase 1 gap closure plans 01-18, 01-19, 01-20 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims),
+FIX-24, FIX-04, FIX-17. The name A-13 was planned for FIX-28 in plan 01-17; FIX-28 moved to Phase 7 with no
+release, so the gap-closure release takes the name.
+FRONTEND ONLY: no edge function, no migration, no new secret or env var, nothing written to the database by
+the release. The six uncommitted supabase/functions edits are not part of it.
+CODE COMMITTED (not pushed), RED then GREEN per task:
+  01-18 FIX-24 Task 1 (tracer) pagehide keepalive flush:        9f9d82a (tests), bb889e2 (implementation)
+  01-18 Task 2 hidden-tab keepalive flush:                      a77dbcf (test), 5d0b840 (implementation)
+  01-18 Task 3 cleanup flush, company change, bail:             c6291ad (tests), 3d9a4ea (implementation)
+  01-19 FIX-04 Task 1 (tracer) Dashboard alert with Retry:      35ce642 (tests), 8b94d02 (implementation)
+  01-19 Task 2 PGRST116, rejection, no-company (IN-06):         7d153f7 (tests), 55f364b (implementation)
+  01-19 Task 3 Settings alert with Retry:                       9110292 (tests), b07d66b (implementation)
+  01-20 FIX-17 Task 1 (tracer) one per-HS weight rule:          19550fa (tests), a3bbd4e (implementation)
+  01-20 Task 2 "no line with HS" reason on the Gate:            91630e7 (tests), 3153eb5 (implementation)
+  01-20 Task 3 Gate headline sum, estimator weights and reason: 2937966 (tests), 29b2d43 (implementation)
+WHAT CHANGED:
+  FIX-24 (Checklist): a tick made inside the 400 ms save window and followed at once by a refresh, a close or a
+  hidden tab is now sent by a keepalive request (same row and conflict key as the normal save, sent on pagehide
+  and when the tab becomes hidden), so it is still there after the reload. Leaving the screen sends a waiting
+  save through the normal path for the company it was made for. A save left pending by a company change is run
+  again for the new company instead of dropped, and never goes out under the old company. A save that cannot
+  run no longer leaves the screen on "Saving".
+  FIX-04 (Dashboard, Settings): a failed or rejected read of the saved product and markets now shows the alert
+  "Couldn't load your product and markets." with Retry, in place of the default product and markets. Only
+  "no row saved yet" (PGRST116) keeps today's behaviour. A failed read never applies the local backup and never
+  writes. Retry runs one read. IN-06: a profile with no company is no longer left on "loading shipments".
+  FIX-17 (Gate, Risk Score CBAM estimator): one per-HS invoice weight rule (hsLineWeights) is used by both. Each
+  invoice line counts for at most one HS code; the weight sent for a code is the weight of its own lines, not the
+  whole invoice. The estimator books one declaration row per CBAM line. The Gate headline CBAM figure is the sum
+  over the CBAM lines and is shown only when every CBAM line has one. When the issued invoice has no line with
+  the HS code, both surfaces say so instead of showing a figure.
+VISIBLE TO USERS (only these):
+  - the new alert with Retry on a failed product-and-markets read (Dashboard and Settings);
+  - the new "no line with that HS" text on the Gate and in the estimator's weight column;
+  - per-HS weights in that column when a shipment has more than one CBAM code;
+  - corrected CBAM figures on multi-line invoices (the weight is the CBAM line's, not the whole invoice's);
+  - a shipment whose only invoice line has no HS code shows no CBAM figure on either surface and says the
+    issued invoice has no line with that HS.
+  A ticked checklist item that used to be lost on a quick refresh is now kept; nothing else on Checklist changes.
+GATES (on HEAD 29b2d43, all plans combined): npx tsc -b clean (no "error TS"); npx vitest run --maxWorkers=4
+  80 files / 1728 tests passed; VITE_ALLOW_NO_SUPABASE=true npm run build clean, repo build index-phmjmhjt.js
+  (reference for the byte comparison); ESLint at baseline: App.tsx 16 (16), api.ts 10 (10), CBAMReadiness.tsx
+  2 (2), 0 for every other changed file including App.settings-load.test.tsx. Clean export of HEAD built and
+  tested in %TEMP%\cos-a13 (npm ci, vitest, build; the bundle contains the new alert text, "keepalive" and
+  "has no line with HS").
+OWNER STEPS (in this order, one reply):
+  1. Deploy (PowerShell, one line):  cd $env:TEMP\cos-a13; vercel --prod
+  2. Reply "deployed: <deployment URL>; accept" or "deployed: <deployment URL>; keep open" (SC4 question below).
+  3. Nothing else: the executor compares the live bundle and runs the signed-in checks in the owner's browser
+     session (the owner signs in by hand only if it has expired).
+KNOWN LIMITATIONS FOR OWNER (ROADMAP success criterion 4; status: awaiting owner answer). The Gate and the CBAM
+  estimator now use the same weight for every CBAM line and agree for every EU shipment the estimator lists.
+  Two cases still differ:
+  1. An EU shipment whose own HS code is outside CBAM but whose invoice has a CBAM line gets a Gate figure and
+     no estimator row (the estimator lists a shipment only when its own HS is in CBAM scope; classifying by
+     invoice lines would change the estimator's table and KPIs).
+  2. A Gate check run before the invoice line figures have loaded covers only the shipment's own HS.
+  "accept": recorded as known limitations accepted by the owner, SC4 met with them. "keep open": SC4 recorded as
+  met for every shipment the estimator lists and partial for these two cases, with todo
+  .planning/todos/pending/cbam-estimator-scope-by-invoice-lines.md for a later phase. Either answer ships the
+  same code.
+NOT DONE / LATER: Risk Score, Alerts, Checklist and Trade Deals still take the default product and markets after
+  a failed settings read, with no message (todo .planning/todos/pending/settings-read-failure-other-views.md);
+  a blank-HS invoice line is attributed to no code on either surface (both say the issued invoice has no line
+  with that HS); the unload network-ordering case of plan 01-18 (an older in-flight save delivered after the
+  keepalive) cannot be reproduced on demand, its backstop is the live tick-then-refresh check; the CBAM reason
+  hidden under a BLOCKED gate (todo gate-cbam-emissions-hidden-when-blocked.md); a product or market change made
+  in Settings while the first read is still in flight can be replaced by that read's answer (unchanged).
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
