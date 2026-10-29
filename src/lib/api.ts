@@ -626,6 +626,19 @@ export async function classifyProductHSCode(description: string, _destinationCou
   }
 }
 
+/**
+ * The real reason an edge function call failed, for the console only.
+ * supabase-js replaces the function's own message with a generic "non-2xx status
+ * code"; the reason is in the response body. Never show this text to a user: it can
+ * carry provider or operator detail (a billing message, a secret name).
+ */
+export async function functionErrorDetail(error: unknown): Promise<string> {
+  const body = await (error as { context?: Response } | null | undefined)?.context?.json?.().catch(() => null)
+  const fromBody = body && typeof body.error === 'string' ? body.error : null
+  const message = (error as { message?: unknown } | null | undefined)?.message
+  return fromBody ?? (typeof message === 'string' && message ? message : 'unknown')
+}
+
 // ─── Landed Cost ───────────────────────────────────────────────
 export async function calculateLandedCost(
   hsCode: string,
@@ -645,7 +658,7 @@ export async function calculateLandedCost(
   })
 
   if (error) {
-    throw new Error(error.message)
+    throw new Error(await functionErrorDetail(error))
   }
 
   return data as {

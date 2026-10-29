@@ -77,6 +77,7 @@ export function Shipments({
   const [isProcessingOCR, setIsProcessingOCR] = useState(false)
   const [landedCosts, setLandedCosts] = useState<Record<string, LandedCostResult>>({})
   const [landedCostLoading, setLandedCostLoading] = useState<Record<string, boolean>>({})
+  const [landedCostFailed, setLandedCostFailed] = useState<Record<string, boolean>>({})
   const [filingLoading, setFilingLoading] = useState<Record<string, boolean>>({})
   const [filingResults, setFilingResults] = useState<Record<string, any>>({})
   const [tredsLoading, setTredsLoading] = useState<Record<string, boolean>>({})
@@ -480,19 +481,25 @@ export function Shipments({
     }
   }
 
+  // Asked for in the shipment's own currency; a shipment with no currency on file is
+  // not sent (INR is never assumed). A failure is shown on that shipment with Retry,
+  // which repeats the same call; the provider's own text goes to the console only.
   const handleCalculateLandedCost = async (shipment: Shipment) => {
     const hsCode = shipment.hsCode
     const value = shipment.shipmentValue
-    if (!hsCode || !value) return
+    const currency = shipment.valueCurrency?.trim()
+    if (!hsCode || !value || !currency) return
+    if (landedCostLoading[shipment.id]) return
 
     clearMessage()
+    setLandedCostFailed(prev => ({ ...prev, [shipment.id]: false }))
     setLandedCostLoading(prev => ({ ...prev, [shipment.id]: true }))
     try {
-      const result = await calculateLandedCost(hsCode, value, shipment.country)
+      const result = await calculateLandedCost(hsCode, value, shipment.country, 'IN', currency)
       setLandedCosts(prev => ({ ...prev, [shipment.id]: result }))
     } catch (err: any) {
       console.error('Landed cost calculation failed', err)
-      showError('Landed cost calculation failed. Check the HS code and value, then try again.')
+      setLandedCostFailed(prev => ({ ...prev, [shipment.id]: true }))
     } finally {
       setLandedCostLoading(prev => ({ ...prev, [shipment.id]: false }))
     }
@@ -1319,7 +1326,7 @@ export function Shipments({
                             variant="primary"
                             className="tap-44"
                             onClick={() => handleCalculateLandedCost(shipment)}
-                            disabled={landedCostLoading[shipment.id]}
+                            disabled={landedCostLoading[shipment.id] || !shipment.valueCurrency?.trim()}
                           >
                             {landedCostLoading[shipment.id] ? 'Calculating...' : (
                               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -1330,15 +1337,26 @@ export function Shipments({
                           </Button>
                         </div>
 
+                        {!shipment.valueCurrency?.trim() && (
+                          <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginBottom: spacing.sm }}>
+                            Set the shipment's currency to calculate landed cost.
+                          </div>
+                        )}
+
+                        {landedCostFailed[shipment.id] && (
+                          <Banner kind="error" text="Landed cost is unavailable right now." onRetry={() => { void handleCalculateLandedCost(shipment) }} />
+                        )}
+
                         {landedCosts[shipment.id] && (() => {
                           const lc = landedCosts[shipment.id]
-                          const fmt = (n: number) => formatMoney(n, shipment.valueCurrency, { maximumFractionDigits: 0 })
+                          // Printed in the currency the function returned for these figures.
+                          const fmt = (n: number) => formatMoney(n, lc.currency, { maximumFractionDigits: 0 })
                           return (
                             <div style={{ display: 'grid', gap: spacing.sm }}>
                               {/* Product Value */}
                               <div style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surface, borderRadius: borderRadius.sm }}>
                                 <span style={{ fontWeight: 500 }}>Product Value</span>
-                                <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{fmt(shipment.shipmentValue!)}</span>
+                                <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{formatMoney(shipment.shipmentValue!, shipment.valueCurrency, { maximumFractionDigits: 0 })}</span>
                               </div>
                               {/* Duties */}
                               {lc.duties.map((d, i) => (
