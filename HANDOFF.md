@@ -2532,6 +2532,89 @@ LIVE (29 Oct 2026, owner answered "keep both"):
 NOT DONE / LATER: price values and names (D2, FIX-28, plan 01-17); landing page tiers (01-16); plan ids
   (PLAN-10); Razorpay secrets (owner, when payments go live).
 
+## Release A-12 (29 Oct 2026): false landing claims removed, Auth.tsx deleted, WhatsApp claim removed, landing prices from plans.ts, CBAM declarant wording removed - COMMITTED, awaiting owner deploy
+Phase 1 plan 01-16 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-22, FIX-30, FIX-20.
+FRONTEND ONLY: no edge function deploy needed (supabase/functions/_shared/plans.ts gained LANDING_TIERS, but
+no edge function reads it; razorpay-create-link's CHECKOUT_PLANS are unchanged byte for byte apart from one
+comment), no migration, no new secret or env var, nothing written to the database.
+REMOVALS ONLY: no replacement claim or legal wording was written. Anything the lawyer supplies is applied
+verbatim in a separate round (see OWNER STEPS 0).
+CODE COMMITTED (not pushed):
+  Task 1 (tracer) landing claims, tiers from plans.ts, Auth.tsx deleted:  7756f92 (tests + empty LANDING_TIERS skeleton, 12 failing first), f907bc0 (implementation + git rm Auth.tsx)
+  Task 2 CBAM sentences that put the declaration on the exporter:         e36de5a (tests, 3 failing first), dd6f8f1 (implementation + hand-edited golden)
+WHAT CHANGED:
+  FIX-22 landing page (public, no sign-in): the Exporter tier's "Start 14-Day Trial" button now reads
+  "Sign up" (there is no trial); "(Notif. 60)" is gone from the "RoDTEP Calculator" feature label; " · Hosted
+  in India" is gone from the line under "Create Free Account" (the DB is in Singapore); the "Data in India" chip
+  is gone from the footer chips. Nothing else on the page changed.
+  FIX-22 Auth.tsx: deleted. It was not imported anywhere (tsc -b clean after the deletion) and carried "ISO
+  27001" and "SOC 2 Type II" badges and "Data hosted in India · Enterprise-grade encryption at rest & in
+  transit". The live sign-in is the modal inside LandingPage.tsx, which is unchanged.
+  FIX-30: "WhatsApp Alerts" removed from the Exporter tier (WhatsApp sending is not live). The Settings
+  WhatsApp test and notification preferences are unchanged.
+  FIX-20: the landing pricing tiers moved into supabase/functions/_shared/plans.ts as LANDING_TIERS
+  (LandingTier: key, name, priceInr, period, description, features, cta, recommended) and the page renders
+  them with formatInr. Every price shown in the app now lives in plans.ts. Values unchanged: Free Rs 0
+  forever, Exporter Rs 999 /month, CA / Professional Rs 2,499 /month; they DIFFER from CHECKOUT_PLANS (Growth
+  Rs 2,999, Enterprise Rs 9,999) until owner decision D2 (FIX-28, plan 01-17), as the file's comment says.
+  "Priority support" stays on the CA tier, matching the owner's A-11 answer for Enterprise (keep). The
+  plans.ts and plans.test.ts comments now record that answer (they said "until the owner answers").
+  FIX-22 CBAM (the declaration is the EU importer's, or its authorised declarant's, obligation):
+  - Gate reason (src/lib/api.ts): now "CBAM scope: HS <code> (<sector>)." followed by the existing emissions /
+    levy text from A-9. The predicate after the sector was deleted in full (see the lawyer list).
+  - Gate CBAM block (Shipments.tsx): the submission instruction is deleted; the penalty sentence is left exactly
+    as it was, for the lawyer.
+  - CBAM supplier report (src/lib/cbam-report.ts): the section heading now reads "Operator of Installation".
+    GOLDEN src/lib/__snapshots__/cbam-report/q3-2026.html edited BY HAND (line 66, same one-line change; never
+    vitest -u); the rest of the golden is byte-identical and the escape tests are unchanged.
+VISIBLE TO USERS: public visitors see the four landing removals above and the "Sign up" button label; signed-in
+  users see the shorter Gate CBAM reason and CBAM block; the CBAM report's section heading changes. Prices
+  shown are unchanged in value.
+GATES (after dd6f8f1): npx tsc -b clean; VITE_ALLOW_NO_SUPABASE=true npm run build clean; full vitest
+  79 files / 1664 tests passed with --maxWorkers=4. Plain `npx vitest run` (12 workers) passed every test but
+  twice timed out the 10 s beforeAll `await import('./App')` in App.save-state.test.tsx (and once also
+  App.checklist-save.test.tsx) while the machine sat at ~80% CPU; both files pass alone and with 4 workers, and
+  this release does not change App's import graph beyond LandingPage importing plans.ts. ESLint at or below
+  baseline: LandingPage.tsx 2 (2), api.ts 10 (10), Shipments.tsx 11 (11), cbam-report.ts 0, plans.ts 0, and 0 for
+  LandingPage.test.tsx, plans.test.ts, gate-lines.test.ts, cbam-report.test.ts, Shipments.test.tsx.
+FOR THE LAWYER (owner to forward; nothing below was rewritten by us):
+  A. Removed text, verbatim, with where it was (line numbers at 1b6b231, before this release):
+    1. src/components/LandingPage.tsx:509  "Start 14-Day Trial"  (button; now "Sign up", a label naming the action)
+    2. src/components/LandingPage.tsx:453  "RoDTEP Calculator (Notif. 60)"  (now "RoDTEP Calculator")
+    3. src/components/LandingPage.tsx:594  "DGFT · ICEGATE · GST Portal · AES-256 · Hosted in India"  (now ends at "AES-256")
+    4. src/components/LandingPage.tsx:608  chip "Data in India"  (chips now "AES-256", "DPDP Act")
+    5. src/components/LandingPage.tsx:507  "WhatsApp Alerts"  (Exporter tier feature)
+    6. src/components/Auth.tsx:227 "ISO 27001", :233 "SOC 2 Type II", :266 "🇮🇳 Data hosted in India · Enterprise-grade encryption at rest & in transit"  (file deleted; it was never shown)
+    7. src/lib/api.ts:1080  "requires EU Carbon Border Adjustment report — file via EU CBAM portal before customs clearance"  (Gate reason; now "CBAM scope: HS <code> (<sector>).")
+    8. src/components/views/Shipments.tsx:842  "Submit embedded emissions declaration via EU CBAM portal before customs clearance."
+    9. src/lib/cbam-report.ts:140  "Declarant (Supplier / Operator of Installation)"  (now "Operator of Installation")
+  B. CBAM wording still in the app, unchanged, for the lawyer to review:
+    1. src/components/views/Shipments.tsx:842  "Non-compliance: penalty up to 3× carbon price per tCO₂e."  (Gate CBAM block)
+    2. src/components/views/Shipments.tsx:818  heading "EU CBAM Required — <sector>"  (Gate CBAM block)
+    3. src/components/views/Shipments.tsx:1491  "CBAM Notice: This destination has active CBAM requirements. Ensure carbon emissions data is prepared."
+    4. src/components/views/Dashboard.tsx:125-127  banner "Your EU export now has a carbon levy" / "The EU charges a carbon tax on your product type from Jan 2026. You need emission data from suppliers." / "Set up CBAM compliance →"
+    5. src/lib/deal-pack.ts:287  "Embedded emissions declaration required. Verified carbon data must be provided to EU importer before shipment."  (deal pack "Requirement")
+    6. src/utils/risk-scoring.ts:55  recommendation "Register with authorized CBAM declarant in destination country"
+    7. src/lib/cbam-report.ts:168  report declaration paragraph "The undersigned declares that the specific embedded emissions stated above ... is provided to the EU importer / authorised CBAM declarant for the purpose of its quarterly CBAM report."
+  C. Landing claims NOT decided, left exactly as they are:
+    1. "AES-256"  (LandingPage.tsx:560 line and :574 chip)
+    2. "DPDP Act"  (LandingPage.tsx:574 chip)
+    3. "DGFT · ICEGATE · GST Portal"  (LandingPage.tsx:560)
+    4. "Free for your first shipment. No credit card required." (LandingPage.tsx:378) and "Free for your first
+       shipment. No card, no commitment." (:553), deferred with decision D1.
+OWNER STEPS (checkpoint, Task 3), in this order:
+  0. If the lawyer's replacement wording for any item above is ready, paste it exactly as written, naming the
+     location for each text. It is applied character for character, the gates are re-run, it is committed, and
+     this checkpoint comes back before you deploy. Otherwise reply "removals only".
+  1. Review and approve. Clean `git archive HEAD` export (plus .env.local and .vercel) so working-tree edits
+     cannot ship. FRONTEND ONLY: `npx vercel --prod` from the export. No edge function, no migration.
+  2. curl the live index-*.js and `cmp` it with the export's dist/assets file; expect identical.
+  3. Public (no sign-in): https://www.complianceos.co.in/ shows no trial, no India hosting or data-in-India
+     claim, no "Notif. 60", no WhatsApp alerts; prices unchanged in value (Rs 0 / Rs 999 / Rs 2,499).
+  4. Signed in (isolated context): the Gate on an EU steel shipment says the HS is in CBAM scope and does not
+     tell you to file a declaration.
+  5. `node scripts/live-state.mjs`.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
