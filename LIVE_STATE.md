@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 29 Oct 2026, 8:07 am by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 29 Oct 2026, 8:57 am by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 29 Oct 2026, 7:58 am (1h ago) |
-| Deployment | https://compilance-j9eugu7vy-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 29 Oct 2026, 8:56 am (1h ago) |
+| Deployment | https://compilance-24hi2n7yl-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -60,7 +60,7 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `hs-checklist` | 22d ago | 34d ago | STALE - local code is newer |
 | `hs-lookup` | 225d ago | 34d ago | live |
 | `hs-mismatch-check` | 22d ago | 34d ago | STALE - local code is newer |
-| `label-vision` | 218d ago | 34d ago | live |
+| `label-vision` | 219d ago | 34d ago | live |
 | `razorpay-create-link` | 29d ago | 29d ago | live |
 | `razorpay-webhook` | 140d ago | 34d ago | live |
 | `regulatory-alerts` | 226d ago | 34d ago | live |
@@ -100,7 +100,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `53e7585` - docs(01-11): HANDOFF Release A-8 LIVE (index-TDcgTTIv.js), customs-filing deployed, signed-in check and follow-ups (1h ago).
+Branch `recover-untracked-edge-functions` at `27621f7` - docs(01-13): HANDOFF Release A-9 entry (01-12 + 01-13), awaiting owner deploy (1h ago).
 
 **8 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 

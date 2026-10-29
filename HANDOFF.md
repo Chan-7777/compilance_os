@@ -2204,11 +2204,10 @@ FOLLOW-UPS found in the signed-in check (none blocks A-8):
   4. TEST-A8-001 remains issued and linked to MTA/EU/2607 in production. Owner to decide whether to
      cancel it.
 
-## Release A-9 (29 Oct 2026): one emissions weight, CBAM levy basis, GSP/REX blocked, No FTA in force, one destination risk - COMMITTED, awaiting owner deploy
+## Release A-9 (29 Oct 2026): one emissions weight, CBAM levy basis, GSP/REX blocked, No FTA in force, one destination risk - LIVE (29 Oct 2026) as index-BtHhTkcR.js
 Phase 1 plans 01-12 and 01-13 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-17,
 FIX-31, FIX-19 (01-12) and FIX-18, FIX-16 (01-13). FRONTEND ONLY: no edge function, no migration.
-CODE COMMITTED (not pushed; deploy from a clean `git archive HEAD` export so none of the working-tree
-edits ship):
+CODE COMMITTED (not pushed; deployed from a clean `git archive HEAD` export of 27621f7, see LIVE below):
   01-12 Gate + estimator weights, levy:  33422a8 (tests, failing first), a3af344 (Gate, cbam-price.ts),
                                          9a9981e (lint refactor)
   01-12 estimator + declaration:         618a523 (tests, failing first), 46c8364 (implementation)
@@ -2288,14 +2287,15 @@ GATES (after 3e9ccff): npx tsc -b clean; full vitest 76 files / 1580 tests passe
   VITE_ALLOW_NO_SUPABASE=true npm run build clean. ESLint: api.ts 10 (baseline 10), Shipments.tsx 11
   (baseline 11), CBAMReadiness.tsx 2 (baseline 2), types/index.ts, fta.ts, deal-pack.ts and every test
   file 0.
-OPEN ITEMS (read before approving):
+OPEN ITEMS (state at release; see LIVE below for what the production check found):
   1. Japan's effective date 2011-08-01 in fta.ts was NOT re-read from a primary page. The Japanese
      government pages that state it (mofa.go.jp, emb-japan.go.jp) refuse automated requests and no
      workaround was attempted. The Japan Customs page backs the status (in force), not the date. The
      date shows on the deal pack ("Effective: 2011-08-01"). Owner: confirm in a browser at
      https://www.mofa.go.jp/region/asia-paci/india/epa201102/index.html and tell the executor if it differs.
-  2. The production fta_agreements rows override fta.ts at runtime. A Japan row may still say
-     "+ RCEP"; any row that disagrees with the statuses above is the owner's decision to change (HR-4).
+     STILL OPEN after release.
+  2. The production fta_agreements rows override fta.ts at runtime. Checked 29 Oct (below): only the
+     Japan name still says "+ RCEP"; rename PENDING (see LIVE).
      src/data/regulatory-db.ts still mentions RCEP for Japan (lines 344, 349, 390): outside this plan,
      logged for a later pass.
   3. The deal pack still prints the EU FTA name with a gray "No FTA" pill (existing, golden-pinned).
@@ -2305,18 +2305,55 @@ OPEN ITEMS (read before approving):
      CBAM-scope HS the whole invoice weight (overstates when mixed with non-CBAM lines).
   6. List risk numbers change: the list previously showed the stored column (seed 36 and similar), now the
      computed destination risk, so the numbers will differ from before.
-OWNER STEPS (Release A-9):
-  1. Read-only SQL: `select country_code, name, status, effective_date, preferential_tariff from
-     public.fta_agreements order by 1;` and compare with the cited statuses above (EU No FTA, US No FTA,
-     UK Active 2026-07-15, UAE Active 2022-05-01, Japan Active, Australia Active 2022-12-29).
-  2. Approve; clean `git archive HEAD` export (HEAD = the commit after this entry); `npx vercel --prod`.
-  3. curl the live index-*.js and `cmp` it with the export's dist/assets file; expect identical.
-  4. Signed in (isolated context), Meridian EU steel shipment: the Gate shows "No FTA in force" and no
-     Pref line; the list, the expanded row and the Gate reasons show the same "Destination risk" number;
-     the emissions line either uses invoice weights or says weights are needed, and the levy carries
-     its basis label; Risk Score's CBAM table shows the same emissions as the Gate. EU Compliance: a
-     blank HS cannot generate a GSP statement and says why.
-  5. `node scripts/live-state.mjs`.
+LIVE (29 Oct 2026, owner approved: "deploy, fix Japan row"):
+  Frontend only. `vercel --prod` from a CLEAN `git archive HEAD` export of 27621f7 (plus .env.local and
+  .vercel), `npm ci`, build clean. Deployment dpl_GRaTUeVw9PxTAfdJ9TEfaeSFU7zo
+  (compilance-24hi2n7yl-chandans-projects-8e0b4ca0.vercel.app). www.complianceos.co.in and
+  complianceos.co.in both serve index-BtHhTkcR.js; its SHA-256 is byte-identical to the export's
+  dist/assets/index-BtHhTkcR.js. No edge function and no migration; none of the six edited edge
+  functions was deployed. `node scripts/live-state.mjs` run after the deploy: changed since 0 files;
+  functions 0 unknown, 6 stale (the owner's six edited, undeployed functions); uncommitted 8 source
+  files (the owner's). LIVE_STATE.md is the generated output of that run, not hand-edited.
+  Production fta_agreements (read-only query, 29 Oct): Australia Active 2022-12-29 pref=true; EU No FTA
+  (no date); Japan "India-Japan CEPA + RCEP" Active 2011-08-01 pref=true; UAE Active 2022-05-01
+  pref=true; UK Active 2026-07-15 pref=false; US No FTA (no date). Every status and date matches the
+  primary-source check above. The only mismatch is the Japan NAME still saying "+ RCEP".
+  PENDING (owner): rename the Japan row. The owner approved it, but the assistant's Supabase connection
+  is read-only (UPDATE refused: "cannot execute UPDATE in a read-only transaction"), so run it in the
+  Supabase SQL editor:
+    update public.fta_agreements set name = 'India-Japan CEPA'
+    where country_code = 'Japan' and name = 'India-Japan CEPA + RCEP';
+  Tracked in .planning/todos/pending/japan-fta-row-rename.md. Until then the deal pack and Gate can
+  still print the old name for Japan (the row overrides fta.ts at runtime).
+  PENDING (owner): confirm Japan's effective date 2011-08-01 in a browser (open item 1 above).
+  Signed-in check (owner signed in, isolated browser context; the assistant drove the pages):
+  PASS Destination risk: the Shipments list shows "DESTINATION RISK" on every row (UK 51, EU 71, US 41).
+    The expanded row of MTA/EU/2624 shows "DESTINATION RISK 71/100". The Gate's blocking reason reads
+    "Destination risk is high (71/100) - lender approval unlikely". The Risk Score page shows EU 71,
+    UK 51, US 41. All consistent.
+  PASS No FTA in force: the Gate on MTA/EU/2624 (BLOCKED) shows FTA Eligibility "No FTA in force - No FTA
+    in force with this destination; the importing country's standard (MFN) duty applies." plus the EU
+    GSP S-15a suspension line. No agreement name and no Pref rate.
+  PASS Risk Score CBAM table: HS 73043111 Iron and steel, 5 EU consignments, "Weight needed: enter net
+    weights on the shipment's invoice (4 of 5)" (MTA/EU/2607 has the TEST-A8-001 invoice weights).
+    "Generate Q3 2026 declaration - 4 consignments" is disabled with "Generate is off until every
+    consignment in Q3 2026 has net weights on its issued invoice."
+  PASS EU Compliance: a blank HS leaves "Generate GSP Statement" and "Generate REX Declaration" disabled
+    with "Enter a valid HS code first." "Use this shipment" on MTA/EU/2607 prefilled buyer Nordhafen
+    Rohrtechnik GmbH, HS 73043111, value 48500 USD, product "steel"; both generate buttons are blocked
+    with "GSP is suspended for India in section S-15a, so this cannot be generated for this HS code."
+    and the Reg (EU) 2025/1909 alert.
+  FINDINGS (none blocks A-9; each has a todo in .planning/todos/pending/):
+  1. The Gate does not show the CBAM emissions line when the shipment is BLOCKED. The emissions and
+     levy text is built as a conditional reason, and a blocked Gate shows only Blocking Reasons, so
+     "weights needed" or the levy with its basis label is not visible there (it is visible on Risk
+     Score). gate-cbam-emissions-hidden-when-blocked.md.
+  2. "Use this shipment" copies the product category word ("steel"), not a product description. Known
+     follow-up.
+  3. Dashboard RoDTEP unclaimed estimate moved from 1.6 L to 1.7 L, likely from the TEST-A8-001 invoice
+     (test-invoice-a8-in-production.md).
+  4. Still outstanding from the open items: regulatory-db.ts RCEP mentions for Japan, the deal pack's EU
+     FTA name with a gray "No FTA" pill, and the CBAM levy refresh (Q4 2026 due 4 January 2027).
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
