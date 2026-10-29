@@ -119,6 +119,53 @@ describe('Gate emissions use the invoice weight', () => {
     expect(cbamReason(r.blocking_reasons)).toMatch(/enter net weights/)
   })
 
+  it('says there is no line with the HS code, and estimates nothing for it, when the invoice lacks it', async () => {
+    db.invoices = invoice(invoiceLine(1, 12000))
+    const r = await runGateCheck({ ...steel, lineHsCodes: ['72081000', '73041910'] }, allChecked, profile)
+    expect(r.blocking_reasons.some(x => x.includes('has no line with HS 73041910'))).toBe(true)
+    const sent = emissionsCalls().map(c => (c[1] as { body: { hs_code: string } }).body.hs_code)
+    expect(sent).not.toContain('73041910')
+    expect(db.reads).toBe(1)
+  })
+
+  it('a missing weight on a line of another HS does not stop the estimate for a complete CBAM line', async () => {
+    db.invoices = invoice(invoiceLine(1, 12000), invoiceLine(2, null, '61091000'))
+    await runGateCheck({ ...steel, lineHsCodes: ['72081000', '61091000'] }, allChecked, profile)
+    expect(emissionsCalls()).toHaveLength(1)
+    expect((emissionsCalls()[0][1] as { body: { weight_kg: number } }).body.weight_kg).toBe(12000)
+  })
+
+  it('two lines for one CBAM code with one weight missing is weight not on file, with no estimate', async () => {
+    db.invoices = invoice(invoiceLine(1, 12000), invoiceLine(2, null))
+    const r = await runGateCheck({ ...steel, lineHsCodes: ['72081000'] }, allChecked, profile)
+    expect(emissionsCalls()).toHaveLength(0)
+    expect(cbamReason(r.blocking_reasons)).toMatch(/enter net weights/)
+  })
+
+  it('single-HS path keeps its figure when the shipment HS has punctuation', async () => {
+    db.invoices = invoice(invoiceLine(1, 5000))
+    await runGateCheck({ ...steel, hsCode: '7208.10.00' }, allChecked, profile)
+    expect((emissionsCalls()[0][1] as { body: { weight_kg: number } }).body.weight_kg).toBe(5000)
+  })
+
+  it('single-HS path keeps its figure when the shipment HS is at another precision', async () => {
+    db.invoices = invoice(invoiceLine(1, 5000))
+    await runGateCheck({ ...steel, hsCode: '720810' }, allChecked, profile)
+    expect((emissionsCalls()[0][1] as { body: { weight_kg: number } }).body.weight_kg).toBe(5000)
+  })
+
+  it('single-HS path: a sole invoice line with a blank HS loses its figure and the Gate says there is no line', async () => {
+    db.invoices = invoice(invoiceLine(1, 5000, ''))
+    const r = await runGateCheck({ ...steel, hsCode: '7208.10' }, allChecked, profile)
+    expect(emissionsCalls()).toHaveLength(0)
+    expect(cbamReason(r.blocking_reasons)).toContain('has no line with HS 7208.10')
+  })
+
+  it('no issued invoice keeps the existing wording', async () => {
+    const r = await runGateCheck(steel, allChecked, profile)
+    expect(cbamReason(r.blocking_reasons)).toContain("enter net weights on the shipment's issued invoice")
+  })
+
   it('treats an invoice line without a net weight as weight not on file, not a partial sum', async () => {
     db.invoices = invoice(invoiceLine(1, 12000), invoiceLine(2, null))
     const r = await runGateCheck(steel, allChecked, profile)

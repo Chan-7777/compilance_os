@@ -19,7 +19,7 @@ vi.mock('./supabase', () => {
   return { supabase: { from: (t: string) => { state.table = t; return chain } } }
 })
 
-import { loadShipmentFacts, productDescriptionFor } from './shipment-facts'
+import { loadShipmentFacts, productDescriptionFor, sameHsCode, invoiceHsCodes, hsLineWeights } from './shipment-facts'
 import type { ShipmentFacts } from './shipment-facts'
 
 const baseFacts = (over: Partial<ShipmentFacts> = {}): ShipmentFacts => ({
@@ -97,5 +97,96 @@ describe('productDescriptionFor', () => {
   it('is null when there is nothing to describe the product with', () => {
     expect(productDescriptionFor({ hsCode: '999999' }, null)).toBeNull()
     expect(productDescriptionFor({ hsCode: undefined }, baseFacts())).toBeNull()
+  })
+})
+
+// -- One per-HS weight rule for the Gate and the CBAM estimator (FIX-17) ----------
+const wline = (lineNo: number, hsCode: string, netWeightKg: number | null) => ({
+  ...line(lineNo, hsCode, 'Goods'), netWeightKg,
+})
+
+describe('sameHsCode', () => {
+  it('matches the same digits at any precision, ignoring punctuation', () => {
+    expect(sameHsCode('7208.10', '72081000')).toBe(true)
+    expect(sameHsCode('7208', '72081000')).toBe(true)
+    expect(sameHsCode('7208.10.00', '72081000')).toBe(true)
+  })
+
+  it('does not match short codes, different codes or blanks', () => {
+    expect(sameHsCode('72', '7208')).toBe(false)
+    expect(sameHsCode('720810', '720851')).toBe(false)
+    expect(sameHsCode('', '')).toBe(false)
+  })
+})
+
+describe('invoiceHsCodes', () => {
+  it('returns distinct codes in line order, as written, skipping blanks', () => {
+    const facts = baseFacts({ lines: [
+      wline(1, '7208.10', 1), wline(2, '61091000', 1), wline(3, '720810', 1), wline(4, '', 1), wline(5, '7608.10', 1),
+    ] })
+    expect(invoiceHsCodes(facts)).toEqual(['7208.10', '61091000', '7608.10'])
+  })
+
+  it('returns nothing for no facts', () => {
+    expect(invoiceHsCodes(null)).toEqual([])
+  })
+})
+
+describe('hsLineWeights', () => {
+  it('sums two lines for the same code', () => {
+    const [e] = hsLineWeights(baseFacts({ lines: [wline(1, '72081000', 12000), wline(2, '72081000', 8000)] }), ['72081000'])
+    expect(e.kg).toBe(20000)
+    expect(e.lines).toHaveLength(2)
+  })
+
+  it('ignores punctuation in the code', () => {
+    const [e] = hsLineWeights(baseFacts({ lines: [wline(1, '72081000', 5000)] }), ['7208.10.00'])
+    expect(e.kg).toBe(5000)
+  })
+
+  it('takes a line at another precision, both ways', () => {
+    expect(hsLineWeights(baseFacts({ lines: [wline(1, '72081000', 5000)] }), ['720810'])[0].kg).toBe(5000)
+    expect(hsLineWeights(baseFacts({ lines: [wline(1, '720810', 5000)] }), ['72081000'])[0].kg).toBe(5000)
+  })
+
+  it('counts a line once: the exact code takes it, the other precision gets none', () => {
+    const [a, b] = hsLineWeights(baseFacts({ lines: [wline(1, '72081000', 5000)] }), ['72081000', '720810'])
+    expect(a.kg).toBe(5000)
+    expect(b.lines).toHaveLength(0)
+    expect(b.kg).toBeNull()
+  })
+
+  it('gives a line at another precision to the first matching code in order', () => {
+    const [a, b] = hsLineWeights(baseFacts({ lines: [wline(1, '72081000', 5000)] }), ['720810', '7208'])
+    expect(a.kg).toBe(5000)
+    expect(b.kg).toBeNull()
+  })
+
+  it('is not on file when a taken line has no positive net weight (no partial sum)', () => {
+    expect(hsLineWeights(baseFacts({ lines: [wline(1, '72081000', 12000), wline(2, '72081000', null)] }), ['72081000'])[0].kg).toBeNull()
+    expect(hsLineWeights(baseFacts({ lines: [wline(1, '72081000', 12000), wline(2, '72081000', 0)] }), ['72081000'])[0].kg).toBeNull()
+  })
+
+  it('does not let a gap on another code hide a complete code', () => {
+    const [steel, textile] = hsLineWeights(baseFacts({ lines: [wline(1, '72081000', 12000), wline(2, '61091000', null)] }), ['72081000', '61091000'])
+    expect(steel.kg).toBe(12000)
+    expect(textile.kg).toBeNull()
+  })
+
+  it('gives every code no lines and no weight when there are no facts', () => {
+    const out = hsLineWeights(null, ['72081000', '76011000'])
+    expect(out.map(e => [e.lines.length, e.kg])).toEqual([[0, null], [0, null]])
+  })
+
+  it('gives a code with no digits no lines', () => {
+    const [e] = hsLineWeights(baseFacts({ lines: [wline(1, '72081000', 5000)] }), [''])
+    expect(e.lines).toHaveLength(0)
+    expect(e.kg).toBeNull()
+  })
+
+  it('attributes a sole line with a blank HS to no code (it loses its figure)', () => {
+    const [e] = hsLineWeights(baseFacts({ lines: [wline(1, '', 5000)] }), ['72081000'])
+    expect(e.lines).toHaveLength(0)
+    expect(e.kg).toBeNull()
   })
 })
