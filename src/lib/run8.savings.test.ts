@@ -18,7 +18,7 @@ vi.mock('./supabase', () => {
   return { supabase: { from: () => chain, functions: { invoke } } }
 })
 
-import { fetchBatchFTASavings, fetchFTASavings, runGateCheck } from './api'
+import { fetchBatchFTASavings, fetchFTASavings, fetchExportSchemes, runGateCheck } from './api'
 import { dutySaving, savingCheckNote, OFFICIAL_TARIFF_TOOLS } from './fta-savings'
 import { ukDctsStatusForIndia, UK_DCTS_GRADUATED_INDIA, UK_TRADE_NOTE } from './gsp'
 import { generateBankReadyDealPack } from './deal-pack'
@@ -119,6 +119,19 @@ describe('API savings paths', () => {
     const r = await fetchFTASavings('Australia', 1_000_000, '61091000')
     expect(r.savings).toBeNull()
     expect(r.check_note).toContain('Saving depends on the HS line')
+  })
+})
+
+describe('fetchExportSchemes carries the MEIS citation (FIX-10)', () => {
+  it('MEIS comes through replaced, dated and cited; RoSCTL is separate', async () => {
+    const { schemes } = await fetchExportSchemes()
+    const meis = schemes.find(s => s.name === 'MEIS')
+    expect(meis?.status).toBe('Replaced by RoDTEP')
+    expect(meis?.replacedBy).toBe('RoDTEP')
+    expect(meis?.replacedOn).toBe('2021-01-01')
+    expect(meis?.source?.url).toContain('content.dgft.gov.in')
+    expect(meis?.supportingSource?.url).toContain('content.dgft.gov.in')
+    expect(schemes.find(s => s.name === 'RoSCTL')?.status).toBe('Check current rates')
   })
 })
 

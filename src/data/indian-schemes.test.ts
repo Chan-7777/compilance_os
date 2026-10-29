@@ -5,7 +5,8 @@ describe('INDIAN_EXPORT_SCHEMES', () => {
   const expectedSchemeNames = [
     'RoDTEP',
     'PLI Scheme',
-    'MEIS/RoSCTL',
+    'MEIS',
+    'RoSCTL',
     'Advance Authorization',
     'EPCG Scheme',
     'SEZ/EOU Benefits',
@@ -14,8 +15,16 @@ describe('INDIAN_EXPORT_SCHEMES', () => {
   ]
 
   describe('Structure Integrity', () => {
-    it('contains all 8 export schemes', () => {
-      expect(INDIAN_EXPORT_SCHEMES).toHaveLength(8)
+    it('contains all 9 export schemes', () => {
+      expect(INDIAN_EXPORT_SCHEMES).toHaveLength(9)
+    })
+
+    it('keeps the list order, with RoSCTL directly after MEIS', () => {
+      expect(INDIAN_EXPORT_SCHEMES.map(s => s.name)).toEqual(expectedSchemeNames)
+    })
+
+    it('no longer has the combined MEIS/RoSCTL entry', () => {
+      expect(INDIAN_EXPORT_SCHEMES.map(s => s.name)).not.toContain('MEIS/RoSCTL')
     })
 
     it('has all expected scheme names', () => {
@@ -77,6 +86,29 @@ describe('INDIAN_EXPORT_SCHEMES', () => {
       expect(epcg?.status).toBe('Active')
     })
 
+    it('MEIS is replaced by RoDTEP, dated and cited to a DGFT primary source', () => {
+      const meis = INDIAN_EXPORT_SCHEMES.find(s => s.name === 'MEIS')
+      expect(meis).toBeDefined()
+      expect(meis?.status).toBe('Replaced by RoDTEP')
+      expect(meis?.replacedBy).toBe('RoDTEP')
+      expect(meis?.replacedOn).toBe('2021-01-01')
+      for (const src of [meis?.source, meis?.supportingSource]) {
+        expect(src?.url).toMatch(/^https:\/\/(www\.|content\.)?(dgft|pib|cbic|egazette)\.gov\.in\//)
+        expect(src?.quote.length).toBeGreaterThan(20)
+        expect(src?.retrieved).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+      }
+      expect(meis?.source?.quote).toContain('1st January 2021')
+      expect(meis?.supportingSource?.quote).toContain('31.12.2020')
+    })
+
+    it('RoSCTL is its own entry and keeps its status text', () => {
+      const rosctl = INDIAN_EXPORT_SCHEMES.find(s => s.name === 'RoSCTL')
+      expect(rosctl).toBeDefined()
+      expect(rosctl?.desc).toBe('Rebate of State and Central Taxes and Levies')
+      expect(rosctl?.status).toBe('Check current rates')
+      expect(rosctl?.replacedBy).toBeUndefined()
+    })
+
     it('PLI Scheme is sector-specific', () => {
       const pli = INDIAN_EXPORT_SCHEMES.find(s => s.name === 'PLI Scheme')
       expect(pli).toBeDefined()
@@ -98,6 +130,10 @@ describe('INDIAN_EXPORT_SCHEMES', () => {
         active.forEach(scheme => {
           expect(scheme.status).toBe('Active')
         })
+      })
+
+      it('excludes the replaced MEIS row', () => {
+        expect(getActiveSchemes().map(s => s.name)).not.toContain('MEIS')
       })
 
       it('includes RoDTEP, Advance Authorization, EPCG', () => {

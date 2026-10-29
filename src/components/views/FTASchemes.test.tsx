@@ -177,6 +177,50 @@ const scheduled = (rate: number) =>
   ({ rate, matchType: 'exact' as const, matchedHs: '61091000', validFrom: null, validUntil: null })
 const bodyText = () => document.body.textContent ?? ''
 
+const meisScheme = {
+  name: 'MEIS', description: 'Merchandise Exports from India Scheme', status: 'Replaced by RoDTEP',
+  replacedBy: 'RoDTEP', replacedOn: '2021-01-01',
+  source: {
+    title: 'DGFT Notification 19/2015-2020 (17 August 2021)',
+    url: 'https://content.dgft.gov.in/Website/dgftprod/ee052ba4-d026-4e3b-a100-20fdd0daeba2/Notification%20No.%2019%20English.pdf',
+    retrieved: '2026-10-29', quote: 'The Scheme will take effect for exports from 1st January 2021.',
+  },
+  supportingSource: {
+    title: 'DGFT Trade Notice 03/2020-21 (15 April 2020)',
+    url: 'https://content.dgft.gov.in/Website/Trade%20Notice%2003%2015%20April%202020.pdf',
+    retrieved: '2026-10-29', quote: 'Benefits under MEIS ... will be available only up to 31.12.2020',
+  },
+}
+const rosctlScheme = { name: 'RoSCTL', description: 'Rebate of State and Central Taxes and Levies', status: 'Check current rates' }
+
+describe('Trade Deals rebate card: MEIS replaced, RoSCTL separate', () => {
+  beforeEach(() => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    vi.mocked(fetchExportSchemes).mockResolvedValue({ schemes: [...mockSchemes, meisScheme, rosctlScheme] })
+  })
+
+  it('MEIS reads replaced by RoDTEP from its date, with a link to the cited source', async () => {
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    await waitFor(() => expect(screen.getByText('MEIS: replaced by RoDTEP from 1 Jan 2021')).toBeInTheDocument())
+    const hrefs = screen.getAllByRole('link').map(a => a.getAttribute('href'))
+    expect(hrefs).toContain(meisScheme.source.url)
+    expect(hrefs).toContain(meisScheme.supportingSource.url)
+  })
+
+  it('RoSCTL is its own row with the DGFT link and no replaced wording', async () => {
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    await waitFor(() => expect(screen.getByText('RoSCTL: check current rates on the DGFT portal')).toBeInTheDocument())
+    expect(bodyText()).not.toContain('MEIS / RoSCTL')
+    expect(bodyText()).not.toMatch(/RoSCTL[^.]*replaced/i)
+  })
+
+  it('the schemes list shows MEIS with its replaced status and RoSCTL with its own status', async () => {
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    await waitFor(() => expect(screen.getAllByText('Replaced by RoDTEP').length).toBeGreaterThan(0))
+    expect(screen.getAllByText('Check current rates').length).toBeGreaterThan(0)
+  })
+})
+
 describe('Trade Deals rebate card: cited figures only', () => {
   it('with no HS code chosen it shows no 0.5% and no 5,000 rebate, and asks for a product', async () => {
     vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
