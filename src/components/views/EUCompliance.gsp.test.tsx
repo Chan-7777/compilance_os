@@ -138,7 +138,7 @@ describe('EU Compliance: Use this shipment fills the GSP and REX forms', () => {
   })
   const hsInputs = () => screen.getAllByPlaceholderText('e.g. 6109.10') as HTMLInputElement[]
   const use = (name = 'MTA/EU/2620') =>
-    fireEvent.click(within(screen.getByTestId('eu-gsp-shipments')).getByRole('button', { name: new RegExp(`Use this shipment.*${name.replace('/', '\/')}`, 'i') }))
+    fireEvent.click(within(screen.getByTestId('eu-gsp-shipments')).getByRole('button', { name: `Use this shipment: ${name}` }))
 
   it('copies the HS code into both forms', () => {
     renderPage([eu])
