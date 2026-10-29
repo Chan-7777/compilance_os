@@ -131,6 +131,61 @@ describe('CBAM declaration weights come from the invoice (FIX-17)', () => {
     expect(consignments[0]).toMatchObject({ weightTonnes: 12, hsCode: '72081000', sector: 'Iron and steel' })
   })
 
+  const estimateOk = () =>
+    vi.mocked(estimateEmissions).mockResolvedValue({ co2e_tonnes: 10 } as Awaited<ReturnType<typeof estimateEmissions>>)
+
+  it('two CBAM lines book one declaration row each, on the same weights and HS codes the Gate sends', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 12000], ['76011000', 8000]))
+    estimateOk()
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    await waitFor(async () => expect(await generateButton()).toBeEnabled())
+    fireEvent.click(await generateButton())
+    await waitFor(() => expect(generateCBAMDeclaration).toHaveBeenCalledTimes(1))
+    const sent = vi.mocked(estimateEmissions).mock.calls.map(c => [c[0], c[1]])
+    expect(sent).toEqual([[12000, '72081000'], [8000, '76011000']])
+    const consignments = vi.mocked(generateCBAMDeclaration).mock.calls[0][0]
+    expect(consignments.map(c => [c.sector, c.weightTonnes, c.hsCode])).toEqual([
+      ['Iron and steel', 12, '72081000'], ['Aluminium', 8, '76011000'],
+    ])
+  })
+
+  it('the weight cell lists each CBAM code when the invoice has several', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 12000], ['76011000', 8000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('12,000 kg net (HS 72081000), 8,000 kg net (HS 76011000)')).toBeInTheDocument()
+  })
+
+  it('the weight cell keeps today\'s text for one line of the row\'s HS', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 20000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('20,000 kg net')).toBeInTheDocument()
+  })
+
+  it('says the issued invoice has no line with the HS code when it has only another product', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['61091000', 3000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('The issued invoice has no line with HS 7208.10')).toBeInTheDocument()
+    expect(await generateButton()).toBeDisabled()
+    fireEvent.click(await generateButton())
+    expect(estimateEmissions).not.toHaveBeenCalled()
+  })
+
+  it('a sole invoice line with a blank HS loses its figure: no line, Generate off, no estimate', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['', 5000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('The issued invoice has no line with HS 7208.10')).toBeInTheDocument()
+    expect(await generateButton()).toBeDisabled()
+    expect(estimateEmissions).not.toHaveBeenCalled()
+  })
+
+  it('a CBAM line without a net weight needs a weight, even when another CBAM line is complete', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 12000], ['76011000', null]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText("Weight needed: enter net weights on the shipment's invoice")).toBeInTheDocument()
+    expect(await generateButton()).toBeDisabled()
+  })
+
   it('shows Weight needed and requests no estimate when the invoice has no weights', async () => {
     vi.mocked(loadShipmentFacts).mockResolvedValue(factsWith(12000, null))
     render(<CBAMReadiness product="Steel" companyId="c1" />)

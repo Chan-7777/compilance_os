@@ -294,4 +294,52 @@ describe('mergeGateResults', () => {
     bad.hs_validation.valid = false
     expect(mergeGateResults([result('84819090', 'approved', []), bad]).hs_validation.valid).toBe(false)
   })
+
+  describe('CBAM headline across CBAM lines', () => {
+    const cbamLine = (hs: string, sector: string, tonnes?: number, levy?: number) => {
+      const r = result(hs, 'pending', ['c'], true)
+      r.cbam_scope = {
+        applies: true, sector, co2e_tonnes: tonnes, estimated_levy_eur: levy,
+        emissions_formatted: tonnes === undefined ? undefined : `${tonnes.toFixed(2)} tCO\u2082e`,
+      }
+      return r
+    }
+
+    it('keeps the one CBAM result as the headline', () => {
+      const one = cbamLine('72081000', 'Iron and steel', 10, 823)
+      const m = mergeGateResults([result('84819090', 'approved', []), one])
+      expect(m.cbam_scope).toEqual(one.cbam_scope)
+    })
+
+    it('sums tonnes and levies across CBAM lines when every line has a figure', () => {
+      const m = mergeGateResults([
+        cbamLine('72081000', 'Iron and steel', 10, 823),
+        cbamLine('76011000', 'Aluminium', 2.5, 206),
+      ])
+      expect(m.cbam_scope?.applies).toBe(true)
+      expect(m.cbam_scope?.co2e_tonnes).toBe(12.5)
+      expect(m.cbam_scope?.estimated_levy_eur).toBe(1029)
+      expect(m.cbam_scope?.emissions_formatted).toBe('12.50 tCO\u2082e')
+    })
+
+    it('shows no total when any CBAM line has no figure', () => {
+      const m = mergeGateResults([
+        cbamLine('72081000', 'Iron and steel', 10, 823),
+        cbamLine('76011000', 'Aluminium'),
+      ])
+      expect(m.cbam_scope?.applies).toBe(true)
+      expect(m.cbam_scope?.co2e_tonnes).toBeUndefined()
+      expect(m.cbam_scope?.estimated_levy_eur).toBeUndefined()
+      expect(m.cbam_scope?.emissions_formatted).toBeUndefined()
+    })
+
+    it('joins distinct sectors in results order', () => {
+      expect(mergeGateResults([
+        cbamLine('72081000', 'Iron and steel', 1, 1), cbamLine('76011000', 'Aluminium', 1, 1),
+      ]).cbam_scope?.sector).toBe('Iron and steel, Aluminium')
+      expect(mergeGateResults([
+        cbamLine('72081000', 'Iron and steel', 1, 1), cbamLine('73041910', 'Iron and steel', 1, 1),
+      ]).cbam_scope?.sector).toBe('Iron and steel')
+    })
+  })
 })

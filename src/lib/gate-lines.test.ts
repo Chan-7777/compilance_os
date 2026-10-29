@@ -166,6 +166,26 @@ describe('Gate emissions use the invoice weight', () => {
     expect(cbamReason(r.blocking_reasons)).toContain("enter net weights on the shipment's issued invoice")
   })
 
+  it('two CBAM lines are estimated on their own weights and the headline is the sum of the two figures', async () => {
+    db.invoices = invoice(invoiceLine(1, 12000), invoiceLine(2, 8000, '76011000'))
+    const r = await runGateCheck({ ...steel, lineHsCodes: ['72081000', '76011000'] }, allChecked, profile)
+    const sent = emissionsCalls().map(c => {
+      const b = (c[1] as { body: { weight_kg: number; hs_code: string } }).body
+      return [b.weight_kg, b.hs_code]
+    })
+    expect(sent).toEqual([[12000, '72081000'], [8000, '76011000']])
+    expect(r.cbam_scope?.co2e_tonnes).toBe(20)
+    expect(r.cbam_scope?.sector).toBe('Iron and steel, Aluminium')
+  })
+
+  it('two CBAM lines with one weight missing show no headline total', async () => {
+    db.invoices = invoice(invoiceLine(1, 12000), invoiceLine(2, null, '76011000'))
+    const r = await runGateCheck({ ...steel, lineHsCodes: ['72081000', '76011000'] }, allChecked, profile)
+    expect(r.cbam_scope?.applies).toBe(true)
+    expect(r.cbam_scope?.co2e_tonnes).toBeUndefined()
+    expect(r.cbam_scope?.estimated_levy_eur).toBeUndefined()
+  })
+
   it('treats an invoice line without a net weight as weight not on file, not a partial sum', async () => {
     db.invoices = invoice(invoiceLine(1, 12000), invoiceLine(2, null))
     const r = await runGateCheck(steel, allChecked, profile)
