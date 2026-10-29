@@ -81,8 +81,8 @@ const steel: Shipment = {
   id: 'c1', name: 'Steel order', product: 'Steel', country: 'EU', date: '2026-09-15',
   status: 'pending', hsCode: '72081000', buyerName: 'Acme GmbH', shipmentValue: 3_150_000,
 }
-const invoiceLine = (lineNo: number, netWeightKg: number | null) => ({
-  line_no: lineNo, description: 'Hot rolled steel', hs_code: '72081000', amount: 1000,
+const invoiceLine = (lineNo: number, netWeightKg: number | null, hsCode = '72081000') => ({
+  line_no: lineNo, description: 'Hot rolled steel', hs_code: hsCode, amount: 1000,
   net_weight_kg: netWeightKg, gross_weight_kg: null, package_count: null, package_kind: null,
 })
 const invoice = (...lines: ReturnType<typeof invoiceLine>[]) => [{
@@ -94,6 +94,16 @@ const emissionsCalls = () => invoke.mock.calls.filter(c => c[0] === 'climatiq-em
 const cbamReason = (reasons: string[]) => reasons.find(x => /CBAM scope/.test(x)) ?? ''
 
 describe('Gate emissions use the invoice weight', () => {
+  it('tracer: steel 12,000 kg + textile 3,000 kg sends only the steel line weight for the steel HS', async () => {
+    db.invoices = invoice(invoiceLine(1, 12000), invoiceLine(2, 3000, '61091000'))
+    await runGateCheck({ ...steel, lineHsCodes: ['72081000', '61091000'] }, allChecked, profile)
+    expect(emissionsCalls()).toHaveLength(1)
+    const body = (emissionsCalls()[0][1] as { body: { weight_kg: number; hs_code: string } }).body
+    expect(body.weight_kg).toBe(12000)
+    expect(body.hs_code).toBe('72081000')
+    expect(db.reads).toBe(1)
+  })
+
   it('sends the summed net weight of the issued invoice lines', async () => {
     db.invoices = invoice(invoiceLine(1, 12000), invoiceLine(2, 8000))
     await runGateCheck(steel, allChecked, profile)

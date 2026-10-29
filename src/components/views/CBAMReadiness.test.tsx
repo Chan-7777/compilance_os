@@ -60,6 +60,17 @@ function factsWith(...weights: Array<number | null>): ShipmentFacts {
   }
 }
 
+// Facts from [hsCode, netWeightKg] pairs, one invoice line each.
+function factsFor(...pairs: Array<[string, number | null]>): ShipmentFacts {
+  return {
+    ...factsWith(),
+    lines: pairs.map(([hsCode, w], i) => ({
+      lineNo: i + 1, description: 'Goods', hsCode, amount: 1000, netWeightKg: w,
+      grossWeightKg: null, packageCount: null, packageKind: null,
+    })),
+  }
+}
+
 beforeEach(() => {
   vi.mocked(estimateEmissions).mockReset()
   vi.mocked(generateCBAMDeclaration).mockReset()
@@ -99,9 +110,25 @@ describe('CBAM declaration weights come from the invoice (FIX-17)', () => {
     fireEvent.click(await generateButton())
     await waitFor(() => expect(generateCBAMDeclaration).toHaveBeenCalledTimes(1))
     expect(vi.mocked(estimateEmissions).mock.calls[0][0]).toBe(20000)
-    expect(vi.mocked(estimateEmissions).mock.calls[0][1]).toBe('7208.10')
+    expect(vi.mocked(estimateEmissions).mock.calls[0][1]).toBe('72081000')
     const consignments = vi.mocked(generateCBAMDeclaration).mock.calls[0][0]
     expect(consignments[0]).toMatchObject({ weightTonnes: 20, weightSource: 'declared', co2eTonnes: 42 })
+  })
+
+  it('tracer: steel 12,000 kg + textile 3,000 kg books the steel line at 12,000 kg under its own HS', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 12000], ['61091000', 3000]))
+    vi.mocked(estimateEmissions).mockResolvedValue({ co2e_tonnes: 10 } as Awaited<ReturnType<typeof estimateEmissions>>)
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    await waitFor(async () => expect(await generateButton()).toBeEnabled())
+    fireEvent.click(await generateButton())
+    await waitFor(() => expect(generateCBAMDeclaration).toHaveBeenCalledTimes(1))
+    expect(estimateEmissions).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(estimateEmissions).mock.calls[0][0]).toBe(12000)
+    expect(vi.mocked(estimateEmissions).mock.calls[0][1]).toBe('72081000')
+    const consignments = vi.mocked(generateCBAMDeclaration).mock.calls[0][0]
+    expect(consignments).toHaveLength(1)
+    expect(consignments[0]).toMatchObject({ weightTonnes: 12, hsCode: '72081000', sector: 'Iron and steel' })
   })
 
   it('shows Weight needed and requests no estimate when the invoice has no weights', async () => {
