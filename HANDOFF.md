@@ -2445,6 +2445,69 @@ LIVE (29 Oct 2026, owner approved: "deploy"):
   3. The "India (origin) import duty" line (fetchIndiaMFNRate) still shows a rate with no source check
      (open item 2 above).
 
+## Release A-11 (29 Oct 2026): one price file, server-side price, Upgrade honest and in the sidebar - COMMITTED, awaiting owner deploy
+Phase 1 plan 01-15 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-20 and FIX-21 (the
+Upgrade part; the TReDS part shipped in A-8). ONE EDGE FUNCTION CHANGES (razorpay-create-link, with the new
+shared file supabase/functions/_shared/plans.ts) and the frontend. No migration. No new secret or env var
+(RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are still unset, so checkout still answers 503; see below).
+CODE COMMITTED (not pushed):
+  Task 1 (tracer) plans file + server price + visible error:  8479f42 (tests + empty skeleton, 11 failing first), f3d7042 (implementation)
+  Task 2 real features, honest wording, sidebar item:         0d666a8 (tests, 7 failing first), 3448d21 (implementation)
+WHAT CHANGED:
+  Single price source: supabase/functions/_shared/plans.ts exports CHECKOUT_PLANS, checkoutPlanById and
+  formatInr. Names, prices, amounts, Razorpay descriptions and feature lists live only there; the Upgrade
+  screen and razorpay-create-link both import it. Values and names are UNCHANGED (Growth Rs 2,999 = 299900
+  paise, Enterprise Rs 9,999 = 999900 paise); they still wait for owner decision D2 (FIX-28, plan 01-17). Ids
+  stay 'growth' and 'enterprise' byte for byte (companies_plan_check and razorpay-webhook depend on them).
+  amountPaise is computed as priceInr x 100, so the two cannot disagree.
+  razorpay-create-link (T-01-32): the request body is now { plan, callback_url }. The amount, description and
+  notes.plan come from the server's list (checkoutPlanById). Any amount_paise a client still sends is ignored.
+  A missing, unknown or non-string plan, or a body that is not JSON, returns 400 { error: 'Unknown plan' }.
+  Auth, CORS, callback_url allow-list and the 503 branch are unchanged. razorpay-webhook is unchanged.
+  Upgrade screen: sends only { plan, callback_url }. A failed checkout is now a visible banner (role=alert):
+  a 503 reads "Payments are not set up yet." (no Retry); any other failure reads "Couldn't start the payment."
+  with Retry. The server's text (which names the Razorpay secrets) goes to the console only.
+  Sidebar: an "Upgrade" item (existing icon; Phase 2 owns icons) at the end of the main list opens the upgrade view.
+  Wording: while VITE_ENFORCE_PAYWALL is not 'true' (it is unset in production) the page heading is "Plans"
+  with "Every screen is open on every plan for now." and nothing says paying unlocks anything. With the flag
+  'true' the old wording returns.
+  Features (FIX-21): removed the three Enterprise lines with no code behind them (lender API access,
+  multi-user company accounts, white-label deal packs). "Checklist with 40+ compliance items" is now
+  "Compliance checklist for your product and markets" (the count is not fixed). "RoDTEP duty drawback
+  calculator" is now "RoDTEP calculator" (RoDTEP is not duty drawback). The Enterprise Razorpay description
+  no longer says "API access". Multi-user returns with PLAN-12. Enterprise now shows three lines.
+VISIBLE TO PAYING USERS: the Enterprise card is shorter and two Growth lines are reworded; Upgrade appears in
+  the sidebar for everyone; the page heading and note change while the paywall is off; a failed checkout now
+  shows a message. The amount charged is the same list price as before for every honest request.
+GATES (after 3448d21): npx tsc -b clean; full vitest 78 files / 1644 tests passed;
+  VITE_ALLOW_NO_SUPABASE=true npm run build clean. ESLint: Upgrade.tsx 0 (baseline 1), Sidebar.tsx 0,
+  Sidebar.test.tsx 0, Upgrade.test.tsx 0, plans.test.ts 0.
+OPEN QUESTIONS FOR THE OWNER (answer before deploying):
+  1. "Priority support" (Enterprise): a service promise, no code behind it. Keep or remove?
+  2. "Custom product checklists" (Enterprise): no code found for it (RESEARCH A12). Keep or remove?
+  If you say remove, the executor removes the line(s) from plans.ts, re-runs plans.test and the release
+  gates, commits, and shows the checkpoint again before you deploy. The landing page still has its own tiers
+  (including "Priority support") until plan 01-16 moves it onto plans.ts; values and names wait for D2.
+OWNER STEPS (checkpoint, Task 3), in this order:
+  0. Answer the two questions above.
+  1. Review and approve. Clean `git archive HEAD` export (plus .env.local and .vercel) so working-tree edits
+     cannot ship.
+  2. EDGE FUNCTION FIRST, from the export: `npx supabase functions deploy razorpay-create-link --project-ref
+     gakmevnkyjldhzmfyyzq`; then in the repo `node scripts/live-state.mjs --record function razorpay-create-link`.
+     Only razorpay-create-link is deployed; _shared/plans.ts rides with it. None of the six edited, undeployed
+     functions (compliance-ai, contract-review, document-ocr, document-review, hs-checklist, hs-mismatch-check)
+     is part of this release. Deploy the function BEFORE the frontend: the new frontend sends no amount_paise, and
+     the old function answers that with 400 "Missing plan or amount_paise". (The old frontend works with the new
+     function, which ignores the amount.)
+  3. FRONTEND SECOND, from the export: `npx vercel --prod`; curl the live index-*.js and `cmp` it with the
+     export's dist/assets file; expect identical.
+  4. Signed in (isolated context): the sidebar shows Upgrade; the page says "Plans" and does not say paying
+     unlocks anything; Enterprise lists no API access, multi-user or white-label. Clicking a plan either opens a
+     Razorpay link for the listed price or shows "Payments are not set up yet." (no secret names). Today expect
+     the 503 message, because the Razorpay secrets are not set.
+  5. `node scripts/live-state.mjs`.
+NOT DONE / LATER: price values and names (D2, FIX-28, plan 01-17); landing page tiers (01-16); plan ids (PLAN-10).
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
