@@ -5,6 +5,7 @@
 // ============================================================================
 
 import type { CBAMSector } from '@/data/cbam-hs-codes'
+import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 
 export interface CBAMConsignment {
   shippingBillNo: string | null
@@ -41,7 +42,7 @@ export function generateCBAMDeclaration(
   consignments: CBAMConsignment[],
   quarter: string,
   exporter: { name: string; iec?: string; gstin?: string; address?: string; city?: string; state?: string },
-  carbonPriceEUR = 65
+  carbonPriceEUR = CBAM_LEVY_BASIS.eurPerTonne
 ): void {
   const refNo = `CBAM-${quarter.replace(/\s/g, '')}-${Date.now().toString(36).toUpperCase()}`
   const today = new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
@@ -171,6 +172,7 @@ export function generateCBAMDeclaration(
   <div class="footer">
     <div><strong>ComplianceOS</strong> — Export Intelligence</div>
     <div>Direct emissions only. Indicative levy excludes EU free-allocation phase-in and any carbon price paid in India. Not a substitute for verified MRV data.</div>
+    <div>${esc(CBAM_LEVY_BASIS.label)}</div>
   </div>
 </div></body></html>`
 

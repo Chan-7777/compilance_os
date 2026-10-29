@@ -1,13 +1,13 @@
 import { useState, useEffect } from 'react'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
-import { useToast } from '@/hooks/useToast'
+import { Banner, type BannerMessage } from '@/components/Banner'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { sendWhatsAppOutreach, estimateEmissions } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
 import { getCBAMSector, type CBAMSector } from '@/data/cbam-hs-codes'
 import { generateCBAMDeclaration, quarterOf, CBAM_DEFAULT_INTENSITY, type CBAMConsignment } from '@/lib/cbam-report'
-import { convertToINR } from '@/lib/fx'
+import { loadShipmentFacts, shipmentWeightKg } from '@/lib/shipment-facts'
 import type { CompanyProfile } from '@/types'
 
 interface ScopedShipment {
@@ -23,15 +23,17 @@ interface ScopedShipment {
   sector: CBAMSector | null
 }
 
-// Rough ₹/kg used to back out tonnage from FOB when no weight is on file —
-// same heuristic runGateCheck already uses (₹150/kg for industrial goods).
-const INR_PER_KG = 150
+// Net weight of a shipment's issued invoice, the same source the Gate uses
+// (shipmentWeightKg). No weight is ever backed out of the shipment's value.
+type ShipmentWeight = { state: 'ok'; kg: number } | { state: 'missing' } | { state: 'unreadable' }
 
 export function CBAMReadiness({ product, companyProfile, companyId, children }: { product: string; companyProfile?: CompanyProfile; companyId?: string | null; children?: React.ReactNode }) {
   const [vendorName, setVendorName] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
   const [isSending, setIsSending] = useState(false)
-  const { success, error } = useToast()
+  const [requestMessage, setRequestMessage] = useState<BannerMessage | null>(null)
+  const [declMessage, setDeclMessage] = useState<BannerMessage | null>(null)
+  const [weights, setWeights] = useState<Record<string, ShipmentWeight>>({})
 
   // ── Bulk scope classifier ──
   const [rows, setRows] = useState<ScopedShipment[]>([])
@@ -70,6 +72,23 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
     load(companyId)
   }, [companyId])
 
+  // Net weights from each in-scope EU shipment's issued invoice.
+  useEffect(() => {
+    const targets = rows.filter(r => r.country === 'EU' && r.sector)
+    if (targets.length === 0) return
+    let cancelled = false
+    Promise.all(targets.map(async (r): Promise<[string, ShipmentWeight]> => {
+      try {
+        const kg = shipmentWeightKg(await loadShipmentFacts(r.id))
+        return [r.id, kg === null ? { state: 'missing' } : { state: 'ok', kg }]
+      } catch (err) {
+        console.error('Could not read the shipment invoice for its weight', err)
+        return [r.id, { state: 'unreadable' }]
+      }
+    })).then(entries => { if (!cancelled) setWeights(Object.fromEntries(entries)) })
+    return () => { cancelled = true }
+  }, [rows])
+
   const euRows = rows.filter(r => r.country === 'EU')
   const inScope = euRows.filter(r => r.sector)
   const outOfScope = euRows.filter(r => !r.sector)
@@ -78,14 +97,29 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
   const inQuarter = inScope.filter(s => quarterOf(s.date) === quarter)
   const distinctHS = [...new Set(rows.map(r => r.hs_code))]
   const scopedHS = [...new Set(inScope.map(r => r.hs_code))]
+  const withoutWeight = inQuarter.filter(s => weights[s.id]?.state !== 'ok')
+
+  /** What the HS row says about the invoice weights of its consignments. */
+  function weightCell(ships: ScopedShipment[]): string {
+    const states = ships.map(s => weights[s.id])
+    if (states.some(w => !w)) return 'Checking invoices…'
+    if (states.some(w => w.state === 'unreadable')) return 'Invoice could not be read. Reload to try again.'
+    const missing = states.filter(w => w.state === 'missing').length
+    if (missing > 0) {
+      return `Weight needed: enter net weights on the shipment's invoice${ships.length > 1 ? ` (${missing} of ${ships.length})` : ''}`
+    }
+    const kg = states.reduce((sum, w) => sum + (w.state === 'ok' ? w.kg : 0), 0)
+    return `${kg.toLocaleString('en-IN')} kg net`
+  }
 
   async function handleDeclaration() {
-    if (inQuarter.length === 0) return
+    if (inQuarter.length === 0 || withoutWeight.length > 0) return
     setGenerating(true)
+    setDeclMessage(null)
     try {
+      let unavailable = 0
       const consignments: CBAMConsignment[] = await Promise.all(inQuarter.map(async s => {
-        const inr = convertToINR(s.shipment_value ?? 0, s.value_currency, s.date)
-        const weightKg = Math.max(1, Math.round(inr / INR_PER_KG))
+        const weightKg = (weights[s.id] as { state: 'ok'; kg: number }).kg
         const weightTonnes = weightKg / 1000
         const sector = s.sector as CBAMSector
         let co2eTonnes = weightTonnes * CBAM_DEFAULT_INTENSITY[sector]
@@ -93,10 +127,14 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
         try {
           const est = await estimateEmissions(weightKg, s.hs_code, 'IN', s.product ?? 'steel', 'EU')
           if (est?.co2e_tonnes > 0) { co2eTonnes = est.co2e_tonnes; emissionsSource = 'climatiq' }
-        } catch { /* fall back to default intensity */ }
+          else unavailable += 1
+        } catch (err) {
+          console.error('Emissions estimate failed', err)
+          unavailable += 1
+        }
         return {
           shippingBillNo: s.shipping_bill_no, date: s.date, hsCode: s.hs_code, description: s.name,
-          sector, weightTonnes, weightSource: 'estimated', co2eTonnes, emissionsSource,
+          sector, weightTonnes, weightSource: 'declared', co2eTonnes, emissionsSource,
           intensity: weightTonnes > 0 ? co2eTonnes / weightTonnes : 0,
         }
       }))
@@ -104,6 +142,12 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
         name: companyProfile?.name ?? 'Exporter', iec: companyProfile?.iec, gstin: companyProfile?.gstin,
         address: companyProfile?.address, city: companyProfile?.city, state: companyProfile?.state,
       })
+      if (unavailable > 0) {
+        setDeclMessage({
+          kind: 'error',
+          text: `The emissions estimate was unavailable for ${unavailable} of ${consignments.length} consignment${consignments.length === 1 ? '' : 's'}. The declaration uses default emission values for ${unavailable === 1 ? 'it' : 'them'}, marked d.`,
+        })
+      }
     } finally {
       setGenerating(false)
     }
@@ -112,14 +156,15 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
   const handleSendRequest = async () => {
     if (!vendorName || !phoneNumber) return
     setIsSending(true)
+    setRequestMessage(null)
     try {
       const result = await sendWhatsAppOutreach({ vendorName, phoneNumber, product, companyName: companyProfile?.name ?? 'ComplianceOS Exporter' })
       if (result.success) {
-        success('Request preview generated — WhatsApp Business API integration required to send live messages.')
+        setRequestMessage({ kind: 'ok', text: 'Request preview generated. WhatsApp Business API integration is required to send live messages.' })
         setVendorName(''); setPhoneNumber('')
       }
     } catch (err: any) {
-      error(`Failed to send WhatsApp request: ${err.message}`)
+      setRequestMessage({ kind: 'error', text: `Failed to send WhatsApp request: ${err.message}` })
     } finally {
       setIsSending(false)
     }
@@ -150,12 +195,19 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
               <select value={quarter} onChange={e => setQuarter(e.target.value)} style={{ ...inputStyle, width: 'auto', padding: '8px 10px' }}>
                 {quarters.map(q => <option key={q} value={q}>{q}</option>)}
               </select>
-              <Button variant="primary" className="tap-44" onClick={handleDeclaration} disabled={generating}>
+              <Button variant="primary" className="tap-44" onClick={handleDeclaration} disabled={generating || withoutWeight.length > 0}>
                 {generating ? 'Calculating emissions…' : `Generate ${quarter} declaration · ${inQuarter.length} consignment${inQuarter.length === 1 ? '' : 's'}`}
               </Button>
             </div>
           )}
         </div>
+
+        {inQuarter.length > 0 && withoutWeight.length > 0 && (
+          <div style={{ color: colors.textMuted, fontSize: '0.8rem', marginBottom: spacing.sm }}>
+            Generate is off until every consignment in {quarter} has net weights on its issued invoice.
+          </div>
+        )}
+        {declMessage && <Banner kind={declMessage.kind} text={declMessage.text} />}
 
         {!companyId ? (
           <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>Sign in and complete your company profile to check your shipments.</div>
@@ -183,7 +235,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
                 <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
                   <thead>
                     <tr style={{ color: colors.textMuted, textAlign: 'left' }}>
-                      <th style={{ padding: '6px 8px' }}>HS code</th><th style={{ padding: '6px 8px' }}>Sector</th><th style={{ padding: '6px 8px' }}>EU consignments</th><th style={{ padding: '6px 8px' }}>Most recent</th>
+                      <th style={{ padding: '6px 8px' }}>HS code</th><th style={{ padding: '6px 8px' }}>Sector</th><th style={{ padding: '6px 8px' }}>EU consignments</th><th style={{ padding: '6px 8px' }}>Most recent</th><th style={{ padding: '6px 8px' }}>Invoice weight</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -195,6 +247,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
                           <td style={{ padding: '6px 8px' }}><Badge variant="warning">{ships[0].sector}</Badge></td>
                           <td style={{ padding: '6px 8px' }}>{ships.length}</td>
                           <td style={{ padding: '6px 8px', color: colors.textMuted, overflowWrap: 'anywhere' }}>{ships[0].date}{ships[0].shipping_bill_no ? ` · SB ${ships[0].shipping_bill_no}` : ''}</td>
+                          <td style={{ padding: '6px 8px', color: colors.textMuted, overflowWrap: 'anywhere' }}>{weightCell(ships)}</td>
                         </tr>
                       )
                     })}
@@ -228,6 +281,8 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
           </div>
           <Badge variant="warning">BETA</Badge>
         </div>
+
+        {requestMessage && <Banner kind={requestMessage.kind} text={requestMessage.text} />}
 
         <div style={{ padding: spacing.lg, backgroundColor: colors.background, borderRadius: borderRadius.md }}>
           <h4 style={{ margin: `0 0 ${spacing.md} 0`, color: colors.text }}>Request Vendor Data via WhatsApp</h4>

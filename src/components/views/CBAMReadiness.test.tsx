@@ -92,7 +92,7 @@ describe('CBAM declaration weights come from the invoice (FIX-17)', () => {
 
   it('requests the emissions estimate with the invoice total net weight, not a weight backed out of value', async () => {
     vi.mocked(loadShipmentFacts).mockResolvedValue(factsWith(12000, 8000))
-    vi.mocked(estimateEmissions).mockResolvedValue({ co2e_tonnes: 42, formatted: '42 tCO2e', activity_id: 'steel' })
+    vi.mocked(estimateEmissions).mockResolvedValue({ co2e_tonnes: 42 } as Awaited<ReturnType<typeof estimateEmissions>>)
     render(<CBAMReadiness product="Steel" companyId="c1" />)
     await screen.findByText('7208.10')
     await waitFor(async () => expect(await generateButton()).toBeEnabled())
