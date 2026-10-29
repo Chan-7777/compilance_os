@@ -8,7 +8,7 @@ import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCoun
 import { noRodtepRateReason, type RodtepRateResult } from '@/lib/rodtep'
 import { tariffToolFor } from '@/lib/fta-savings'
 import { schemeNoteFor } from '@/lib/gsp'
-import type { CountryCode, ProductCode } from '@/types'
+import type { CountryCode, ProductCode, SchemeSource } from '@/types'
 
 interface FTAAgreement {
   country_code: string
@@ -24,6 +24,14 @@ interface ExportScheme {
   name: string
   description: string
   status: string
+  replacedBy?: string
+  replacedOn?: string
+  source?: SchemeSource
+  supportingSource?: SchemeSource
+}
+
+function formatSchemeDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
 }
 
 interface CountryInfo {
@@ -453,6 +461,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
       {/* Government Export Rebates Card */}
       {savingsResults.length > 0 && !savingsLoading && savingsInput > 0 && (() => {
         // RoDTEP is an Indian export rebate on its own line. It is never netted against a destination's import duty.
+        const meis = schemes.find(s => s.name === 'MEIS')
         const rodtepRebate = rodtepLine !== 'loading' && rodtepLine.kind === 'rate' ? savingsInput * (rodtepLine.rate / 100) : null
         return (
           <div style={{
@@ -502,11 +511,30 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
                 </div>
               </div>
 
+              {meis?.replacedBy && meis.replacedOn && meis.source && (
+                <div style={{
+                  padding: '8px 12px', backgroundColor: colors.white, borderRadius: borderRadius.md,
+                }}>
+                  <span style={{ fontSize: '0.8125rem', color: colors.textMuted }}>
+                    {`MEIS: replaced by ${meis.replacedBy} from ${formatSchemeDate(meis.replacedOn)}`}
+                  </span>
+                  <div style={{ fontSize: '0.6875rem', color: colors.textMuted, marginTop: 2 }}>
+                    Source:{' '}
+                    {[meis.source, meis.supportingSource].filter((s): s is SchemeSource => !!s).map((s, i) => (
+                      <span key={s.url}>
+                        {i > 0 ? '; ' : ''}
+                        <a href={s.url} target="_blank" rel="noopener noreferrer" style={{ color: colors.accent, textDecoration: 'underline' }}>{s.title.split(':')[0]}</a>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div style={{
                 display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                 padding: '8px 12px', backgroundColor: colors.white, borderRadius: borderRadius.md,
               }}>
-                <span style={{ fontSize: '0.8125rem', color: colors.textMuted }}>MEIS / RoSCTL</span>
+                <span style={{ fontSize: '0.8125rem', color: colors.textMuted }}>RoSCTL: check current rates on the DGFT portal</span>
                 <a
                   href="https://www.dgft.gov.in"
                   target="_blank"
@@ -581,7 +609,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
             <div key={scheme.name} style={schemeCardStyle}>
               <div style={schemeNameStyle}>
                 {scheme.name}
-                <Badge variant={scheme.status === 'Active' ? 'success' : 'warning'} size="sm">
+                <Badge variant={scheme.status === 'Active' ? 'success' : scheme.replacedBy ? 'default' : 'warning'} size="sm">
                   {scheme.status}
                 </Badge>
               </div>

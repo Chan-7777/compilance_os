@@ -21,7 +21,7 @@ import { dutySaving, tariffToolFor, type TariffRow } from './fta-savings'
 import { schemeNoteFor } from './gsp'
 import { loadShipmentFacts, shipmentWeightKg, type ShipmentFacts } from './shipment-facts'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
-import type { CountryCode, FTAEligibilityResult, FTAStatus, GateCheckResult, GateStatus, Shipment, CompanyProfile, CompanySize } from '@/types'
+import type { CountryCode, FTAEligibilityResult, FTAStatus, GateCheckResult, GateStatus, SchemeSource, Shipment, CompanyProfile, CompanySize } from '@/types'
 
 // ─── Local Helpers ────────────────────────────────────────────
 
@@ -838,10 +838,17 @@ export function fetchFTAAgreements(): Promise<{ agreements: Array<{
 }
 
 export function fetchExportSchemes() {
-  const schemes = INDIAN_EXPORT_SCHEMES.map(s => ({
+  const schemes: Array<{
+    name: string; description: string; status: string
+    replacedBy?: string; replacedOn?: string; source?: SchemeSource; supportingSource?: SchemeSource
+  }> = INDIAN_EXPORT_SCHEMES.map(s => ({
     name: s.name,
     description: s.desc,
     status: s.status,
+    replacedBy: s.replacedBy,
+    replacedOn: s.replacedOn,
+    source: s.source,
+    supportingSource: s.supportingSource,
   }))
   return Promise.resolve({ schemes })
 }

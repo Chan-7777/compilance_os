@@ -93,10 +93,26 @@ export interface FTAStatus {
 // Export Scheme Types
 // ----------------------------------------------------------------------------
 
+/** A primary-source citation: the official page, the date it was read and the line that was read (HR-9). */
+export interface SchemeSource {
+  title: string
+  url: string
+  retrieved: string
+  quote: string
+}
+
 export interface ExportScheme {
   name: string
   desc: string
   status: string
+  /** Set when the scheme has been replaced: the scheme that replaced it. */
+  replacedBy?: string
+  /** ISO date the replacement took effect; present only with a `source`. */
+  replacedOn?: string
+  /** Primary source for `replacedOn`. */
+  source?: SchemeSource
+  /** A second primary source, for the end of the replaced scheme. */
+  supportingSource?: SchemeSource
 }
 
 // ----------------------------------------------------------------------------
