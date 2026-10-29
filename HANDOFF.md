@@ -2751,6 +2751,53 @@ NOT DONE / LATER: Risk Score, Alerts, Checklist and Trade Deals still take the d
   hidden under a BLOCKED gate (todo gate-cbam-emissions-hidden-when-blocked.md); a product or market change made
   in Settings while the first read is still in flight can be replaced by that read's answer (unchanged).
 
+## Release A-14 (29 Oct 2026): Settings product and markets locked until the saved choice loads, no save over the saved row after a failed or slow read - COMMITTED, awaiting owner deploy
+Phase 1 gap closure plan 01-22 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-04, the last
+01-VERIFICATION gap (the 01-19 must-have) and review finding CR-01. Release plan: 01-23.
+FRONTEND ONLY: no edge function, no migration, no new secret or env var, nothing written to the database by
+the release. The six uncommitted supabase/functions edits are not part of it.
+CODE COMMITTED (not pushed), RED then GREEN per task:
+  01-22 FIX-04 Task 1 (tracer) App refuses saves until the saved choice has loaded: 3979033 (tests), 98ce24a (implementation)
+  01-22 Task 2 Settings options locked with a reason, App guard test:                5b21bbd (tests), 7648566 (implementation)
+WHAT CHANGED:
+  Before this release, after a failed read of the saved product and markets, a click on a product or market in
+  Settings saved the in-code default product and markets plus that click over the user's saved row. The RED test
+  of plan 01-22 caught exactly that. With a saved row of steel / EU, UAE, Japan and a failed read, one click on
+  the "textiles" product sent two upserts:
+    { company_id: 'co-1', selected_product: 'steel',    selected_countries: ['EU','UAE','Japan'] }
+    { company_id: 'co-1', selected_product: 'textiles', selected_countries: ['EU','UAE','Japan'] }
+  A click made while the first read was still in flight did the same.
+  Now the App refuses to save a product or market change until the saved choice has loaded (the read, or its
+  Retry, succeeded). Settings still shows every product and market option, but locked (dimmed, not clickable),
+  with the line "You can change your product and markets once your saved choice has loaded." under the Product
+  Category heading, until the read or its Retry succeeds. The lock lifts on the first successful read; after
+  that one edit gives exactly one save on top of the saved values. Onboarding is unchanged (it saves the user's
+  explicit full choice), and so is the no-row restore from the local backup.
+  This reverses the 01-19 choice "options stay clickable" after a failed read: it is a temporary lock that gives
+  its reason, and nothing is removed (HR-12). It is a planner decision the owner can ask to change.
+VISIBLE TO USERS (only these): the locked options and the lock line in Settings while the saved product and
+  markets have not loaded or failed to load. Nothing changes for a user whose read succeeds.
+GATES (on HEAD 7648566): npx tsc -b clean (no "error TS"); npx vitest run --maxWorkers=4 81 files / 1735 tests
+  passed; VITE_ALLOW_NO_SUPABASE=true npm run build clean, repo build index-Bms9IYGR.js and Settings chunk
+  Settings-DHznZ-Io.js (the references for the byte comparison; Settings is a lazy chunk, so both files are
+  compared); ESLint at baseline: App.tsx 16 (16), 0 for App.settings-load.test.tsx, App.settings-guard.test.tsx,
+  Settings.tsx and Settings.test.tsx. Clean export of HEAD built and tested in %TEMP%\cos-a14 (npm ci, vitest,
+  build; the bundle contains the lock line and the load-failure alert text).
+OWNER STEPS:
+  1. Deploy (PowerShell, one line):  cd $env:TEMP\cos-a14; vercel --prod
+  2. Reply "deployed: <deployment URL>".
+  3. Nothing else: the executor compares the live bundle and Settings chunk and runs the signed-in checks in the
+     owner's browser session (the owner signs in by hand only if it has expired).
+NOT DONE / LATER:
+  - Risk Score, Alerts, Checklist and Trade Deals still take the default product and markets after a failed
+    read, with no message (todo .planning/todos/pending/settings-read-failure-other-views.md). None of them
+    writes user_settings. Checklist ticks are saved to checklist_progress under selectedCountries[0], which
+    after a failed read is the default market. Same todo. Owner-accepted limitation.
+  - The failure path is unit-tested only (src/App.settings-load.test.tsx, src/App.settings-guard.test.tsx)
+    unless the live check records that it was induced live.
+  - The Release A-13 item "a product or market change made in Settings while the first read is still in flight
+    can be replaced by that read's answer" is now closed: the options are locked until the read lands.
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
