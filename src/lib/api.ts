@@ -1097,6 +1097,8 @@ async function gateCheckForHs(
       ? ` Estimated embedded emissions: ${cbamEmissions.formatted} (≈ €${Math.round(cbamEmissions.co2e_tonnes * CBAM_LEVY_BASIS.eurPerTonne)} CBAM levy ${CBAM_LEVY_BASIS.shortLabel}).`
       : invoiceWeight.unreadable
       ? " Embedded emissions not estimated: the shipment's invoice could not be read. Try again."
+      : invoiceWeight.invoice && invoiceWeight.lines === 0
+      ? ` Embedded emissions not estimated: the shipment's issued invoice has no line with HS ${shipment.hsCode}.`
       : invoiceWeight.kg === null
       ? " Embedded emissions not estimated: enter net weights on the shipment's issued invoice, or use the CBAM estimator on Risk Score."
       : ' Embedded emissions could not be estimated right now.'
