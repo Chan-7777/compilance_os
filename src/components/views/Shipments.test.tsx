@@ -12,6 +12,24 @@ vi.mock('@/lib/api', async () => {
 
 import { runGateCheck, checkHSMismatch, calculateLandedCost } from '@/lib/api'
 
+// The shipment's issued invoice is read through the shared loader; tests supply it.
+vi.mock('@/lib/shipment-facts', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/shipment-facts')>('@/lib/shipment-facts')
+  return { ...actual, loadShipmentFacts: vi.fn() }
+})
+
+import { loadShipmentFacts } from '@/lib/shipment-facts'
+import type { ShipmentFacts } from '@/lib/shipment-facts'
+
+function factsOf(currency: string | null, description = 'Seamless steel tubes', hsCode = '73041900'): ShipmentFacts {
+  return {
+    invoiceNumber: 'INV-1', currency, fxRateInr: null, fxRateDate: null, buyerName: null, portOfLoading: null,
+    portOfDischarge: null, destinationCountry: null, paymentTerms: null, incoterm: null, freightAmount: null,
+    insuranceAmount: null,
+    lines: [{ lineNo: 1, description, hsCode, amount: 1000, netWeightKg: null, grossWeightKg: null, packageCount: null, packageKind: null }],
+  }
+}
+
 function gateResult(status: GateCheckResult['gate_status']): GateCheckResult {
   return {
     shipment_id: 'x',
@@ -319,19 +337,97 @@ describe('Shipments', () => {
     })
   })
 
-  describe('Messages are visible (toasts were never rendered)', () => {
-    it('a failed HS check shows a role=alert and keeps the raw error out of the text', async () => {
-      vi.mocked(checkHSMismatch).mockRejectedValue(new Error('upstream 500 secret detail'))
-      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-      const s: Shipment = { id: 'h1', name: 'Hs Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', hsCode: '7304' }
+  describe('HS mismatch check sends the real product and fails visibly (FIX-14)', () => {
+    const hsShip: Shipment = { id: 'h1', name: 'Hs Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', hsCode: '7304.19', shipmentValue: 5000, valueCurrency: 'USD' }
+    const open = (s: Shipment = hsShip) => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
-      fireEvent.click(screen.getByText('Hs Lot'))
-      fireEvent.click(screen.getByRole('button', { name: /check hs code/i }))
+      fireEvent.click(screen.getByText(s.name))
+    }
+    const checkButton = () => screen.getByRole('button', { name: /check hs code|analysing|re-check/i })
+    const hsResult = { mismatch: false, risk: 'clear' as const, confidence: 90, currentCode: { code: '7304', description: 'Tubes' }, suggestedCodes: [], findings: [], penaltyRisk: '', summary: 'Looks right' }
+
+    beforeEach(() => {
+      vi.mocked(checkHSMismatch).mockReset()
+      vi.mocked(loadShipmentFacts).mockReset()
+    })
+
+    it('sends the invoice line description, never the category id', async () => {
+      vi.mocked(loadShipmentFacts).mockResolvedValue(factsOf('USD'))
+      vi.mocked(checkHSMismatch).mockResolvedValue(hsResult)
+      open()
+      fireEvent.click(checkButton())
+      await waitFor(() => expect(checkHSMismatch).toHaveBeenCalledTimes(1))
+      const payload = vi.mocked(checkHSMismatch).mock.calls[0][0]
+      expect(payload.productDescription).toBe('Seamless steel tubes')
+      expect(payload.productDescription).not.toBe('steel')
+    })
+
+    it('sends invoiceValue only when the invoice currency is USD', async () => {
+      vi.mocked(checkHSMismatch).mockResolvedValue(hsResult)
+      vi.mocked(loadShipmentFacts).mockResolvedValue(factsOf('EUR'))
+      open({ ...hsShip, valueCurrency: 'EUR' })
+      fireEvent.click(checkButton())
+      await waitFor(() => expect(checkHSMismatch).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(checkHSMismatch).mock.calls[0][0]).not.toHaveProperty('invoiceValue')
+    })
+
+    it('sends invoiceValue for a USD invoice', async () => {
+      vi.mocked(checkHSMismatch).mockResolvedValue(hsResult)
+      vi.mocked(loadShipmentFacts).mockResolvedValue(factsOf('USD'))
+      open()
+      fireEvent.click(checkButton())
+      await waitFor(() => expect(checkHSMismatch).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(checkHSMismatch).mock.calls[0][0]).toMatchObject({ invoiceValue: 5000, destinationCountry: 'EU' })
+    })
+
+    it('without an invoice it falls back to the shipment currency for the USD rule', async () => {
+      vi.mocked(checkHSMismatch).mockResolvedValue(hsResult)
+      vi.mocked(loadShipmentFacts).mockResolvedValue(null)
+      open({ ...hsShip, hsCode: '0904.21', valueCurrency: 'INR' })
+      fireEvent.click(checkButton())
+      await waitFor(() => expect(checkHSMismatch).toHaveBeenCalledTimes(1))
+      const payload = vi.mocked(checkHSMismatch).mock.calls[0][0]
+      expect(payload).not.toHaveProperty('invoiceValue')
+      expect(payload.productDescription).not.toBe('steel')
+      expect(payload.productDescription.length).toBeGreaterThan(0)
+    })
+
+    it('with no description available the check is disabled and says why', async () => {
+      vi.mocked(loadShipmentFacts).mockResolvedValue(null)
+      open({ ...hsShip, hsCode: '999999' })
+      expect(await screen.findByText("Add a product description on the shipment's invoice to run this check.")).toBeInTheDocument()
+      expect(checkButton()).toBeDisabled()
+      expect(checkHSMismatch).not.toHaveBeenCalled()
+    })
+
+    it('a failed check shows a neutral alert with Retry that calls again; success clears it', async () => {
+      vi.mocked(loadShipmentFacts).mockResolvedValue(factsOf('USD'))
+      vi.mocked(checkHSMismatch).mockRejectedValueOnce(new Error('Your credit balance is too low to access the Anthropic API'))
+      vi.mocked(checkHSMismatch).mockResolvedValueOnce(hsResult)
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      open()
+      fireEvent.click(checkButton())
       const alert = await screen.findByRole('alert')
-      expect(alert).toHaveTextContent(/HS check failed/i)
-      expect(alert).not.toHaveTextContent('secret detail')
+      expect(alert).toHaveTextContent('This check is unavailable right now.')
+      expect(alert).not.toHaveTextContent(/anthropic|credit/i)
       expect(spy).toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: /retry/i }))
+      await waitFor(() => expect(checkHSMismatch).toHaveBeenCalledTimes(2))
+      expect(vi.mocked(checkHSMismatch).mock.calls[1][0]).toEqual(vi.mocked(checkHSMismatch).mock.calls[0][0])
+      expect(await screen.findByText('Code looks correct')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       spy.mockRestore()
+    })
+
+    it('a second click while the request is in flight does not start another', async () => {
+      vi.mocked(loadShipmentFacts).mockResolvedValue(factsOf('USD'))
+      vi.mocked(checkHSMismatch).mockReturnValue(new Promise(() => {}))
+      open()
+      fireEvent.click(checkButton())
+      await waitFor(() => expect(checkHSMismatch).toHaveBeenCalledTimes(1))
+      expect(checkButton()).toBeDisabled()
+      fireEvent.click(checkButton())
+      expect(checkHSMismatch).toHaveBeenCalledTimes(1)
     })
   })
 
