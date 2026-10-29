@@ -344,8 +344,13 @@ function App() {
   // makes an older response stale, so a slow first answer cannot overwrite a retry.
   const shipmentsCompanyId = auth.profile?.company_id ?? null
   const loadShipments = useCallback(async () => {
-    if (!shipmentsCompanyId) return
     const requestId = ++shipmentsRequestRef.current
+    if (!shipmentsCompanyId) {
+      // A profile with no company has no shipments: that is "none", not "still loading".
+      setShipments([])
+      setShipmentsStatus('ready')
+      return
+    }
     setShipmentsStatus('loading')
     const { data, error } = await supabase
       .from('shipments')
