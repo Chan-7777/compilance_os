@@ -1658,16 +1658,14 @@ export function Shipments({
                       )}
                     </div>
 
-                    {/* TReDS Financing Panel (Conditional on ICEGATE Success) */}
-                    {filingResults[shipment.id] && (filingResults[shipment.id].status === 'submitted' || filingResults[shipment.id].status === 'payload_ready') && (
+                    {/* TReDS Financing Panel: only for a filing ICEGATE accepted, never for a draft */}
+                    {filingResults[shipment.id]?.status === 'submitted' && (
                       <div style={{ marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.surfaces.successBg, borderRadius: borderRadius.md, border: `1px solid ${colors.status.success}44` }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <div>
                             <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: colors.surfaces.successText }}>Prepare TReDS Financing Request</h4>
                             <p style={{ margin: `${spacing.xs} 0 0`, fontSize: '0.875rem', color: colors.surfaces.successText }}>
-                              {filingResults[shipment.id].status === 'submitted'
-                                ? "Your shipment is submitted to Customs. Generate a TReDS request to submit via your bank's RXIL or Invoicemart portal."
-                                : 'This filing is still a draft. Submit it to ICEGATE before requesting financing.'}
+                              {"Your shipment is submitted to Customs. Generate a TReDS request to submit via your bank's RXIL or Invoicemart portal."}
                             </p>
                           </div>
                           {!tredsResults[shipment.id] ? (

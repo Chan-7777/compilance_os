@@ -44,7 +44,8 @@ const completeDeclared = {
   containerNumber: 'MSKU1234567', containerSize: '20', billOfLadingNumber: 'BL-77', buyerAddress: 'Hafenstrasse 1, Hamburg',
 }
 
-const master = (r: ReturnType<typeof buildIcegatePayload>) => (r.payload as any).master
+type Model = Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
+const master = (r: ReturnType<typeof buildIcegatePayload>) => (r.payload as Model).master as Model
 
 describe('buildIcegatePayload', () => {
   it('copies currency and the FX rate exactly as stored, and takes the buyer from the invoice', () => {
@@ -175,8 +176,8 @@ describe('buildIcegatePayload', () => {
     const a = buildIcegatePayload(eurFacts(), options)
     const b = buildIcegatePayload(eurFacts(), { ...options })
     expect(JSON.stringify(a)).toBe(JSON.stringify(b))
-    expect((a.payload as any).headerField.jobNumber).toBe(1234567)
-    expect((a.payload as any).headerField.jobDate).toBe('20261029')
+    expect((a.payload as Model).headerField.jobNumber).toBe(1234567)
+    expect((a.payload as Model).headerField.jobDate).toBe('20261029')
   })
 })
 

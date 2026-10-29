@@ -475,8 +475,10 @@ describe('Shipments', () => {
     })
 
     it('a response without the sample flag is still shown as a sample', async () => {
-      const { sample: _s, missing: _m, ...old } = draft
-      vi.mocked(generateCustomsPayload).mockResolvedValue(old as unknown as typeof draft)
+      const old: Partial<typeof draft> = { ...draft }
+      delete old.sample
+      delete old.missing
+      vi.mocked(generateCustomsPayload).mockResolvedValue(old as typeof draft)
       open()
       fireEvent.click(generateButton())
       expect(await screen.findByText('Sample - not for filing')).toBeInTheDocument()
