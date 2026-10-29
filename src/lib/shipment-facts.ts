@@ -103,6 +103,19 @@ export async function loadShipmentFacts(shipmentId: string): Promise<ShipmentFac
 const digits = (hs: string | null | undefined) => (hs ?? '').replace(/\D/g, '')
 
 /**
+ * Two HS codes name the same code when their digits are equal, or when both have at
+ * least 4 digits and one digit string starts with the other (6 vs 8 digits).
+ * Punctuation is ignored; a code with no digits matches nothing.
+ */
+export function sameHsCode(a: string | null | undefined, b: string | null | undefined): boolean {
+  const x = digits(a)
+  const y = digits(b)
+  if (!x || !y) return false
+  if (x === y) return true
+  return x.length >= 4 && y.length >= 4 && (x.startsWith(y) || y.startsWith(x))
+}
+
+/**
  * A real product description for the shipment's HS code: the invoice line for that
  * HS code, else the first invoice line, else the HS product name. Null when none of
  * these exist; callers must not invent one (and must never send the category id).
@@ -117,12 +130,7 @@ export function productDescriptionFor(
   if (described.length > 0) {
     // Same code, then the same code at a different precision (6 vs 8 digits).
     const exact = wanted ? described.find(l => digits(l.hsCode) === wanted) : undefined
-    const related = wanted.length >= 4
-      ? described.find(l => {
-          const d = digits(l.hsCode)
-          return d.length >= 4 && (d.startsWith(wanted) || wanted.startsWith(d))
-        })
-      : undefined
+    const related = described.find(l => sameHsCode(l.hsCode, shipment.hsCode))
     return (exact ?? related ?? described[0]).description.trim()
   }
 
@@ -130,18 +138,56 @@ export function productDescriptionFor(
   return name && name.trim() ? name.trim() : null
 }
 
-/**
- * Total net weight of the shipment's issued invoice, in kg: the one weight source
- * for the Gate and the CBAM estimator. Null when there is no invoice, no lines, or
- * any line has no positive net weight. A partial sum would understate the figure,
- * so a gap is "not on file", never a smaller total. Nothing is derived from value.
- */
-export function shipmentWeightKg(facts: ShipmentFacts | null): number | null {
-  if (!facts || facts.lines.length === 0) return null
-  let total = 0
-  for (const line of facts.lines) {
-    if (line.netWeightKg === null || !(line.netWeightKg > 0)) return null
-    total += line.netWeightKg
+// ── Net weight per HS code ───────────────────────────────────────────────────
+// One per-HS weight rule shared by the Gate and the CBAM estimator. Each invoice
+// line counts for at most one HS code, so no kilogram is counted twice. A gap
+// (no matching line, or a matching line without a positive net weight) is "not on
+// file", never a smaller total. Nothing is derived from the shipment's value.
+
+/** The distinct HS codes on the invoice lines (digits-distinct, as written), in line order. */
+export function invoiceHsCodes(facts: ShipmentFacts | null): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const l of facts?.lines ?? []) {
+    const d = digits(l.hsCode)
+    if (!d || seen.has(d)) continue
+    seen.add(d)
+    out.push(l.hsCode)
   }
-  return total
+  return out
+}
+
+export interface HsWeight {
+  hsCode: string
+  /** The invoice lines attributed to this code. */
+  lines: ShipmentFactLine[]
+  /** Summed net weight of those lines; null when there are none or any lacks a positive net weight. */
+  kg: number | null
+}
+
+/**
+ * Net weight per HS code. Each invoice line goes to at most one code: the first code
+ * whose digits equal the line's, else the first code at another precision. A line
+ * with no HS digits goes to no code. One entry per given code, in the given order.
+ */
+export function hsLineWeights(facts: ShipmentFacts | null, hsCodes: string[]): HsWeight[] {
+  const entries: HsWeight[] = hsCodes.map(hsCode => ({ hsCode, lines: [], kg: null }))
+  for (const line of facts?.lines ?? []) {
+    if (!digits(line.hsCode)) continue
+    const target =
+      entries.find(e => digits(e.hsCode) && digits(e.hsCode) === digits(line.hsCode)) ??
+      entries.find(e => sameHsCode(e.hsCode, line.hsCode))
+    target?.lines.push(line)
+  }
+  for (const e of entries) {
+    if (e.lines.length === 0) continue
+    let total = 0
+    let complete = true
+    for (const l of e.lines) {
+      if (l.netWeightKg === null || !(l.netWeightKg > 0)) { complete = false; break }
+      total += l.netWeightKg
+    }
+    e.kg = complete ? total : null
+  }
+  return entries
 }

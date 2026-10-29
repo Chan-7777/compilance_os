@@ -19,7 +19,7 @@ import { fetchLinkedInvoices } from './invoices'
 import { planShippingBillImport, type ImportAction, type ImportShipment, type ShippingBillRow } from './sb-import'
 import { dutySaving, tariffToolFor, type TariffRow } from './fta-savings'
 import { schemeNoteFor } from './gsp'
-import { loadShipmentFacts, shipmentWeightKg, type ShipmentFacts } from './shipment-facts'
+import { loadShipmentFacts, hsLineWeights, type ShipmentFacts } from './shipment-facts'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 import type { CountryCode, FTAEligibilityResult, FTAStatus, GateCheckResult, GateStatus, SchemeSource, Shipment, CompanyProfile, CompanySize } from '@/types'
 
@@ -883,37 +883,57 @@ export async function runGateCheck(
 ): Promise<GateCheckResult> {
   const sanctions = screenBuyer(shipment.buyerName)
   const codes = shipment.lineHsCodes
-  // The invoice is read once, and only when some HS code is in CBAM scope.
-  const weight = (codes && codes.length > 0 ? codes : [shipment.hsCode]).some(
-    c => !!c && isCBAMScope(c, shipment.country),
-  )
-    ? invoiceWeightFor(shipment.id)
-    : Promise.resolve<InvoiceWeight>({ kg: null, unreadable: false })
-  if (!codes || codes.length === 0) {
-    return gateCheckForHs(shipment, checkedItems, companyProfile, sanctions, weight)
+  const hasLines = !!codes && codes.length > 0
+  const primary: string = hasLines ? (shipment.hsCode && codes.includes(shipment.hsCode) ? shipment.hsCode : codes[0]) : (shipment.hsCode ?? '')
+  // Primary HS first, then the other line codes: the order of the per-HS results.
+  const ordered: string[] = hasLines ? [primary, ...codes.filter(c => c !== primary)] : [primary]
+  // The invoice is read once, and only when some HS code is in CBAM scope. Each HS
+  // code then gets its own weight from the one shared rule (hsLineWeights), so a
+  // line of another product never adds its kilograms to a CBAM line.
+  const read = ordered.some(c => !!c && isCBAMScope(c, shipment.country))
+    ? invoiceFactsFor(shipment.id)
+    : Promise.resolve<InvoiceRead>({ facts: null, unreadable: false })
+  const perHs = read.then(r => ({ r, weights: hsLineWeights(r.facts, ordered) }))
+  const weightFor = (i: number): Promise<HsInvoiceWeight> =>
+    perHs.then(({ r, weights }) => ({
+      kg: weights[i].kg,
+      lines: weights[i].lines.length,
+      invoice: r.facts !== null,
+      unreadable: r.unreadable,
+    }))
+  if (!hasLines) {
+    return gateCheckForHs(shipment, checkedItems, companyProfile, sanctions, weightFor(0))
   }
-  const primary = shipment.hsCode && codes.includes(shipment.hsCode) ? shipment.hsCode : codes[0]
-  const ordered = [primary, ...codes.filter(c => c !== primary)]
   const results = await Promise.all(
-    ordered.map(hsCode => gateCheckForHs({ ...shipment, hsCode }, checkedItems, companyProfile, sanctions, weight))
+    ordered.map((hsCode, i) => gateCheckForHs({ ...shipment, hsCode }, checkedItems, companyProfile, sanctions, weightFor(i)))
   )
   return mergeGateResults(results)
 }
 
-/** The weight the Gate's emissions estimate rests on: the issued invoice's net weights. */
-interface InvoiceWeight {
-  kg: number | null
-  /** True when the invoice could not be read, as opposed to having no weights. */
+/** What the Gate read from the shipment's issued invoice, once per run. */
+interface InvoiceRead {
+  facts: ShipmentFacts | null
+  /** True when the invoice could not be read, as opposed to there being none. */
   unreadable: boolean
 }
 
-async function invoiceWeightFor(shipmentId: string): Promise<InvoiceWeight> {
+async function invoiceFactsFor(shipmentId: string): Promise<InvoiceRead> {
   try {
-    return { kg: shipmentWeightKg(await loadShipmentFacts(shipmentId)), unreadable: false }
+    return { facts: await loadShipmentFacts(shipmentId), unreadable: false }
   } catch (err) {
     console.error('Could not read the shipment invoice for the emissions weight', err)
-    return { kg: null, unreadable: true }
+    return { facts: null, unreadable: true }
   }
+}
+
+/** The weight the Gate's emissions estimate rests on for one HS code: that code's invoice lines. */
+interface HsInvoiceWeight {
+  kg: number | null
+  /** How many invoice lines were attributed to this HS code. */
+  lines: number
+  /** True when the shipment has an issued invoice. */
+  invoice: boolean
+  unreadable: boolean
 }
 
 /**
@@ -972,7 +992,7 @@ async function gateCheckForHs(
   checkedItems: Record<string, boolean>,
   companyProfile: CompanyProfile,
   sanctionsPromise: Promise<SanctionsResponse>,
-  weightPromise: Promise<InvoiceWeight>
+  weightPromise: Promise<HsInvoiceWeight>
 ): Promise<GateCheckResult> {
   const risk = calculateRiskScore(shipment.product, shipment.country, companyProfile)
   const checklist = generateChecklist(shipment.product, shipment.country)
@@ -998,7 +1018,9 @@ async function gateCheckForHs(
   // net weights on the shipment's issued invoice. Nothing is derived from value.
   let cbamEmissions: { co2e_tonnes: number; formatted: string; activity_id: string } | undefined
   const cbamInScope = !!(shipment.hsCode && isCBAMScope(shipment.hsCode, shipment.country))
-  const invoiceWeight = cbamInScope ? await weightPromise : { kg: null, unreadable: false }
+  const invoiceWeight: HsInvoiceWeight = cbamInScope
+    ? await weightPromise
+    : { kg: null, lines: 0, invoice: false, unreadable: false }
   const cbamEmissionsPromise =
     cbamInScope && invoiceWeight.kg !== null
       ? supabase.functions.invoke('climatiq-emissions', {

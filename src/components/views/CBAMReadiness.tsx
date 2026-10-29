@@ -7,7 +7,7 @@ import { sendWhatsAppOutreach, estimateEmissions } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
 import { getCBAMSector, type CBAMSector } from '@/data/cbam-hs-codes'
 import { generateCBAMDeclaration, quarterOf, CBAM_DEFAULT_INTENSITY, type CBAMConsignment } from '@/lib/cbam-report'
-import { loadShipmentFacts, shipmentWeightKg } from '@/lib/shipment-facts'
+import { loadShipmentFacts, hsLineWeights, invoiceHsCodes } from '@/lib/shipment-facts'
 import type { CompanyProfile } from '@/types'
 
 interface ScopedShipment {
@@ -23,9 +23,13 @@ interface ScopedShipment {
   sector: CBAMSector | null
 }
 
-// Net weight of a shipment's issued invoice, the same source the Gate uses
-// (shipmentWeightKg). No weight is ever backed out of the shipment's value.
-type ShipmentWeight = { state: 'ok'; kg: number } | { state: 'missing' } | { state: 'unreadable' }
+// Net weight of each CBAM line of a shipment's issued invoice, from the same
+// per-HS rule the Gate uses (hsLineWeights). No weight is ever backed out of the
+// shipment's value.
+type ShipmentWeight =
+  | { state: 'ok'; parts: Array<{ hsCode: string; kg: number }> }
+  | { state: 'missing' }
+  | { state: 'unreadable' }
 
 export function CBAMReadiness({ product, companyProfile, companyId, children }: { product: string; companyProfile?: CompanyProfile; companyId?: string | null; children?: React.ReactNode }) {
   const [vendorName, setVendorName] = useState('')
@@ -79,8 +83,13 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
     let cancelled = false
     Promise.all(targets.map(async (r): Promise<[string, ShipmentWeight]> => {
       try {
-        const kg = shipmentWeightKg(await loadShipmentFacts(r.id))
-        return [r.id, kg === null ? { state: 'missing' } : { state: 'ok', kg }]
+        const facts = await loadShipmentFacts(r.id)
+        const lineCodes = invoiceHsCodes(facts)
+        const codes = lineCodes.length > 0 ? lineCodes : [r.hs_code]
+        const cbamParts = hsLineWeights(facts, codes).filter(p => getCBAMSector(p.hsCode) !== null)
+        const parts = cbamParts.flatMap(p => (p.kg === null ? [] : [{ hsCode: p.hsCode, kg: p.kg }]))
+        const complete = cbamParts.length > 0 && parts.length === cbamParts.length
+        return [r.id, complete ? { state: 'ok', parts } : { state: 'missing' }]
       } catch (err) {
         console.error('Could not read the shipment invoice for its weight', err)
         return [r.id, { state: 'unreadable' }]
@@ -108,7 +117,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
     if (missing > 0) {
       return `Weight needed: enter net weights on the shipment's invoice${ships.length > 1 ? ` (${missing} of ${ships.length})` : ''}`
     }
-    const kg = states.reduce((sum, w) => sum + (w.state === 'ok' ? w.kg : 0), 0)
+    const kg = states.reduce((sum, w) => sum + (w.state === 'ok' ? w.parts.reduce((t, p) => t + p.kg, 0) : 0), 0)
     return `${kg.toLocaleString('en-IN')} kg net`
   }
 
@@ -118,14 +127,18 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
     setDeclMessage(null)
     try {
       let unavailable = 0
-      const consignments: CBAMConsignment[] = await Promise.all(inQuarter.map(async s => {
-        const weightKg = (weights[s.id] as { state: 'ok'; kg: number }).kg
+      // One declaration row per CBAM line of each shipment's invoice.
+      const bookings = inQuarter.flatMap(s =>
+        (weights[s.id] as { state: 'ok'; parts: Array<{ hsCode: string; kg: number }> }).parts.map(part => ({ s, part })),
+      )
+      const consignments: CBAMConsignment[] = await Promise.all(bookings.map(async ({ s, part }) => {
+        const weightKg = part.kg
         const weightTonnes = weightKg / 1000
-        const sector = s.sector as CBAMSector
+        const sector = getCBAMSector(part.hsCode) as CBAMSector
         let co2eTonnes = weightTonnes * CBAM_DEFAULT_INTENSITY[sector]
         let emissionsSource: CBAMConsignment['emissionsSource'] = 'default'
         try {
-          const est = await estimateEmissions(weightKg, s.hs_code, 'IN', s.product ?? 'steel', 'EU')
+          const est = await estimateEmissions(weightKg, part.hsCode, 'IN', s.product ?? 'steel', 'EU')
           if (est?.co2e_tonnes > 0) { co2eTonnes = est.co2e_tonnes; emissionsSource = 'climatiq' }
           else unavailable += 1
         } catch (err) {
@@ -133,7 +146,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
           unavailable += 1
         }
         return {
-          shippingBillNo: s.shipping_bill_no, date: s.date, hsCode: s.hs_code, description: s.name,
+          shippingBillNo: s.shipping_bill_no, date: s.date, hsCode: part.hsCode, description: s.name,
           sector, weightTonnes, weightSource: 'declared', co2eTonnes, emissionsSource,
           intensity: weightTonnes > 0 ? co2eTonnes / weightTonnes : 0,
         }
