@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { Settings } from './Settings'
 import type { CompanyProfile, CountryCode } from '@/types'
 
@@ -245,6 +245,33 @@ describe('Settings', () => {
 
       expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save your product and markets.")
       expect(screen.getByText('Saved')).toBeInTheDocument()
+    })
+  })
+
+  describe('Product and markets load failure (FIX-04)', () => {
+    it("shows Couldn't load your product and markets with a Retry that calls onRetrySettingsLoad, and keeps every option clickable", () => {
+      const onRetrySettingsLoad = vi.fn()
+      const onSelectProduct = vi.fn()
+      const onToggleCountry = vi.fn()
+      render(<Settings {...defaultProps} onSelectProduct={onSelectProduct} onToggleCountry={onToggleCountry} settingsLoadFailed onRetrySettingsLoad={onRetrySettingsLoad} />)
+
+      const alert = screen.getByRole('alert')
+      expect(alert).toHaveTextContent("Couldn't load your product and markets.")
+      fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+      expect(onRetrySettingsLoad).toHaveBeenCalledTimes(1)
+
+      // No control is removed or disabled (HR-12).
+      fireEvent.click(screen.getByTestId('product-textiles'))
+      expect(onSelectProduct).toHaveBeenCalledWith('textiles')
+      fireEvent.click(screen.getByTestId('country-Japan'))
+      expect(onToggleCountry).toHaveBeenCalledWith('Japan')
+    })
+
+    it('shows no such alert when the load did not fail', () => {
+      const { rerender } = render(<Settings {...defaultProps} />)
+      expect(screen.queryByText(/couldn't load your product and markets/i)).not.toBeInTheDocument()
+      rerender(<Settings {...defaultProps} settingsLoadFailed={false} />)
+      expect(screen.queryByText(/couldn't load your product and markets/i)).not.toBeInTheDocument()
     })
   })
 

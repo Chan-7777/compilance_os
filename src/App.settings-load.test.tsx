@@ -239,4 +239,19 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
     expect(state.readCount).toBe(0)
     expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
   })
+
+  it('after a failed read, Settings shows the same alert in the Product Category section', async () => {
+    state.reads.push(permissionDenied)
+    render(<App />)
+    await screen.findByRole('alert')
+
+    const nav = await screen.findByRole('navigation')
+    fireEvent.click(within(nav).getByRole('button', { name: /settings/i }))
+    // Settings is lazy-loaded; allow for a slow first import under a loaded machine.
+    await screen.findByLabelText(/company name/i, {}, { timeout: 8000 })
+
+    const section = screen.getByRole('heading', { name: 'Product Category' }).parentElement as HTMLElement
+    expect(within(section).getByRole('alert')).toHaveTextContent(COULDNT_LOAD)
+    expect(within(section).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
 })
