@@ -23,6 +23,8 @@ beforeEach(() => {
   sendWhatsAppAlert.mockReset().mockResolvedValue({ success: true })
 })
 
+const LOCK_LINE = 'You can change your product and markets once your saved choice has loaded.'
+
 describe('Settings', () => {
   const mockProfile: CompanyProfile = {
     name: 'Test Company',
@@ -249,7 +251,10 @@ describe('Settings', () => {
   })
 
   describe('Product and markets load failure (FIX-04)', () => {
-    it("shows Couldn't load your product and markets with a Retry that calls onRetrySettingsLoad, and keeps every option clickable", () => {
+    // CR-01: the 01-19 version of this case asserted that the options stay clickable while
+    // the read has failed. That encoded the defect: a click saved the in-code defaults over the
+    // user's saved row. Every option stays on screen (HR-12) but is locked until the read succeeds.
+    it("shows Couldn't load your product and markets with a Retry, keeps every option on screen and locks them", () => {
       const onRetrySettingsLoad = vi.fn()
       const onSelectProduct = vi.fn()
       const onToggleCountry = vi.fn()
@@ -260,7 +265,44 @@ describe('Settings', () => {
       fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
       expect(onRetrySettingsLoad).toHaveBeenCalledTimes(1)
 
-      // No control is removed or disabled (HR-12).
+      const product = screen.getByTestId('product-textiles')
+      const country = screen.getByTestId('country-Japan')
+      expect(product).toHaveAttribute('aria-disabled', 'true')
+      expect(country).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(product)
+      fireEvent.keyDown(product, { key: 'Enter' })
+      fireEvent.click(country)
+      fireEvent.keyDown(country, { key: 'Enter' })
+      fireEvent.keyDown(country, { key: ' ' })
+      expect(onSelectProduct).not.toHaveBeenCalled()
+      expect(onToggleCountry).not.toHaveBeenCalled()
+      expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
+    })
+
+    it('locks the options with the reason, and no load alert, while the first read is still in flight', () => {
+      const onSelectProduct = vi.fn()
+      const onToggleCountry = vi.fn()
+      render(<Settings {...defaultProps} onSelectProduct={onSelectProduct} onToggleCountry={onToggleCountry} settingsLoaded={false} />)
+
+      expect(screen.queryByText(/couldn't load your product and markets/i)).not.toBeInTheDocument()
+      const product = screen.getByTestId('product-textiles')
+      const country = screen.getByTestId('country-Japan')
+      expect(product).toHaveAttribute('aria-disabled', 'true')
+      expect(country).toHaveAttribute('aria-disabled', 'true')
+      fireEvent.click(product)
+      fireEvent.click(country)
+      expect(onSelectProduct).not.toHaveBeenCalled()
+      expect(onToggleCountry).not.toHaveBeenCalled()
+      expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
+    })
+
+    it('shows no lock and no lock line when the saved choice has loaded, and the options still work', () => {
+      const onSelectProduct = vi.fn()
+      const onToggleCountry = vi.fn()
+      render(<Settings {...defaultProps} onSelectProduct={onSelectProduct} onToggleCountry={onToggleCountry} />)
+
+      expect(screen.queryByText(LOCK_LINE)).not.toBeInTheDocument()
+      expect(document.querySelectorAll('[aria-disabled="true"]')).toHaveLength(0)
       fireEvent.click(screen.getByTestId('product-textiles'))
       expect(onSelectProduct).toHaveBeenCalledWith('textiles')
       fireEvent.click(screen.getByTestId('country-Japan'))

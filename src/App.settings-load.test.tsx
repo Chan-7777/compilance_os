@@ -127,6 +127,7 @@ const savedTextiles = (): Promise<Outcome> => Promise.resolve({
 })
 
 const COULDNT_LOAD = "Couldn't load your product and markets."
+const LOCK_LINE = 'You can change your product and markets once your saved choice has loaded.'
 
 describe('user_settings read failure (FIX-04, WR-03)', () => {
   it('a failed read shows the alert with Retry, never the default product or markets', async () => {
@@ -274,6 +275,11 @@ describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', ()
     await screen.findByRole('alert')
     await openSettings()
 
+    // Every option stays on screen but is locked, and the screen says why.
+    expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
+
     fireEvent.click(screen.getByTestId('country-Japan'))
     fireEvent.click(screen.getByTestId('product-textiles'))
     await settle()
@@ -297,6 +303,9 @@ describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', ()
     render(<App />)
     await openSettings()
     expect(state.readCount).toBe(1)
+    expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('country-Japan'))
     fireEvent.click(screen.getByTestId('product-chemicals'))
@@ -308,6 +317,9 @@ describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', ()
     expect(screen.getByTestId('country-US')).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-checked', 'false')
     expect(state.upserts).toHaveLength(0)
+    // The lock lifts once the read has answered.
+    expect(screen.queryByText(LOCK_LINE)).toBeNull()
+    expect(screen.getByTestId('country-Japan')).not.toHaveAttribute('aria-disabled', 'true')
   })
 
   it('after Retry succeeds the guard lifts: one edit gives exactly one upsert on the saved row', async () => {
@@ -319,6 +331,8 @@ describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', ()
     const section = screen.getByRole('heading', { name: 'Product Category' }).parentElement as HTMLElement
     fireEvent.click(within(section).getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.queryByText(LOCK_LINE)).toBeNull()
+    expect(screen.getByTestId('country-Japan')).not.toHaveAttribute('aria-disabled', 'true')
 
     fireEvent.click(screen.getByTestId('country-Japan'))
     await waitFor(() => expect(state.upserts).toHaveLength(1))
