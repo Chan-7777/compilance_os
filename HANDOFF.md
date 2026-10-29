@@ -2640,7 +2640,7 @@ NOT DONE / LATER: lawyer replacement wording for any item on the list above (app
   price values and names (D2, FIX-28, plan 01-17); "Free for your first shipment" (D1); the CBAM reason
   hidden under a BLOCKED gate (todo above).
 
-## Release A-13 (29 Oct 2026): checklist tick kept on refresh or close, failed product-and-markets load shown with Retry, Gate and CBAM estimator weight per HS line - COMMITTED, awaiting owner deploy
+## Release A-13 (29 Oct 2026): checklist tick kept on refresh or close, failed product-and-markets load shown with Retry, Gate and CBAM estimator weight per HS line - LIVE (29 Oct 2026) as index-phmjmhjt.js
 Phase 1 gap closure plans 01-18, 01-19, 01-20 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims),
 FIX-24, FIX-04, FIX-17. The name A-13 was planned for FIX-28 in plan 01-17; FIX-28 moved to Phase 7 with no
 release, so the gap-closure release takes the name.
@@ -2691,7 +2691,7 @@ OWNER STEPS (in this order, one reply):
   2. Reply "deployed: <deployment URL>; accept" or "deployed: <deployment URL>; keep open" (SC4 question below).
   3. Nothing else: the executor compares the live bundle and runs the signed-in checks in the owner's browser
      session (the owner signs in by hand only if it has expired).
-KNOWN LIMITATIONS FOR OWNER (ROADMAP success criterion 4; status: awaiting owner answer). The Gate and the CBAM
+KNOWN LIMITATIONS FOR OWNER (ROADMAP success criterion 4; status: ACCEPTED by the owner, 29 Oct 2026). The Gate and the CBAM
   estimator now use the same weight for every CBAM line and agree for every EU shipment the estimator lists.
   Two cases still differ:
   1. An EU shipment whose own HS code is outside CBAM but whose invoice has a CBAM line gets a Gate figure and
@@ -2702,11 +2702,52 @@ KNOWN LIMITATIONS FOR OWNER (ROADMAP success criterion 4; status: awaiting owner
   met for every shipment the estimator lists and partial for these two cases, with todo
   .planning/todos/pending/cbam-estimator-scope-by-invoice-lines.md for a later phase. Either answer ships the
   same code.
+  OWNER'S ANSWER (29 Oct 2026), verbatim: "accept". The two cases above are recorded as known limitations
+  accepted by the owner, and ROADMAP success criterion 4 (Gate and estimator agree on the CBAM figure) is
+  recorded as met with those two accepted limitations. Todo cbam-estimator-scope-by-invoice-lines.md stays in
+  pending as the record of what a later phase could change.
+LIVE (29 Oct 2026, owner replied "deployed" and "accept"):
+  FRONTEND ONLY: deployed to Vercel production from the clean `git archive HEAD` export in %TEMP%cos-a13 (export
+  HEAD c834060; src/ identical to 29b2d43, the gated HEAD). Deployment
+  https://compilance-fouq419yl-chandans-projects-8e0b4ca0.vercel.app (inspect id DUYb7mrm5CKE5RbbE4e81rJxFVX7),
+  aliased to https://www.complianceos.co.in. No edge function deployed; no migration; no secret or env var changed.
+  Live bundle (HR-6): www.complianceos.co.in and complianceos.co.in both serve assets/index-phmjmhjt.js. SHA-256
+  of the live file a5c5ab217898e1a2239ab5bd40a15183b7068b125e9b86a623ae64f7c5a68725; `cmp` against the repo
+  reference build dist/assets/index-phmjmhjt.js: identical (www and apex). The live bundle contains "keepalive"
+  (1) and "has no line with HS" (2).
+  `node scripts/live-state.mjs` run after the deploy (read-only): frontend built 29 Oct 2026, 9:44 pm, deployment
+  compilance-fouq419yl, source files changed since 0; functions 0 unknown / 6 stale (the owner's six edited,
+  undeployed functions, expected). LIVE_STATE.md is the generated output of that run, not hand-edited.
+  Signed-in checks (owner's own browser session, Meridian account; no login file read, no sign-in performed):
+  a. FIX-24 PASS. Checklist, EU tab, "CBAM registry registration (via importer)" was unticked; ticked by click and
+     reloaded 50 ms later (inside the 400 ms window). After the reload it was ticked (5 of 35; gone from "Open
+     items", checked under "All items"). A POST to checklist_progress (on_conflict upsert, 200) was seen. Then
+     unticked, waited 3 s, reloaded: unticked, 4 of 35. Net zero; account data restored.
+     This is also the live result of the plan 01-18 unload backstop (see NOT DONE): the tick-then-reload within
+     the debounce persisted.
+  b. FIX-04 PASS (success path). Dashboard shows the account's own product "Steel & Iron Products - 3 markets",
+     tiles populated (RoDTEP Rs 1.7 L, Risk MEDIUM 54/100, 8 active shipments), and no "Couldn't load your
+     product and markets." alert; user_settings GET returned 200. The failure path was not induced live (no
+     request blocking available); it is covered by src/App.settings-load.test.tsx.
+  c. FIX-17 NOT OBSERVABLE LIVE (no regression seen). Gate on MTA/EU/2624 (HS 73043111, the only EU shipment in
+     'preparing', the only state with a Run Compliance Check button) = BLOCKED; it shows "EU CBAM Required - Iron
+     and steel" and no emissions figure; no climatiq-emissions request was made during the run, consistent with
+     2624 having no invoice net weight. Risk Score estimator: HS 73043111, Iron and steel, 5 EU consignments,
+     invoice weight cell "Weight needed: enter net weights on the shipment's invoice (4 of 5)"; "Generate Q3 2026
+     declaration" is off until every consignment has net weights. Both surfaces show no figure for 2624 (they
+     agree on "no figure"). The per-HS weight equality could not be exercised on live data: the demo account has
+     no multi-line or weighted EU invoice on a non-blocked preparing shipment, and the BLOCKED gate hides CBAM
+     reasons (existing todo gate-cbam-emissions-hidden-when-blocked.md). The per-HS rule is covered by the 01-20
+     unit tests (steel + textile 12,000 kg on both surfaces). Recorded as unit-tested only, NOT as a live PASS.
+  Side effect: running the Gate PATCHed the 2624 shipments row (the gate result write, existing behaviour, same as
+  the A-12 check).
 NOT DONE / LATER: Risk Score, Alerts, Checklist and Trade Deals still take the default product and markets after
   a failed settings read, with no message (todo .planning/todos/pending/settings-read-failure-other-views.md);
   a blank-HS invoice line is attributed to no code on either surface (both say the issued invoice has no line
   with that HS); the unload network-ordering case of plan 01-18 (an older in-flight save delivered after the
-  keepalive) cannot be reproduced on demand, its backstop is the live tick-then-refresh check; the CBAM reason
+  keepalive) cannot be reproduced on demand, its backstop is the live tick-then-refresh check (result: check a
+  above, PASS); the Gate-vs-estimator weight equality on a live multi-line EU invoice (check c, unit-tested only);
+  the CBAM reason
   hidden under a BLOCKED gate (todo gate-cbam-emissions-hidden-when-blocked.md); a product or market change made
   in Settings while the first read is still in flight can be replaced by that read's answer (unchanged).
 
