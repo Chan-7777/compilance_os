@@ -114,9 +114,12 @@ function App() {
   const [shipments, setShipments] = useState<Shipment[]>([])
   // Tri-state so the Dashboard never reads "not loaded yet" or "load failed" as "no shipments".
   const [shipmentsStatus, setShipmentsStatus] = useState<LoadStatus>(SUPABASE_ENABLED ? 'loading' : 'ready')
-  // False until user_settings has been read: before that, product and markets are in-code defaults.
-  const [settingsLoaded, setSettingsLoaded] = useState<boolean>(!SUPABASE_ENABLED)
+  // Tri-state for the user_settings read. Until it is 'ready', product and markets are
+  // in-code defaults, not the user's choice; 'failed' is told to the user with Retry.
+  const [settingsStatus, setSettingsStatus] = useState<LoadStatus>(SUPABASE_ENABLED ? 'loading' : 'ready')
+  const settingsLoaded = settingsStatus === 'ready'
   const shipmentsRequestRef = useRef(0)
+  const settingsRequestRef = useRef(0)
   // The HS code actually in play: onboarding's choice if it is still in memory,
   // otherwise the most recent shipment on file.
   const activeHsCode = useMemo(
@@ -395,6 +398,81 @@ function App() {
     }, () => { /* invoice lines unavailable: single-HS figures stand */ })
   }, [shipmentsCompanyId])
 
+  // The saved product and markets for the signed-in company. PGRST116 (no row) means
+  // "no saved settings"; any other error, or a rejected request, is a failed load:
+  // it is shown with Retry, and it never applies the localStorage backup or upserts,
+  // so a read failure cannot overwrite the user's saved row. A newer call makes an
+  // older answer stale, so a slow first answer cannot overwrite a retry.
+  const settingsCompanyId = auth.profile?.company_id ?? null
+  const settingsUserId = auth.profile?.id ?? null
+  const loadSettings = useCallback(async () => {
+    if (!settingsCompanyId) {
+      // A profile with no company has nothing saved and nothing to save to.
+      settingsRequestRef.current += 1
+      setSettingsStatus('ready')
+      return
+    }
+    const requestId = ++settingsRequestRef.current
+    setSettingsStatus('loading')
+    let data: any = null
+    let error: { code?: string; message?: string } | null = null
+    try {
+      const res = await supabase
+        .from('user_settings')
+        .select('*')
+        .eq('company_id', settingsCompanyId)
+        .single()
+      data = res.data
+      error = res.error
+    } catch (e) {
+      if (requestId !== settingsRequestRef.current) return
+      console.error('Failed to load product and markets:', e)
+      setSettingsStatus('failed')
+      return
+    }
+    if (requestId !== settingsRequestRef.current) return
+    if (error && error.code !== 'PGRST116') {
+      console.error('Failed to load product and markets:', error.message)
+      setSettingsStatus('failed')
+      return
+    }
+    setSettingsStatus('ready')
+    const userId = settingsUserId
+    if (data && data.selected_product) {
+      setSelectedProduct(data.selected_product)
+      setSelectedCountries(data.selected_countries as CountryCode[])
+      // Backfill the onboarding-done flag so Effect 1 never shows onboarding
+      // again on a new browser or after localStorage is cleared.
+      localStorage.setItem(`cos_ob_${userId}`, '1')
+      // Clean up any stale localStorage backup now that Supabase has the data
+      localStorage.removeItem(`cos_sel_${userId}`)
+      // The problem selector is shown once, right after onboarding. A
+      // returning user goes straight to the dashboard on any browser.
+    } else {
+      // No saved settings in Supabase — check localStorage backup written during
+      // onboarding (happens when auth.profile wasn't loaded yet, so persistSettings
+      // returned early without saving to Supabase)
+      const savedSel = localStorage.getItem(`cos_sel_${userId}`)
+      if (savedSel) {
+        try {
+          const { product: p, countries: c } = JSON.parse(savedSel) as { product: string; countries: CountryCode[] }
+          setSelectedProduct(p)
+          setSelectedCountries(c)
+          // Profile is now loaded — save to Supabase and clean up the backup
+          void Promise.resolve(
+            supabase
+              .from('user_settings')
+              .upsert({ company_id: settingsCompanyId, selected_product: p, selected_countries: c }, { onConflict: 'company_id' })
+          ).then(() => localStorage.removeItem(`cos_sel_${userId}`), () => {})
+        } catch {
+          // Corrupt backup. Whether to onboard is decided by companies.onboarded_at.
+        }
+      } else {
+        // No saved settings. Whether to onboard is decided by companies.onboarded_at.
+      }
+    }
+  }, [settingsCompanyId, settingsUserId])
+
   useEffect(() => {
     if (!SUPABASE_ENABLED || !auth.profile) return
     // Skip re-loading on token refreshes (e.g. browser tab switches) — settings
@@ -431,55 +509,13 @@ function App() {
     }
 
     // Load user settings (selected product/countries)
-    const profile = auth.profile
-    supabase
-      .from('user_settings')
-      .select('*')
-      .eq('company_id', profile.company_id)
-      .single()
-      .then(({ data }) => {
-        setSettingsLoaded(true)
-        const userId = profile.id
-        if (data && data.selected_product) {
-          setSelectedProduct(data.selected_product)
-          setSelectedCountries(data.selected_countries as CountryCode[])
-          // Backfill the onboarding-done flag so Effect 1 never shows onboarding
-          // again on a new browser or after localStorage is cleared.
-          localStorage.setItem(`cos_ob_${userId}`, '1')
-          // Clean up any stale localStorage backup now that Supabase has the data
-          localStorage.removeItem(`cos_sel_${userId}`)
-          // The problem selector is shown once, right after onboarding. A
-          // returning user goes straight to the dashboard on any browser.
-        } else {
-          // No saved settings in Supabase — check localStorage backup written during
-          // onboarding (happens when auth.profile wasn't loaded yet, so persistSettings
-          // returned early without saving to Supabase)
-          const savedSel = localStorage.getItem(`cos_sel_${userId}`)
-          if (savedSel) {
-            try {
-              const { product: p, countries: c } = JSON.parse(savedSel) as { product: string; countries: CountryCode[] }
-              setSelectedProduct(p)
-              setSelectedCountries(c)
-              // Profile is now loaded — save to Supabase and clean up the backup
-              void Promise.resolve(
-                supabase
-                  .from('user_settings')
-                  .upsert({ company_id: profile.company_id, selected_product: p, selected_countries: c }, { onConflict: 'company_id' })
-              ).then(() => localStorage.removeItem(`cos_sel_${userId}`), () => {})
-            } catch {
-              // Corrupt backup. Whether to onboard is decided by companies.onboarded_at.
-            }
-          } else {
-            // No saved settings. Whether to onboard is decided by companies.onboarded_at.
-          }
-        }
-      })
+    void loadSettings()
 
     void loadShipments()
 
     // Trade agreement status: database first, built-in table as fallback.
     void loadFTAAgreements().then(meta => setFtaMeta(meta))
-  }, [auth.profile, loadShipments])
+  }, [auth.profile, loadShipments, loadSettings])
 
   // -------------------------------------------------------------------------
   // Persist changes to Supabase
@@ -952,6 +988,8 @@ function App() {
             shipmentsStatus={shipmentsStatus}
             onRetryShipments={loadShipments}
             settingsLoaded={settingsLoaded}
+            settingsLoadFailed={settingsStatus === 'failed'}
+            onRetrySettingsLoad={loadSettings}
             riskStatus={riskStatus}
             alertsStatus={alertsStatus}
             onRetryInsights={onRetryInsights}

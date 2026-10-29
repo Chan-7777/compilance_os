@@ -35,6 +35,10 @@ export interface DashboardProps {
   onRetryShipments?: () => void
   /** False until user_settings has been read; before that the product and markets are in-code defaults. */
   settingsLoaded?: boolean
+  /** True when the user_settings read failed: the product and markets are unknown, not the defaults. */
+  settingsLoadFailed?: boolean
+  /** Re-runs only the user_settings read. */
+  onRetrySettingsLoad?: () => void
   /** Turnover-band guess with its basis. Shown only as a labelled secondary line, never as the headline. */
   rodtepEstimate?: RodtepEstimate | null
   /** Why there is no estimate (e.g. HS code not in the RoDTEP schedule). */
@@ -79,7 +83,7 @@ const TruckIcon = () => (
   </svg>
 )
 
-export function Dashboard({ companyProfile, selectedProduct, selectedCountries, riskResults, alerts, onNavigate, shipments = [], shipmentsStatus = 'ready', onRetryShipments, settingsLoaded = true, riskStatus = 'ready', alertsStatus = 'ready', onRetryInsights, rodtepEstimate = null, rodtepEstimateNote = null, rodtepUnclaimed = null }: DashboardProps) {
+export function Dashboard({ companyProfile, selectedProduct, selectedCountries, riskResults, alerts, onNavigate, shipments = [], shipmentsStatus = 'ready', onRetryShipments, settingsLoaded = true, settingsLoadFailed = false, onRetrySettingsLoad, riskStatus = 'ready', alertsStatus = 'ready', onRetryInsights, rodtepEstimate = null, rodtepEstimateNote = null, rodtepUnclaimed = null }: DashboardProps) {
   // Risk is computed for the in-code default markets until user_settings loads, so it is not the user's yet.
   const riskLoading = riskStatus === 'loading' || !settingsLoaded
   const riskFailed = riskStatus === 'failed'
@@ -181,6 +185,10 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
             : '–'}
         </p>
       </div>
+
+      {settingsLoadFailed && (
+        <Banner kind="error" text="Couldn't load your product and markets." onRetry={onRetrySettingsLoad} />
+      )}
 
       {/* Empty state */}
       {settingsLoaded && (selectedCountries.length === 0 || !selectedProduct) && (
