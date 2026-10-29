@@ -32,6 +32,8 @@ export interface SettingsProps {
   onRetrySettingsSave?: () => void
   /** True when the user_settings read failed: the selection shown is the in-code default, not the user's. */
   settingsLoadFailed?: boolean
+  /** False until the saved product and markets have loaded; until then the options are locked. */
+  settingsLoaded?: boolean
   /** Re-runs only the user_settings read. */
   onRetrySettingsLoad?: () => void
   onSelectProduct: (productId: string) => void
@@ -69,6 +71,7 @@ export function Settings({
   settingsSaveState = 'idle',
   onRetrySettingsSave,
   settingsLoadFailed = false,
+  settingsLoaded = true,
   onRetrySettingsLoad,
   onSelectProduct,
   onToggleCountry,
@@ -195,6 +198,12 @@ export function Settings({
     cursor: 'pointer',
     transition: 'all 0.2s',
   })
+
+  // Until the saved product and markets have loaded, what is selected is the in-code default,
+  // not the user's choice, and a click would save it over the saved row. The options stay on
+  // screen (HR-12) but do nothing, and the line under the heading says why.
+  const selectionLocked = settingsLoadFailed || !settingsLoaded
+  const lockedStyle: React.CSSProperties = selectionLocked ? { opacity: 0.55, cursor: 'not-allowed' } : {}
 
   const countryCardStyle = (isSelected: boolean): React.CSSProperties => ({
     display: 'flex',
@@ -509,6 +518,11 @@ export function Settings({
               {settingsLoadFailed && (
                 <Banner kind="error" text="Couldn't load your product and markets." onRetry={onRetrySettingsLoad} />
               )}
+              {selectionLocked && (
+                <div style={{ color: colors.textMuted, fontSize: '0.85rem', marginBottom: spacing.md }}>
+                  You can change your product and markets once your saved choice has loaded.
+                </div>
+              )}
               {settingsSaveState === 'saving' && (
                 <div aria-live="polite" style={{ color: colors.textMuted, fontSize: '0.85rem', marginBottom: spacing.md }}>Saving…</div>
               )}
@@ -523,13 +537,14 @@ export function Settings({
                     role="button"
                     tabIndex={0}
                     aria-pressed={selectedProduct === product.id}
-                    onClick={() => onSelectProduct(product.id)}
+                    aria-disabled={selectionLocked ? true : undefined}
+                    onClick={() => { if (!selectionLocked) onSelectProduct(product.id) }}
                     onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                      if (!selectionLocked && (e.key === 'Enter' || e.key === ' ')) {
                         onSelectProduct(product.id)
                       }
                     }}
-                    style={optionCardStyle(selectedProduct === product.id)}
+                    style={{ ...optionCardStyle(selectedProduct === product.id), ...lockedStyle }}
                     data-testid={`product-${product.id}`}
                   >
                     <div style={{ fontSize: '1.5rem', marginBottom: spacing.xs }}>{product.icon}</div>
@@ -559,13 +574,14 @@ export function Settings({
                     role="checkbox"
                     tabIndex={0}
                     aria-checked={selectedCountries.includes(country.code)}
-                    onClick={() => onToggleCountry(country.code)}
+                    aria-disabled={selectionLocked ? true : undefined}
+                    onClick={() => { if (!selectionLocked) onToggleCountry(country.code) }}
                     onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ' ') {
+                      if (!selectionLocked && (e.key === 'Enter' || e.key === ' ')) {
                         onToggleCountry(country.code)
                       }
                     }}
-                    style={countryCardStyle(selectedCountries.includes(country.code))}
+                    style={{ ...countryCardStyle(selectedCountries.includes(country.code)), ...lockedStyle }}
                     data-testid={`country-${country.code}`}
                   >
                     <span style={{ fontSize: '1.5rem' }}>{country.flag}</span>

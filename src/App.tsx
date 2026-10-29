@@ -1088,6 +1088,7 @@ function App() {
             onRetryProfileSave={retryProfileSave}
             settingsSaveState={settingsSaveState}
             onRetrySettingsSave={retrySettingsSave}
+            settingsLoaded={settingsLoaded}
             settingsLoadFailed={settingsStatus === 'failed'}
             onRetrySettingsLoad={loadSettings}
             onSelectProduct={handleSelectProduct}
