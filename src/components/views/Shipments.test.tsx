@@ -313,6 +313,60 @@ describe('Shipments', () => {
     })
   })
 
+  describe('FTA line in the Gate says what is in force (FIX-18)', () => {
+    const eu: Shipment = { id: 'ft1', name: 'Fta Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', hsCode: '72081000' }
+    const runWith = async (fta: Partial<GateCheckResult['fta_eligibility']>) => {
+      vi.mocked(runGateCheck).mockResolvedValue({
+        ...gateResult('pending'),
+        fta_eligibility: { eligible: false, in_force: false, agreement: 'x', mfn_rate: null, preferential_rate: null, potential_savings: null, ...fta },
+      })
+      render(<Shipments {...defaultProps} shipments={[eu]} />)
+      fireEvent.click(screen.getByText(eu.name))
+      fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
+      await screen.findByText('FTA Eligibility')
+    }
+
+    beforeEach(() => {
+      vi.mocked(runGateCheck).mockReset()
+      vi.mocked(loadShipmentFacts).mockReset()
+      vi.mocked(loadShipmentFacts).mockResolvedValue(null)
+    })
+
+    it('no FTA in force: says so and prints no Pref rate line', async () => {
+      await runWith({
+        agreement: 'No FTA in force', mfn_rate: null, preferential_rate: null,
+        saving_note: "No FTA in force with this destination; the importing country's standard (MFN) duty applies.",
+      })
+      expect(screen.getByText('No FTA in force')).toBeInTheDocument()
+      expect(screen.queryByText(/Pref/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/India-EU/)).not.toBeInTheDocument()
+    })
+
+    it('a stale rate pair on a not-in-force result is still not printed', async () => {
+      await runWith({ agreement: 'No FTA in force', mfn_rate: 7.5, preferential_rate: 0, saving_note: 'No FTA in force with this destination.' })
+      expect(screen.queryByText(/Pref/)).not.toBeInTheDocument()
+    })
+
+    it('in force without loaded rates: names the agreement and says the rate depends on the HS line', async () => {
+      await runWith({
+        in_force: true, agreement: 'India-UK CETA',
+        saving_note: "In force; the preferential rate depends on the HS line. Check the partner's official tariff tool.",
+      })
+      expect(screen.getByText(/India-UK CETA/)).toBeInTheDocument()
+      expect(screen.getByText(/the preferential rate depends on the HS line/)).toBeInTheDocument()
+      expect(screen.queryByText(/Pref:/)).not.toBeInTheDocument()
+    })
+
+    it('in force with a loaded row: prints the rate line and labels it indicative', async () => {
+      await runWith({
+        in_force: true, eligible: true, agreement: 'India-UAE CEPA', mfn_rate: 5, preferential_rate: 0,
+        saving_note: '(indicative: the preferential rate is not yet from a published schedule)',
+      })
+      expect(screen.getByText(/MFN: 5% → Pref: 0%/)).toBeInTheDocument()
+      expect(screen.getByText(/indicative/)).toBeInTheDocument()
+    })
+  })
+
   describe('Landed cost uses the shipment currency and fails visibly (FIX-14)', () => {
     const eur: Shipment = { id: 'lc1', name: 'Euro Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', hsCode: '7304', shipmentValue: 1000, valueCurrency: 'EUR' }
     const lcResult = {

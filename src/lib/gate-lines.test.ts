@@ -10,16 +10,22 @@ const { invoke, db } = vi.hoisted(() => ({
     name === 'sanctions-check' ? { data: { risk_level: 'clear', matches: [] } }
     : name === 'climatiq-emissions' ? { data: { co2e_tonnes: 10, formatted: '10.0 tCO2e', activity_id: 'steel' } }
     : { data: null }),
-  db: { invoices: [] as unknown[], reads: 0, error: null as null | { message: string } },
+  db: { invoices: [] as unknown[], reads: 0, error: null as null | { message: string }, tariff: null as null | { mfn_rate: number; preferential_rate: number } },
 }))
 vi.mock('./supabase', () => {
-  const chain: Record<string, unknown> = {}
-  chain.select = () => chain
-  chain.eq = () => chain
-  chain.maybeSingle = async () => ({ data: null })
-  chain.order = () => chain
-  chain.limit = async () => { db.reads += 1; return { data: db.invoices, error: db.error } }
-  return { supabase: { from: () => chain, functions: { invoke } } }
+  // Each .eq() returns a new chain that remembers its filters, so the destination
+  // tariff lookup (country_code = the market) and India's own lookup (country_code = IN)
+  // can answer differently inside one Promise.all.
+  const make = (filters: Record<string, unknown> = {}) => {
+    const chain: Record<string, unknown> = {}
+    chain.select = () => chain
+    chain.eq = (k: string, v: unknown) => make({ ...filters, [k]: v })
+    chain.maybeSingle = async () => ({ data: filters.country_code && filters.country_code !== 'IN' ? db.tariff : null })
+    chain.order = () => chain
+    chain.limit = async () => { db.reads += 1; return { data: db.invoices, error: db.error } }
+    return chain
+  }
+  return { supabase: { from: () => make(), functions: { invoke } } }
 })
 
 import { runGateCheck } from './api'
@@ -38,7 +44,7 @@ const shipment: Shipment = {
   status: 'pending', hsCode: '84819090', buyerName: 'Acme GmbH',
 }
 
-beforeEach(() => { invoke.mockClear(); db.invoices = []; db.reads = 0; db.error = null })
+beforeEach(() => { invoke.mockClear(); db.invoices = []; db.reads = 0; db.error = null; db.tariff = null })
 
 describe('runGateCheck over invoice lines', () => {
   it('precondition: the non-HS parts of the check pass for this shipment', () => {
@@ -134,6 +140,63 @@ describe('Gate emissions use the invoice weight', () => {
     expect(cbamReason(r.blocking_reasons)).toContain(CBAM_LEVY_BASIS.shortLabel)
     expect(r.cbam_scope?.co2e_tonnes).toBe(10)
     expect(r.cbam_scope?.estimated_levy_eur).toBe(Math.round(10 * CBAM_LEVY_BASIS.eurPerTonne))
+  })
+})
+
+// ── FIX-18: "No FTA in force" where none is, no invented rate where it is ──────────
+describe('Gate FTA line follows what is in force', () => {
+  const to = (country: Shipment['country']): Shipment => ({
+    id: 'f1', name: 'Textile order', product: 'Textiles', country, date: '2026-10-01',
+    status: 'pending', hsCode: '61091000', buyerName: 'Acme GmbH', shipmentValue: 1_000_000,
+  })
+  const fta = async (country: Shipment['country']) =>
+    (await runGateCheck(to(country), {}, profile)).fta_eligibility
+
+  it('EU is not in force: no agreement name, no rates, even with a tariff row loaded', async () => {
+    db.tariff = { mfn_rate: 0, preferential_rate: 0 }
+    const f = await fta('EU')
+    expect(f.in_force).toBe(false)
+    expect(f.eligible).toBe(false)
+    expect(f.agreement).toBe('No FTA in force')
+    expect(f.mfn_rate).toBeNull()
+    expect(f.preferential_rate).toBeNull()
+    expect(f.potential_savings).toBeNull()
+    expect(f.saving_note).toContain('No FTA in force')
+  })
+
+  it('US is not in force either', async () => {
+    db.tariff = { mfn_rate: 5, preferential_rate: 2 }
+    const f = await fta('US')
+    expect(f.in_force).toBe(false)
+    expect(f.agreement).toBe('No FTA in force')
+    expect(f.preferential_rate).toBeNull()
+  })
+
+  it('UK is in force but no CETA rates are loaded: says so, invents no rate', async () => {
+    const f = await fta('UK')
+    expect(f.in_force).toBe(true)
+    expect(f.agreement).toBe('India-UK CETA')
+    expect(f.mfn_rate).toBeNull()
+    expect(f.preferential_rate).toBeNull()
+    expect(f.potential_savings).toBeNull()
+    expect(f.saving_note).toMatch(/In force; the preferential rate depends on the HS line/)
+  })
+
+  it('UAE with a loaded row keeps the rates and labels them indicative', async () => {
+    db.tariff = { mfn_rate: 5, preferential_rate: 0 }
+    const f = await fta('UAE')
+    expect(f.in_force).toBe(true)
+    expect(f.mfn_rate).toBe(5)
+    expect(f.preferential_rate).toBe(0)
+    expect(f.potential_savings).toBe(50_000)
+    expect(f.saving_note).toMatch(/indicative/)
+  })
+
+  it('UAE without a row is in force and points to the official tool, with no rate', async () => {
+    const f = await fta('UAE')
+    expect(f.in_force).toBe(true)
+    expect(f.preferential_rate).toBeNull()
+    expect(f.saving_note).toContain('Saving depends on the HS line')
   })
 })
 
