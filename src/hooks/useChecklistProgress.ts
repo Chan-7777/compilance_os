@@ -16,6 +16,8 @@
 // tab close is not lost. That send is a keepalive request, which the browser
 // lets finish after the page is gone; it uses the same row, the same conflict
 // columns and the same "saved only when the row returns" rule as the normal save.
+// A waiting save is also sent when the hook goes away (unmount, sign-out, a change
+// of company), for the company it was made for.
 // ============================================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -159,25 +161,41 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
   }, [])
 
   const runSave = useCallback(async () => {
-    if (!optionsRef.current.enabled || !optionsRef.current.companyId || loadStateRef.current !== 'ready') return
-    if (inFlightRef.current) {
-      pendingRef.current = true
-      return
-    }
-    inFlightRef.current = true
-    let saved = false
-    // A map that arrived while a save was out is sent after it settles; only the
-    // last request's result decides the state.
-    do {
+    for (;;) {
+      const { companyId: startCompany, enabled: startEnabled } = optionsRef.current
+      if (!startEnabled || !startCompany || loadStateRef.current !== 'ready') {
+        // Nothing can be saved now: do not leave the status on 'saving'. An earlier 'failed' keeps its Retry.
+        if (mountedRef.current) setSaveState(prev => (prev === 'saving' ? 'idle' : prev))
+        return
+      }
+      if (inFlightRef.current) {
+        pendingRef.current = true
+        return
+      }
+      inFlightRef.current = true
+      let saved = false
+      // A map that arrived while a save was out is sent after it settles; only the
+      // last request's result decides the state. The loop belongs to the company it
+      // started for: a map is never sent under another company (it still goes out
+      // after an unmount, which is what lets cleanup flush a waiting tick).
+      do {
+        pendingRef.current = false
+        if (mountedRef.current) setSaveState('saving')
+        const { countryCode: country, product: prod } = optionsRef.current
+        const map = latestRef.current
+        saved = await sendProgress(startCompany, country, prod, map)
+        if (saved && optionsRef.current.companyId === startCompany) confirmedMapRef.current = map
+      } while (pendingRef.current && optionsRef.current.enabled && optionsRef.current.companyId === startCompany)
+      inFlightRef.current = false
+      if (!pendingRef.current) {
+        if (mountedRef.current) setSaveState(saved ? 'saved' : 'failed')
+        return
+      }
+      // The company (or the enabled flag) changed while a save was asked for behind
+      // this one. Go round once more: the guards above read the current options, so
+      // it is sent under the new company, or not at all, and never under the old one.
       pendingRef.current = false
-      setSaveState('saving')
-      const { companyId: company, countryCode: country, product: prod } = optionsRef.current
-      const map = latestRef.current
-      saved = await sendProgress(company as string, country, prod, map)
-      if (saved) confirmedMapRef.current = map
-    } while (pendingRef.current && mountedRef.current)
-    inFlightRef.current = false
-    if (mountedRef.current) setSaveState(saved ? 'saved' : 'failed')
+    }
   }, [])
 
   // Sends the newest unsaved map at once, for when the page is hidden or unloaded.
@@ -191,6 +209,8 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
     const map = latestRef.current
     if (map === confirmedMapRef.current || map === keepaliveMapRef.current) return
     keepaliveMapRef.current = map
+    // A page that stays alive must still end with the newest map written last.
+    if (inFlightRef.current) pendingRef.current = true
     const sent = sendProgressKeepalive(
       { company_id: company, shipment_id: null, country_code: country, product: prod, checked_items: map },
       tokenRef.current
@@ -201,7 +221,7 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
       return
     }
     void sent.then(saved => {
-      if (saved) confirmedMapRef.current = map
+      if (saved && optionsRef.current.companyId === company) confirmedMapRef.current = map
       if (!mountedRef.current || latestRef.current !== map) return
       setSaveState(saved ? 'saved' : 'failed')
     })
@@ -222,6 +242,7 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
       loadedCompanyRef.current = company
       latestRef.current = {}
       unsyncedRef.current = {}
+      confirmedMapRef.current = null
       setCheckedItems({})
     }
     if (!on || !company) {
@@ -280,9 +301,15 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
     void Promise.resolve().then(load)
     return () => {
       mountedRef.current = false
-      if (timerRef.current) clearTimeout(timerRef.current)
+      if (timerRef.current) {
+        clearTimeout(timerRef.current)
+        timerRef.current = null
+        // A waiting save is sent now, not dropped. This runs before the options
+        // effect updates optionsRef, so it goes to the company the tick was made for.
+        void runSave()
+      }
     }
-  }, [load, enabled, companyId])
+  }, [load, runSave, enabled, companyId])
 
   // A save still waiting on the debounce must not be lost when the page goes away.
   // pagehide and visibilitychange are the reliable unload signals and, unlike
