@@ -19,6 +19,8 @@ import { GateStamp } from '@/components/GateStamp'
 import { buildLCTemplateHtml } from '@/lib/lc-template'
 import { formatMoney } from '@/lib/money'
 import { isBeforeCustoms, sortShipmentsForList } from '@/lib/shipment-stage'
+import { loadShipmentFacts, productDescriptionFor } from '@/lib/shipment-facts'
+import type { ShipmentFacts } from '@/lib/shipment-facts'
 
 export interface ShipmentsProps {
   shipments: Shipment[]
@@ -88,8 +90,27 @@ export function Shipments({
   const [lcDownloading, setLcDownloading] = useState(false)
   const [hsMismatchResults, setHsMismatchResults] = useState<Record<string, HSMismatchResult>>({})
   const [hsMismatchLoading, setHsMismatchLoading] = useState<Record<string, boolean>>({})
+  const [hsMismatchFailed, setHsMismatchFailed] = useState<Record<string, boolean>>({})
+  // The issued invoice's facts per shipment, read when a shipment is opened. A key
+  // that is present with null means "looked, no issued invoice".
+  const [shipmentFacts, setShipmentFacts] = useState<Record<string, ShipmentFacts | null>>({})
 
   const DRAFT_KEY = 'cos_shipment_draft'
+
+  // Read the opened shipment's invoice facts once, so the HS check can say up front
+  // when there is nothing to describe the product with. A failed read leaves the
+  // check enabled; the check itself reads again and reports its own failure.
+  useEffect(() => {
+    if (!expandedId || expandedId in shipmentFacts) return
+    const target = shipments.find(s => s.id === expandedId)
+    if (!target?.hsCode) return
+    let cancelled = false
+    loadShipmentFacts(expandedId)
+      .then(facts => { if (!cancelled) setShipmentFacts(prev => ({ ...prev, [expandedId]: facts })) })
+      .catch(err => console.error('Could not read the shipment invoice', err))
+    return () => { cancelled = true }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expandedId])
 
   // Restore draft from localStorage on mount
   useEffect(() => {
@@ -385,21 +406,35 @@ export function Shipments({
     }
   }
 
+  // The check sends a real product description (the issued invoice line for the HS
+  // code, else the first line, else the HS product name), never the category id.
+  // invoiceValue is labelled USD by the function, so it is sent only for USD. A
+  // failure shows a fixed message with Retry; the detail goes to the console only.
   const handleCheckHSMismatch = async (shipment: Shipment) => {
-    if (!shipment.hsCode || !shipment.product) return
+    if (!shipment.hsCode) return
+    if (hsMismatchLoading[shipment.id]) return
     clearMessage()
+    setHsMismatchFailed(prev => ({ ...prev, [shipment.id]: false }))
     setHsMismatchLoading(prev => ({ ...prev, [shipment.id]: true }))
     try {
+      const facts = await loadShipmentFacts(shipment.id)
+      setShipmentFacts(prev => ({ ...prev, [shipment.id]: facts }))
+      const productDescription = productDescriptionFor(shipment, facts)
+      if (!productDescription) return
+      const currency = (facts?.currency ?? shipment.valueCurrency ?? '').trim().toUpperCase()
+      const shipmentCurrency = shipment.valueCurrency?.trim().toUpperCase()
+      const sendValue =
+        shipment.shipmentValue != null && currency === 'USD' && (!shipmentCurrency || shipmentCurrency === 'USD')
       const result = await checkHSMismatch({
         hsCode: shipment.hsCode,
-        productDescription: shipment.product,
-        invoiceValue: shipment.shipmentValue,
+        productDescription,
+        ...(sendValue && { invoiceValue: shipment.shipmentValue }),
         destinationCountry: shipment.country,
       })
       setHsMismatchResults(prev => ({ ...prev, [shipment.id]: result }))
     } catch (err: any) {
       console.error('HS check failed', err)
-      showError('HS check failed. Please try again.')
+      setHsMismatchFailed(prev => ({ ...prev, [shipment.id]: true }))
     } finally {
       setHsMismatchLoading(prev => ({ ...prev, [shipment.id]: false }))
     }
@@ -1176,6 +1211,9 @@ export function Shipments({
             const country = REGULATORY_DB[shipment.country as CountryCode]
             const product = PRODUCT_CATEGORIES.find(p => p.id === shipment.product)
             const isExpanded = expandedId === shipment.id
+            // True only once the invoice was looked up and nothing describes the product.
+            const noHsDescription = !!shipment.hsCode && shipment.id in shipmentFacts
+              && productDescriptionFor(shipment, shipmentFacts[shipment.id]) === null
 
             return (
               <div key={shipment.id}>
@@ -1436,11 +1474,21 @@ export function Shipments({
                             size="sm"
                             className="tap-44"
                             onClick={() => handleCheckHSMismatch(shipment)}
-                            disabled={hsMismatchLoading[shipment.id]}
+                            disabled={hsMismatchLoading[shipment.id] || noHsDescription}
                           >
                             {hsMismatchLoading[shipment.id] ? 'Analysing…' : hsMismatchResults[shipment.id] ? 'Re-check' : 'Check HS Code'}
                           </Button>
                         </div>
+
+                        {noHsDescription && (
+                          <div style={{ fontSize: '0.8rem', color: colors.textMuted, padding: `${spacing.sm} 0` }}>
+                            Add a product description on the shipment's invoice to run this check.
+                          </div>
+                        )}
+
+                        {hsMismatchFailed[shipment.id] && (
+                          <Banner kind="error" text="This check is unavailable right now." onRetry={() => { void handleCheckHSMismatch(shipment) }} />
+                        )}
 
                         {hsMismatchLoading[shipment.id] && (
                           <div style={{ fontSize: '0.8rem', color: colors.textMuted, padding: `${spacing.sm} 0` }}>

@@ -1557,7 +1557,7 @@ export async function checkHSMismatch(payload: {
   unit?: string
 }): Promise<HSMismatchResult> {
   const { data, error } = await supabase.functions.invoke('hs-mismatch-check', { body: payload })
-  if (error) throw new Error(error.message)
+  if (error) throw new Error(await functionErrorDetail(error))
   if (!data?.success) throw new Error(data?.error ?? 'Mismatch check failed')
   return data.data as HSMismatchResult
 }

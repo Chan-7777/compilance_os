@@ -290,7 +290,11 @@ describe('Shipments', () => {
     }
     const calcButton = () => screen.getByRole('button', { name: /calculate landed cost|calculating/i })
 
-    beforeEach(() => { vi.mocked(calculateLandedCost).mockReset() })
+    beforeEach(() => {
+      vi.mocked(calculateLandedCost).mockReset()
+      vi.mocked(loadShipmentFacts).mockReset()
+      vi.mocked(loadShipmentFacts).mockResolvedValue(null)
+    })
 
     it('asks for the landed cost in the shipment currency, not INR', async () => {
       vi.mocked(calculateLandedCost).mockResolvedValue(lcResult)
