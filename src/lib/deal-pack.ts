@@ -46,20 +46,20 @@ export function generateBankReadyDealPack(
   if (risk.score >= 70 || criticalPending > 2 || completionPct < 40) {
     gateStatus = 'BLOCKED'
     gateColor = colors.status.error
-    if (risk.score >= 70) gateReasons.push(`Risk score is high (${risk.score}/100) — lender approval unlikely`)
+    if (risk.score >= 70) gateReasons.push(`Destination risk is high (${risk.score}/100) — lender approval unlikely`)
     if (criticalPending > 2) gateReasons.push(`${criticalPending} critical compliance items are incomplete`)
     if (completionPct < 40) gateReasons.push(`Checklist only ${completionPct}% complete — below 40% minimum`)
   } else if (risk.score >= 50 || criticalPending > 0 || completionPct < 75) {
     gateStatus = 'CONDITIONAL'
     gateColor = colors.status.pending
-    if (risk.score >= 50) gateReasons.push(`Moderate risk score (${risk.score}/100) — lender review required`)
+    if (risk.score >= 50) gateReasons.push(`Moderate destination risk (${risk.score}/100) — lender review required`)
     if (criticalPending > 0) gateReasons.push(`${criticalPending} critical item(s) pending — resolve before disbursement`)
     if (completionPct < 75) gateReasons.push(`Checklist at ${completionPct}% — below 75% threshold`)
   } else {
     gateStatus = 'APPROVED'
     gateColor = colors.status.success
     gateReasons.push(`All critical compliance items marked complete by the exporter`)
-    gateReasons.push(`Risk score within acceptable range (${risk.score}/100)`)
+    gateReasons.push(`Destination risk within acceptable range (${risk.score}/100)`)
     gateReasons.push(`Checklist ${completionPct}% complete`)
   }
 
@@ -195,14 +195,15 @@ export function generateBankReadyDealPack(
 
   <!-- Risk Assessment -->
   <div class="section">
-    <div class="section-title">Compliance Risk Assessment</div>
+    <div class="section-title">Destination Risk Assessment</div>
     <div class="grid-2">
       <div>
         <div style="display:flex;align-items:baseline;gap:6px">
           <span class="score-num">${risk.score}</span>
           <span class="score-denom">/100</span>
         </div>
-        <div class="score-level">${esc(risk.level)} risk</div>
+        <div class="score-level">${esc(risk.level)} destination risk</div>
+        <div style="font-size:10px;color:#888;margin-top:6px">Risk of this product and destination market, not a rating of the exporting company.</div>
       </div>
       <div>
         <table>

@@ -20,6 +20,7 @@ import { buildLCTemplateHtml } from '@/lib/lc-template'
 import { formatMoney } from '@/lib/money'
 import { isBeforeCustoms, sortShipmentsForList } from '@/lib/shipment-stage'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
+import { calculateRiskScore } from '@/utils/risk-scoring'
 import { loadShipmentFacts, productDescriptionFor } from '@/lib/shipment-facts'
 import type { ShipmentFacts } from '@/lib/shipment-facts'
 
@@ -317,6 +318,14 @@ export function Shipments({
     if (score >= 60) return colors.risk.high
     if (score >= 30) return colors.risk.medium
     return colors.risk.low
+  }
+
+  // One risk number everywhere (FIX-16): the destination risk the Gate and the deal pack
+  // compute for this product and market. The stored shipments.risk_score is never shown.
+  const RISK_TITLE = 'Risk of this product and destination market, not a rating of your own compliance'
+  const riskLabelStyle: React.CSSProperties = {
+    fontSize: '0.625rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em',
+    color: colors.textMuted, lineHeight: 1.2,
   }
 
   const isFormValid = formData.name && formData.product && formData.country && formData.date
@@ -1235,6 +1244,7 @@ export function Shipments({
             const country = REGULATORY_DB[shipment.country as CountryCode]
             const product = PRODUCT_CATEGORIES.find(p => p.id === shipment.product)
             const isExpanded = expandedId === shipment.id
+            const destinationRisk = calculateRiskScore(shipment.product, shipment.country, companyProfile).score
             // True only once the invoice was looked up and nothing describes the product.
             const noHsDescription = !!shipment.hsCode && shipment.id in shipmentFacts
               && productDescriptionFor(shipment, shipmentFacts[shipment.id]) === null
@@ -1265,9 +1275,12 @@ export function Shipments({
                   <span style={{ fontSize: '1.5rem', display: 'inline-flex', alignItems: 'center' }}>{country?.flag || <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.textSubtle }}><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><polygon points="12 22.08 12 12 3 6.92 3 17.08 12 22.08"/><polygon points="12 22.08 21 17.08 21 6.92 12 12 12 22.08"/><polygon points="12 12 21 6.92 12 1.84 3 6.92 12 12"/></svg>}</span>
                   <div style={shipmentContentStyle}>
                     <div style={shipmentNameStyle}>{shipment.name}</div>
-                    {isPhone && shipment.riskScore !== undefined && (
-                      <div style={{ ...riskScoreStyle, fontSize: '1.1rem', marginBottom: spacing.xs, color: getRiskColor(shipment.riskScore) }}>
-                        {shipment.riskScore}
+                    {isPhone && (
+                      <div style={{ marginBottom: spacing.xs }}>
+                        <div style={riskLabelStyle} title={RISK_TITLE}>Destination risk</div>
+                        <div style={{ ...riskScoreStyle, fontSize: '1.1rem', color: getRiskColor(destinationRisk) }}>
+                          {destinationRisk}
+                        </div>
                       </div>
                     )}
                     <div style={shipmentMetaStyle}>
@@ -1320,9 +1333,12 @@ export function Shipments({
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-                    {!isPhone && shipment.riskScore !== undefined && (
-                      <div style={{ ...riskScoreStyle, color: getRiskColor(shipment.riskScore) }}>
-                        {shipment.riskScore}
+                    {!isPhone && (
+                      <div style={{ textAlign: 'right' }}>
+                        <div style={riskLabelStyle} title={RISK_TITLE}>Destination risk</div>
+                        <div style={{ ...riskScoreStyle, color: getRiskColor(destinationRisk) }}>
+                          {destinationRisk}
+                        </div>
                       </div>
                     )}
                     <span style={{ fontSize: '0.75rem', color: colors.textMuted, transition: 'transform 0.2s', transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }}>
@@ -1359,9 +1375,9 @@ export function Shipments({
                         <Badge variant={getStatusVariant(shipment.status)}>{formatStatus(shipment.status)}</Badge>
                       </div>
                       <div>
-                        <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Risk Score</div>
-                        <div style={{ fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: getRiskColor(shipment.riskScore) }}>
-                          {shipment.riskScore !== undefined ? `${shipment.riskScore}/100` : 'N/A'}
+                        <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }} title={RISK_TITLE}>Destination risk</div>
+                        <div style={{ fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: getRiskColor(destinationRisk) }}>
+                          {`${destinationRisk}/100`}
                         </div>
                       </div>
                       <div>

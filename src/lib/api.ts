@@ -1055,7 +1055,7 @@ async function gateCheckForHs(
     blockingReasons.push('Sanctions screening did not complete — cannot clear this buyer. Check network connectivity and retry.')
   }
 
-  if (risk.score >= 70) blockingReasons.push(`Risk score is high (${risk.score}/100) — lender approval unlikely`)
+  if (risk.score >= 70) blockingReasons.push(`Destination risk is high (${risk.score}/100) — lender approval unlikely`)
   if (criticalPending > 2) blockingReasons.push(`${criticalPending} critical compliance items are incomplete`)
   if (completionPct < 40) blockingReasons.push(`Checklist only ${completionPct}% complete — below 40% minimum`)
 
@@ -1074,7 +1074,7 @@ async function gateCheckForHs(
     )
   }
 
-  if (risk.score >= 50 && risk.score < 70) conditionalReasons.push(`Moderate risk (${risk.score}/100) — lender review required`)
+  if (risk.score >= 50 && risk.score < 70) conditionalReasons.push(`Moderate destination risk (${risk.score}/100) — lender review required`)
   if (criticalPending === 1 || criticalPending === 2) conditionalReasons.push(`${criticalPending} critical item(s) pending — resolve before disbursement`)
   if (completionPct >= 40 && completionPct < 75) conditionalReasons.push(`Checklist at ${completionPct}% — complete remaining items before funding`)
 
