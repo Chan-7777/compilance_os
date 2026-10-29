@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { colors, fontFamily, borderRadius, shadow, spacing } from '@theme/index'
+import { LANDING_TIERS, formatInr } from '../../supabase/functions/_shared/plans.ts'
 
 const ff = fontFamily.sans
 const ffMono = fontFamily.mono
@@ -450,7 +451,7 @@ export function LandingPage({ onSignIn, onSignUp }: LandingPageProps) {
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '2px 16px' }}>
             {[
               'IGST Refund Tracker',
-              'RoDTEP Calculator (Notif. 60)',
+              'RoDTEP Calculator',
               'BRC / FIRC Bank Realization',
               'AA & EPCG License Tracker',
               'HS Code Validator (AI)',
@@ -485,43 +486,8 @@ export function LandingPage({ onSignIn, onSignUp }: LandingPageProps) {
           </p>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
-            {[
-              {
-                plan: 'Free', price: '₹0', period: 'forever',
-                desc: 'See your risk score, alerts, and dashboard.',
-                features: ['Export Risk Score', 'Regulatory Alerts', 'CBAM Exposure Check', 'Dashboard Overview'],
-                cta: 'Start Free', recommended: false,
-              },
-              {
-                plan: 'Exporter', price: '₹999', period: '/month',
-                desc: 'Track, recover, and stay ahead.',
-                features: [
-                  'Everything in Free',
-                  'IGST Refund Tracker',
-                  'BRC / FIRC Tracker',
-                  'RoDTEP Calculator',
-                  'AA & EPCG License Tracker',
-                  'HS Code Validator (AI)',
-                  'Document Review (AI)',
-                  'FTA Tariff Savings',
-                  'WhatsApp Alerts',
-                ],
-                cta: 'Start 14-Day Trial', recommended: true,
-              },
-              {
-                plan: 'CA / Professional', price: '₹2,499', period: '/month',
-                desc: 'For CAs managing multiple exporter clients.',
-                features: [
-                  'Everything in Exporter',
-                  'Multi-client CA Dashboard',
-                  'Client invite & onboarding',
-                  'Cross-client compliance view',
-                  'Priority support',
-                ],
-                cta: 'Contact Us', recommended: false,
-              },
-            ].map(tier => (
-              <div key={tier.plan} style={{
+            {LANDING_TIERS.map(tier => (
+              <div key={tier.key} style={{
                 background: colors.surface,
                 borderRadius: borderRadius.lg,
                 border: `1.5px solid ${tier.recommended ? colors.accent : colors.border}`,
@@ -539,14 +505,14 @@ export function LandingPage({ onSignIn, onSignUp }: LandingPageProps) {
                   }}>Most Popular</div>
                 )}
                 <div style={{ fontSize: '0.625rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' as const, color: colors.textMuted, marginBottom: 6 }}>
-                  {tier.plan}
+                  {tier.name}
                 </div>
                 <div style={{ fontSize: '1.75rem', fontWeight: 800, color: colors.text, letterSpacing: '-0.03em', lineHeight: 1 }}>
-                  {tier.price}
+                  {formatInr(tier.priceInr)}
                   <span style={{ fontSize: '0.8125rem', fontWeight: 500, color: colors.textMuted, marginLeft: 4 }}>{tier.period}</span>
                 </div>
                 <p style={{ fontSize: '0.8125rem', color: colors.textMuted, margin: '8px 0 14px', lineHeight: 1.5 }}>
-                  {tier.desc}
+                  {tier.description}
                 </p>
                 <div style={{ borderTop: `1px solid ${colors.border}`, marginBottom: 14 }} />
                 <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 20px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -591,7 +557,7 @@ export function LandingPage({ onSignIn, onSignUp }: LandingPageProps) {
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
         </button>
         <p style={{ fontSize: '0.6875rem', color: 'rgba(255,255,255,0.2)', marginTop: 14 }}>
-          DGFT · ICEGATE · GST Portal · AES-256 · Hosted in India
+          DGFT · ICEGATE · GST Portal · AES-256
         </p>
       </section>
 
@@ -605,7 +571,7 @@ export function LandingPage({ onSignIn, onSignUp }: LandingPageProps) {
           © 2026 ComplianceOS · Not legal or trade advice
         </span>
         <div style={{ display: 'flex', gap: 8 }}>
-          {['AES-256', 'Data in India', 'DPDP Act'].map(t => (
+          {['AES-256', 'DPDP Act'].map(t => (
             <span key={t} style={{
               fontSize: '0.5625rem', fontWeight: 700, color: 'rgba(255,255,255,0.3)',
               border: '1px solid rgba(255,255,255,0.12)', padding: '2px 7px',

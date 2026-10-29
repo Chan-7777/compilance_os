@@ -56,7 +56,8 @@ export const CHECKOUT_PLANS: CheckoutPlan[] = [
     description: 'ComplianceOS Enterprise Plan — Monthly (Growth + priority support)',
     // Removed with no code behind them: lender API access, multi-user company
     // accounts (returns with PLAN-12), white-label deal packs. "Priority support"
-    // and "Custom product checklists" stay until the owner answers (HANDOFF A-11).
+    // and "Custom product checklists" have no code behind them and stay by owner
+    // decision (kept 29 Oct 2026, HANDOFF A-11).
     features: [
       'Everything in Growth',
       'Priority support',
@@ -77,6 +78,13 @@ export function formatInr(amountInr: number): string {
   return `₹${amountInr.toLocaleString('en-IN')}`
 }
 
+// The pricing tiers on the public landing page. They live here so every price
+// shown anywhere in the app comes from this one file. These values DIFFER from
+// CHECKOUT_PLANS (names, prices, features) until owner decision D2 (FIX-28)
+// reconciles them; do not change either list without that decision.
+// Removed from the Exporter tier: "WhatsApp Alerts" (sending is not live, FIX-30)
+// and the trial CTA (there is no trial, FIX-22). "Priority support" on the CA
+// tier is kept, as on Enterprise (owner decision 29 Oct 2026).
 export interface LandingTier {
   key: string
   name: string
@@ -88,4 +96,50 @@ export interface LandingTier {
   recommended: boolean
 }
 
-export const LANDING_TIERS: LandingTier[] = []
+export const LANDING_TIERS: LandingTier[] = [
+  {
+    key: 'free',
+    name: 'Free',
+    priceInr: 0,
+    period: 'forever',
+    description: 'See your risk score, alerts, and dashboard.',
+    features: ['Export Risk Score', 'Regulatory Alerts', 'CBAM Exposure Check', 'Dashboard Overview'],
+    cta: 'Start Free',
+    recommended: false,
+  },
+  {
+    key: 'exporter',
+    name: 'Exporter',
+    priceInr: 999,
+    period: '/month',
+    description: 'Track, recover, and stay ahead.',
+    features: [
+      'Everything in Free',
+      'IGST Refund Tracker',
+      'BRC / FIRC Tracker',
+      'RoDTEP Calculator',
+      'AA & EPCG License Tracker',
+      'HS Code Validator (AI)',
+      'Document Review (AI)',
+      'FTA Tariff Savings',
+    ],
+    cta: 'Sign up',
+    recommended: true,
+  },
+  {
+    key: 'ca',
+    name: 'CA / Professional',
+    priceInr: 2499,
+    period: '/month',
+    description: 'For CAs managing multiple exporter clients.',
+    features: [
+      'Everything in Exporter',
+      'Multi-client CA Dashboard',
+      'Client invite & onboarding',
+      'Cross-client compliance view',
+      'Priority support',
+    ],
+    cta: 'Contact Us',
+    recommended: false,
+  },
+]
