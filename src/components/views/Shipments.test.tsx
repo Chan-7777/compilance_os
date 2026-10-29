@@ -498,6 +498,25 @@ describe('Shipments', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       spy.mockRestore()
     })
+
+    it('a payload_ready draft shows the Sample label and Missing list and no TReDS request panel (FIX-21)', async () => {
+      vi.mocked(generateCustomsPayload).mockResolvedValue(draft)
+      open()
+      fireEvent.click(generateButton())
+      expect(await screen.findByText('Sample - not for filing')).toBeInTheDocument()
+      expect(screen.getByText(/Missing:/)).toHaveTextContent('Container number')
+      expect(screen.queryByText('Prepare TReDS Financing Request')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /generate treds request/i })).not.toBeInTheDocument()
+    })
+
+    it('a submitted filing still shows the TReDS request panel', async () => {
+      vi.mocked(generateCustomsPayload).mockResolvedValue({ ...draft, status: 'submitted', reference_number: 'SB-2026-1234567', icegate_job_number: 1234567, sample: false, missing: [] })
+      open()
+      fireEvent.click(generateButton())
+      expect(await screen.findByText('Prepare TReDS Financing Request')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /generate treds request/i })).toBeInTheDocument()
+      expect(screen.queryByText('Sample - not for filing')).not.toBeInTheDocument()
+    })
   })
 
   describe('Needs-action first (FIX-07)', () => {
