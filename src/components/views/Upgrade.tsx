@@ -5,8 +5,11 @@
 
 import { useState } from 'react'
 import { colors, spacing, borderRadius } from '@theme/index'
-import { useToast } from '@/hooks/useToast'
+import { Banner } from '@/components/Banner'
+import { functionErrorDetail } from '@/lib/api'
 import type { ViewType } from '@/types'
+import { CHECKOUT_PLANS, formatInr } from '../../../supabase/functions/_shared/plans.ts'
+import type { CheckoutPlanId } from '../../../supabase/functions/_shared/plans.ts'
 
 export interface UpgradeProps {
   onNavigate: (view: ViewType) => void
@@ -14,62 +17,43 @@ export interface UpgradeProps {
   blockedFeature?: string
 }
 
-const PLANS = [
-  {
-    id: 'growth' as const,
-    name: 'Growth',
-    price: '₹2,999',
-    period: '/month',
-    amountPaise: 299900,
-    features: [
-      'Unlimited shipment tracking',
-      'Pre-shipment compliance gate check',
-      'OFAC sanctions screening',
-      'FTA tariff savings calculator',
-      'Checklist with 40+ compliance items',
-      'Label Validator (AI vision)',
-      'EU CBAM readiness tools',
-      'RoDTEP duty drawback calculator',
-      'PDF deal packs for lenders',
-    ],
-    highlight: true,
-  },
-  {
-    id: 'enterprise' as const,
-    name: 'Enterprise',
-    price: '₹9,999',
-    period: '/month',
-    amountPaise: 999900,
-    features: [
-      'Everything in Growth',
-      'API access for lender integrations',
-      'Multi-user company accounts',
-      'Priority support',
-      'Custom product checklists',
-      'White-label deal packs',
-    ],
-    highlight: false,
-  },
-]
+type CheckoutFailure = { planId: CheckoutPlanId; text: string; canRetry: boolean }
+
+/** HTTP status of a failed edge function call, or null when there is none. */
+function failureStatus(error: unknown): number | null {
+  const status = (error as { context?: { status?: unknown } } | null | undefined)?.context?.status
+  return typeof status === 'number' ? status : null
+}
 
 export function Upgrade({ onNavigate, currentPlan = 'free', blockedFeature }: UpgradeProps) {
   const [loading, setLoading] = useState<string | null>(null)
-  const { error: toastError } = useToast()
+  const [failure, setFailure] = useState<CheckoutFailure | null>(null)
 
-  const handleUpgrade = async (planId: 'growth' | 'enterprise', amountPaise: number) => {
+  const handleUpgrade = async (planId: CheckoutPlanId) => {
     setLoading(planId)
+    setFailure(null)
     try {
       const { supabase } = await import('@/lib/supabase')
       const callbackUrl = `${window.location.origin}/?payment=success&plan=${planId}`
+      // The server prices the plan; the client sends only which plan it wants.
       const { data, error } = await supabase.functions.invoke('razorpay-create-link', {
-        body: { plan: planId, amount_paise: amountPaise, callback_url: callbackUrl },
+        body: { plan: planId, callback_url: callbackUrl },
       })
       if (error || !data?.payment_link_url) {
-        throw new Error(error?.message ?? 'Could not create payment link')
+        console.error('Checkout failed:', error ? await functionErrorDetail(error) : 'no payment link returned')
+        const notSetUp = failureStatus(error) === 503
+        setFailure({
+          planId,
+          text: notSetUp ? 'Payments are not set up yet.' : "Couldn't start the payment.",
+          canRetry: !notSetUp,
+        })
+        setLoading(null)
+        return
       }
       window.location.href = data.payment_link_url
-    } catch (err: any) {
-      toastError(`Payment setup failed: ${err.message}`)
+    } catch (err) {
+      console.error('Checkout failed:', err)
+      setFailure({ planId, text: "Couldn't start the payment.", canRetry: true })
       setLoading(null)
     }
   }
@@ -97,8 +81,16 @@ export function Upgrade({ onNavigate, currentPlan = 'free', blockedFeature }: Up
         Current plan: <strong style={{ textTransform: 'capitalize' }}>{currentPlan}</strong>
       </p>
 
+      {failure && (
+        <Banner
+          kind="error"
+          text={failure.text}
+          onRetry={failure.canRetry ? () => handleUpgrade(failure.planId) : undefined}
+        />
+      )}
+
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: spacing.lg }}>
-        {PLANS.map(plan => (
+        {CHECKOUT_PLANS.map(plan => (
           <div
             key={plan.id}
             style={{
@@ -117,7 +109,7 @@ export function Upgrade({ onNavigate, currentPlan = 'free', blockedFeature }: Up
                 {plan.name}
               </div>
               <div style={{ fontSize: '2rem', fontWeight: 800, marginTop: 4 }}>
-                {plan.price}
+                {formatInr(plan.priceInr)}
                 <span style={{ fontSize: '0.9rem', fontWeight: 400, opacity: 0.75 }}>{plan.period}</span>
               </div>
             </div>
@@ -132,7 +124,7 @@ export function Upgrade({ onNavigate, currentPlan = 'free', blockedFeature }: Up
             </ul>
 
             <button
-              onClick={() => handleUpgrade(plan.id, plan.amountPaise)}
+              onClick={() => handleUpgrade(plan.id)}
               disabled={loading !== null}
               style={{
                 padding: '12px 20px',

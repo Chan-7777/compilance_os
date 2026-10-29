@@ -2,7 +2,10 @@
 // razorpay-create-link
 // Creates a Razorpay Payment Link for a ComplianceOS plan upgrade.
 //
-// POST { plan: 'growth'|'enterprise', amount_paise: number, callback_url?: string }
+// POST { plan: 'growth'|'enterprise', callback_url?: string }
+// The amount and description come from ../_shared/plans.ts (the server's list
+// price); the client chooses a plan, never an amount. An unknown or missing plan
+// is a 400 { error: 'Unknown plan' }.
 // callback_url must be https on www/apex complianceos.co.in (else 400).
 // Returns { payment_link_url: string }
 //
@@ -14,15 +17,11 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import { resolveCallbackUrl } from '../_shared/callback-url.ts'
+import { checkoutPlanById } from '../_shared/plans.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-}
-
-const PLAN_DESCRIPTIONS: Record<string, string> = {
-  growth: 'ComplianceOS Growth Plan — Monthly (unlimited shipments, gate check, FTA, CBAM)',
-  enterprise: 'ComplianceOS Enterprise Plan — Monthly (Growth + API access + priority support)',
 }
 
 serve(async (req) => {
@@ -55,10 +54,12 @@ serve(async (req) => {
       .eq('id', user.id)
       .single()
 
-    const { plan, amount_paise, callback_url } = await req.json()
+    // A body that is not JSON (or is null) is a request with no plan: 400, not 500.
+    const { plan, callback_url } = (await req.json().catch(() => null)) ?? {}
 
-    if (!plan || !amount_paise) {
-      return new Response(JSON.stringify({ error: 'Missing plan or amount_paise' }), {
+    const chosen = checkoutPlanById(plan)
+    if (!chosen) {
+      return new Response(JSON.stringify({ error: 'Unknown plan' }), {
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
@@ -82,15 +83,15 @@ serve(async (req) => {
     const companyName = (profile?.companies as any)?.name ?? user.email
 
     const body = {
-      amount: amount_paise,
+      amount: chosen.amountPaise,
       currency: 'INR',
-      description: PLAN_DESCRIPTIONS[plan] ?? `ComplianceOS ${plan} Plan`,
+      description: chosen.description,
       customer: { email: user.email, name: companyName },
       notify: { email: true },
       reminder_enable: false,
       notes: {
         company_id: profile?.company_id ?? '',
-        plan,
+        plan: chosen.id,
         user_id: user.id,
       },
       callback_url: callbackUrl,
