@@ -2354,7 +2354,7 @@ LIVE (29 Oct 2026, owner approved: "deploy, fix Japan row"):
   4. Still outstanding from the open items: regulatory-db.ts RCEP mentions for Japan, the deal pack's EU
      FTA name with a gray "No FTA" pill, and the CBAM levy refresh (Q4 2026 due 4 January 2027).
 
-## Release A-10 (29 Oct 2026): Trade Deals - no default RoDTEP rate, no net duty from constants, MEIS replaced (cited) - COMMITTED, awaiting owner deploy
+## Release A-10 (29 Oct 2026): Trade Deals - no default RoDTEP rate, no net duty from constants, MEIS replaced (cited) - LIVE (29 Oct 2026) as index-Bkb7AE5n.js
 Phase 1 plan 01-14 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-25, FIX-26, FIX-10.
 FRONTEND ONLY: no edge function, no migration, nothing written to the database.
 CODE COMMITTED (not pushed):
@@ -2401,9 +2401,9 @@ GATES (after 0bc386e): npx tsc -b clean; full vitest 76 files / 1609 tests passe
   VITE_ALLOW_NO_SUPABASE=true npm run build clean. ESLint: FTASchemes.tsx 2 (baseline 3), api.ts 10
   (baseline 10); fta-savings.ts, indian-schemes.ts, types/index.ts and every test file 0.
 OPEN ITEMS:
-  1. R4: production hs_tariff_rates provenance is unconfirmed. After this release a destination shows no duty
-     figure unless its row has a non-empty source. Owner read-only query (task 3): select source,
-     country_code, count(*) from public.hs_tariff_rates group by 1, 2 order by 1, 2;
+  1. R4 RESOLVED (29 Oct 2026, read-only query, see LIVE below): every hs_tariff_rates row has a source, so
+     no destination loses its duty figure. Query was: select source, country_code, count(*) from
+     public.hs_tariff_rates group by 1, 2 order by 1, 2;
   2. The "India (origin) import duty" line (fetchIndiaMFNRate, country_code IN) still shows a rate without a
      source check; it is not a destination figure and was outside the plan. Logged for a later pass.
   3. RoSCTL's current status is not established; the row only points to the DGFT portal.
@@ -2412,7 +2412,38 @@ OWNER STEPS (checkpoint, Task 3): run the R4 query above; approve; clean `git ar
   .env.local and .vercel; `npx vercel --prod`; curl the live index-*.js and cmp with the export's
   dist/assets file; signed in: Trade Deals with no product chosen shows no 0.5% and no Rs 5,000, no "Net duty
   after FTA + RoDTEP", RoDTEP on its own line, MEIS reads "replaced by RoDTEP from 1 Jan 2021" with source
-  links, RoSCTL a separate row; then `node scripts/live-state.mjs`.
+  links, RoSCTL a separate row; then `node scripts/live-state.mjs`. (All done, see LIVE below.)
+LIVE (29 Oct 2026, owner approved: "deploy"):
+  Frontend only. `vercel --prod` from a CLEAN `git archive HEAD` export of a7d94e1 (plus .env.local and
+  .vercel), `npm ci`, build clean. Deployment dpl_8ue2RgYnL63o9CoQsHGroDvXcjW8
+  (compilance-ddlwjtw0d-chandans-projects-8e0b4ca0.vercel.app). www.complianceos.co.in and
+  complianceos.co.in both serve index-Bkb7AE5n.js; its SHA-256 is byte-identical to the export's
+  dist/assets/index-Bkb7AE5n.js. No edge function and no migration; nothing written to the database.
+  `node scripts/live-state.mjs` run after the deploy: changed since 0 files; functions 0 unknown, 6 stale
+  (the owner's six edited, undeployed functions); uncommitted 8 source files (the owner's). LIVE_STATE.md
+  is the generated output of that run, not hand-edited.
+  R4 (read-only query on production hs_tariff_rates, before the deploy): source "WTO ADB 2023" - Australia
+  5611, EU 5603, IN 5612, Japan 5611, UAE 5553, UK 5612, US 5612; source "trade.gov.in" - UAE 10. No row has
+  an empty source, so no destination loses its duty figure through the source rule.
+  Signed-in check (owner signed in earlier, isolated browser context; the assistant drove the page). Trade
+  Deals, shipment value default Rs 10,00,000, no product chosen:
+  PASS Landed Cost calculator: EU "No FTA in force with this destination; the importing country's standard
+    (MFN) duty applies." plus "Needs your HS code: check Access2Markets (European Commission)". UK "India-UK
+    CETA - In force; the preferential rate depends on the HS line..." plus "Needs your HS code: check the
+    UK Trade Tariff (GOV.UK)". US "No FTA in force..." plus "Needs your HS code: check the Harmonized Tariff
+    Schedule (USITC)". No duty percentages and no "Net duty after FTA + RoDTEP".
+  PASS Rebate card: "RoDTEP rebate - Choose a product (HS code) to see the RoDTEP rate" (no 0.5%, no
+    Rs 5,000). "MEIS: replaced by RoDTEP from 1 Jan 2021" with links to DGFT Notification 19/2015-2020
+    (17 Aug 2021) and Trade Notice 03/2020-21 (15 Apr 2020). A separate "RoSCTL: check current rates on the
+    DGFT portal" row.
+  PASS Schemes list: MEIS "Replaced by RoDTEP"; RoSCTL "Check current rates" as its own entry.
+  FINDINGS (minor, none blocks A-10; tracked in .planning/todos/pending/trade-deals-stale-footers.md):
+  1. The rebate card footer still reads "RoDTEP rate sourced from DGFT Appendix 4R (Notification No. 32,
+     wef 10.10.2024)..." while scheduled-HS rates cite Notification 41/2026-27. Stale wording.
+  2. The calculator footer still reads "Rates are indicative..." though no rates are shown without an HS
+     code. Stale wording.
+  3. The "India (origin) import duty" line (fetchIndiaMFNRate) still shows a rate with no source check
+     (open item 2 above).
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
