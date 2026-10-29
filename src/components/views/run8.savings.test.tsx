@@ -13,11 +13,12 @@ vi.mock('@/lib/api', async importOriginal => ({
   fetchCountries: vi.fn(async () => ({ countries: [{ code: 'UAE', name: 'United Arab Emirates', flag: 'AE' }] })),
   fetchBatchFTASavings: vi.fn(async () => ({ results: [{
     country: 'UAE', agreement: 'India-UAE CEPA', mfn_rate: 5, preferential_rate: null, mfn_duty: 50000,
-    preferential_duty: null, savings: null, rates_loaded: false,
+    preferential_duty: null, savings: null, rates_loaded: false, mfnSource: null,
     check_note: 'Saving depends on the HS line — check UAE-India CEPA market access (UAE Ministry of Economy): https://www.moet.gov.ae/en/cepa_india',
   }] })),
   fetchIndiaMFNRate: vi.fn(async () => null),
   fetchRodtepRate: vi.fn(async () => 0.5),
+  fetchRodtepRateDetailed: vi.fn(async () => ({ rate: 0.5, matchType: 'default', matchedHs: null })),
 }))
 
 import { EUCompliance } from './EUCompliance'
@@ -70,5 +71,12 @@ describe('Trade Deals savings rows', () => {
     await waitFor(() => expect(screen.getAllByText(/Saving depends on the HS line/).length).toBeGreaterThan(0))
     expect(screen.queryByText(/saved per shipment/)).toBeNull()
     expect(screen.queryByText(/Preferential null/)).toBeNull()
+  })
+
+  it('a row with no sourced tariff row shows no MFN duty figure, only the official tool', async () => {
+    render(<FTASchemes selectedCountries={['UAE']} selectedHsCode="61091000" />)
+    await waitFor(() => expect(screen.getByText(/No tariff rate on file for HS 61091000/)).toBeInTheDocument())
+    expect(document.body.textContent).not.toContain('50,000')
+    expect(screen.getAllByRole('link').map(a => a.getAttribute('href'))).toContain('https://www.moet.gov.ae/en/cepa_india')
   })
 })

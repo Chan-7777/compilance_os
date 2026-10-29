@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // "Saving depends on the HS line" and names the official tariff tool.
 
 const { tariffRow } = vi.hoisted(() => ({
-  tariffRow: { current: null as null | { country_code: string; mfn_rate: number; preferential_rate: number; agreement: string } },
+  tariffRow: { current: null as null | { country_code: string; mfn_rate: number; preferential_rate: number; agreement: string; source?: string | null } },
 }))
 vi.mock('./supabase', () => {
   const chain: Record<string, unknown> = {}
@@ -66,6 +66,22 @@ describe('dutySaving: no number without a loaded preferential rate', () => {
   })
 })
 
+describe('dutySaving: the MFN rate carries its source (FIX-26)', () => {
+  it('a loaded row with a source reports it as mfnSource', () => {
+    expect(dutySaving('UAE', 1_000_000, { mfn_rate: 5, preferential_rate: 0, source: 'WTO ADB 2023' }).mfnSource).toBe('WTO ADB 2023')
+  })
+
+  it.each([null, undefined, '', '   '])('a loaded row with source %j has no mfnSource', source => {
+    const r = dutySaving('UAE', 1_000_000, { mfn_rate: 5, preferential_rate: 0, source })
+    expect(r.mfnSource).toBeNull()
+    expect(r.rates_loaded).toBe(true)
+  })
+
+  it('no row (indicative market rate) has no mfnSource', () => {
+    expect(dutySaving('EU', 1_000_000, null).mfnSource).toBeNull()
+  })
+})
+
 describe('API savings paths', () => {
   it('fetchBatchFTASavings: no MFN - 3.5 estimate for UAE, Japan, Australia', async () => {
     const { results } = await fetchBatchFTASavings(['UAE', 'Japan', 'Australia'], 1_000_000, undefined, '61091000')
@@ -79,6 +95,24 @@ describe('API savings paths', () => {
     tariffRow.current = { country_code: 'UAE', mfn_rate: 5, preferential_rate: 0, agreement: 'India-UAE CEPA' }
     const { results } = await fetchBatchFTASavings(['UAE'], 1_000_000, undefined, '61091000')
     expect(results[0].savings).toBe(50_000)
+  })
+
+  it('fetchBatchFTASavings carries the loaded row source as mfnSource', async () => {
+    tariffRow.current = { country_code: 'UAE', mfn_rate: 5, preferential_rate: 0, agreement: 'India-UAE CEPA', source: 'WTO ADB 2023' }
+    const { results } = await fetchBatchFTASavings(['UAE'], 1_000_000, undefined, '61091000')
+    expect(results[0].mfnSource).toBe('WTO ADB 2023')
+  })
+
+  it('fetchBatchFTASavings: a row with an empty source has no mfnSource', async () => {
+    tariffRow.current = { country_code: 'UAE', mfn_rate: 5, preferential_rate: 0, agreement: 'India-UAE CEPA', source: '' }
+    const { results } = await fetchBatchFTASavings(['UAE'], 1_000_000, undefined, '61091000')
+    expect(results[0].mfnSource).toBeNull()
+  })
+
+  it('fetchFTASavings carries the loaded row source as mfnSource', async () => {
+    tariffRow.current = { country_code: 'Australia', mfn_rate: 5, preferential_rate: 0, agreement: 'ECTA', source: 'WTO ADB 2023' }
+    const r = await fetchFTASavings('Australia', 1_000_000, '61091000')
+    expect(r.mfnSource).toBe('WTO ADB 2023')
   })
 
   it('fetchFTASavings: no estimate without a row', async () => {

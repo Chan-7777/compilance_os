@@ -9,9 +9,12 @@ vi.mock('@/lib/api', () => ({
   fetchExportSchemes: vi.fn(),
   fetchBatchFTASavings: vi.fn(),
   fetchCountries: vi.fn(),
+  fetchIndiaMFNRate: vi.fn(),
+  fetchRodtepRateDetailed: vi.fn(),
+  fetchRodtepRate: vi.fn(async () => 0.5),
 }))
 
-import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCountries } from '@/lib/api'
+import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCountries, fetchIndiaMFNRate, fetchRodtepRateDetailed } from '@/lib/api'
 
 const mockAgreements = [
   { country_code: 'EU', name: 'India-EU FTA', status: 'Under Negotiation', preferential_tariff: false, notes: 'Negotiations ongoing; interim MFN rates apply. Key sticking points: dairy, auto, data localization' },
@@ -36,6 +39,8 @@ beforeEach(() => {
   vi.mocked(fetchExportSchemes).mockResolvedValue({ schemes: mockSchemes })
   vi.mocked(fetchCountries).mockResolvedValue({ countries: mockCountries })
   vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [] })
+  vi.mocked(fetchIndiaMFNRate).mockResolvedValue(null)
+  vi.mocked(fetchRodtepRateDetailed).mockResolvedValue({ rate: 0.5, matchType: 'default', matchedHs: null })
 })
 
 describe('FTASchemes', () => {
@@ -156,3 +161,91 @@ describe('FTASchemes', () => {
     })
   })
 })
+
+// FIX-25 / FIX-26: Trade Deals shows only figures it can cite. RoDTEP is its own
+// line (never netted against an import duty) and a destination's duty shows only
+// from a loaded tariff row that names its source.
+function savingsRow(country: string, over: Record<string, unknown> = {}) {
+  const mfn = { EU: 7.5, UK: 6, US: 5, UAE: 5 }[country] ?? 5
+  return {
+    country, agreement: undefined, mfn_rate: mfn, preferential_rate: null,
+    mfn_duty: 1_000_000 * (mfn / 100), preferential_duty: null, savings: null, rates_loaded: false,
+    mfnSource: null as string | null, check_note: 'Saving depends on the HS line',
+    ...over,
+  }
+}
+const scheduled = (rate: number) =>
+  ({ rate, matchType: 'exact' as const, matchedHs: '61091000', validFrom: null, validUntil: null })
+const bodyText = () => document.body.textContent ?? ''
+
+describe('Trade Deals rebate card: cited figures only', () => {
+  it('with no HS code chosen it shows no 0.5% and no 5,000 rebate, and asks for a product', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    await waitFor(() => expect(screen.getByText('Choose a product (HS code) to see the RoDTEP rate')).toBeInTheDocument())
+    expect(bodyText()).not.toMatch(/0.5%/)
+    expect(bodyText()).not.toContain('₹5,000')
+  })
+
+  it('an HS code that is not in the schedule shows no percentage and says no rate is on file', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    await waitFor(() => expect(screen.getByText('No RoDTEP rate on file for HS 61091000')).toBeInTheDocument())
+    expect(bodyText()).not.toMatch(/0.5%/)
+    expect(bodyText()).not.toContain('₹5,000')
+  })
+
+  it('a failed rate lookup shows no percentage and no rupee rebate', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    vi.mocked(fetchRodtepRateDetailed).mockRejectedValue(new Error('network'))
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    await waitFor(() => expect(screen.getByText(/No RoDTEP rate on file for HS 61091000/)).toBeInTheDocument())
+    expect(bodyText()).not.toMatch(/0.5%/)
+    expect(bodyText()).not.toContain('₹5,000')
+  })
+
+  it('a scheduled HS at 1.2% on 10,00,000 shows 12,000 with the notification cited', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    vi.mocked(fetchRodtepRateDetailed).mockResolvedValue(scheduled(1.2))
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    await waitFor(() => expect(screen.getByText('RoDTEP rebate (1.2% of FOB)')).toBeInTheDocument())
+    expect(bodyText()).toContain('₹12,000')
+    expect(bodyText()).toContain('Notification 41/2026-27')
+  })
+
+  it('EU, UK and US with no loaded tariff rows show no duty figure, no net duty, and the official tool', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('EU'), savingsRow('UK'), savingsRow('US')] })
+    vi.mocked(fetchRodtepRateDetailed).mockResolvedValue(scheduled(1.2))
+    render(<FTASchemes selectedCountries={['EU', 'UK', 'US'] as CountryCode[]} />)
+    await waitFor(() => expect(screen.getAllByText(/Needs your HS code/).length).toBe(3))
+    expect(bodyText()).not.toContain('1,80,000')
+    expect(bodyText()).not.toContain('75,000')
+    expect(bodyText()).not.toMatch(/Net duty/i)
+    const hrefs = screen.getAllByRole('link').map(a => a.getAttribute('href'))
+    expect(hrefs).toContain('https://trade.ec.europa.eu/access-to-markets/en/home')
+    expect(hrefs).toContain('https://www.trade-tariff.service.gov.uk/')
+    expect(hrefs).toContain('https://hts.usitc.gov/')
+  })
+
+  it('a destination with a sourced tariff row shows its duty with the source, and RoDTEP is not subtracted', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE', {
+      agreement: 'India-UAE CEPA', mfn_rate: 5, preferential_rate: 0, mfn_duty: 50_000, preferential_duty: 0,
+      savings: 50_000, rates_loaded: true, mfnSource: 'WTO ADB 2023', check_note: undefined,
+    })] })
+    vi.mocked(fetchRodtepRateDetailed).mockResolvedValue(scheduled(1.2))
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    await waitFor(() => expect(screen.getByText('RoDTEP rebate (1.2% of FOB)')).toBeInTheDocument())
+    expect(bodyText()).toContain('WTO ADB 2023')
+    expect(bodyText()).toContain('₹50,000')
+    expect(bodyText()).toContain('₹12,000')
+    expect(bodyText()).not.toContain('38,000')
+  })
+
+  it('a loaded row with no source shows no duty figure for that destination', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('EU', { mfn_rate: 9, mfn_duty: 90_000, rates_loaded: true, mfnSource: null })] })
+    render(<FTASchemes selectedCountries={['EU'] as CountryCode[]} selectedHsCode="61091000" />)
+    await waitFor(() => expect(screen.getByText(/No tariff rate on file for HS 61091000/)).toBeInTheDocument())
+    expect(bodyText()).not.toContain('90,000')
+  })
+})
+
