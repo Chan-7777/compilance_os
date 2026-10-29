@@ -239,15 +239,19 @@ describe('useChecklistProgress saving', () => {
     expect(result.current.loadState).toBe('ready')
   })
 
-  it('does not send after unmount', async () => {
+  it('sends a waiting tick once on unmount, at once, and not again after the debounce', async () => {
     const { result, unmount } = mountHook()
     await settle()
 
     act(() => { result.current.toggle('k1') })
     unmount()
-    await pastDebounce()
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
 
-    expect(upserts).toHaveLength(0)
+    expect(upserts).toHaveLength(1)
+    expect(upserts[0].row.checked_items).toEqual({ k1: true })
+
+    await pastDebounce()
+    expect(upserts).toHaveLength(1)
   })
 })
 
@@ -512,5 +516,110 @@ describe('useChecklistProgress flush on visibilitychange (hidden)', () => {
 
     expect(upserts).toHaveLength(1)
     expect(upserts[0].row.checked_items).toEqual({ saved: true, fresh: true })
+  })
+})
+
+// WR-01: cleanup must send a waiting save for the company it was made for, the
+// save loop must never cross companies, and a bail must not leave 'saving'.
+describe('useChecklistProgress cleanup, company change and bail', () => {
+  const hide = () => act(async () => { window.dispatchEvent(new Event('pagehide')); await vi.advanceTimersByTimeAsync(0) })
+
+  it('a company change with a waiting tick sends it under the old company, never under the new one', async () => {
+    const { result, rerender } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    rerender({ ...baseProps, companyId: 'co-2' })
+    await settle()
+    await pastDebounce()
+
+    expect(upserts).toHaveLength(1)
+    expect(upserts[0].row.company_id).toBe('co-1')
+    expect(upserts[0].row.checked_items).toEqual({ k1: true })
+    expect(upserts.some(u => u.row.company_id === 'co-2')).toBe(false)
+  })
+
+  it('a save that cannot run because the ticks are not loaded leaves saving for idle', async () => {
+    mockLoad.results = [{ data: [], error: null }, new Promise(() => {}) as never]
+    const { result } = mountHook()
+    await settle()
+    expect(result.current.loadState).toBe('ready')
+
+    act(() => { result.current.toggle('k1') })
+    expect(result.current.saveState).toBe('saving')
+    act(() => { result.current.reload() })
+    expect(result.current.loadState).toBe('loading')
+    await pastDebounce()
+
+    expect(upserts).toHaveLength(0)
+    expect(result.current.saveState).toBe('idle')
+  })
+
+  it('a bail leaves an earlier failed state failed, with its Retry', async () => {
+    upsertOutcomes.push(dbError)
+    mockLoad.results = [{ data: [], error: null }, new Promise(() => {}) as never]
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await pastDebounce()
+    expect(result.current.saveState).toBe('failed')
+
+    act(() => { result.current.reload() })
+    await act(async () => { result.current.retrySave(); await vi.advanceTimersByTimeAsync(0) })
+
+    expect(result.current.saveState).toBe('failed')
+  })
+
+  it('a hide while a save is in flight sends the newest map by keepalive, then the living page writes it last', async () => {
+    let finishFirst!: () => void
+    upsertOutcomes.push(() => new Promise<Outcome>(resolve => { finishFirst = () => resolve({ data: [{ id: 'row-1' }], error: null }) }))
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await pastDebounce()
+    expect(upserts).toHaveLength(1)
+
+    act(() => { result.current.toggle('k2') })
+    await hide()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string).checked_items).toEqual({ k1: true, k2: true })
+    expect(upserts).toHaveLength(1)
+
+    await act(async () => { finishFirst(); await vi.advanceTimersByTimeAsync(0) })
+
+    expect(upserts).toHaveLength(2)
+    expect(upserts[1].row.checked_items).toEqual({ k1: true, k2: true })
+    expect(result.current.saveState).toBe('saved')
+  })
+
+  it('a save asked for by a new company while the old company save is in flight is sent under the new company, with no further toggle', async () => {
+    let finishFirst!: () => void
+    upsertOutcomes.push(() => new Promise<Outcome>(resolve => { finishFirst = () => resolve({ data: [{ id: 'row-1' }], error: null }) }))
+    const { result, rerender } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await pastDebounce()
+    expect(upserts).toHaveLength(1)
+    expect(upserts[0].row.company_id).toBe('co-1')
+
+    rerender({ ...baseProps, companyId: 'co-2' })
+    await settle()
+    expect(result.current.loadState).toBe('ready')
+    act(() => { result.current.toggle('k9') })
+    await pastDebounce()
+    // The co-1 save has not settled: the co-2 save waits behind it.
+    expect(upserts).toHaveLength(1)
+
+    await act(async () => { finishFirst(); await vi.advanceTimersByTimeAsync(0) })
+
+    expect(upserts).toHaveLength(2)
+    expect(upserts[1].row.company_id).toBe('co-2')
+    expect(upserts[1].row.checked_items).toEqual({ k9: true })
+    expect(upserts.some(u => u.row.company_id === 'co-2' && 'k1' in (u.row.checked_items as object))).toBe(false)
+    expect(upserts.some(u => u.row.company_id === 'co-1' && 'k9' in (u.row.checked_items as object))).toBe(false)
   })
 })
