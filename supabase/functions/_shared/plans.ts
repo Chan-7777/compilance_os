@@ -76,3 +76,16 @@ export function checkoutPlanById(id: unknown): CheckoutPlan | null {
 export function formatInr(amountInr: number): string {
   return `₹${amountInr.toLocaleString('en-IN')}`
 }
+
+export interface LandingTier {
+  key: string
+  name: string
+  priceInr: number
+  period: string
+  description: string
+  features: string[]
+  cta: string
+  recommended: boolean
+}
+
+export const LANDING_TIERS: LandingTier[] = []

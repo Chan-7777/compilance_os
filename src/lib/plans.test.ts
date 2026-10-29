@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import {
   CHECKOUT_PLANS,
+  LANDING_TIERS,
   checkoutPlanById,
   formatInr,
 } from '../../supabase/functions/_shared/plans.ts'
@@ -44,8 +45,8 @@ describe('formatInr', () => {
 })
 
 // Upgrade lists only features that exist. Evidence per remaining line is in
-// 01-15-SUMMARY.md; "Priority support" and "Custom product checklists" stay until
-// the owner answers (HANDOFF Release A-11).
+// 01-15-SUMMARY.md; "Priority support" and "Custom product checklists" have no
+// code behind them and stay by owner decision (kept 29 Oct 2026, HANDOFF Release A-11).
 const UNBACKED = /\bapi\b|white[\s-]?label|multi[\s-]?user|treds|live\s+icegate/i
 
 describe('feature honesty', () => {
@@ -115,5 +116,47 @@ describe('razorpay-create-link source', () => {
   it('charges the server list price and tags the link with the server plan id', () => {
     expect(code).toMatch(/amount:\s*chosen\.amountPaise/)
     expect(code).toMatch(/plan:\s*chosen\.id/)
+  })
+})
+
+// The landing page's pricing tiers live in the same file, so every price shown
+// anywhere in the app comes from plans.ts. Their values differ from
+// CHECKOUT_PLANS until owner decision D2 (FIX-28).
+describe('LANDING_TIERS', () => {
+  it('has the three landing tiers, in order, with unchanged prices', () => {
+    expect(LANDING_TIERS.map(t => t.key)).toEqual(['free', 'exporter', 'ca'])
+    expect(LANDING_TIERS.map(t => t.name)).toEqual(['Free', 'Exporter', 'CA / Professional'])
+    expect(LANDING_TIERS.map(t => t.priceInr)).toEqual([0, 999, 2499])
+    expect(LANDING_TIERS.map(t => formatInr(t.priceInr))).toEqual(['₹0', '₹999', '₹2,499'])
+  })
+
+  it('lists no WhatsApp alerts (sending is not live) and offers no trial', () => {
+    for (const t of LANDING_TIERS) {
+      for (const f of t.features) expect(f).not.toMatch(/whatsapp/i)
+      expect(`${t.cta} ${t.description}`).not.toMatch(/trial|14-day/i)
+    }
+    expect(LANDING_TIERS.find(t => t.key === 'exporter')?.cta).toBe('Sign up')
+  })
+
+  it('keeps "Priority support" on the CA tier, as on Enterprise (owner decision 29 Oct 2026)', () => {
+    expect(LANDING_TIERS.find(t => t.key === 'ca')?.features).toContain('Priority support')
+  })
+
+  it('marks exactly one tier as recommended', () => {
+    expect(LANDING_TIERS.filter(t => t.recommended).map(t => t.key)).toEqual(['exporter'])
+  })
+})
+
+describe('LandingPage source', () => {
+  const src = readFileSync(resolve(__dirname, '../components/LandingPage.tsx'), 'utf8')
+
+  it('reads the tiers and the price format from the plans file', () => {
+    expect(src).toMatch(/import\s*\{[^}]*LANDING_TIERS[^}]*\}\s*from\s*'[./]+supabase\/functions\/_shared\/plans\.ts'/)
+    expect(src).toMatch(/import\s*\{[^}]*formatInr[^}]*\}\s*from\s*'[./]+supabase\/functions\/_shared\/plans\.ts'/)
+  })
+
+  it('has no hard-coded paid price', () => {
+    expect(src).not.toContain('₹999')
+    expect(src).not.toContain('₹2,499')
   })
 })
