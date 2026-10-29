@@ -157,4 +157,86 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
     expect(screen.getAllByText(/1 market\b/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/Steel & Iron Products/)).toBeNull()
   })
+
+  it('PGRST116 (no row) is "no saved settings": no alert, the in-code defaults show as for a user with nothing saved', async () => {
+    state.reads.push(() => Promise.resolve({ data: null, error: { code: 'PGRST116', message: 'no rows' } }))
+    render(<App />)
+
+    expect((await screen.findAllByText(/Steel & Iron Products/)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/2 markets/i).length).toBeGreaterThan(0)
+    expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
+    expect(state.upserts).toHaveLength(0)
+  })
+
+  it('PGRST116 with a localStorage backup: the backup shows and exactly one upsert is issued', async () => {
+    localStorage.setItem('cos_sel_user-1', JSON.stringify({ product: 'chemicals', countries: ['UK'] }))
+    state.reads.push(() => Promise.resolve({ data: null, error: { code: 'PGRST116', message: 'no rows' } }))
+    render(<App />)
+
+    expect((await screen.findAllByText(/Chemicals & Fertilizers/)).length).toBeGreaterThan(0)
+    await waitFor(() => expect(state.upserts).toHaveLength(1))
+    expect(state.upserts[0]).toMatchObject({ company_id: 'co-1', selected_product: 'chemicals', selected_countries: ['UK'] })
+    expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
+  })
+
+  it('a failed read (42501) with a backup present: alert shown, backup not applied, no upsert, backup kept', async () => {
+    const backup = JSON.stringify({ product: 'chemicals', countries: ['UK'] })
+    localStorage.setItem('cos_sel_user-1', backup)
+    state.reads.push(permissionDenied)
+    render(<App />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(COULDNT_LOAD)
+    // Give any stray upsert a chance to run before asserting there was none.
+    await act(async () => { await new Promise(r => setTimeout(r, 50)) })
+    expect(screen.queryByText(/Chemicals & Fertilizers/)).toBeNull()
+    expect(state.upserts).toHaveLength(0)
+    expect(localStorage.getItem('cos_sel_user-1')).toBe(backup)
+  })
+
+  it('a rejected read (network down) shows the alert with Retry, and Retry with a saved row recovers', async () => {
+    state.reads.push(() => Promise.reject(new Error('network down')), savedTextiles)
+    render(<App />)
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(COULDNT_LOAD)
+    expect(screen.queryByText(/network down/i)).toBeNull()
+    expect(screen.queryByText(/Steel & Iron Products/)).toBeNull()
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+
+    expect((await screen.findAllByText(/Textiles & Apparel/)).length).toBeGreaterThan(0)
+    expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
+  })
+
+  it('one Retry, one read: while the next read is held open the alert is gone and the counter rose by exactly 1', async () => {
+    let release!: () => void
+    const held = () => new Promise<Outcome>(resolve => { release = () => resolve({
+      data: { company_id: 'co-1', selected_product: 'textiles', selected_countries: ['US'] }, error: null,
+    }) })
+    state.reads.push(permissionDenied, held)
+    render(<App />)
+
+    const alert = await screen.findByRole('alert')
+    expect(state.readCount).toBe(1)
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull())
+    expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
+    expect(state.readCount).toBe(2)
+    // Still unknown, not the defaults, while the read is in flight.
+    expect(screen.queryByText(/Steel & Iron Products/)).toBeNull()
+
+    await act(async () => { release(); await Promise.resolve() })
+    expect((await screen.findAllByText(/Textiles & Apparel/)).length).toBeGreaterThan(0)
+    expect(state.readCount).toBe(2)
+  })
+
+  it('a profile with no company_id: no settings read, no alert, and shipments read "No shipments yet" instead of a dash', async () => {
+    authState.profile = { id: 'user-1', email: 'owner@example.com', company_id: null, role: 'member', company: null }
+    render(<App />)
+
+    expect(await screen.findByText(/no shipments yet/i)).toBeInTheDocument()
+    expect(state.readCount).toBe(0)
+    expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
+  })
 })
