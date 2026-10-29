@@ -1,6 +1,10 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { CBAMReadiness } from './CBAMReadiness'
+import { estimateEmissions } from '@/lib/api'
+import { generateCBAMDeclaration } from '@/lib/cbam-report'
+import { loadShipmentFacts } from '@/lib/shipment-facts'
+import type { ShipmentFacts } from '@/lib/shipment-facts'
 
 const rows = [
   {
@@ -32,6 +36,37 @@ vi.mock('@/lib/api', () => ({
   estimateEmissions: vi.fn(),
 }))
 
+// The declaration opens a print window; only what it is given is checked here.
+vi.mock('@/lib/cbam-report', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/cbam-report')>('@/lib/cbam-report')
+  return { ...actual, generateCBAMDeclaration: vi.fn() }
+})
+
+// Weights come from the shipment's issued invoice through the shared loader.
+vi.mock('@/lib/shipment-facts', async () => {
+  const actual = await vi.importActual<typeof import('@/lib/shipment-facts')>('@/lib/shipment-facts')
+  return { ...actual, loadShipmentFacts: vi.fn() }
+})
+
+function factsWith(...weights: Array<number | null>): ShipmentFacts {
+  return {
+    invoiceNumber: 'INV-1', currency: 'EUR', fxRateInr: null, fxRateDate: null, buyerName: null, portOfLoading: null,
+    portOfDischarge: null, destinationCountry: null, paymentTerms: null, incoterm: null, freightAmount: null,
+    insuranceAmount: null,
+    lines: weights.map((w, i) => ({
+      lineNo: i + 1, description: 'Hot rolled steel', hsCode: '72081000', amount: 1000, netWeightKg: w,
+      grossWeightKg: null, packageCount: null, packageKind: null,
+    })),
+  }
+}
+
+beforeEach(() => {
+  vi.mocked(estimateEmissions).mockReset()
+  vi.mocked(generateCBAMDeclaration).mockReset()
+  vi.mocked(loadShipmentFacts).mockReset()
+  vi.mocked(loadShipmentFacts).mockResolvedValue(null)
+})
+
 describe('CBAMReadiness phone layout', () => {
   it('puts the CBAM shipments table inside a table-wrap whose parent can shrink', async () => {
     const { container } = render(<CBAMReadiness product="Steel" companyId="c1" />)
@@ -49,5 +84,59 @@ describe('CBAMReadiness phone layout', () => {
     const generate = await screen.findByRole('button', { name: /generate .* declaration/i })
     expect(generate).toHaveClass('tap-44')
     expect(screen.getByRole('button', { name: /preview request/i })).toHaveClass('tap-44')
+  })
+})
+
+describe('CBAM declaration weights come from the invoice (FIX-17)', () => {
+  const generateButton = () => screen.findByRole('button', { name: /generate .* declaration/i })
+
+  it('requests the emissions estimate with the invoice total net weight, not a weight backed out of value', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsWith(12000, 8000))
+    vi.mocked(estimateEmissions).mockResolvedValue({ co2e_tonnes: 42, formatted: '42 tCO2e', activity_id: 'steel' })
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    await waitFor(async () => expect(await generateButton()).toBeEnabled())
+    fireEvent.click(await generateButton())
+    await waitFor(() => expect(generateCBAMDeclaration).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(estimateEmissions).mock.calls[0][0]).toBe(20000)
+    expect(vi.mocked(estimateEmissions).mock.calls[0][1]).toBe('7208.10')
+    const consignments = vi.mocked(generateCBAMDeclaration).mock.calls[0][0]
+    expect(consignments[0]).toMatchObject({ weightTonnes: 20, weightSource: 'declared', co2eTonnes: 42 })
+  })
+
+  it('shows Weight needed and requests no estimate when the invoice has no weights', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsWith(12000, null))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    expect(await screen.findByText(/weight needed/i)).toBeInTheDocument()
+    expect(await generateButton()).toBeDisabled()
+    fireEvent.click(await generateButton())
+    expect(estimateEmissions).not.toHaveBeenCalled()
+    expect(generateCBAMDeclaration).not.toHaveBeenCalled()
+  })
+
+  it('shows Weight needed when the shipment has no issued invoice', async () => {
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText(/weight needed/i)).toBeInTheDocument()
+    expect(estimateEmissions).not.toHaveBeenCalled()
+  })
+
+  it('says the invoice could not be read, rather than that weights are missing, when the read fails', async () => {
+    vi.mocked(loadShipmentFacts).mockRejectedValue(new Error('network down'))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText(/invoice could not be read/i)).toBeInTheDocument()
+    expect(await generateButton()).toBeDisabled()
+  })
+
+  it('a failed estimate shows an alert on screen and the declaration falls back to default intensity', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsWith(20000))
+    vi.mocked(estimateEmissions).mockRejectedValue(new Error('Climatiq unavailable'))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    await waitFor(async () => expect(await generateButton()).toBeEnabled())
+    fireEvent.click(await generateButton())
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/estimate/i)
+    expect(vi.mocked(generateCBAMDeclaration).mock.calls[0][0][0]).toMatchObject({ emissionsSource: 'default', weightTonnes: 20 })
   })
 })

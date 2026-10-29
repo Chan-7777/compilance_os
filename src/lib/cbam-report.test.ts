@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { generateCBAMDeclaration, type CBAMConsignment } from './cbam-report'
+import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 
 // The declaration is written into a window.open('') page, which shares the
 // app's origin. Row data was already escaped; the reference number (built
@@ -64,5 +65,14 @@ describe('CBAM declaration, clean input renders exactly as before', () => {
   it('two consignments, one estimated', async () => {
     await expect(capture(() => generateCBAMDeclaration(ROWS, 'Q3 2026', EXPORTER)))
       .toMatchFileSnapshot('./__snapshots__/cbam-report/q3-2026.html')
+  })
+})
+
+describe('CBAM declaration levy basis (FIX-31)', () => {
+  it('prices the levy at the cited CBAM price and prints its basis', () => {
+    const text = new DOMParser().parseFromString(capture(() => generateCBAMDeclaration(ROWS, 'Q3 2026', EXPORTER)), 'text/html').body.textContent ?? ''
+    expect(text).toContain(`€${CBAM_LEVY_BASIS.eurPerTonne}/tCO₂e`)
+    expect(text).toContain(CBAM_LEVY_BASIS.label)
+    expect(text).toContain('€' + Math.round((23.75 + 57) * CBAM_LEVY_BASIS.eurPerTonne).toLocaleString('en-IN'))
   })
 })
