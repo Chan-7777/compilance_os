@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 29 Oct 2026, 3:07 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 29 Oct 2026, 3:51 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 29 Oct 2026, 3:05 pm (1h ago) |
-| Deployment | https://compilance-4fzh88zay-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 29 Oct 2026, 3:50 pm (1h ago) |
+| Deployment | https://compilance-4zune6jhy-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -53,7 +53,7 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `climatiq-emissions` | 43d ago | 35d ago | live |
 | `compliance-ai` | 22d ago | 28d ago | STALE - local code is newer |
 | `contract-review` | 22d ago | 35d ago | STALE - local code is newer |
-| `customs-filing` | 7h ago | 7h ago | live |
+| `customs-filing` | 8h ago | 8h ago | live |
 | `document-ocr` | 22d ago | 35d ago | STALE - local code is newer |
 | `document-review` | 22d ago | 35d ago | STALE - local code is newer |
 | `fetch-regulatory-feeds` | 226d ago | 35d ago | live |
@@ -61,7 +61,7 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `hs-lookup` | 225d ago | 35d ago | live |
 | `hs-mismatch-check` | 22d ago | 35d ago | STALE - local code is newer |
 | `label-vision` | 219d ago | 35d ago | live |
-| `razorpay-create-link` | 1h ago | 1h ago | live |
+| `razorpay-create-link` | 2h ago | 1h ago | live |
 | `razorpay-webhook` | 140d ago | 35d ago | live |
 | `regulatory-alerts` | 226d ago | 35d ago | live |
 | `sanctions-check` | 140d ago | 30d ago | live |
@@ -100,7 +100,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `ab9e774` - docs(01-15): HANDOFF Release A-11 entry (one price file, server-side price, honest Upgrade), awaiting owner deploy (1h ago).
+Branch `recover-untracked-edge-functions` at `32186b3` - docs(01-16): HANDOFF Release A-12 entry (landing claims, Auth.tsx, WhatsApp, landing prices, CBAM declarant wording), awaiting owner deploy (1h ago).
 
 **8 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 

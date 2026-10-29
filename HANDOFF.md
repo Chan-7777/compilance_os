@@ -2532,7 +2532,7 @@ LIVE (29 Oct 2026, owner answered "keep both"):
 NOT DONE / LATER: price values and names (D2, FIX-28, plan 01-17); landing page tiers (01-16); plan ids
   (PLAN-10); Razorpay secrets (owner, when payments go live).
 
-## Release A-12 (29 Oct 2026): false landing claims removed, Auth.tsx deleted, WhatsApp claim removed, landing prices from plans.ts, CBAM declarant wording removed - COMMITTED, awaiting owner deploy
+## Release A-12 (29 Oct 2026): false landing claims removed, Auth.tsx deleted, WhatsApp claim removed, landing prices from plans.ts, CBAM declarant wording removed - LIVE (29 Oct 2026) as index-DNnOiLTY.js
 Phase 1 plan 01-16 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-22, FIX-30, FIX-20.
 FRONTEND ONLY: no edge function deploy needed (supabase/functions/_shared/plans.ts gained LANDING_TIERS, but
 no edge function reads it; razorpay-create-link's CHECKOUT_PLANS are unchanged byte for byte apart from one
@@ -2613,7 +2613,32 @@ OWNER STEPS (checkpoint, Task 3), in this order:
      claim, no "Notif. 60", no WhatsApp alerts; prices unchanged in value (Rs 0 / Rs 999 / Rs 2,499).
   4. Signed in (isolated context): the Gate on an EU steel shipment says the HS is in CBAM scope and does not
      tell you to file a declaration.
-  5. `node scripts/live-state.mjs`.
+  5. `node scripts/live-state.mjs`. (All done, see LIVE below.)
+LIVE (29 Oct 2026, owner replied "removals only"; no lawyer wording applied):
+  FRONTEND ONLY: deployed to Vercel production from a CLEAN `git archive HEAD` export of 32186b3. Deployment
+  https://compilance-4zune6jhy-chandans-projects-8e0b4ca0.vercel.app. www.complianceos.co.in and
+  complianceos.co.in both serve index-DNnOiLTY.js; its SHA-256 is byte-identical to the built
+  dist/assets/index-DNnOiLTY.js (was index-CM6G11mb.js, Release A-11). No edge function deployed; no
+  migration; no secret or env var changed.
+  `node scripts/live-state.mjs` run after the deploy: frontend built 29 Oct 2026 3:50 pm, deployment
+  compilance-4zune6jhy, source files changed since 0; functions 0 unknown / 6 stale (the owner's six edited,
+  undeployed functions, expected). LIVE_STATE.md is the generated output of that run, not hand-edited.
+  Public check (fresh isolated signed-out context, https://www.complianceos.co.in/):
+  PASS Page text contains none of "14-Day", "Trial", "Hosted in India", "Data in India", "Notif. 60",
+    "WhatsApp".
+  PASS "Sign up" present on the Exporter tier.
+  PASS Tier prices Rs 0 / Rs 999 / Rs 2,499 (unchanged in value, now rendered from LANDING_TIERS).
+  Signed-in check (Meridian account, shipment MTA/EU/2624, EU steel, Run Compliance Check):
+  PASS Neither "file via EU CBAM portal" nor "Submit embedded emissions declaration" appears.
+    Remaining CBAM lines: "EU CBAM Required — Iron and steel" and "CBAM Notice: This destination has active
+    CBAM requirements. Ensure carbon emissions data is prepared." (both on the lawyer list, B2 and B3).
+    NOTE: the new "CBAM scope: HS ... (sector)." reason was not visible, because this shipment's gate is
+    BLOCKED and conditional reasons are hidden under BLOCKED. That is the already-logged todo
+    .planning/todos/pending/gate-cbam-emissions-hidden-when-blocked.md, not a regression of this release;
+    the removal itself passes.
+NOT DONE / LATER: lawyer replacement wording for any item on the list above (applied verbatim when supplied);
+  price values and names (D2, FIX-28, plan 01-17); "Free for your first shipment" (D1); the CBAM reason
+  hidden under a BLOCKED gate (todo above).
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
