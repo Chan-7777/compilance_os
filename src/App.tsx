@@ -419,7 +419,7 @@ function App() {
     }
     const requestId = ++settingsRequestRef.current
     setSettingsStatus('loading')
-    let data: any = null
+    let data: { selected_product?: string | null; selected_countries?: unknown } | null = null
     let error: { code?: string; message?: string } | null = null
     try {
       const res = await supabase
@@ -1083,6 +1083,8 @@ function App() {
             onRetryProfileSave={retryProfileSave}
             settingsSaveState={settingsSaveState}
             onRetrySettingsSave={retrySettingsSave}
+            settingsLoadFailed={settingsStatus === 'failed'}
+            onRetrySettingsLoad={loadSettings}
             onSelectProduct={handleSelectProduct}
             onToggleCountry={handleToggleCountry}
             onNavigateToDashboard={() => handleNavigate('dashboard')}

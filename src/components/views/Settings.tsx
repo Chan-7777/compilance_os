@@ -30,6 +30,10 @@ export interface SettingsProps {
   /** Whether the last product / target-market change reached the database. */
   settingsSaveState?: SaveState
   onRetrySettingsSave?: () => void
+  /** True when the user_settings read failed: the selection shown is the in-code default, not the user's. */
+  settingsLoadFailed?: boolean
+  /** Re-runs only the user_settings read. */
+  onRetrySettingsLoad?: () => void
   onSelectProduct: (productId: string) => void
   onToggleCountry: (country: CountryCode) => void
   onNavigateToDashboard?: () => void
@@ -64,6 +68,8 @@ export function Settings({
   onRetryProfileSave,
   settingsSaveState = 'idle',
   onRetrySettingsSave,
+  settingsLoadFailed = false,
+  onRetrySettingsLoad,
   onSelectProduct,
   onToggleCountry,
   onNavigateToDashboard,
@@ -500,6 +506,9 @@ export function Settings({
             {/* Product Category Section */}
             <div style={sectionStyle}>
               <h3 style={sectionTitleStyle}>Product Category</h3>
+              {settingsLoadFailed && (
+                <Banner kind="error" text="Couldn't load your product and markets." onRetry={onRetrySettingsLoad} />
+              )}
               {settingsSaveState === 'saving' && (
                 <div aria-live="polite" style={{ color: colors.textMuted, fontSize: '0.85rem', marginBottom: spacing.md }}>Saving…</div>
               )}
