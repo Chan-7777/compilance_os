@@ -2354,6 +2354,66 @@ LIVE (29 Oct 2026, owner approved: "deploy, fix Japan row"):
   4. Still outstanding from the open items: regulatory-db.ts RCEP mentions for Japan, the deal pack's EU
      FTA name with a gray "No FTA" pill, and the CBAM levy refresh (Q4 2026 due 4 January 2027).
 
+## Release A-10 (29 Oct 2026): Trade Deals - no default RoDTEP rate, no net duty from constants, MEIS replaced (cited) - COMMITTED, awaiting owner deploy
+Phase 1 plan 01-14 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-25, FIX-26, FIX-10.
+FRONTEND ONLY: no edge function, no migration, nothing written to the database.
+CODE COMMITTED (not pushed):
+  Task 1 (tracer) rebate card:  c32179e (tests, failing first), 0a62cd8 (implementation)
+  Task 2 MEIS / RoSCTL:         de116de (tests, failing first), 0bc386e (implementation)
+WHAT CHANGED:
+  FIX-25 RoDTEP: the 0.5% default is no longer shown as a rate. With no HS code chosen, an HS not in the
+  rodtep_rates schedule (matchType 'default'), or a failed lookup, Trade Deals shows no percentage and no
+  rupee rebate: "Choose a product (HS code) to see the RoDTEP rate" or "No RoDTEP rate on file for HS <code>".
+  A scheduled HS shows "RoDTEP rebate (x% of FOB)" = FOB x rate / 100, with "DGFT Appendix 4R, continued to
+  31 Dec 2026 by Notification 41/2026-27". A NIL, per-unit or out-of-window line shows its reason and no
+  rupees; a nearest-tariff-item (prefix) match is labelled estimated. RoDTEP is its own line.
+  FIX-26 duty: "Net duty after FTA + RoDTEP" is removed (it was MFN duty from constants minus an FTA saving
+  minus an export rebate, which is not a valid calculation). A destination's import duty shows only when a
+  loaded hs_tariff_rates row has a non-empty source, printed beside it ("Import duty (MFN) 5% from WTO ADB
+  2023: Rs 50,000"). Otherwise the destination says "Needs your HS code: check <official tool>" (or "No
+  tariff rate on file for HS <code>" when a code is chosen) and links OFFICIAL_TARIFF_TOOLS. Nothing comes
+  from INDICATIVE_MFN_RATES. fetchFTASavings / fetchBatchFTASavings now select hs_tariff_rates.source; each
+  savings row carries mfnSource (null for an empty source or the indicative constant).
+  FTA saving on Trade Deals follows the 01-13 rule: counted only where the cited status is Active and the
+  agreement has preferential tariffs; a destination with no FTA in force says so. The preferential line is
+  marked indicative (derived column, RESEARCH R4). Total Savings sums only those rows.
+  FIX-10 MEIS: the combined "MEIS/RoSCTL" entry is split. MEIS: status "Replaced by RoDTEP", replacedBy
+  RoDTEP, replacedOn 2021-01-01, two DGFT citations. RoSCTL: its own entry directly after MEIS, status text
+  unchanged ("Check current rates"); its current status is NOT established and is not stated. Scheme list is
+  9 entries, order unchanged apart from RoSCTL after MEIS; getActiveSchemes excludes MEIS. The rebate card
+  shows "MEIS: replaced by RoDTEP from 1 Jan 2021" with source links and a separate RoSCTL row (DGFT link);
+  the schemes badge is grey for "Replaced by RoDTEP".
+PRIMARY SOURCES (DGFT content server, PDFs fetched and read 29 Oct 2026; no taxguru, ipleaders or blogs):
+  RoDTEP effective date: DGFT Notification No. 19/2015-2020, 17 Aug 2021, Scheme Guidelines for RoDTEP
+    https://content.dgft.gov.in/Website/dgftprod/ee052ba4-d026-4e3b-a100-20fdd0daeba2/Notification%20No.%2019%20English.pdf
+    para 4.54(x): "The Scheme will take effect for exports from 1st January 2021."
+    (scanned PDF with no text layer; read from page images)
+  MEIS end and replacement: DGFT Trade Notice No. 03/2020-21, 15 Apr 2020
+    https://content.dgft.gov.in/Website/Trade%20Notice%2003%2015%20April%202020.pdf
+    "With approval of the RoDTEP scheme by Cabinet on 13th March 2020, to replace the ongoing MEIS scheme as
+    publicized vide PIB Press Note dated 13th March 2020" and "Benefits under MEIS for any item/tariff line
+    /HS Code currently listed in Appendix 3B, Table 2 (MEIS Schedule) will be available only up to 31.12.2020".
+  Both found through the DGFT notification search (dgft.gov.in/CP/?opt=notification, Notification and Trade
+  Notice categories). The PIB press note of 13 Mar 2020 was not fetched. RoDTEP schedule citation:
+  Notification 32/2024-25 (Appendix 4R w.e.f. 10.10.2024), continued to 31 Dec 2026 by 41/2026-27 (already
+  in src/lib/rodtep.ts and docs/DGFT_Notification_41_2026-27.pdf).
+GATES (after 0bc386e): npx tsc -b clean; full vitest 76 files / 1609 tests passed;
+  VITE_ALLOW_NO_SUPABASE=true npm run build clean. ESLint: FTASchemes.tsx 2 (baseline 3), api.ts 10
+  (baseline 10); fta-savings.ts, indian-schemes.ts, types/index.ts and every test file 0.
+OPEN ITEMS:
+  1. R4: production hs_tariff_rates provenance is unconfirmed. After this release a destination shows no duty
+     figure unless its row has a non-empty source. Owner read-only query (task 3): select source,
+     country_code, count(*) from public.hs_tariff_rates group by 1, 2 order by 1, 2;
+  2. The "India (origin) import duty" line (fetchIndiaMFNRate, country_code IN) still shows a rate without a
+     source check; it is not a destination figure and was outside the plan. Logged for a later pass.
+  3. RoSCTL's current status is not established; the row only points to the DGFT portal.
+  4. src/data/regulatory-db.ts and FEATURE-INVENTORY.md still describe "MEIS/RoSCTL" (docs only).
+OWNER STEPS (checkpoint, Task 3): run the R4 query above; approve; clean `git archive HEAD` export plus
+  .env.local and .vercel; `npx vercel --prod`; curl the live index-*.js and cmp with the export's
+  dist/assets file; signed in: Trade Deals with no product chosen shows no 0.5% and no Rs 5,000, no "Net duty
+  after FTA + RoDTEP", RoDTEP on its own line, MEIS reads "replaced by RoDTEP from 1 Jan 2021" with source
+  links, RoSCTL a separate row; then `node scripts/live-state.mjs`.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
