@@ -10,6 +10,12 @@
 // is reported through loadState / saveState so the screen can say so and offer
 // Retry. While the saved ticks could not be read, nothing is saved: writing the
 // whole map then would replace ticks the user already has.
+//
+// A save that is still waiting on the debounce is flushed when the page is
+// hidden or unloaded (pagehide), so a tick made a moment before a refresh or a
+// tab close is not lost. That send is a keepalive request, which the browser
+// lets finish after the page is gone; it uses the same row, the same conflict
+// columns and the same "saved only when the row returns" rule as the normal save.
 // ============================================================================
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -20,6 +26,8 @@ import type { SaveState } from '@/components/Banner'
 export type ChecklistLoadState = 'loading' | 'ready' | 'failed'
 
 const SAVE_DEBOUNCE_MS = 400
+// Browsers refuse a keepalive request whose body is over 64 KiB; stay under it.
+const KEEPALIVE_MAX_BYTES = 60000
 
 interface Options {
   companyId: string | null
@@ -60,6 +68,57 @@ async function sendProgress(
   }
 }
 
+interface ProgressWrite {
+  company_id: string
+  shipment_id: null
+  country_code: string
+  product: string
+  checked_items: Record<string, boolean>
+}
+
+/**
+ * The same upsert sendProgress makes, as a plain keepalive request so it can
+ * outlive the page. Returns null without sending when the URL, the key or the
+ * user's token is missing or the body is too large for keepalive; the caller
+ * then uses the normal save. Otherwise resolves true only when the database
+ * returns the row. Only the project's own Supabase URL is contacted, and
+ * nothing here logs the token.
+ */
+function sendProgressKeepalive(row: ProgressWrite, accessToken: string | null): Promise<boolean> | null {
+  const baseUrl = import.meta.env.VITE_SUPABASE_URL
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+  if (!baseUrl || !anonKey || !accessToken) return null
+  const body = JSON.stringify(row)
+  if (new TextEncoder().encode(body).length > KEEPALIVE_MAX_BYTES) return null
+  const url = `${String(baseUrl).replace(/\/+$/, '')}/rest/v1/checklist_progress?on_conflict=company_id,shipment_id,country_code&select=id`
+  return (async () => {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        keepalive: true,
+        headers: {
+          apikey: anonKey,
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=representation',
+        },
+        body,
+      })
+      if (!res.ok) {
+        console.error('Checklist save failed:', res.status ?? 'request not ok')
+        return false
+      }
+      const data: unknown = await res.json()
+      const saved = Array.isArray(data) && data.length > 0
+      if (!saved) console.error('Checklist save failed:', 'no row returned')
+      return saved
+    } catch (err) {
+      console.error('Checklist save failed:', err)
+      return false
+    }
+  })()
+}
+
 export function useChecklistProgress({ companyId, countryCode, product, enabled }: Options) {
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({})
   const [saveState, setSaveState] = useState<SaveState>('idle')
@@ -79,10 +138,24 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
   const mountedRef = useRef(true)
   const loadSeqRef = useRef(0)
   const loadedCompanyRef = useRef<string | null>(companyId)
+  // The signed-in user's access token, for the keepalive request only. A ref, never state, never logged.
+  const tokenRef = useRef<string | null>(null)
+  // The map object last confirmed saved, and the one last handed to a keepalive
+  // request: a hide event sends neither of them again.
+  const confirmedMapRef = useRef<Record<string, boolean> | null>(null)
+  const keepaliveMapRef = useRef<Record<string, boolean> | null>(null)
 
   const setLoad = useCallback((next: ChecklistLoadState) => {
     loadStateRef.current = next
     setLoadState(next)
+  }, [])
+
+  // Keeps the previous token when the session cannot be read; never throws into toggle or load.
+  const refreshToken = useCallback(() => {
+    void Promise.resolve()
+      .then(() => supabase.auth.getSession())
+      .then(({ data }) => { tokenRef.current = data?.session?.access_token ?? null })
+      .catch(() => {})
   }, [])
 
   const runSave = useCallback(async () => {
@@ -99,11 +172,40 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
       pendingRef.current = false
       setSaveState('saving')
       const { companyId: company, countryCode: country, product: prod } = optionsRef.current
-      saved = await sendProgress(company as string, country, prod, latestRef.current)
+      const map = latestRef.current
+      saved = await sendProgress(company as string, country, prod, map)
+      if (saved) confirmedMapRef.current = map
     } while (pendingRef.current && mountedRef.current)
     inFlightRef.current = false
     if (mountedRef.current) setSaveState(saved ? 'saved' : 'failed')
   }, [])
+
+  // Sends the newest unsaved map at once, for when the page is hidden or unloaded.
+  const flushOnHide = useCallback(() => {
+    const { companyId: company, countryCode: country, product: prod, enabled: on } = optionsRef.current
+    if (!on || !company || loadStateRef.current !== 'ready') return
+    if (timerRef.current) {
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+    }
+    const map = latestRef.current
+    if (map === confirmedMapRef.current || map === keepaliveMapRef.current) return
+    keepaliveMapRef.current = map
+    const sent = sendProgressKeepalive(
+      { company_id: company, shipment_id: null, country_code: country, product: prod, checked_items: map },
+      tokenRef.current
+    )
+    if (!sent) {
+      // No token, URL or room for keepalive: the normal save is the best that is left.
+      void runSave()
+      return
+    }
+    void sent.then(saved => {
+      if (saved) confirmedMapRef.current = map
+      if (!mountedRef.current || latestRef.current !== map) return
+      setSaveState(saved ? 'saved' : 'failed')
+    })
+  }, [runSave])
 
   const scheduleSave = useCallback(() => {
     if (timerRef.current) clearTimeout(timerRef.current)
@@ -126,6 +228,7 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
       setLoad('ready')
       return
     }
+    refreshToken()
     const seq = ++loadSeqRef.current
     setLoad('loading')
     let rows: ProgressRow[] | null = null
@@ -157,13 +260,14 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
     unsyncedRef.current = {}
     const next = { ...merged, ...unsynced }
     latestRef.current = next
+    if (!hadUnsynced) confirmedMapRef.current = next
     setCheckedItems(next)
     setLoad('ready')
     if (hadUnsynced) {
       setSaveState('saving')
       scheduleSave()
     }
-  }, [setLoad, scheduleSave])
+  }, [setLoad, scheduleSave, refreshToken])
 
   // Declared before the load effect so a load always sees the current options.
   useEffect(() => {
@@ -180,6 +284,14 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
     }
   }, [load, enabled, companyId])
 
+  // A save still waiting on the debounce must not be lost when the page goes away.
+  useEffect(() => {
+    window.addEventListener('pagehide', flushOnHide)
+    return () => {
+      window.removeEventListener('pagehide', flushOnHide)
+    }
+  }, [flushOnHide])
+
   const toggle = useCallback((key: string) => {
     const next = { ...latestRef.current, [key]: !latestRef.current[key] }
     latestRef.current = next
@@ -191,8 +303,9 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
       return
     }
     setSaveState('saving')
+    refreshToken()
     scheduleSave()
-  }, [scheduleSave])
+  }, [scheduleSave, refreshToken])
 
   const retrySave = useCallback(() => {
     if (timerRef.current) {
