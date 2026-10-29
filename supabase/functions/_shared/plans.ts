@@ -40,10 +40,10 @@ export const CHECKOUT_PLANS: CheckoutPlan[] = [
       'Pre-shipment compliance gate check',
       'OFAC sanctions screening',
       'FTA tariff savings calculator',
-      'Checklist with 40+ compliance items',
+      'Compliance checklist for your product and markets',
       'Label Validator (AI vision)',
       'EU CBAM readiness tools',
-      'RoDTEP duty drawback calculator',
+      'RoDTEP calculator',
       'PDF deal packs for lenders',
     ],
     highlight: true,
@@ -53,14 +53,14 @@ export const CHECKOUT_PLANS: CheckoutPlan[] = [
     name: 'Enterprise',
     priceInr: 9999,
     period: '/month',
-    description: 'ComplianceOS Enterprise Plan — Monthly (Growth + API access + priority support)',
+    description: 'ComplianceOS Enterprise Plan — Monthly (Growth + priority support)',
+    // Removed with no code behind them: lender API access, multi-user company
+    // accounts (returns with PLAN-12), white-label deal packs. "Priority support"
+    // and "Custom product checklists" stay until the owner answers (HANDOFF A-11).
     features: [
       'Everything in Growth',
-      'API access for lender integrations',
-      'Multi-user company accounts',
       'Priority support',
       'Custom product checklists',
-      'White-label deal packs',
     ],
     highlight: false,
   }),

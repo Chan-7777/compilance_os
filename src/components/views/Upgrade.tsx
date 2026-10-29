@@ -28,6 +28,9 @@ function failureStatus(error: unknown): number | null {
 export function Upgrade({ onNavigate, currentPlan = 'free', blockedFeature }: UpgradeProps) {
   const [loading, setLoading] = useState<string | null>(null)
   const [failure, setFailure] = useState<CheckoutFailure | null>(null)
+  // Same expression as App.tsx. While it is off every screen is open, so this page
+  // must not say that paying unlocks anything.
+  const paywallEnforced = import.meta.env.VITE_ENFORCE_PAYWALL === 'true'
 
   const handleUpgrade = async (planId: CheckoutPlanId) => {
     setLoading(planId)
@@ -75,8 +78,13 @@ export function Upgrade({ onNavigate, currentPlan = 'free', blockedFeature }: Up
       )}
 
       <h2 style={{ fontSize: '1.5rem', fontWeight: 700, margin: `0 0 ${spacing.xs}`, color: colors.text }}>
-        Upgrade to unlock full access
+        {paywallEnforced ? 'Upgrade to unlock full access' : 'Plans'}
       </h2>
+      {!paywallEnforced && (
+        <p style={{ color: colors.textMuted, margin: `0 0 ${spacing.xs}`, fontSize: '0.875rem' }}>
+          Every screen is open on every plan for now.
+        </p>
+      )}
       <p style={{ color: colors.textMuted, margin: `0 0 ${spacing.xl}`, fontSize: '0.95rem' }}>
         Current plan: <strong style={{ textTransform: 'capitalize' }}>{currentPlan}</strong>
       </p>

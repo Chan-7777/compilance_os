@@ -165,6 +165,7 @@ export function Sidebar({
     { id: 'igst-tracker',    label: 'IGST Refunds',       Icon: IGSTIcon },
     { id: 'brc-firc',        label: 'BRC / FIRC',         Icon: BRCIcon },
     { id: 'license-tracker', label: 'AA & EPCG',          Icon: LicenseIcon },
+    { id: 'upgrade',         label: 'Upgrade',            Icon: RoDTEPIcon },
   ]
 
   return (
