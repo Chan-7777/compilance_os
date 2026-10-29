@@ -861,6 +861,9 @@ function App() {
   const saveSettings = useCallback(
     (product: string, countries: CountryCode[]) => {
       if (!SUPABASE_ENABLED) return
+      // A read that failed or is still in flight leaves the in-code defaults in place;
+      // saving from them would overwrite the user's saved row (CR-01).
+      if (settingsStatus !== 'ready') return
       latestSelectionRef.current = { product, countries }
       const seq = ++settingsSaveSeqRef.current
       setSettingsSaveState('saving')
@@ -874,7 +877,7 @@ function App() {
         if (seq === settingsSaveSeqRef.current) setSettingsSaveState(saved ? 'saved' : 'failed')
       })()
     },
-    [persistSettings]
+    [persistSettings, settingsStatus]
   )
 
   const retrySettingsSave = useCallback(() => {
@@ -884,21 +887,23 @@ function App() {
 
   const handleSelectProduct = useCallback(
     (productId: string) => {
+      if (settingsStatus !== 'ready') return
       setSelectedProduct(productId)
       saveSettings(productId, selectedCountries)
     },
-    [selectedCountries, saveSettings]
+    [selectedCountries, saveSettings, settingsStatus]
   )
 
   const handleToggleCountry = useCallback(
     (country: CountryCode) => {
+      if (settingsStatus !== 'ready') return
       const updated = selectedCountries.includes(country)
         ? selectedCountries.filter(c => c !== country)
         : [...selectedCountries, country]
       setSelectedCountries(updated)
       saveSettings(selectedProduct, updated)
     },
-    [selectedProduct, selectedCountries, saveSettings]
+    [selectedProduct, selectedCountries, saveSettings, settingsStatus]
   )
 
   // -------------------------------------------------------------------------
