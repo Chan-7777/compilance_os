@@ -2751,7 +2751,7 @@ NOT DONE / LATER: Risk Score, Alerts, Checklist and Trade Deals still take the d
   hidden under a BLOCKED gate (todo gate-cbam-emissions-hidden-when-blocked.md); a product or market change made
   in Settings while the first read is still in flight can be replaced by that read's answer (unchanged).
 
-## Release A-14 (29 Oct 2026): Settings product and markets locked until the saved choice loads, no save over the saved row after a failed or slow read - COMMITTED, awaiting owner deploy
+## Release A-14 (29 Oct 2026): Settings product and markets locked until the saved choice loads, no save over the saved row after a failed or slow read - LIVE (29 Oct 2026) as index-Bms9IYGR.js
 Phase 1 gap closure plan 01-22 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-04, the last
 01-VERIFICATION gap (the 01-19 must-have) and review finding CR-01. Release plan: 01-23.
 FRONTEND ONLY: no edge function, no migration, no new secret or env var, nothing written to the database by
@@ -2793,10 +2793,46 @@ NOT DONE / LATER:
     read, with no message (todo .planning/todos/pending/settings-read-failure-other-views.md). None of them
     writes user_settings. Checklist ticks are saved to checklist_progress under selectedCountries[0], which
     after a failed read is the default market. Same todo. Owner-accepted limitation.
-  - The failure path is unit-tested only (src/App.settings-load.test.tsx, src/App.settings-guard.test.tsx)
-    unless the live check records that it was induced live.
+  - The failure path is unit-tested (src/App.settings-load.test.tsx, src/App.settings-guard.test.tsx) and was
+    also induced live with a fetch-rejecting init script (check c in LIVE below).
   - The Release A-13 item "a product or market change made in Settings while the first read is still in flight
     can be replaced by that read's answer" is now closed: the options are locked until the read lands.
+LIVE (29 Oct 2026, owner replied "deployed"):
+  FRONTEND ONLY: deployed to Vercel production from the clean `git archive HEAD` export in %TEMP%\cos-a14 (export
+  HEAD 64a1bcd; src/ identical to 7648566, the gated HEAD). Deployment
+  https://compilance-jl3x4hyy5-chandans-projects-8e0b4ca0.vercel.app (inspect
+  https://vercel.com/chandans-projects-8e0b4ca0/compilance-os/BCYk3z6jAimFMUKbmbLsUGqmmSMa), aliased to
+  https://www.complianceos.co.in. No edge function deployed; no migration; no secret or env var changed.
+  Live bundle (HR-6): www.complianceos.co.in and complianceos.co.in both reference assets/index-Bms9IYGR.js.
+  `cmp` against the repo reference build: index-Bms9IYGR.js identical and Settings-DHznZ-Io.js identical, on www
+  and on apex (4 of 4 compares identical). (The export's own local build differs, as it has no .env.local; the
+  reference is the repo build, as in A-13.)
+  `node scripts/live-state.mjs` run after the deploy (read-only): frontend built 29 Oct 2026, 11:07 pm,
+  deployment compilance-jl3x4hyy5, source files changed since 0; functions 0 unknown / 6 stale (the owner's six
+  edited, undeployed functions, expected). LIVE_STATE.md is the generated output of that run, not hand-edited.
+  Signed-in checks (owner's own browser session, Meridian account; the DevTools session had expired and the owner
+  signed in by hand; no login file read, no sign-in performed by the executor or orchestrator):
+  a. FIX-04 success path PASS (read only). Dashboard "Steel & Iron Products - 3 markets", no "Couldn't load your
+     product and markets." alert. Settings: no load alert, no lock line, 0 elements matching
+     [data-testid^="product-"] or [data-testid^="country-"] with aria-disabled="true".
+  b. Edits still save, net zero, PASS. Before: markets EU, US, UK checked (UAE, Japan, Australia unchecked),
+     product steel (aria-pressed true), Dashboard 3 markets. UAE turned on, "Saved"; UAE turned off, "Saved"; no
+     save-error banner. Network: two POST /rest/v1/user_settings?on_conflict=company_id, both 200. After a
+     cache-bypassing reload: Dashboard 3 markets, checked markets EU, US, UK, product steel: equal to before.
+     The product was never changed.
+  c. FIX-04 failure path, induced LIVE, PASS. The chrome-devtools tooling has no URL-block primitive, so the
+     failure was induced with a navigate_page init script that wraps window.fetch: a GET to
+     */rest/v1/user_settings* is rejected while window.__blockUS is true, and any non-GET to user_settings is
+     rejected and logged to window.__usWrites (so no production write was possible even if the guard failed).
+     This is "induced live by a fetch-rejecting init script (equivalent to blocking */rest/v1/user_settings*)".
+     With the block on, after a reload and opening Settings: the alert "Couldn't load your product and markets."
+     with Retry showed; the lock line "You can change your product and markets once your saved choice has
+     loaded." showed; 15 of 15 product and market options were on screen, all aria-disabled="true". Clicking
+     Japan left aria-checked "false"; __usWrites was [] (no user_settings write attempted); no "Saving" and no
+     "Couldn't save" banner. Then __blockUS = false and Retry: alert gone, lock line gone, 0 locked, markets EU,
+     US, UK and product steel (the account's own selection); __usWrites still []. The page was reloaded without
+     the script.
+  Production data is unchanged: markets EU, US, UK; product steel.
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
