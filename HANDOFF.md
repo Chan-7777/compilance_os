@@ -2295,7 +2295,7 @@ OPEN ITEMS (state at release; see LIVE below for what the production check found
      https://www.mofa.go.jp/region/asia-paci/india/epa201102/index.html and tell the executor if it differs.
      STILL OPEN after release.
   2. The production fta_agreements rows override fta.ts at runtime. Checked 29 Oct (below): only the
-     Japan name still says "+ RCEP"; rename PENDING (see LIVE).
+     Japan name still said "+ RCEP"; renamed by the owner 29 Oct (see LIVE).
      src/data/regulatory-db.ts still mentions RCEP for Japan (lines 344, 349, 390): outside this plan,
      logged for a later pass.
   3. The deal pack still prints the EU FTA name with a gray "No FTA" pill (existing, golden-pinned).
@@ -2318,13 +2318,12 @@ LIVE (29 Oct 2026, owner approved: "deploy, fix Japan row"):
   (no date); Japan "India-Japan CEPA + RCEP" Active 2011-08-01 pref=true; UAE Active 2022-05-01
   pref=true; UK Active 2026-07-15 pref=false; US No FTA (no date). Every status and date matches the
   primary-source check above. The only mismatch is the Japan NAME still saying "+ RCEP".
-  PENDING (owner): rename the Japan row. The owner approved it, but the assistant's Supabase connection
-  is read-only (UPDATE refused: "cannot execute UPDATE in a read-only transaction"), so run it in the
-  Supabase SQL editor:
+  DONE (29 Oct 2026): the owner renamed the Japan row in the Supabase SQL editor (the assistant's
+  Supabase connection is read-only):
     update public.fta_agreements set name = 'India-Japan CEPA'
     where country_code = 'Japan' and name = 'India-Japan CEPA + RCEP';
-  Tracked in .planning/todos/pending/japan-fta-row-rename.md. Until then the deal pack and Gate can
-  still print the old name for Japan (the row overrides fta.ts at runtime).
+  Re-read after: Japan "India-Japan CEPA" Active 2011-08-01. The effective date is still unconfirmed
+  from a primary page (tracked in .planning/todos/pending/japan-fta-row-rename.md).
   PENDING (owner): confirm Japan's effective date 2011-08-01 in a browser (open item 1 above).
   Signed-in check (owner signed in, isolated browser context; the assistant drove the pages):
   PASS Destination risk: the Shipments list shows "DESTINATION RISK" on every row (UK 51, EU 71, US 41).
