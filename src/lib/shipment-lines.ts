@@ -227,6 +227,29 @@ export function worstGateStatus(statuses: GateStatus[]): GateStatus {
 }
 
 /**
+ * The headline CBAM figure for a shipment with several HS codes. One CBAM line keeps
+ * its own figure. Two or more give the sectors joined in results order and, only when
+ * every CBAM line has a figure, the summed tonnes and the summed per-line levies (so
+ * the parts in the per-line reasons add up to the headline). A line without a figure
+ * leaves the total empty: a partial sum would understate it.
+ */
+function mergeCbamScope(results: GateCheckResult[]): GateCheckResult['cbam_scope'] {
+  const cbam = results.flatMap(r => (r.cbam_scope?.applies ? [r.cbam_scope] : []))
+  if (cbam.length === 0) return results[0].cbam_scope
+  if (cbam.length === 1) return cbam[0]
+  const sectors = [...new Set(cbam.flatMap(c => (c.sector ? [c.sector] : [])))]
+  const complete = cbam.every(c => c.co2e_tonnes !== undefined)
+  const tonnes = complete ? cbam.reduce((t, c) => t + (c.co2e_tonnes ?? 0), 0) : undefined
+  return {
+    applies: true,
+    sector: sectors.length > 0 ? sectors.join(', ') : null,
+    co2e_tonnes: tonnes,
+    estimated_levy_eur: complete ? cbam.reduce((t, c) => t + (c.estimated_levy_eur ?? 0), 0) : undefined,
+    emissions_formatted: tonnes === undefined ? undefined : `${tonnes.toFixed(2)} tCO\u2082e`,
+  }
+}
+
+/**
  * Combine one gate result per HS code. results[0] must be the primary HS: its
  * trade-terms fields (FTA, CoO, rules of origin) stand for the shipment.
  */
@@ -238,7 +261,7 @@ export function mergeGateResults(results: GateCheckResult[]): GateCheckResult {
   )]
   const codes = results.map(r => r.hs_validation.hs_code)
   const allValid = results.every(r => r.hs_validation.valid)
-  const cbam = results.find(r => r.cbam_scope?.applies)?.cbam_scope ?? primary.cbam_scope
+  const cbam = mergeCbamScope(results)
   return {
     ...primary,
     gate_status,

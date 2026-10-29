@@ -7,7 +7,7 @@ import { sendWhatsAppOutreach, estimateEmissions } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
 import { getCBAMSector, type CBAMSector } from '@/data/cbam-hs-codes'
 import { generateCBAMDeclaration, quarterOf, CBAM_DEFAULT_INTENSITY, type CBAMConsignment } from '@/lib/cbam-report'
-import { loadShipmentFacts, hsLineWeights, invoiceHsCodes } from '@/lib/shipment-facts'
+import { loadShipmentFacts, hsLineWeights, invoiceHsCodes, sameHsCode } from '@/lib/shipment-facts'
 import type { CompanyProfile } from '@/types'
 
 interface ScopedShipment {
@@ -29,6 +29,7 @@ interface ScopedShipment {
 type ShipmentWeight =
   | { state: 'ok'; parts: Array<{ hsCode: string; kg: number }> }
   | { state: 'missing' }
+  | { state: 'no-line' }
   | { state: 'unreadable' }
 
 export function CBAMReadiness({ product, companyProfile, companyId, children }: { product: string; companyProfile?: CompanyProfile; companyId?: string | null; children?: React.ReactNode }) {
@@ -88,6 +89,8 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
         const codes = lineCodes.length > 0 ? lineCodes : [r.hs_code]
         const cbamParts = hsLineWeights(facts, codes).filter(p => getCBAMSector(p.hsCode) !== null)
         const parts = cbamParts.flatMap(p => (p.kg === null ? [] : [{ hsCode: p.hsCode, kg: p.kg }]))
+        // An invoice that was read but has no line for any CBAM code is not "weight missing".
+        if (facts && cbamParts.every(p => p.lines.length === 0)) return [r.id, { state: 'no-line' }]
         const complete = cbamParts.length > 0 && parts.length === cbamParts.length
         return [r.id, complete ? { state: 'ok', parts } : { state: 'missing' }]
       } catch (err) {
@@ -109,16 +112,35 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
   const withoutWeight = inQuarter.filter(s => weights[s.id]?.state !== 'ok')
 
   /** What the HS row says about the invoice weights of its consignments. */
-  function weightCell(ships: ScopedShipment[]): string {
+  function weightCell(ships: ScopedShipment[], rowHs: string): string {
     const states = ships.map(s => weights[s.id])
     if (states.some(w => !w)) return 'Checking invoices…'
     if (states.some(w => w.state === 'unreadable')) return 'Invoice could not be read. Reload to try again.'
+    const several = ships.length > 1
+    const noLine = states.filter(w => w.state === 'no-line').length
+    if (noLine > 0) {
+      return `The issued invoice has no line with HS ${rowHs}${several ? ` (${noLine} of ${ships.length})` : ''}`
+    }
     const missing = states.filter(w => w.state === 'missing').length
     if (missing > 0) {
-      return `Weight needed: enter net weights on the shipment's invoice${ships.length > 1 ? ` (${missing} of ${ships.length})` : ''}`
+      return `Weight needed: enter net weights on the shipment's invoice${several ? ` (${missing} of ${ships.length})` : ''}`
     }
-    const kg = states.reduce((sum, w) => sum + (w.state === 'ok' ? w.parts.reduce((t, p) => t + p.kg, 0) : 0), 0)
-    return `${kg.toLocaleString('en-IN')} kg net`
+    // Sum the parts per HS code (by digits), in first-seen order.
+    const perCode: Array<{ hsCode: string; kg: number }> = []
+    for (const w of states) {
+      if (w.state !== 'ok') continue
+      for (const part of w.parts) {
+        const d = part.hsCode.replace(/\D/g, '')
+        const found = perCode.find(c => c.hsCode.replace(/\D/g, '') === d)
+        if (found) found.kg += part.kg
+        else perCode.push({ hsCode: part.hsCode, kg: part.kg })
+      }
+    }
+    if (perCode.every(c => sameHsCode(c.hsCode, rowHs))) {
+      const kg = perCode.reduce((sum, c) => sum + c.kg, 0)
+      return `${kg.toLocaleString('en-IN')} kg net`
+    }
+    return perCode.map(c => `${c.kg.toLocaleString('en-IN')} kg net (HS ${c.hsCode})`).join(', ')
   }
 
   async function handleDeclaration() {
@@ -260,7 +282,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
                           <td style={{ padding: '6px 8px' }}><Badge variant="warning">{ships[0].sector}</Badge></td>
                           <td style={{ padding: '6px 8px' }}>{ships.length}</td>
                           <td style={{ padding: '6px 8px', color: colors.textMuted, overflowWrap: 'anywhere' }}>{ships[0].date}{ships[0].shipping_bill_no ? ` · SB ${ships[0].shipping_bill_no}` : ''}</td>
-                          <td style={{ padding: '6px 8px', color: colors.textMuted, overflowWrap: 'anywhere' }}>{weightCell(ships)}</td>
+                          <td style={{ padding: '6px 8px', color: colors.textMuted, overflowWrap: 'anywhere' }}>{weightCell(ships, hs)}</td>
                         </tr>
                       )
                     })}
