@@ -7,10 +7,10 @@ import type { Shipment, CountryCode, GateCheckResult } from '@/types'
 // module stays real.
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
-  return { ...actual, runGateCheck: vi.fn(), checkHSMismatch: vi.fn(), calculateLandedCost: vi.fn() }
+  return { ...actual, runGateCheck: vi.fn(), checkHSMismatch: vi.fn(), calculateLandedCost: vi.fn(), generateCustomsPayload: vi.fn() }
 })
 
-import { runGateCheck, checkHSMismatch, calculateLandedCost } from '@/lib/api'
+import { runGateCheck, checkHSMismatch, calculateLandedCost, generateCustomsPayload } from '@/lib/api'
 
 // The shipment's issued invoice is read through the shared loader; tests supply it.
 vi.mock('@/lib/shipment-facts', async () => {
@@ -432,6 +432,71 @@ describe('Shipments', () => {
       expect(checkButton()).toBeDisabled()
       fireEvent.click(checkButton())
       expect(checkHSMismatch).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('ICEGATE draft is built from the shipment and labelled a sample (FIX-15)', () => {
+    const cf: Shipment = { id: 'cf1', name: 'Customs Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', hsCode: '7304', shipmentValue: 1000, valueCurrency: 'EUR' }
+    const draft = {
+      status: 'payload_ready' as const, reference_number: null, live_submission: false, icegate_job_number: null, draft_job_number: 1234567,
+      icegate_response: null, payload: { master: { portOfDischarge: null } }, sample: true,
+      missing: ['Container number', 'DSC signature'], schema_version: 'CACHE01 v1.1 (Jan 2026)', note: 'Draft only.', timestamp: '2026-10-29T00:00:00Z',
+    }
+    const open = (s: Shipment = cf) => {
+      render(<Shipments {...defaultProps} shipments={[s]} />)
+      fireEvent.click(screen.getByText(s.name))
+    }
+    const generateButton = () => screen.getByRole('button', { name: /generate filing payload|generating payload/i })
+
+    beforeEach(() => {
+      vi.mocked(generateCustomsPayload).mockReset()
+      vi.mocked(loadShipmentFacts).mockReset()
+      vi.mocked(loadShipmentFacts).mockResolvedValue(null)
+    })
+
+    it('sends the shipment together with the facts from its issued invoice', async () => {
+      const facts = factsOf('EUR')
+      vi.mocked(loadShipmentFacts).mockResolvedValue(facts)
+      vi.mocked(generateCustomsPayload).mockResolvedValue(draft)
+      open()
+      fireEvent.click(generateButton())
+      await waitFor(() => expect(generateCustomsPayload).toHaveBeenCalledTimes(1))
+      expect(vi.mocked(generateCustomsPayload).mock.calls[0][0]).toMatchObject({ id: 'cf1' })
+      expect(vi.mocked(generateCustomsPayload).mock.calls[0][1]).toEqual(facts)
+    })
+
+    it('a sample draft says "Sample - not for filing" and lists what is missing', async () => {
+      vi.mocked(generateCustomsPayload).mockResolvedValue(draft)
+      open()
+      fireEvent.click(generateButton())
+      expect(await screen.findByText('Sample - not for filing')).toBeInTheDocument()
+      expect(screen.getByText(/Missing:/)).toHaveTextContent('Container number')
+      expect(screen.getByText(/Missing:/)).toHaveTextContent('DSC signature')
+    })
+
+    it('a response without the sample flag is still shown as a sample', async () => {
+      const { sample: _s, missing: _m, ...old } = draft
+      vi.mocked(generateCustomsPayload).mockResolvedValue(old as unknown as typeof draft)
+      open()
+      fireEvent.click(generateButton())
+      expect(await screen.findByText('Sample - not for filing')).toBeInTheDocument()
+    })
+
+    it('a failure shows a fixed alert with Retry; the detail stays out of the screen', async () => {
+      vi.mocked(generateCustomsPayload).mockRejectedValueOnce(new Error('ICEGATE token error: 401 SECRET_NAME'))
+      vi.mocked(generateCustomsPayload).mockResolvedValueOnce(draft)
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      open()
+      fireEvent.click(generateButton())
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('The customs draft could not be prepared right now.')
+      expect(alert).not.toHaveTextContent('SECRET_NAME')
+      expect(spy).toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: /retry/i }))
+      await waitFor(() => expect(generateCustomsPayload).toHaveBeenCalledTimes(2))
+      expect(await screen.findByText('Sample - not for filing')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      spy.mockRestore()
     })
   })
 
