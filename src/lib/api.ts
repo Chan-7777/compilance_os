@@ -17,11 +17,11 @@ import {
 } from './shipment-lines'
 import { fetchLinkedInvoices } from './invoices'
 import { planShippingBillImport, type ImportAction, type ImportShipment, type ShippingBillRow } from './sb-import'
-import { dutySaving, type TariffRow } from './fta-savings'
+import { dutySaving, tariffToolFor, type TariffRow } from './fta-savings'
 import { schemeNoteFor } from './gsp'
 import { loadShipmentFacts, shipmentWeightKg, type ShipmentFacts } from './shipment-facts'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
-import type { CountryCode, GateCheckResult, GateStatus, Shipment, CompanyProfile, CompanySize } from '@/types'
+import type { CountryCode, FTAEligibilityResult, FTAStatus, GateCheckResult, GateStatus, Shipment, CompanyProfile, CompanySize } from '@/types'
 
 // ─── Local Helpers ────────────────────────────────────────────
 
@@ -909,6 +909,57 @@ async function invoiceWeightFor(shipmentId: string): Promise<InvoiceWeight> {
   }
 }
 
+/**
+ * What the Gate says about the FTA with this destination (FIX-18). Only an agreement
+ * in force (status 'Active') is named. Where none is, no agreement name and no rate is
+ * shown, whatever tariff row is loaded. Where one is in force but its rates are not
+ * loaded (UK CETA today) it says so and names no rate. A rate from a loaded row is
+ * labelled indicative: the preferential column is derived, not a published schedule.
+ */
+const NO_FTA_IN_FORCE = 'No FTA in force'
+
+function ftaEligibilityFor(
+  fta: FTAStatus | undefined,
+  country: string,
+  saving: ReturnType<typeof dutySaving>
+): Pick<FTAEligibilityResult, 'eligible' | 'in_force' | 'agreement' | 'mfn_rate' | 'preferential_rate' | 'potential_savings' | 'saving_note'> {
+  const inForce = fta?.status === 'Active'
+  if (!fta || !inForce) {
+    return {
+      eligible: false,
+      in_force: false,
+      agreement: NO_FTA_IN_FORCE,
+      mfn_rate: null,
+      preferential_rate: null,
+      potential_savings: null,
+      saving_note: "No FTA in force with this destination; the importing country's standard (MFN) duty applies.",
+    }
+  }
+  if (!fta.preferentialTariff) {
+    const tool = tariffToolFor(country)
+    return {
+      eligible: false,
+      in_force: true,
+      agreement: fta.name,
+      mfn_rate: null,
+      preferential_rate: null,
+      potential_savings: null,
+      saving_note: `In force; the preferential rate depends on the HS line. Check the partner's official tariff tool: ${tool.name}: ${tool.url}`,
+    }
+  }
+  return {
+    eligible: true,
+    in_force: true,
+    agreement: fta.name,
+    mfn_rate: saving.mfn_rate,
+    preferential_rate: saving.preferential_rate,
+    potential_savings: saving.savings == null ? null : Math.round(saving.savings),
+    saving_note: saving.rates_loaded
+      ? '(indicative: the preferential rate is not yet from a published schedule)'
+      : saving.check_note,
+  }
+}
+
 async function gateCheckForHs(
   shipment: Shipment,
   checkedItems: Record<string, boolean>,
@@ -988,6 +1039,7 @@ async function gateCheckForHs(
   }
 
   const saving = dutySaving(shipment.country, shipmentValue, tariffRow)
+  const ftaLine = ftaEligibilityFor(fta, shipment.country, saving)
 
   // ── Gate decision ─────────────────────────────────────────
   const blockingReasons: string[] = []
@@ -1054,18 +1106,13 @@ async function gateCheckForHs(
       suggestions: [],
     },
     fta_eligibility: {
-      eligible: fta?.preferentialTariff ?? false,
-      agreement: fta?.name || 'No active FTA',
-      mfn_rate: saving.mfn_rate,
-      preferential_rate: saving.preferential_rate,
-      potential_savings: saving.savings == null ? null : Math.round(saving.savings),
-      saving_note: saving.check_note,
+      ...ftaLine,
       scheme_note: schemeNoteFor(shipment.country, shipment.hsCode, shipment.date),
       india_import_duty: indiaImportDuty,
     },
     coo_requirement: {
       required: fta?.preferentialTariff ?? false,
-      agreement_name: fta?.name || '',
+      agreement_name: ftaLine.in_force ? fta?.name || '' : '',
       issuing_authority: 'Federation of Indian Export Organisations (FIEO)',
       document_type: fta?.preferentialTariff
         ? 'Certificate of Origin (Preferential)'

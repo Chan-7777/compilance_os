@@ -691,11 +691,21 @@ export function Shipments({
                 </span>
                 <div style={{ flex: 1 }}>
                   <strong>FTA Eligibility</strong>
-                  <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>
-                    {gate.fta_eligibility?.agreement || 'No FTA'} — {gate.fta_eligibility?.preferential_rate == null
-                      ? gate.fta_eligibility?.saving_note
-                      : `MFN: ${gate.fta_eligibility.mfn_rate}% → Pref: ${gate.fta_eligibility.preferential_rate}%`}
-                  </div>
+                  {gate.fta_eligibility?.in_force ? (
+                    <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>
+                      {gate.fta_eligibility.agreement}
+                      {gate.fta_eligibility.mfn_rate != null && gate.fta_eligibility.preferential_rate != null
+                        ? ` — MFN: ${gate.fta_eligibility.mfn_rate}% → Pref: ${gate.fta_eligibility.preferential_rate}%`
+                        : ''}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>No FTA in force</div>
+                  )}
+                  {gate.fta_eligibility?.saving_note && (
+                    <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: 2 }}>
+                      {gate.fta_eligibility.saving_note}
+                    </div>
+                  )}
                   {gate.fta_eligibility?.scheme_note && (
                     <div style={{ fontSize: '0.75rem', color: colors.surfaces.amberText, marginTop: 2 }}>
                       {gate.fta_eligibility.scheme_note}

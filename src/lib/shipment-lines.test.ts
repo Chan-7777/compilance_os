@@ -254,7 +254,7 @@ describe('mergeGateResults', () => {
   const result = (hs: string, gate_status: GateCheckResult['gate_status'], reasons: string[], cbam = false): GateCheckResult => ({
     shipment_id: 's1', gate_status, blocking_reasons: reasons,
     hs_validation: { valid: true, hs_code: hs, description: `HS code ${hs} provided by exporter`, suggestions: [] },
-    fta_eligibility: { eligible: false, agreement: `FTA for ${hs}`, mfn_rate: 5, preferential_rate: 5, potential_savings: 0 },
+    fta_eligibility: { eligible: false, in_force: false, agreement: `FTA for ${hs}`, mfn_rate: 5, preferential_rate: 5, potential_savings: 0 },
     coo_requirement: { required: false, agreement_name: '', issuing_authority: 'FIEO', document_type: 'x' },
     rules_of_origin: { applicable: false, rule_text: 'x' },
     checklist_progress: { completion_percentage: 100, completed_items: 10, total_items: 10, critical_pending: 0 },

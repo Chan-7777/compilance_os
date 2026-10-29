@@ -67,7 +67,20 @@ export type ProductCode = 'food' | 'textiles' | 'chemicals' | 'electronics' | 's
 // FTA Types
 // ----------------------------------------------------------------------------
 
+export interface FTASource {
+  title: string
+  url: string
+  /** YYYY-MM-DD the page was read. */
+  retrieved: string
+  quote: string
+}
+
 export interface FTAStatus {
+  /**
+   * Where the status was read: an official government or EU page, the date it was
+   * read and the line that was read. Never a news, consultancy or blog source.
+   */
+  source?: FTASource
   name: string
   status: 'Active' | 'Under Negotiation' | 'No FTA'
   effectiveDate?: string
@@ -275,8 +288,12 @@ export interface HSValidationResult {
 
 export interface FTAEligibilityResult {
   eligible: boolean
+  /** An agreement is in force with this destination (FTA status 'Active'). */
+  in_force: boolean
+  /** The agreement name, or 'No FTA in force' where none is. */
   agreement: string
-  mfn_rate: number
+  /** null: no FTA in force, or no rate to show for this destination. */
+  mfn_rate: number | null
   /** null: no preferential rate loaded for this HS line (no saving shown). */
   preferential_rate: number | null
   potential_savings: number | null
