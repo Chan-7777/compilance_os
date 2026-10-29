@@ -137,7 +137,7 @@ export function generateCBAMDeclaration(
   ${estimatedCount > 0 ? `<div class="flag"><strong>${estimatedCount} of ${consignments.length} consignments use estimated values</strong> (<sup>e</sup> weight estimated from FOB value, <sup>d</sup> default emission intensity). The EU applies its own default values with a mark-up when actual installation data is not provided. Replace estimates with actual production data from your plant before your importer files.</div>` : ''}
 
   <div class="section">
-    <div class="section-title">Declarant (Supplier / Operator of Installation)</div>
+    <div class="section-title">Operator of Installation</div>
     <div class="grid-2">
       <div><div class="data-label">Legal name</div><div class="data-value">${esc(exporter.name || '—')}</div></div>
       <div><div class="data-label">IEC / GSTIN</div><div class="data-value">${esc(exporter.iec ?? '—')} / ${esc(exporter.gstin ?? '—')}</div></div>

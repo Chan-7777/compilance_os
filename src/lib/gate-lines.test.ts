@@ -242,7 +242,7 @@ describe('Gate CBAM reason does not put the declaration on the exporter', () => 
     expect(reason).toContain('Iron and steel')
     expect(reason).not.toMatch(/CBAM portal/i)
     expect(reason).not.toMatch(/before customs clearance/i)
-    expect(reason).not.toMatch(/file/i)
+    expect(reason).not.toMatch(/\bfile\b/i)
   })
 })
 

@@ -1066,7 +1066,9 @@ async function gateCheckForHs(
   if (criticalPending > 2) blockingReasons.push(`${criticalPending} critical compliance items are incomplete`)
   if (completionPct < 40) blockingReasons.push(`Checklist only ${completionPct}% complete — below 40% minimum`)
 
-  // CBAM check: EU shipments for covered goods require CBAM declaration
+  // CBAM check: EU shipments of covered goods are in CBAM scope. The declaration
+  // is the EU importer's (or its authorised declarant's), so nothing here tells
+  // the exporter to file one (FIX-22).
   const cbamSector = shipment.hsCode ? getCBAMSector(shipment.hsCode) : null
   if (shipment.hsCode && isCBAMScope(shipment.hsCode, shipment.country)) {
     const emissionsText = cbamEmissions
@@ -1077,7 +1079,7 @@ async function gateCheckForHs(
       ? " Embedded emissions not estimated: enter net weights on the shipment's issued invoice, or use the CBAM estimator on Risk Score."
       : ' Embedded emissions could not be estimated right now.'
     conditionalReasons.push(
-      `CBAM scope: HS ${shipment.hsCode} (${cbamSector}) requires EU Carbon Border Adjustment report — file via EU CBAM portal before customs clearance.${emissionsText}`
+      `CBAM scope: HS ${shipment.hsCode} (${cbamSector}).${emissionsText}`
     )
   }
 

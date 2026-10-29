@@ -839,7 +839,7 @@ export function Shipments({
                       </div>
                     )}
                     <div style={{ fontSize: '0.8rem', color: colors.surfaces.infoText, marginTop: 2 }}>
-                      Submit embedded emissions declaration via EU CBAM portal before customs clearance. Non-compliance: penalty up to 3× carbon price per tCO₂e.
+                      Non-compliance: penalty up to 3× carbon price per tCO₂e.
                     </div>
                   </div>
                 </div>
