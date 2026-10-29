@@ -285,10 +285,17 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
   }, [load, enabled, companyId])
 
   // A save still waiting on the debounce must not be lost when the page goes away.
+  // pagehide and visibilitychange are the reliable unload signals and, unlike
+  // beforeunload, do not stop the back/forward cache.
   useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flushOnHide()
+    }
     window.addEventListener('pagehide', flushOnHide)
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       window.removeEventListener('pagehide', flushOnHide)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
     }
   }, [flushOnHide])
 
