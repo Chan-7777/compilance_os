@@ -213,6 +213,23 @@ describe('Dashboard', () => {
       expect(screen.getByText(/steel/i)).toBeInTheDocument()
       expect(screen.getAllByText(/2 markets/i).length).toBeGreaterThan(0)
     })
+
+    it('settings read failed: an alert with Retry, and the defaults still are not shown as the users own', () => {
+      const onRetrySettingsLoad = vi.fn()
+      render(<Dashboard {...defaultProps} settingsLoaded={false} settingsLoadFailed onRetrySettingsLoad={onRetrySettingsLoad} alerts={[]} />)
+      const banner = screen.getByRole('alert')
+      expect(banner).toHaveTextContent("Couldn't load your product and markets.")
+      expect(screen.queryByText(/steel/i)).toBeNull()
+      expect(screen.queryByText(/2 markets/i)).toBeNull()
+      expect(screen.getAllByText('–').length).toBeGreaterThan(0)
+      fireEvent.click(within(banner).getByRole('button', { name: /retry/i }))
+      expect(onRetrySettingsLoad).toHaveBeenCalledTimes(1)
+    })
+
+    it('settings read not failed: no such alert', () => {
+      render(<Dashboard {...defaultProps} settingsLoaded settingsLoadFailed={false} />)
+      expect(screen.queryByText(/couldn't load your product and markets/i)).toBeNull()
+    })
   })
 
   describe('Risk and alerts load states (FIX-04)', () => {
