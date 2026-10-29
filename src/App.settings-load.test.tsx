@@ -255,3 +255,74 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
     expect(within(section).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 })
+
+// CR-01 (01-VERIFICATION gap): until the saved choice has loaded, selectedProduct and
+// selectedCountries are the in-code defaults. A click in Settings used to upsert those
+// defaults plus the one edit over the user's saved row.
+const openSettings = async () => {
+  const nav = await screen.findByRole('navigation')
+  fireEvent.click(within(nav).getByRole('button', { name: /settings/i }))
+  // Settings is lazy-loaded; allow for a slow first import under a loaded machine.
+  await screen.findByLabelText(/company name/i, {}, { timeout: 8000 })
+}
+const settle = () => act(async () => { await new Promise(r => setTimeout(r, 50)) })
+
+describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', () => {
+  it('after a failed read, a market or product click writes nothing and changes nothing', async () => {
+    state.reads.push(permissionDenied)
+    render(<App />)
+    await screen.findByRole('alert')
+    await openSettings()
+
+    fireEvent.click(screen.getByTestId('country-Japan'))
+    fireEvent.click(screen.getByTestId('product-textiles'))
+    await settle()
+
+    // CR-01 evidence: before the guard this captured
+    // { company_id: 'co-1', selected_product: 'steel', selected_countries: ['EU', 'UAE', 'Japan'] }
+    expect(state.upserts).toEqual([])
+    expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.queryByText('Saving…')).toBeNull()
+    expect(screen.queryByText('Saved')).toBeNull()
+    expect(screen.queryByText("Couldn't save your product and markets.")).toBeNull()
+  })
+
+  it('while the first read is in flight, a click writes nothing and the answer of the read is what shows', async () => {
+    let release!: () => void
+    const held = () => new Promise<Outcome>(resolve => { release = () => resolve({
+      data: { company_id: 'co-1', selected_product: 'textiles', selected_countries: ['US'] }, error: null,
+    }) })
+    state.reads.push(held)
+    render(<App />)
+    await openSettings()
+    expect(state.readCount).toBe(1)
+
+    fireEvent.click(screen.getByTestId('country-Japan'))
+    fireEvent.click(screen.getByTestId('product-chemicals'))
+    await settle()
+    expect(state.upserts).toHaveLength(0)
+
+    await act(async () => { release(); await Promise.resolve() })
+    await waitFor(() => expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-pressed', 'true'))
+    expect(screen.getByTestId('country-US')).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-checked', 'false')
+    expect(state.upserts).toHaveLength(0)
+  })
+
+  it('after Retry succeeds the guard lifts: one edit gives exactly one upsert on the saved row', async () => {
+    state.reads.push(permissionDenied, savedTextiles)
+    render(<App />)
+    await screen.findByRole('alert')
+    await openSettings()
+
+    const section = screen.getByRole('heading', { name: 'Product Category' }).parentElement as HTMLElement
+    fireEvent.click(within(section).getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-pressed', 'true'))
+
+    fireEvent.click(screen.getByTestId('country-Japan'))
+    await waitFor(() => expect(state.upserts).toHaveLength(1))
+    expect(state.upserts[0]).toMatchObject({ company_id: 'co-1', selected_product: 'textiles', selected_countries: ['US', 'Japan'] })
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+  })
+})
