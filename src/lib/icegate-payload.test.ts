@@ -41,7 +41,7 @@ function eurFacts(): IcegateFacts {
 const completeDeclared = {
   exporterAddress: '1 Port Road', exporterCity: 'Mumbai', exporterState: 'Maharashtra', exporterPin: '400001', exporterStateCode: 'MH',
   exporterType: 'R', exporterClass: 'P', schemeCode: 'SC', natureOfCargo: 'GEN', igstPaymentStatus: 'NIL', countryOfManufacture: 'IN',
-  containerNumber: 'MSKU1234567', containerSize: '20', billOfLadingNumber: 'BL-77',
+  containerNumber: 'MSKU1234567', containerSize: '20', billOfLadingNumber: 'BL-77', buyerAddress: 'Hafenstrasse 1, Hamburg',
 }
 
 const master = (r: ReturnType<typeof buildIcegatePayload>) => (r.payload as any).master

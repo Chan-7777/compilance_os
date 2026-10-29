@@ -19,6 +19,7 @@ import { fetchLinkedInvoices } from './invoices'
 import { planShippingBillImport, type ImportAction, type ImportShipment, type ShippingBillRow } from './sb-import'
 import { dutySaving, type TariffRow } from './fta-savings'
 import { schemeNoteFor } from './gsp'
+import type { ShipmentFacts } from './shipment-facts'
 import type { CountryCode, GateCheckResult, GateStatus, Shipment, CompanyProfile, CompanySize } from '@/types'
 
 // ─── Local Helpers ────────────────────────────────────────────
@@ -1300,13 +1301,13 @@ export async function fetchAlerts(countries: string[], products: string[], offse
 }
 
 // ─── Customs Filing ─────────────────────────────────────────────
-export async function generateCustomsPayload(shipment: Partial<Shipment>) {
+export async function generateCustomsPayload(shipment: Partial<Shipment>, facts: ShipmentFacts | null = null) {
   const { data, error } = await supabase.functions.invoke('customs-filing', {
-    body: { shipment },
+    body: { shipment, facts },
   })
 
   if (error) {
-    throw new Error(error.message)
+    throw new Error(await functionErrorDetail(error))
   }
 
   return data as {
@@ -1318,6 +1319,10 @@ export async function generateCustomsPayload(shipment: Partial<Shipment>) {
     draft_job_number: number
     icegate_response: unknown
     payload: unknown
+    /** True for any draft with a missing fact or without a DSC signature: not for filing. */
+    sample: boolean
+    /** Plain-language names of the facts the app does not hold. */
+    missing: string[]
     schema_version: string
     note: string
     timestamp: string

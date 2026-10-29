@@ -82,6 +82,7 @@ export function Shipments({
   const [landedCostFailed, setLandedCostFailed] = useState<Record<string, boolean>>({})
   const [filingLoading, setFilingLoading] = useState<Record<string, boolean>>({})
   const [filingResults, setFilingResults] = useState<Record<string, any>>({})
+  const [filingFailed, setFilingFailed] = useState<Record<string, boolean>>({})
   const [tredsLoading, setTredsLoading] = useState<Record<string, boolean>>({})
   const [tredsResults, setTredsResults] = useState<Record<string, any>>({})
   const [hasDraft, setHasDraft] = useState(false)
@@ -540,15 +541,22 @@ export function Shipments({
     }
   }
 
+  // The draft is built on the server from the shipment and its issued invoice; the
+  // invoice facts are read here and sent with it. A failure shows a fixed message with
+  // Retry; the detail goes to the console only.
   const handleFileToCustoms = async (shipment: Shipment) => {
+    if (filingLoading[shipment.id]) return
     clearMessage()
+    setFilingFailed(prev => ({ ...prev, [shipment.id]: false }))
     setFilingLoading(prev => ({ ...prev, [shipment.id]: true }))
     try {
-      const result = await generateCustomsPayload(shipment)
+      const facts = await loadShipmentFacts(shipment.id)
+      setShipmentFacts(prev => ({ ...prev, [shipment.id]: facts }))
+      const result = await generateCustomsPayload(shipment, facts)
       setFilingResults(prev => ({ ...prev, [shipment.id]: result }))
     } catch (err: any) {
       console.error('Customs filing failed', err)
-      showError('Customs filing failed. Please try again.')
+      setFilingFailed(prev => ({ ...prev, [shipment.id]: true }))
     } finally {
       setFilingLoading(prev => ({ ...prev, [shipment.id]: false }))
     }
@@ -1607,8 +1615,20 @@ export function Shipments({
                         </Button>
                       </div>
 
+                      {filingFailed[shipment.id] && (
+                        <Banner kind="error" text="The customs draft could not be prepared right now." onRetry={() => { void handleFileToCustoms(shipment) }} />
+                      )}
+
                       {filingResults[shipment.id] && (
                         <div style={{ marginTop: spacing.md, backgroundColor: colors.sidebar, borderRadius: borderRadius.md, padding: spacing.md, overflow: 'hidden' }}>
+                          {filingResults[shipment.id].sample !== false && (
+                            <div style={{ marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.8rem' }}>
+                              <strong style={{ display: 'block', color: colors.status.pending }}>Sample - not for filing</strong>
+                              {Array.isArray(filingResults[shipment.id].missing) && filingResults[shipment.id].missing.length > 0 && (
+                                <span>Missing: {filingResults[shipment.id].missing.join(', ')}</span>
+                              )}
+                            </div>
+                          )}
                           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.8rem', fontFamily: 'monospace' }}>
                             <span>Status: <strong style={{ color: filingResults[shipment.id].status === 'submitted' ? colors.status.success : colors.status.pending }}>
                               {filingResults[shipment.id].status === 'submitted' ? 'SUBMITTED' : 'DRAFT — NOT SUBMITTED'}
