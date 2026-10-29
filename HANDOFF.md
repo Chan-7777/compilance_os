@@ -2108,12 +2108,12 @@ SIGNED IN CHECK (DevTools browser, Meridian session, hard reload, emulated 390x8
     localStorage key label_validation_a0b5e311-... was created, then removed and Reset All
     clicked; no label_validation_ keys remain. No database write.
 
-## Release A-8 (29 Oct 2026): landed cost and HS mismatch visible with Retry; ICEGATE draft from shipment facts, Sample label; TReDS hidden on drafts - COMMITTED, awaiting owner deploy
+## Release A-8 (29 Oct 2026): landed cost and HS mismatch visible with Retry; ICEGATE draft from shipment facts, Sample label; TReDS hidden on drafts - LIVE (29 Oct 2026) as index-TDcgTTIv.js
 Phase 1 plans 01-10 and 01-11 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-14,
 FIX-15, FIX-21 (TReDS part). One edge function changes (customs-filing); the rest is frontend. No
 migration. hs-mismatch-check was deliberately NOT changed (the frontend now sends it a real
 product description; the function itself, with its uncommitted edits, is not part of this release).
-CODE COMMITTED (not pushed, not deployed):
+CODE COMMITTED (not pushed; deployed from a clean export of HEAD b88801f, see LIVE below):
   01-10 landed cost:    30fd37d (tests, failing first), 990dd6f (implementation)
   01-10 HS mismatch:    6fb6df9 (tests, failing first), 3d916c5 (implementation, shared loader)
   01-11 builder:        fefe466 (tests + stub, 16 of 18 failing first), bc6eb3c (builder, customs-filing, api, UI)
@@ -2159,21 +2159,50 @@ KNOWN LIMITS (follow-ups, not blockers): the facts loader does not yet carry inv
   quantity, unit of measure, unit price or buyer address, so those always appear under Missing
   until the loader is extended. Exporter address, exporter type and class, scheme code, nature of
   cargo, IGST status, container and bill of lading numbers have no source in the app today.
-NOT VERIFIED: the live customs-filing response (nothing is deployed); the signed-in draft; landed
-  cost and HS mismatch against the live functions (the Anthropic account may still be out of
-  credit, R3, so HS mismatch may show its "unavailable" alert).
-OWNER STEPS (Task 3 of 01-11): review and approve. Do NOT deploy hs-mismatch-check or any of the six
-  edge functions with uncommitted edits (compliance-ai, contract-review, document-ocr,
-  document-review, hs-checklist, hs-mismatch-check). Make a clean `git archive HEAD` export plus
-  .env.local and .vercel, so working-tree edits cannot ship. From the export folder:
-  `npx supabase functions deploy customs-filing --project-ref gakmevnkyjldhzmfyyzq` (edge function
-  FIRST), then in the repo `node scripts/live-state.mjs --record function customs-filing`. Then
-  from the export folder `npx vercel --prod`; curl the live index-*.js and cmp it with the export's
-  dist/assets file (expect identical). Signed in (isolated context) on a Meridian EUR shipment:
-  Landed cost shows a result in EUR or an "unavailable" alert with Retry (never blank); HS mismatch
-  shows a result or an "unavailable" alert with Retry; File to Customs shows "Sample - not for
-  filing", a Missing list (container number and DSC signature at least), EUR with the invoice's
-  rate, the real buyer, and no TReDS request panel. Then `node scripts/live-state.mjs`.
+LIVE (29 Oct 2026, owner approved the deploys; both from a clean `git archive HEAD` export at b88801f,
+  so none of the working-tree edits shipped):
+  Edge function: customs-filing deployed at about 29 Oct 2026 (02:27 UTC per the record) together with
+  _shared/icegate-payload.ts. `node scripts/live-state.mjs --record function customs-filing` run
+  ("recorded function customs-filing as deployed"). Only customs-filing was uploaded. None of the six
+  edited edge functions (compliance-ai, contract-review, document-ocr, document-review, hs-checklist,
+  hs-mismatch-check) was deployed.
+  Frontend: `vercel --prod` from the same export, deployment dpl_Fxi1BNR2qy8BKGAEWvCSRiJzVGE6
+  (compilance-j9eugu7vy-chandans-projects-8e0b4ca0.vercel.app). www.complianceos.co.in and
+  complianceos.co.in both serve index-TDcgTTIv.js; its SHA-256 is byte-identical to the export's
+  dist/assets/index-TDcgTTIv.js.
+  Signed-in check (owner signed in, isolated browser context; the assistant drove the pages):
+  PASS Meridian had no invoices at all. On MTA/EU/2624 and MTA/EU/2607 without invoices the draft
+    showed "Sample - not for filing", "DRAFT - NOT SUBMITTED", a Missing list including the invoice
+    fields, container number and DSC signature; the real buyer from the shipment (Rhodanie Industrie
+    SAS / Nordhafen Rohrtechnik GmbH); the real IEC 0913045672 and GSTIN from the profile; no
+    stand-ins; no TReDS panel. The HS check button was disabled with "Add a product description on
+    the shipment's invoice to run this check."
+  PASS With the owner's permission a TEST invoice was created and issued: TEST-A8-001, commercial, EUR
+    at 104.35 INR (rate date 2026-10-29), FOB, buyer "Nordhafen Rohrtechnik GmbH (TEST)", one line
+    73043111 "Seamless steel pipes, cold-drawn (TEST)" 20 MT x 2200 = EUR 44,000, 10 bundles, net
+    20,000 kg, gross 20,400 kg, linked to MTA/EU/2607. The draft then showed: Sample - not for
+    filing; EUR with rate 104.35 and effectiveDate 20261029; actualInvoiceNo TEST-A8-001; the real
+    buyer; ports INNSA1 / DEHAM; weights 20400 / 20000; 10 packages; item value 44000;
+    periodOfPayment 30D. Missing: CHA licence, Exporter address, Invoice date, Buyer address, Nature
+    of payment, Freight amount, Insurance amount, Exporter type, Exporter class, Exporter state code,
+    Nature of cargo, Scheme code, IGST payment status, Country of manufacture, Container number,
+    Container size, Bill of lading number, Item quantity and unit price, DSC signature. No TReDS panel.
+  PASS Landed cost showed "Landed cost is unavailable right now." with Retry (never blank). Cause:
+    zonos-landed-cost returns 500 / "Zonos API failed: 400" -- pre-existing, outside this release.
+  PASS HS mismatch (with the test invoice) showed "This check is unavailable right now." with Retry
+    (R3: Anthropic credit).
+  PENDING the final `node scripts/live-state.mjs` run by the owner; LIVE_STATE.md was not hand-edited
+    (it is generated) and still shows the earlier customs-filing deploy until that run. .live-state.json
+    carries the recorded customs-filing deploy.
+FOLLOW-UPS found in the signed-in check (none blocks A-8):
+  1. countryOfFinalDestination and countryOfDischarge came out as "HAMBURG". The invoice form's
+     "Final destination" field (stored as destination_country) holds a city, and the builder copies it
+     into the country fields. Needs a country-code field on the invoice, or a label fix.
+  2. "Invoice date" is listed as Missing although the invoice has one: the known loadShipmentFacts
+     limit above (also line quantity, unit of measure, unit price, buyer address).
+  3. Landed cost fails with Zonos 400 (zonos-landed-cost returns 500). Pre-existing; needs its own look.
+  4. TEST-A8-001 remains issued and linked to MTA/EU/2607 in production. Owner to decide whether to
+     cancel it.
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
