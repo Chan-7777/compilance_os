@@ -315,6 +315,22 @@ describe('Shipments', () => {
       expect(await screen.findByText(/EU CBAM Required/)).toBeInTheDocument()
       expect(screen.queryByText(CBAM_LEVY_BASIS.label)).not.toBeInTheDocument()
     })
+
+    // The declaration is the EU side's obligation (FIX-22). The penalty sentence
+    // is left for the lawyer and must not change here.
+    it('does not tell the exporter to submit an emissions declaration', async () => {
+      vi.mocked(runGateCheck).mockResolvedValue({
+        ...gateResult('pending'),
+        cbam_scope: { applies: true, sector: 'Iron and steel' },
+      })
+      const { container } = render(<Shipments {...defaultProps} shipments={[eu]} />)
+      fireEvent.click(screen.getByText(eu.name))
+      fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
+      expect(await screen.findByText(/EU CBAM Required/)).toBeInTheDocument()
+      expect(container.textContent).not.toMatch(/submit embedded emissions declaration/i)
+      expect(container.textContent).not.toMatch(/CBAM portal/i)
+      expect(screen.getByText('Non-compliance: penalty up to 3× carbon price per tCO₂e.')).toBeInTheDocument()
+    })
   })
 
   describe('FTA line in the Gate says what is in force (FIX-18)', () => {

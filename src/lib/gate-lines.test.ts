@@ -231,6 +231,21 @@ describe('Gate risk figure is the labelled destination risk', () => {
   })
 })
 
+// The CBAM declaration is the EU importer's (or its authorised declarant's)
+// obligation, not the Indian exporter's. The Gate says the HS code is in scope
+// and does not tell the exporter to file anything (FIX-22, removals only).
+describe('Gate CBAM reason does not put the declaration on the exporter', () => {
+  it('names the HS code and sector and gives no filing instruction', async () => {
+    const r = await runGateCheck(steel, allChecked, profile)
+    const reason = cbamReason(r.blocking_reasons)
+    expect(reason).toContain('72081000')
+    expect(reason).toContain('Iron and steel')
+    expect(reason).not.toMatch(/CBAM portal/i)
+    expect(reason).not.toMatch(/before customs clearance/i)
+    expect(reason).not.toMatch(/file/i)
+  })
+})
+
 describe('CBAM_LEVY_BASIS', () => {
   it('is official or indicative and names a price per tonne', () => {
     expect(['official', 'indicative']).toContain(CBAM_LEVY_BASIS.kind)

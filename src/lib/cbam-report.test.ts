@@ -76,3 +76,18 @@ describe('CBAM declaration levy basis (FIX-31)', () => {
     expect(text).toContain('€' + Math.round((23.75 + 57) * CBAM_LEVY_BASIS.eurPerTonne).toLocaleString('en-IN'))
   })
 })
+
+// The report is supplied by the operator of the installation; the CBAM declarant
+// is the EU importer or its authorised declarant, never the Indian supplier
+// (FIX-22). The section heading no longer names the supplier as declarant.
+describe('CBAM declaration does not name the supplier as declarant', () => {
+  it('heads the installation section "Operator of Installation"', () => {
+    const doc = new DOMParser().parseFromString(capture(() => generateCBAMDeclaration(ROWS, 'Q3 2026', EXPORTER)), 'text/html')
+    const titles = Array.from(doc.querySelectorAll('.section-title')).map(e => e.textContent ?? '')
+    expect(titles).toContain('Operator of Installation')
+    for (const t of titles) {
+      expect(t).not.toMatch(/declarant/i)
+      expect(t).not.toContain('Supplier /')
+    }
+  })
+})
