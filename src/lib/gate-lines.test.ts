@@ -200,6 +200,37 @@ describe('Gate FTA line follows what is in force', () => {
   })
 })
 
+// ── FIX-16: the Gate's risk figure is the destination risk, the same number the list shows ──
+describe('Gate risk figure is the labelled destination risk', () => {
+  const products = ['food', 'textiles', 'chemicals', 'electronics', 'steel', 'pharma', 'automotive', 'machinery', 'general']
+  const markets = ['EU', 'US', 'UK', 'UAE', 'Japan', 'Australia'] as const
+  const find = (ok: (n: number) => boolean) => {
+    for (const product of products) for (const country of markets) {
+      const score = calculateRiskScore(product, country, profile).score
+      if (ok(score)) return { product, country, score }
+    }
+    throw new Error('no product/market pair in range')
+  }
+  const gate = (pair: { product: string; country: Shipment['country'] }) => {
+    const s: Shipment = { id: 'r1', name: 'Risk order', product: pair.product, country: pair.country, date: '2026-10-01', status: 'pending', riskScore: 36 }
+    const checked = Object.fromEntries(generateChecklist(pair.product, pair.country).map(c => [String(c.id), true]))
+    return runGateCheck(s, checked, profile)
+  }
+
+  it('a high figure is named destination risk and equals calculateRiskScore for the shipment', async () => {
+    const pair = find(n => n >= 70)
+    const r = await gate(pair)
+    expect(r.blocking_reasons).toContain(`Destination risk is high (${pair.score}/100) — lender approval unlikely`)
+    expect(r.blocking_reasons.join(' ')).not.toContain('(36/100)')
+  })
+
+  it('a moderate figure is named destination risk too', async () => {
+    const pair = find(n => n >= 50 && n < 70)
+    const r = await gate(pair)
+    expect(r.blocking_reasons).toContain(`Moderate destination risk (${pair.score}/100) — lender review required`)
+  })
+})
+
 describe('CBAM_LEVY_BASIS', () => {
   it('is official or indicative and names a price per tonne', () => {
     expect(['official', 'indicative']).toContain(CBAM_LEVY_BASIS.kind)

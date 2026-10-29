@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Shipments } from './Shipments'
 import type { Shipment, CountryCode, GateCheckResult } from '@/types'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
+import { calculateRiskScore } from '@/utils/risk-scoring'
 
 // Only the two network calls the gate tests drive are replaced; the rest of the
 // module stays real.
@@ -159,10 +160,13 @@ describe('Shipments', () => {
       expect(screen.getByText(/2025-03-15/)).toBeInTheDocument()
     })
 
-    it('displays risk score', () => {
+    it('displays the computed destination risk for each shipment, not the stored score', () => {
       render(<Shipments {...defaultProps} />)
-      expect(screen.getByText('65')).toBeInTheDocument()
-      expect(screen.getByText('28')).toBeInTheDocument()
+      const eu = String(calculateRiskScore('steel', 'EU', defaultProps.companyProfile).score)
+      const uae = String(calculateRiskScore('textiles', 'UAE', defaultProps.companyProfile).score)
+      expect(screen.getAllByText(eu).length).toBeGreaterThan(0)
+      expect(screen.getAllByText(uae).length).toBeGreaterThan(0)
+      expect(screen.getAllByText('Destination risk')).toHaveLength(2)
     })
 
     it('displays country information', () => {
@@ -364,6 +368,52 @@ describe('Shipments', () => {
       })
       expect(screen.getByText(/MFN: 5% → Pref: 0%/)).toBeInTheDocument()
       expect(screen.getByText(/indicative/)).toBeInTheDocument()
+    })
+  })
+
+  describe('Destination risk is computed, not read from the stored column (FIX-16)', () => {
+    const profile = defaultProps.companyProfile
+    const computed = calculateRiskScore('steel', 'EU', profile).score
+    const stored: Shipment = { id: 'dr1', name: 'Risk Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', riskScore: 36 }
+
+    it('precondition: the computed score differs from the stored 36', () => {
+      expect(computed).not.toBe(36)
+    })
+
+    it('the list row shows the computed score under "Destination risk" and never the stored one', () => {
+      render(<Shipments {...defaultProps} shipments={[stored]} />)
+      expect(screen.queryByText('Destination risk') !== null).toBe(true)
+      expect(screen.queryByText(String(computed)) !== null).toBe(true)
+      expect(screen.queryByText('36')).not.toBeInTheDocument()
+    })
+
+    it('the expanded row has a "Destination risk" heading with N/100 and no "Risk Score" heading', () => {
+      render(<Shipments {...defaultProps} shipments={[stored]} />)
+      fireEvent.click(screen.getByText(stored.name))
+      expect(screen.getAllByText('Destination risk')).toHaveLength(2)
+      expect(screen.getByText(`${computed}/100`)).toBeInTheDocument()
+      expect(screen.queryByText('36/100')).not.toBeInTheDocument()
+      expect(screen.queryByText('Risk Score')).not.toBeInTheDocument()
+    })
+
+    it('a shipment with no stored score still shows the computed one', () => {
+      render(<Shipments {...defaultProps} shipments={[{ ...stored, riskScore: undefined }]} />)
+      expect(screen.getByText(String(computed))).toBeInTheDocument()
+    })
+
+    it('at 390px the number and its label sit in the name block', () => {
+      const original = window.innerWidth
+      window.innerWidth = 390
+      render(<Shipments {...defaultProps} shipments={[stored]} />)
+      const nameBlock = screen.getByText('Risk Lot').parentElement as HTMLElement
+      expect(nameBlock).toContainElement(screen.getByText(String(computed)))
+      expect(nameBlock).toContainElement(screen.getByText('Destination risk'))
+      window.innerWidth = original
+    })
+
+    it('says what the number is not: a rating of the destination, not of the exporter', () => {
+      render(<Shipments {...defaultProps} shipments={[stored]} />)
+      expect(screen.getByText('Destination risk')).toHaveAttribute('title', expect.stringMatching(/not a rating of your own compliance/i))
     })
   })
 
@@ -633,6 +683,8 @@ describe('Shipments', () => {
     const original = window.innerWidth
     const row = (name: string) => screen.getByText(name).closest('[role="button"]') as HTMLElement
     const s: Shipment = { id: 'p1', name: 'Phone Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', riskScore: 65, gateStatus: 'approved' }
+    // The list shows the computed destination risk, whatever score is stored.
+    const score = String(calculateRiskScore('steel', 'EU', defaultProps.companyProfile).score)
     afterEach(() => { window.innerWidth = original })
 
     it('at 390px the row wraps and the risk score sits in the name block', () => {
@@ -640,7 +692,7 @@ describe('Shipments', () => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
       expect(row('Phone Lot')).toHaveStyle({ flexWrap: 'wrap' })
       const nameBlock = screen.getByText('Phone Lot').parentElement as HTMLElement
-      expect(nameBlock).toContainElement(screen.getByText('65'))
+      expect(nameBlock).toContainElement(screen.getByText(score))
     })
 
     it('at desktop width the layout is unchanged: no wrap, risk score outside the name block', () => {
@@ -648,7 +700,7 @@ describe('Shipments', () => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
       expect(row('Phone Lot')).not.toHaveStyle({ flexWrap: 'wrap' })
       const nameBlock = screen.getByText('Phone Lot').parentElement as HTMLElement
-      expect(nameBlock).not.toContainElement(screen.getByText('65'))
+      expect(nameBlock).not.toContainElement(screen.getByText(score))
     })
 
     it('the phone card shows the same fields in the same order as the desktop row', () => {
