@@ -11,7 +11,6 @@ vi.mock('@/lib/api', () => ({
   fetchCountries: vi.fn(),
   fetchIndiaMFNRate: vi.fn(),
   fetchRodtepRateDetailed: vi.fn(),
-  fetchRodtepRate: vi.fn(async () => 0.5),
 }))
 
 import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCountries, fetchIndiaMFNRate, fetchRodtepRateDetailed } from '@/lib/api'
@@ -168,7 +167,7 @@ describe('FTASchemes', () => {
 function savingsRow(country: string, over: Record<string, unknown> = {}) {
   const mfn = { EU: 7.5, UK: 6, US: 5, UAE: 5 }[country] ?? 5
   return {
-    country, agreement: undefined, mfn_rate: mfn, preferential_rate: null,
+    country, agreement: "MFN", mfn_rate: mfn, preferential_rate: null,
     mfn_duty: 1_000_000 * (mfn / 100), preferential_duty: null, savings: null, rates_loaded: false,
     mfnSource: null as string | null, check_note: 'Saving depends on the HS line',
     ...over,

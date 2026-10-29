@@ -594,7 +594,7 @@ export async function fetchFTASavings(
   if (hsCode && hsCode.replace(/\D/g, '').length >= 6) {
     const { data } = await supabase
       .from('hs_tariff_rates')
-      .select('mfn_rate, preferential_rate, agreement')
+      .select('mfn_rate, preferential_rate, agreement, source')
       .eq('hs_code', normaliseHS(hsCode))
       .eq('country_code', country)
       .maybeSingle()
@@ -764,18 +764,18 @@ export async function fetchBatchFTASavings(
   hsCode?: string
 ) {
   // Try to look up per-country rates from DB if we have a 6-digit HS code
-  const dbRates: Record<string, { mfn_rate: number; preferential_rate: number; agreement: string }> = {}
+  const dbRates: Record<string, { mfn_rate: number; preferential_rate: number; agreement: string; source: string | null }> = {}
 
   if (hsCode && hsCode.replace(/\D/g, '').length >= 6) {
     const { data } = await supabase
       .from('hs_tariff_rates')
-      .select('country_code, mfn_rate, preferential_rate, agreement')
+      .select('country_code, mfn_rate, preferential_rate, agreement, source')
       .eq('hs_code', normaliseHS(hsCode))
       .in('country_code', countries)
 
     if (data) {
       for (const row of data) {
-        dbRates[row.country_code] = { mfn_rate: row.mfn_rate, preferential_rate: row.preferential_rate, agreement: row.agreement }
+        dbRates[row.country_code] = { mfn_rate: row.mfn_rate, preferential_rate: row.preferential_rate, agreement: row.agreement, source: row.source ?? null }
       }
     }
   }

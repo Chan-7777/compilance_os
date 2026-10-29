@@ -50,7 +50,12 @@ export function savingCheckNote(country: string): string {
   return `Saving depends on the HS line — check ${tool.name}: ${tool.url}`
 }
 
-export interface TariffRow { mfn_rate: number; preferential_rate: number }
+export interface TariffRow {
+  mfn_rate: number
+  preferential_rate: number
+  /** hs_tariff_rates.source: where the row's rates were taken from (empty: unknown). */
+  source?: string | null
+}
 
 export interface DutySaving {
   /** The loaded MFN rate, or the indicative market rate when none is loaded. */
@@ -61,6 +66,12 @@ export interface DutySaving {
   preferential_duty: number | null
   savings: number | null
   rates_loaded: boolean
+  /**
+   * Where the MFN rate came from: the loaded row's own source. null when the
+   * row names none, or when the indicative market constant filled the gap. A
+   * duty figure is shown only when this is set (FIX-26).
+   */
+  mfnSource: string | null
   check_note?: string
 }
 
@@ -75,6 +86,7 @@ export function dutySaving(country: string, shipmentValue: number, row?: TariffR
       preferential_duty: shipmentValue * (pref / 100),
       savings: shipmentValue * ((mfn - pref) / 100),
       rates_loaded: true,
+      mfnSource: row.source?.trim() || null,
     }
   }
   const mfn = indicativeMfnRate(country)
@@ -85,6 +97,7 @@ export function dutySaving(country: string, shipmentValue: number, row?: TariffR
     preferential_duty: null,
     savings: null,
     rates_loaded: false,
+    mfnSource: null,
     check_note: savingCheckNote(country),
   }
 }

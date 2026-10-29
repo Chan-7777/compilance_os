@@ -4,7 +4,9 @@ import { Badge } from '@/components/Badge'
 import { Spinner } from '@/components/Spinner'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { getFTAMeta, ftaAgeDays, FTA_STALE_AFTER_DAYS, type FTASourceMeta } from '@/data/fta'
-import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCountries, fetchIndiaMFNRate, fetchRodtepRate } from '@/lib/api'
+import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCountries, fetchIndiaMFNRate, fetchRodtepRateDetailed } from '@/lib/api'
+import { noRodtepRateReason, type RodtepRateResult } from '@/lib/rodtep'
+import { tariffToolFor } from '@/lib/fta-savings'
 import { schemeNoteFor } from '@/lib/gsp'
 import type { CountryCode, ProductCode } from '@/types'
 
@@ -39,7 +41,27 @@ interface SavingsResult {
   mfn_duty: number
   preferential_duty: number | null
   savings: number | null
+  /** Where mfn_rate came from (the tariff row's source); null: no duty figure may be shown. */
+  mfnSource: string | null
   check_note?: string
+}
+
+/**
+ * What the RoDTEP line shows. A percentage and a rupee rebate appear only for a
+ * scheduled rate; with no product chosen, no schedule entry or a failed lookup
+ * there is no rate to show (the 0.5% placeholder is never a rate).
+ */
+type RodtepLine =
+  | { kind: 'rate'; rate: number; estimated: boolean; matchedHs: string | null }
+  | { kind: 'none'; text: string }
+
+const RODTEP_PICK_PRODUCT = 'Choose a product (HS code) to see the RoDTEP rate'
+
+function rodtepLineFor(r: RodtepRateResult, hs: string, today: string): RodtepLine {
+  if (r.matchType === 'default') return { kind: 'none', text: `No RoDTEP rate on file for HS ${hs}` }
+  const reason = noRodtepRateReason(r, today)
+  if (reason) return { kind: 'none', text: reason }
+  return { kind: 'rate', rate: r.rate, estimated: r.matchType === 'prefix', matchedHs: r.matchedHs }
 }
 
 export interface FTASchemesProps {
@@ -61,8 +83,10 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
   const [countries, setCountries] = useState<Record<string, CountryInfo>>({})
   const [savingsResults, setSavingsResults] = useState<SavingsResult[]>([])
 
-  const [indiaRate, setIndiaRate] = useState<number | null>(null)
-  const [rodtepRate, setRodtepRate] = useState<number>(0.5)
+  // Lookups are keyed by the HS code they answered, so a code change reads as loading, never as the last code's figure.
+  const [indiaLookup, setIndiaLookup] = useState<{ hs: string; rate: number | null } | null>(null)
+  const [rodtepLookup, setRodtepLookup] = useState<{ hs: string; line: RodtepLine } | null>(null)
+  const indiaRate = selectedHsCode && indiaLookup?.hs === selectedHsCode ? indiaLookup.rate : null
 
   const [loading, setLoading] = useState(true)
   const [savingsLoading, setSavingsLoading] = useState(false)
@@ -121,9 +145,21 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
 
   // Fetch India's own import duty and RoDTEP rate for this HS code
   useEffect(() => {
-    if (!selectedHsCode) { setIndiaRate(null); setRodtepRate(0.5); return }
-    fetchIndiaMFNRate(selectedHsCode).then(rate => setIndiaRate(rate))
-    fetchRodtepRate(selectedHsCode).then(rate => setRodtepRate(rate), () => setRodtepRate(0.5))
+    if (!selectedHsCode) return
+    let cancelled = false
+    const today = new Date().toISOString().slice(0, 10)
+    fetchIndiaMFNRate(selectedHsCode).then(
+      rate => { if (!cancelled) setIndiaLookup({ hs: selectedHsCode, rate }) },
+      () => { if (!cancelled) setIndiaLookup({ hs: selectedHsCode, rate: null }) },
+    )
+    fetchRodtepRateDetailed(selectedHsCode).then(
+      r => { if (!cancelled) setRodtepLookup({ hs: selectedHsCode, line: rodtepLineFor(r, selectedHsCode, today) }) },
+      err => {
+        console.error('RoDTEP rate lookup failed:', err)
+        if (!cancelled) setRodtepLookup({ hs: selectedHsCode, line: { kind: 'none', text: `No RoDTEP rate on file for HS ${selectedHsCode} (the rate lookup failed)` } })
+      },
+    )
+    return () => { cancelled = true }
   }, [selectedHsCode])
 
   // Styles
@@ -191,9 +227,17 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
     agreementMap[a.country_code] = a
   }
 
-  // Only rows with a loaded preferential rate carry a saving.
-  const totalSavings = savingsResults.reduce((s, d) => s + (d.savings ?? 0), 0)
+  // A saving counts only where the cited status says an FTA with preferential tariffs is in force,
+  // and only for rows with a loaded preferential rate (same rule as the Gate).
+  const savingFor = (d: SavingsResult): number | null => {
+    const a = agreementMap[d.country]
+    return a?.status === 'Active' && a.preferential_tariff ? d.savings : null
+  }
+  const totalSavings = savingsResults.reduce((s, d) => s + (savingFor(d) ?? 0), 0)
   const today = new Date().toISOString().slice(0, 10)
+  const rodtepLine: RodtepLine | 'loading' = !selectedHsCode
+    ? { kind: 'none', text: RODTEP_PICK_PRODUCT }
+    : rodtepLookup?.hs === selectedHsCode ? rodtepLookup.line : 'loading'
 
   return (
     <div style={containerStyle}>
@@ -343,7 +387,13 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
             </div>
           ) : savingsResults.length > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
-              {savingsResults.map(s => (
+              {savingsResults.map(s => {
+                const fta = agreementMap[s.country]
+                const inForce = fta?.status === 'Active'
+                const saving = savingFor(s)
+                const tool = tariffToolFor(s.country)
+                const smallMuted: React.CSSProperties = { fontSize: '0.625rem', color: colors.textMuted }
+                return (
                 <div key={s.country} style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   padding: '10px 14px', backgroundColor: colors.white, borderRadius: borderRadius.md,
@@ -351,11 +401,27 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <span style={{ fontSize: '1.125rem' }}>{countries[s.country]?.flag}</span>
                     <div>
-                      <div style={{ fontSize: '0.8125rem', fontWeight: 600 }}>{s.agreement || agreementMap[s.country]?.name}</div>
-                      <div style={{ fontSize: '0.625rem', color: colors.textMuted }}>
-                        {s.savings == null
-                          ? s.check_note
-                          : `MFN ${s.mfn_rate}% → Preferential ${s.preferential_rate}%`}
+                      <div style={{ fontSize: '0.8125rem', fontWeight: 600 }}>
+                        {inForce ? (s.agreement || fta?.name) : (countries[s.country]?.name ?? s.country)}
+                      </div>
+                      <div style={smallMuted}>
+                        {!inForce
+                          ? "No FTA in force with this destination; the importing country's standard (MFN) duty applies."
+                          : !fta?.preferential_tariff
+                            ? `In force; the preferential rate depends on the HS line. Check the partner's official tariff tool: ${tool.name}`
+                            : saving == null
+                              ? s.check_note
+                              : `MFN ${s.mfn_rate}% → Preferential ${s.preferential_rate}% (indicative: the preferential rate is not yet from a published schedule)`}
+                      </div>
+                      <div style={smallMuted}>
+                        {s.mfnSource ? (
+                          `Import duty (MFN) ${s.mfn_rate}% from ${s.mfnSource}: ₹${s.mfn_duty.toLocaleString('en-IN')}`
+                        ) : (
+                          <>
+                            {selectedHsCode ? `No tariff rate on file for HS ${selectedHsCode}: check ` : 'Needs your HS code: check '}
+                            <a href={tool.url} target="_blank" rel="noopener noreferrer" style={{ color: colors.accent, textDecoration: 'underline' }}>{tool.name}</a>
+                          </>
+                        )}
                       </div>
                       {(() => {
                         const note = schemeNoteFor(s.country, selectedHsCode ?? undefined, today)
@@ -363,16 +429,17 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
                       })()}
                     </div>
                   </div>
-                  {s.savings != null && (
+                  {saving != null && (
                     <div style={{ textAlign: 'right' }}>
                       <div style={{ fontSize: '0.9375rem', fontWeight: 700, color: colors.status.success, fontFamily: "'JetBrains Mono', monospace" }}>
-                        ₹{s.savings.toLocaleString('en-IN')}
+                        ₹{saving.toLocaleString('en-IN')}
                       </div>
-                      <div style={{ fontSize: '0.625rem', color: colors.textMuted }}>saved per shipment</div>
+                      <div style={smallMuted}>saved per shipment</div>
                     </div>
                   )}
                 </div>
-              ))}
+                )
+              })}
             </div>
           ) : null}
 
@@ -385,10 +452,8 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
 
       {/* Government Export Rebates Card */}
       {savingsResults.length > 0 && !savingsLoading && savingsInput > 0 && (() => {
-        const rodtepRebate = savingsInput * (rodtepRate / 100)
-        const totalMfnDuty = savingsResults.reduce((s, d) => s + d.mfn_duty, 0)
-        const totalFtaSavings = savingsResults.reduce((s, d) => s + (d.savings ?? 0), 0)
-        const netDuty = Math.max(0, totalMfnDuty - totalFtaSavings - rodtepRebate)
+        // RoDTEP is an Indian export rebate on its own line. It is never netted against a destination's import duty.
+        const rodtepRebate = rodtepLine !== 'loading' && rodtepLine.kind === 'rate' ? savingsInput * (rodtepLine.rate / 100) : null
         return (
           <div style={{
             ...sectionStyle,
@@ -416,13 +481,25 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
               </div>
 
               <div style={{
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
                 padding: '8px 12px', backgroundColor: colors.white, borderRadius: borderRadius.md,
               }}>
-                <span style={{ fontSize: '0.8125rem', color: colors.textMuted }}>RoDTEP rebate ({rodtepRate}% of FOB)</span>
-                <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: colors.accent, fontFamily: "'JetBrains Mono', monospace" }}>
-                  ₹{rodtepRebate.toLocaleString('en-IN')}
-                </span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '0.8125rem', color: colors.textMuted }}>
+                    {rodtepLine !== 'loading' && rodtepLine.kind === 'rate' ? `RoDTEP rebate (${rodtepLine.rate}% of FOB)` : 'RoDTEP rebate'}
+                  </span>
+                  {rodtepRebate !== null && (
+                    <span style={{ fontSize: '0.9375rem', fontWeight: 700, color: colors.accent, fontFamily: "'JetBrains Mono', monospace" }}>
+                      ₹{rodtepRebate.toLocaleString('en-IN')}
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '0.6875rem', color: colors.textMuted, marginTop: 2 }}>
+                  {rodtepLine === 'loading'
+                    ? 'Looking up the RoDTEP rate...'
+                    : rodtepLine.kind === 'none'
+                      ? rodtepLine.text
+                      : `Source: DGFT Appendix 4R, continued to 31 Dec 2026 by Notification 41/2026-27.${rodtepLine.estimated ? ` Estimated from the nearest tariff item ${rodtepLine.matchedHs}: confirm the exact 8-digit ITC-HS code before filing.` : ''}`}
+                </div>
               </div>
 
               <div style={{
@@ -447,16 +524,6 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
                 <span style={{ fontSize: '0.8125rem', color: colors.textMuted }}>Export value entered</span>
                 <span style={{ fontSize: '0.8125rem', fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>
                   ₹{savingsInput.toLocaleString('en-IN')}
-                </span>
-              </div>
-
-              <div style={{
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                padding: '10px 12px', backgroundColor: colors.accentSurface, borderRadius: borderRadius.md,
-              }}>
-                <span style={{ fontSize: '0.8125rem', fontWeight: 600 }}>Net duty after FTA + RoDTEP</span>
-                <span style={{ fontSize: '0.9375rem', fontWeight: 800, color: colors.accent, fontFamily: "'JetBrains Mono', monospace" }}>
-                  ₹{netDuty.toLocaleString('en-IN')}
                 </span>
               </div>
             </div>
