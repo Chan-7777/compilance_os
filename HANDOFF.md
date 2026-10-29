@@ -2445,12 +2445,12 @@ LIVE (29 Oct 2026, owner approved: "deploy"):
   3. The "India (origin) import duty" line (fetchIndiaMFNRate) still shows a rate with no source check
      (open item 2 above).
 
-## Release A-11 (29 Oct 2026): one price file, server-side price, Upgrade honest and in the sidebar - COMMITTED, awaiting owner deploy
+## Release A-11 (29 Oct 2026): one price file, server-side price, Upgrade honest and in the sidebar - LIVE (29 Oct 2026) as razorpay-create-link (ab9e774) + index-CM6G11mb.js
 Phase 1 plan 01-15 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-20 and FIX-21 (the
 Upgrade part; the TReDS part shipped in A-8). ONE EDGE FUNCTION CHANGES (razorpay-create-link, with the new
 shared file supabase/functions/_shared/plans.ts) and the frontend. No migration. No new secret or env var
 (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are still unset, so checkout still answers 503; see below).
-CODE COMMITTED (not pushed):
+CODE COMMITTED (not pushed; deployed from a clean `git archive HEAD` export of ab9e774, see LIVE below):
   Task 1 (tracer) plans file + server price + visible error:  8479f42 (tests + empty skeleton, 11 failing first), f3d7042 (implementation)
   Task 2 real features, honest wording, sidebar item:         0d666a8 (tests, 7 failing first), 3448d21 (implementation)
 WHAT CHANGED:
@@ -2482,12 +2482,12 @@ VISIBLE TO PAYING USERS: the Enterprise card is shorter and two Growth lines are
 GATES (after 3448d21): npx tsc -b clean; full vitest 78 files / 1644 tests passed;
   VITE_ALLOW_NO_SUPABASE=true npm run build clean. ESLint: Upgrade.tsx 0 (baseline 1), Sidebar.tsx 0,
   Sidebar.test.tsx 0, Upgrade.test.tsx 0, plans.test.ts 0.
-OPEN QUESTIONS FOR THE OWNER (answer before deploying):
-  1. "Priority support" (Enterprise): a service promise, no code behind it. Keep or remove?
-  2. "Custom product checklists" (Enterprise): no code found for it (RESEARCH A12). Keep or remove?
-  If you say remove, the executor removes the line(s) from plans.ts, re-runs plans.test and the release
-  gates, commits, and shows the checkpoint again before you deploy. The landing page still has its own tiers
-  (including "Priority support") until plan 01-16 moves it onto plans.ts; values and names wait for D2.
+OPEN QUESTIONS FOR THE OWNER (answered 29 Oct 2026: KEEP BOTH, no code change):
+  1. "Priority support" (Enterprise): a service promise, no code behind it. Owner: keep.
+  2. "Custom product checklists" (Enterprise): no code found for it (RESEARCH A12). Owner: keep.
+  Both stay on the Enterprise card as committed in 3448d21; nothing was removed, so no extra round. The
+  landing page still has its own tiers (including "Priority support") until plan 01-16 moves it onto
+  plans.ts; values and names wait for D2.
 OWNER STEPS (checkpoint, Task 3), in this order:
   0. Answer the two questions above.
   1. Review and approve. Clean `git archive HEAD` export (plus .env.local and .vercel) so working-tree edits
@@ -2505,8 +2505,32 @@ OWNER STEPS (checkpoint, Task 3), in this order:
      unlocks anything; Enterprise lists no API access, multi-user or white-label. Clicking a plan either opens a
      Razorpay link for the listed price or shows "Payments are not set up yet." (no secret names). Today expect
      the 503 message, because the Razorpay secrets are not set.
-  5. `node scripts/live-state.mjs`.
-NOT DONE / LATER: price values and names (D2, FIX-28, plan 01-17); landing page tiers (01-16); plan ids (PLAN-10).
+  5. `node scripts/live-state.mjs`. (All done, see LIVE below.)
+LIVE (29 Oct 2026, owner answered "keep both"):
+  EDGE FUNCTION FIRST: razorpay-create-link deployed from a CLEAN `git archive HEAD` export of ab9e774;
+  _shared/plans.ts rode with it. Recorded with `node scripts/live-state.mjs --record
+  function razorpay-create-link` (ledger: deployedAt 2026-10-29T09:32:36Z, commit ab9e774; the ledger's
+  "dirty" flag reflects the owner's uncommitted files in the repo, not the export). None of the six edited,
+  undeployed functions was deployed. No migration; no secret or env var changed.
+  FRONTEND SECOND: deployed to Vercel production. Deployment
+  https://compilance-4fzh88zay-chandans-projects-8e0b4ca0.vercel.app. www.complianceos.co.in and
+  complianceos.co.in both serve index-CM6G11mb.js; its SHA-256 is byte-identical to the built
+  dist/assets/index-CM6G11mb.js (was index-Bkb7AE5n.js, Release A-10).
+  `node scripts/live-state.mjs` run after the deploy: deployment compilance-4fzh88zay, source files changed
+  since 0; razorpay-create-link live (1h ago); functions 6 stale (the owner's six edited, undeployed
+  functions); uncommitted 8 source files (the owner's). LIVE_STATE.md is the generated output of that run,
+  not hand-edited.
+  Signed-in check (Meridian account):
+  PASS Sidebar shows Upgrade.
+  PASS Page heading "Plans" with "Every screen is open on every plan for now."; nothing says paying unlocks
+    anything.
+  PASS Growth Rs 2,999; Enterprise Rs 9,999 listing only "Everything in Growth", "Priority support" and
+    "Custom product checklists" (no API access, multi-user or white-label).
+  PASS Clicking "Upgrade to Growth" POSTs razorpay-create-link, which answers 503, and the page shows the alert
+    "Payments are not set up yet." with no secret names. Expected: RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are
+    unset in production. A real Razorpay link at the server's price is checkable only once those are set.
+NOT DONE / LATER: price values and names (D2, FIX-28, plan 01-17); landing page tiers (01-16); plan ids
+  (PLAN-10); Razorpay secrets (owner, when payments go live).
 
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
