@@ -414,3 +414,103 @@ describe('useChecklistProgress flush on pagehide (keepalive)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
+
+// A hidden tab is flushed the same way as a pagehide: switching away is the last
+// reliable signal on mobile browsers, and the page may never be shown again.
+describe('useChecklistProgress flush on visibilitychange (hidden)', () => {
+  const original = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+  const setVisibility = (state: 'hidden' | 'visible') =>
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  const changeVisibility = (state: 'hidden' | 'visible') => act(async () => {
+    setVisibility(state)
+    document.dispatchEvent(new Event('visibilitychange'))
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  const hide = () => act(async () => { window.dispatchEvent(new Event('pagehide')); await vi.advanceTimersByTimeAsync(0) })
+
+  afterEach(() => {
+    if (original) Object.defineProperty(document, 'visibilityState', original)
+    else Reflect.deleteProperty(document, 'visibilityState')
+  })
+
+  it('a hidden tab inside the debounce sends one keepalive request; a pagehide right after sends nothing more; no upsert follows', async () => {
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await changeVisibility('hidden')
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string).checked_items).toEqual({ k1: true })
+
+    await hide()
+    await pastDebounce()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(upserts).toHaveLength(0)
+  })
+
+  it('a tab that is visible sends nothing', async () => {
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await changeVisibility('visible')
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(upserts).toHaveLength(0)
+  })
+
+  it('once a normal save has returned saved for the newest map, hiding sends nothing', async () => {
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await pastDebounce()
+    expect(upserts).toHaveLength(1)
+    expect(result.current.saveState).toBe('saved')
+
+    await hide()
+    await changeVisibility('hidden')
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(upserts).toHaveLength(1)
+  })
+
+  it('without an access token a tick then pagehide sends one normal upsert at once, and none after the debounce', async () => {
+    authState.session = null
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await hide()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(upserts).toHaveLength(1)
+    expect(upserts[0].row.checked_items).toEqual({ k1: true })
+
+    await pastDebounce()
+    expect(upserts).toHaveLength(1)
+  })
+
+  it('while the saved ticks could not be read, hiding sends nothing; after a successful reload the tick is sent once', async () => {
+    mockLoad.results = [
+      { data: null, error: { message: 'offline' } },
+      { data: [{ checked_items: { saved: true }, product: 'steel', country_code: 'EU', updated_at: '2026-10-01T00:00:00Z' }], error: null },
+    ]
+    const { result } = mountHook()
+    await settle()
+    expect(result.current.loadState).toBe('failed')
+
+    act(() => { result.current.toggle('fresh') })
+    await hide()
+    await changeVisibility('hidden')
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(upserts).toHaveLength(0)
+
+    await act(async () => { result.current.reload(); await vi.advanceTimersByTimeAsync(0) })
+    await pastDebounce()
+
+    expect(upserts).toHaveLength(1)
+    expect(upserts[0].row.checked_items).toEqual({ saved: true, fresh: true })
+  })
+})
