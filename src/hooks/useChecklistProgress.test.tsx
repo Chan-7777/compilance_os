@@ -8,17 +8,20 @@ import { generateChecklist } from '@/utils/checklist-generator'
 type Outcome = { data: unknown; error: unknown }
 type Upsert = { row: Record<string, unknown>; options: Record<string, unknown>; selected: string | null }
 
-const { upserts, upsertOutcomes, loadState: mockLoad, orderCalls } = vi.hoisted(() => ({
+const { upserts, upsertOutcomes, loadState: mockLoad, orderCalls, authState } = vi.hoisted(() => ({
   upserts: [] as Array<{ row: Record<string, unknown>; options: Record<string, unknown>; selected: string | null }>,
   // One entry is taken per upsert; an empty list means "saved one row".
   upsertOutcomes: [] as Array<() => Promise<{ data: unknown; error: unknown }>>,
   // Outcomes for successive loads; the last one repeats.
   loadState: { results: [] as Array<{ data: unknown; error: unknown }>, calls: 0, selects: [] as string[] },
   orderCalls: [] as Array<[string, unknown]>,
+  // The session getSession resolves; null means signed out (no access token).
+  authState: { session: { access_token: 'tok-1' } as { access_token: string } | null },
 }))
 
 vi.mock('@/lib/supabase', () => ({
   supabase: {
+    auth: { getSession: () => Promise.resolve({ data: { session: authState.session } }) },
     from: (table: string) => {
       if (table !== 'checklist_progress') throw new Error(`unexpected table ${table}`)
       let isUpsert = false
@@ -71,8 +74,17 @@ function mountHook(props = baseProps) {
   return renderHook((p: typeof baseProps) => useChecklistProgress(p), { initialProps: props })
 }
 
+const fetchMock = vi.fn()
+const keepaliveOk = () => Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: 'row-1' }]) })
+
 beforeEach(() => {
   vi.useFakeTimers()
+  vi.stubEnv('VITE_SUPABASE_URL', 'https://test.supabase.co')
+  vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'anon-key')
+  fetchMock.mockReset()
+  fetchMock.mockImplementation(keepaliveOk)
+  vi.stubGlobal('fetch', fetchMock)
+  authState.session = { access_token: 'tok-1' }
   upserts.length = 0
   upsertOutcomes.length = 0
   orderCalls.length = 0
@@ -83,6 +95,8 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -314,5 +328,89 @@ describe('useChecklistProgress loading', () => {
 
     expect(upserts).toHaveLength(1)
     expect(upserts[0].row.checked_items).toEqual({ saved: true, fresh: true })
+  })
+})
+
+// WR-01 / FIX-24: a tick made inside the 400 ms debounce must survive a refresh
+// or a tab close. On pagehide the newest unsaved map is sent at once by a
+// keepalive request, which the browser lets finish after the page is gone.
+describe('useChecklistProgress flush on pagehide (keepalive)', () => {
+  const hide = () => act(async () => { window.dispatchEvent(new Event('pagehide')); await vi.advanceTimersByTimeAsync(0) })
+
+  it('a tick then pagehide inside the debounce is sent at once by one keepalive request with the normal row', async () => {
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await hide()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit & { headers: Record<string, string> }]
+    expect(url).toBe('https://test.supabase.co/rest/v1/checklist_progress?on_conflict=company_id,shipment_id,country_code&select=id')
+    expect(init.method).toBe('POST')
+    expect(init.keepalive).toBe(true)
+    expect(init.headers.apikey).toBe('anon-key')
+    expect(init.headers.Authorization).toBe('Bearer tok-1')
+    expect(init.headers['Content-Type']).toBe('application/json')
+    expect(init.headers.Prefer).toContain('resolution=merge-duplicates')
+    expect(init.headers.Prefer).toContain('return=representation')
+    expect(JSON.parse(init.body as string)).toEqual({
+      company_id: 'co-1', shipment_id: null, country_code: 'EU', product: 'steel', checked_items: { k1: true },
+    })
+  })
+
+  it('the debounced save does not repeat a map the flush already sent', async () => {
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await hide()
+    await pastDebounce()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(upserts).toHaveLength(0)
+  })
+
+  it('counts as saved only when the database returns the row: a returned row is saved', async () => {
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await hide()
+
+    expect(result.current.saveState).toBe('saved')
+  })
+
+  it('a keepalive response that is not ok is failed', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve({ ok: false, json: () => Promise.resolve([]) }))
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await hide()
+
+    expect(result.current.saveState).toBe('failed')
+  })
+
+  it('a keepalive response with no returned row is failed', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve({ ok: true, json: () => Promise.resolve([]) }))
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await hide()
+
+    expect(result.current.saveState).toBe('failed')
+  })
+
+  it('a second pagehide with no new tick sends nothing more', async () => {
+    const { result } = mountHook()
+    await settle()
+
+    act(() => { result.current.toggle('k1') })
+    await hide()
+    await hide()
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 })
