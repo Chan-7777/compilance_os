@@ -2108,6 +2108,73 @@ SIGNED IN CHECK (DevTools browser, Meridian session, hard reload, emulated 390x8
     localStorage key label_validation_a0b5e311-... was created, then removed and Reset All
     clicked; no label_validation_ keys remain. No database write.
 
+## Release A-8 (29 Oct 2026): landed cost and HS mismatch visible with Retry; ICEGATE draft from shipment facts, Sample label; TReDS hidden on drafts - COMMITTED, awaiting owner deploy
+Phase 1 plans 01-10 and 01-11 (.planning/phases/01-a-quick-fixes-honest-screens-and-claims), FIX-14,
+FIX-15, FIX-21 (TReDS part). One edge function changes (customs-filing); the rest is frontend. No
+migration. hs-mismatch-check was deliberately NOT changed (the frontend now sends it a real
+product description; the function itself, with its uncommitted edits, is not part of this release).
+CODE COMMITTED (not pushed, not deployed):
+  01-10 landed cost:    30fd37d (tests, failing first), 990dd6f (implementation)
+  01-10 HS mismatch:    6fb6df9 (tests, failing first), 3d916c5 (implementation, shared loader)
+  01-11 builder:        fefe466 (tests + stub, 16 of 18 failing first), bc6eb3c (builder, customs-filing, api, UI)
+  01-11 UI draft tests: a2cd80b (4 failing first; implemented in bc6eb3c)
+  01-11 TReDS hidden:   bf094bd (1 failing first), 08fb49c (implementation)
+WHAT CHANGED:
+  Landed cost (01-10): requested in the shipment's own currency (value_currency) and shown in the
+  currency the function returns. A shipment with no currency on file makes no call and says
+  "Set the shipment's currency to calculate landed cost." A failure shows "Landed cost is
+  unavailable right now." with Retry on that shipment; detail goes to the console only.
+  HS mismatch (01-10): sends the invoice line description for that HS code (else the first line,
+  else the HS product name), never the category id; invoiceValue only for USD; disabled with
+  "Add a product description on the shipment's invoice to run this check." when nothing describes
+  the product; a failure shows "This check is unavailable right now." with Retry. Provider detail
+  (for example the Anthropic credit message) never reaches the screen.
+  Shared loader (01-10): src/lib/shipment-facts.ts loadShipmentFacts(shipmentId), used by the HS
+  check and the ICEGATE draft, and next by emissions weight (01-12).
+  ICEGATE draft (01-11, FIX-15): supabase/functions/_shared/icegate-payload.ts
+  buildIcegatePayload(facts, {jobNumber, now, signature}) is pure and shared by Deno and vitest.
+  Currency and FX rate are copied from the issued invoice exactly as stored (no rounding, no
+  default rate); invoice number, buyer, ports, destination country, incoterm, payment terms (LC
+  and N days only when the stored terms say so), freight, insurance and weights (summed from the
+  invoice lines) come from stored data. Every fact the app does not hold is null in the payload and
+  named in `missing`. Removed: USD at 83, "Overseas Importer", CONT0000001, TEST_SIGNATURE, NLRTM
+  for Hamburg, "PENDING", "XXXXXXXXXX", 5% freight and 1% insurance estimates, the invented
+  invoice number and BL number, the made-up exporter address.
+  sample is true whenever `missing` has an entry or there is no real DSC signature. The app has
+  no DSC, so every draft is a sample today. customs-filing never calls ICEGATE for a sample, even
+  when ICEGATE_CLIENT_ID and ICEGATE_CLIENT_SECRET are set (status stays 'payload_ready'). The
+  response gains `sample` and `missing` (additive; the old frontend keeps working). IEC, name and
+  GSTIN are read from the caller's profile on the server; CHA licence from the CHA_LICENSE secret
+  or null. Client-supplied shipment and invoice facts are type-checked (coerceIcegateFacts) and
+  only shape a draft returned to the same user.
+  Draft screen: "Sample - not for filing" and "Missing: ..." above the payload; a failure shows
+  "The customs draft could not be prepared right now." with Retry.
+  TReDS (01-11, FIX-21): the "Prepare TReDS Financing Request" panel renders only when the filing
+  status is 'submitted'. A 'payload_ready' draft never shows it. The "Export Invoice Financing"
+  card is unchanged.
+GATES: npx tsc -b clean; full vitest 75 files / 1525 tests passed; VITE_ALLOW_NO_SUPABASE=true
+  npm run build clean. ESLint: api.ts 10 (baseline 10), Shipments.tsx 11 (baseline 11),
+  Shipments.test.tsx 0, icegate-payload.test.ts 0.
+KNOWN LIMITS (follow-ups, not blockers): the facts loader does not yet carry invoice date, line
+  quantity, unit of measure, unit price or buyer address, so those always appear under Missing
+  until the loader is extended. Exporter address, exporter type and class, scheme code, nature of
+  cargo, IGST status, container and bill of lading numbers have no source in the app today.
+NOT VERIFIED: the live customs-filing response (nothing is deployed); the signed-in draft; landed
+  cost and HS mismatch against the live functions (the Anthropic account may still be out of
+  credit, R3, so HS mismatch may show its "unavailable" alert).
+OWNER STEPS (Task 3 of 01-11): review and approve. Do NOT deploy hs-mismatch-check or any of the six
+  edge functions with uncommitted edits (compliance-ai, contract-review, document-ocr,
+  document-review, hs-checklist, hs-mismatch-check). Make a clean `git archive HEAD` export plus
+  .env.local and .vercel, so working-tree edits cannot ship. From the export folder:
+  `npx supabase functions deploy customs-filing --project-ref gakmevnkyjldhzmfyyzq` (edge function
+  FIRST), then in the repo `node scripts/live-state.mjs --record function customs-filing`. Then
+  from the export folder `npx vercel --prod`; curl the live index-*.js and cmp it with the export's
+  dist/assets file (expect identical). Signed in (isolated context) on a Meridian EUR shipment:
+  Landed cost shows a result in EUR or an "unavailable" alert with Retry (never blank); HS mismatch
+  shows a result or an "unavailable" alert with Retry; File to Customs shows "Sample - not for
+  filing", a Missing list (container number and DSC signature at least), EUR with the invoice's
+  rate, the real buyer, and no TReDS request panel. Then `node scripts/live-state.mjs`.
+
 ## Next work (phase 2), in order
 1. DONE (found 29 Sept; this list was stale): migration
    20260923000001_invoices.sql creates invoices + invoice_line_items; the 11
