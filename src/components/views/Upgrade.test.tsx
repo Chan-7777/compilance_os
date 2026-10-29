@@ -1,7 +1,7 @@
 // Upgrade renders from the shared plans file, sends only { plan, callback_url }
 // to razorpay-create-link (the server decides the amount), and shows a failed
 // checkout as a visible message instead of an unrendered toast.
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
@@ -20,6 +20,10 @@ import { CHECKOUT_PLANS, formatInr } from '../../../supabase/functions/_shared/p
 const failure = (status: number) => ({
   data: null,
   error: { message: 'Edge Function returned a non-2xx status code', context: { status } },
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
 })
 
 beforeEach(() => {
@@ -82,5 +86,31 @@ describe('Upgrade prices', () => {
       last = at
       expect(screen.getByRole('button', { name: `Upgrade to ${plan.name}` })).toBeInTheDocument()
     }
+  })
+})
+
+describe('Upgrade wording while the paywall is off', () => {
+  it('says "Plans" and that every screen is open, and never says paying unlocks anything', () => {
+    vi.stubEnv('VITE_ENFORCE_PAYWALL', '')
+    render(<Upgrade onNavigate={vi.fn()} />)
+    expect(screen.getByRole('heading', { name: 'Plans' })).toBeInTheDocument()
+    expect(screen.getByText('Every screen is open on every plan for now.')).toBeInTheDocument()
+    expect(document.body.textContent ?? '').not.toMatch(/unlock/i)
+  })
+
+  it('keeps the upgrade wording when the paywall is enforced', () => {
+    vi.stubEnv('VITE_ENFORCE_PAYWALL', 'true')
+    render(<Upgrade onNavigate={vi.fn()} />)
+    expect(screen.getByRole('heading', { name: /unlock full access/i })).toBeInTheDocument()
+    expect(screen.queryByText('Every screen is open on every plan for now.')).not.toBeInTheDocument()
+  })
+})
+
+describe('Upgrade features', () => {
+  it('lists no API access, multi-user, white-label, TReDS or live ICEGATE line', () => {
+    render(<Upgrade onNavigate={vi.fn()} />)
+    const items = screen.getAllByRole('listitem').map(li => li.textContent ?? '')
+    expect(items.length).toBeGreaterThan(0)
+    for (const text of items) expect(text).not.toMatch(/\bapi\b|white[\s-]?label|multi[\s-]?user|treds|live\s+icegate/i)
   })
 })

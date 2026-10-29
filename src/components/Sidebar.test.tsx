@@ -47,6 +47,21 @@ describe('Sidebar', () => {
     })
   })
 
+  describe('Upgrade', () => {
+    it('has an Upgrade button that opens the upgrade view', () => {
+      const onNavigate = vi.fn()
+      render(<Sidebar {...defaultProps} onNavigate={onNavigate} />)
+
+      fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }))
+      expect(onNavigate).toHaveBeenCalledWith('upgrade')
+    })
+
+    it('marks Upgrade as the current page when it is open', () => {
+      render(<Sidebar {...defaultProps} currentView="upgrade" />)
+      expect(screen.getByRole('button', { name: 'Upgrade' })).toHaveAttribute('aria-current', 'page')
+    })
+  })
+
   describe('Alert Badge', () => {
     it('displays alert count on alerts nav item', () => {
       render(<Sidebar {...defaultProps} alertCount={5} />)

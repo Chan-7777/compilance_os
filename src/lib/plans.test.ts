@@ -43,6 +43,57 @@ describe('formatInr', () => {
   })
 })
 
+// Upgrade lists only features that exist. Evidence per remaining line is in
+// 01-15-SUMMARY.md; "Priority support" and "Custom product checklists" stay until
+// the owner answers (HANDOFF Release A-11).
+const UNBACKED = /\bapi\b|white[\s-]?label|multi[\s-]?user|treds|live\s+icegate/i
+
+describe('feature honesty', () => {
+  it('the unbacked-feature check is case-insensitive and catches spelling variants', () => {
+    for (const bad of ['API access', 'Api access', 'api access for lenders', 'White-label deal packs', 'White Label', 'WHITE LABEL packs',
+      'Multi-user accounts', 'multi user company accounts', 'TReDS financing', 'treds', 'Live ICEGATE submission', 'live icegate filing']) {
+      expect(bad).toMatch(UNBACKED)
+    }
+    for (const fine of ['Label Validator (AI vision)', 'PDF deal packs for lenders', 'Unlimited shipment tracking']) {
+      expect(fine).not.toMatch(UNBACKED)
+    }
+  })
+
+  it.each(CHECKOUT_PLANS.map(p => [p.id, p] as const))('%s lists no feature without working code behind it', (_id, plan) => {
+    for (const f of plan.features) expect(f).not.toMatch(UNBACKED)
+    expect(plan.description).not.toMatch(UNBACKED)
+  })
+
+  it.each(CHECKOUT_PLANS.map(p => [p.id, p] as const))('%s has at least one feature, so no card renders empty', (_id, plan) => {
+    expect(plan.features.length).toBeGreaterThan(0)
+  })
+
+  it('keeps the remaining features in their previous relative order', () => {
+    expect(checkoutPlanById('growth')?.features).toEqual([
+      'Unlimited shipment tracking',
+      'Pre-shipment compliance gate check',
+      'OFAC sanctions screening',
+      'FTA tariff savings calculator',
+      'Compliance checklist for your product and markets',
+      'Label Validator (AI vision)',
+      'EU CBAM readiness tools',
+      'RoDTEP calculator',
+      'PDF deal packs for lenders',
+    ])
+    expect(checkoutPlanById('enterprise')?.features).toEqual([
+      'Everything in Growth',
+      'Priority support',
+      'Custom product checklists',
+    ])
+  })
+
+  it('no longer claims a fixed checklist count or calls RoDTEP duty drawback', () => {
+    const all = CHECKOUT_PLANS.flatMap(p => p.features).join('\n')
+    expect(all).not.toMatch(/40\+/)
+    expect(all).not.toMatch(/drawback/i)
+  })
+})
+
 describe('razorpay-create-link source', () => {
   const src = readFileSync(resolve(__dirname, '../../supabase/functions/razorpay-create-link/index.ts'), 'utf8')
   const code = src.split('\n').filter(l => !l.trim().startsWith('//')).join('\n')
