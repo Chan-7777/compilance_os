@@ -134,6 +134,54 @@ function Field({
   )
 }
 
+// ─── GSP / REX gate (FIX-19) ─────────────────────────────────────────────────
+
+const SUPPORTED_CURRENCIES = ['USD', 'EUR', 'INR'] as const
+type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number]
+const isSupportedCurrency = (c: string | undefined): c is SupportedCurrency =>
+  !!c && (SUPPORTED_CURRENCIES as readonly string[]).includes(c)
+
+const hsDigits = (hs: string) => hs.replace(/\D/g, '')
+
+/**
+ * Whether a GSP statement or REX declaration may be generated for this HS code,
+ * and if not, the reason to print beside the button. An unconfirmed status can be
+ * generated only after the user ticks that they read the note; the tick belongs to
+ * one HS code, so changing the code clears it.
+ */
+function documentGate(
+  result: EuGspResult,
+  hs: string,
+  acknowledgedFor: string | null,
+): { blocked: boolean; reason: string | null; needsAck: boolean } {
+  switch (result.status) {
+    case 'unknown-hs':
+      return { blocked: true, reason: 'Enter a valid HS code first.', needsAck: false }
+    case 'suspended':
+      return {
+        blocked: true,
+        reason: `GSP is suspended for India in section ${result.section}, so this cannot be generated for this HS code.`,
+        needsAck: false,
+      }
+    case 'not-covered':
+      return {
+        blocked: true,
+        reason: 'This HS code gets no EU GSP preference, so this cannot be generated for it.',
+        needsAck: false,
+      }
+    case 'unconfirmed': {
+      const acknowledged = acknowledgedFor !== null && acknowledgedFor === hsDigits(hs)
+      return {
+        blocked: !acknowledged,
+        reason: acknowledged ? null : 'Tick "I have read this note" above to enable this button.',
+        needsAck: true,
+      }
+    }
+    default:
+      return { blocked: false, reason: null, needsAck: false }
+  }
+}
+
 // ─── Tab 1: Document Drafting ─────────────────────────────────────────────────
 
 function DocumentDraftingTab({
@@ -166,12 +214,13 @@ function DocumentDraftingTab({
   const [gspLoading, setGspLoading] = useState(false)
 
   const today = new Date().toISOString().slice(0, 10)
+  const [gspAckFor, setGspAckFor] = useState<string | null>(null)
   const gspStatus = euGspStatusForIndia(gsp.hsCode, today)
-  const gspBlocked = gspStatus.status === 'suspended' || gspStatus.status === 'not-covered'
+  const gspGate = documentGate(gspStatus, gsp.hsCode, gspAckFor)
   const euShipments = shipments.filter(s => s.country === 'EU')
 
   // No GSP rate is loaded, so no saving is computed (it was a fixed 7.5%).
-  const gspDutySaving = gspBlocked
+  const gspDutySaving = gspStatus.status === 'suspended' || gspStatus.status === 'not-covered'
     ? 'No GSP saving: MFN duty applies to this HS code (see below).'
     : savingCheckNote('EU')
 
@@ -203,8 +252,30 @@ function DocumentDraftingTab({
     currency: 'USD',
   })
   const [rexLoading, setRexLoading] = useState(false)
+  const [rexAckFor, setRexAckFor] = useState<string | null>(null)
   const rexStatus = euGspStatusForIndia(rex.hsCode, today)
-  const rexBlocked = rexStatus.status === 'suspended' || rexStatus.status === 'not-covered'
+  const rexGate = documentGate(rexStatus, rex.hsCode, rexAckFor)
+
+  // Copy one of the user's own EU shipments into both forms. A value is copied only
+  // with a currency the shipment states and the forms offer; a field the shipment has
+  // nothing for keeps what is already typed.
+  const useShipment = (s: Shipment) => {
+    const hasValue = (s.shipmentValue ?? 0) > 0 && isSupportedCurrency(s.valueCurrency)
+    const value = hasValue ? { shipmentValue: s.shipmentValue as number, currency: s.valueCurrency as SupportedCurrency } : {}
+    setGsp(p => ({
+      ...p,
+      hsCode: s.hsCode ?? p.hsCode,
+      buyerName: s.buyerName ?? p.buyerName,
+      productDescription: s.product || p.productDescription,
+      ...value,
+    }))
+    setRex(p => ({
+      ...p,
+      hsCode: s.hsCode ?? p.hsCode,
+      productDescription: s.product || p.productDescription,
+      ...value,
+    }))
+  }
 
   const handleGenerateREX = async () => {
     setRexLoading(true)
@@ -221,8 +292,8 @@ function DocumentDraftingTab({
       <div style={{ marginBottom: spacing.xl }}>
         <SectionHeader
           title="GSP Statement on Origin"
-          badge={gspBlocked ? 'GSP suspended for this HS' : 'Check GSP status'}
-          badgeVariant={gspBlocked ? 'danger' : 'warning'}
+          badge={gspStatus.status === 'suspended' || gspStatus.status === 'not-covered' ? 'GSP suspended for this HS' : 'Check GSP status'}
+          badgeVariant={gspStatus.status === 'suspended' || gspStatus.status === 'not-covered' ? 'danger' : 'warning'}
         />
         <p style={sectionDescStyle}>
           EU GSP is suspended for India in 12 product sections from 1 Jan 2026 (Reg (EU) 2025/1909),
@@ -230,7 +301,7 @@ function DocumentDraftingTab({
           statement claims the GSP rate. From 1 Jan 2027 a new EU GSP regulation applies; India&apos;s
           status under it is unconfirmed.
         </p>
-        <EuGspShipments shipments={euShipments} today={today} />
+        <EuGspShipments shipments={euShipments} today={today} onUse={useShipment} />
         <Card>
           <CardContent>
             <Field label="Buyer Name">
@@ -286,17 +357,29 @@ function DocumentDraftingTab({
                 />
               </Field>
             </div>
-            <Field label="Shipment Value (INR)">
-              <input
-                type="number"
-                style={inputStyle}
-                data-testid="gsp-shipment-value"
-                value={gsp.shipmentValue || ''}
-                placeholder="e.g. 500000"
-                min={0}
-                onChange={e => setGsp(p => ({ ...p, shipmentValue: Number(e.target.value) }))}
-              />
-            </Field>
+            <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: spacing.md }}>
+              <Field label="Shipment Value">
+                <input
+                  type="number"
+                  style={inputStyle}
+                  data-testid="gsp-shipment-value"
+                  value={gsp.shipmentValue || ''}
+                  placeholder="e.g. 500000"
+                  min={0}
+                  onChange={e => setGsp(p => ({ ...p, shipmentValue: Number(e.target.value) }))}
+                />
+              </Field>
+              <Field label="Currency">
+                <select
+                  style={inputStyle}
+                  data-testid="gsp-currency"
+                  value={gsp.currency}
+                  onChange={e => setGsp(p => ({ ...p, currency: e.target.value }))}
+                >
+                  {SUPPORTED_CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
+              </Field>
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: spacing.md }}>
               <Field label="Quantity">
                 <input
@@ -334,15 +417,26 @@ function DocumentDraftingTab({
               <span data-testid="gsp-duty-saving">{gspDutySaving}</span>
             </div>
             <GspStatusNote result={gspStatus} />
+            {gspGate.needsAck && (
+              <AckTick
+                checked={gspAckFor !== null && gspAckFor === hsDigits(gsp.hsCode)}
+                onChange={on => setGspAckFor(on ? hsDigits(gsp.hsCode) : null)}
+              />
+            )}
 
-            <Button
-              variant="primary"
-              onClick={handleGenerateGSP}
-              disabled={gspLoading || gspBlocked}
-              loading={gspLoading}
-            >
-              Generate GSP Statement
-            </Button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap' }}>
+              <Button
+                variant="primary"
+                onClick={handleGenerateGSP}
+                disabled={gspLoading || gspGate.blocked}
+                loading={gspLoading}
+              >
+                Generate GSP Statement
+              </Button>
+              {gspGate.reason && (
+                <span data-testid="gsp-block-reason" style={blockReasonStyle}>{gspGate.reason}</span>
+              )}
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -461,14 +555,25 @@ function DocumentDraftingTab({
             </div>
 
             <GspStatusNote result={rexStatus} />
-            <Button
-              variant="primary"
-              onClick={handleGenerateREX}
-              disabled={rexLoading || rexBlocked}
-              loading={rexLoading}
-            >
-              Generate REX Declaration
-            </Button>
+            {rexGate.needsAck && (
+              <AckTick
+                checked={rexAckFor !== null && rexAckFor === hsDigits(rex.hsCode)}
+                onChange={on => setRexAckFor(on ? hsDigits(rex.hsCode) : null)}
+              />
+            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap' }}>
+              <Button
+                variant="primary"
+                onClick={handleGenerateREX}
+                disabled={rexLoading || rexGate.blocked}
+                loading={rexLoading}
+              >
+                Generate REX Declaration
+              </Button>
+              {rexGate.reason && (
+                <span data-testid="rex-block-reason" style={blockReasonStyle}>{rexGate.reason}</span>
+              )}
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -1003,7 +1108,21 @@ function GspStatusNote({ result }: { result: EuGspResult }) {
   )
 }
 
-function EuGspShipments({ shipments, today }: { shipments: Shipment[]; today: string }) {
+const blockReasonStyle: React.CSSProperties = {
+  fontSize: '0.8rem',
+  color: colors.surfaces.dangerText,
+}
+
+function AckTick({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, fontSize: '0.8rem', color: colors.text, margin: `0 0 ${spacing.sm}`, cursor: 'pointer' }}>
+      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
+      I have read this note
+    </label>
+  )
+}
+
+function EuGspShipments({ shipments, today, onUse }: { shipments: Shipment[]; today: string; onUse: (s: Shipment) => void }) {
   if (shipments.length === 0) return null
   return (
     <div data-testid="eu-gsp-shipments" style={{ marginBottom: spacing.md, fontSize: '0.8rem' }}>
@@ -1020,6 +1139,9 @@ function EuGspShipments({ shipments, today }: { shipments: Shipment[]; today: st
           <div key={s.id} title={r.note} style={{ display: 'flex', gap: spacing.sm, padding: '4px 0', borderBottom: `1px solid ${colors.border}` }}>
             <span style={{ flex: 1, color: colors.text }}>{s.name}{s.hsCode ? ` · HS ${s.hsCode}` : ''}</span>
             <span style={{ fontWeight: 600, color: blocked ? colors.surfaces.dangerText : colors.textMuted }}>{label}</span>
+            <Button variant="secondary" size="sm" aria-label={`Use this shipment: ${s.name}`} onClick={() => onUse(s)}>
+              Use this shipment
+            </Button>
           </div>
         )
       })}
