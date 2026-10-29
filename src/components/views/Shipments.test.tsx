@@ -7,10 +7,10 @@ import type { Shipment, CountryCode, GateCheckResult } from '@/types'
 // module stays real.
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
-  return { ...actual, runGateCheck: vi.fn(), checkHSMismatch: vi.fn() }
+  return { ...actual, runGateCheck: vi.fn(), checkHSMismatch: vi.fn(), calculateLandedCost: vi.fn() }
 })
 
-import { runGateCheck, checkHSMismatch } from '@/lib/api'
+import { runGateCheck, checkHSMismatch, calculateLandedCost } from '@/lib/api'
 
 function gateResult(status: GateCheckResult['gate_status']): GateCheckResult {
   return {
@@ -257,6 +257,65 @@ describe('Shipments', () => {
       await waitFor(() => expect(onGateResult).toHaveBeenCalledTimes(2))
       expect(onGateResult).toHaveBeenLastCalledWith('g1', 'approved')
       expect(runGateCheck).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('Landed cost uses the shipment currency and fails visibly (FIX-14)', () => {
+    const eur: Shipment = { id: 'lc1', name: 'Euro Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', hsCode: '7304', shipmentValue: 1000, valueCurrency: 'EUR' }
+    const lcResult = {
+      duties: [{ amount: 50, currency: 'EUR', description: 'Customs duty', type: 'duty' }],
+      taxes: [], fees: [], total_duties: 50, total_taxes: 0, total_fees: 0, grand_total: 1050, currency: 'EUR',
+    }
+    const open = (s: Shipment) => {
+      render(<Shipments {...defaultProps} shipments={[s]} />)
+      fireEvent.click(screen.getByText(s.name))
+    }
+    const calcButton = () => screen.getByRole('button', { name: /calculate landed cost|calculating/i })
+
+    beforeEach(() => { vi.mocked(calculateLandedCost).mockReset() })
+
+    it('asks for the landed cost in the shipment currency, not INR', async () => {
+      vi.mocked(calculateLandedCost).mockResolvedValue(lcResult)
+      open(eur)
+      fireEvent.click(calcButton())
+      await waitFor(() => expect(calculateLandedCost).toHaveBeenCalledTimes(1))
+      expect(calculateLandedCost).toHaveBeenCalledWith('7304', 1000, 'EU', 'IN', 'EUR')
+      expect(await screen.findByText('EUR 1,050')).toBeInTheDocument()
+    })
+
+    it('a failure shows an alert with Retry; Retry repeats the same call and a success clears the alert', async () => {
+      vi.mocked(calculateLandedCost).mockRejectedValueOnce(new Error('Anthropic credit balance too low SECRET_NAME'))
+      vi.mocked(calculateLandedCost).mockResolvedValueOnce(lcResult)
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+      open(eur)
+      fireEvent.click(calcButton())
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Landed cost is unavailable right now.')
+      expect(alert).not.toHaveTextContent('Anthropic')
+      expect(alert).not.toHaveTextContent('SECRET_NAME')
+      expect(spy).toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: /retry/i }))
+      await waitFor(() => expect(calculateLandedCost).toHaveBeenCalledTimes(2))
+      expect(vi.mocked(calculateLandedCost).mock.calls[1]).toEqual(vi.mocked(calculateLandedCost).mock.calls[0])
+      expect(await screen.findByText('EUR 1,050')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      spy.mockRestore()
+    })
+
+    it('while a call is pending the button is disabled and a second click does not call again', async () => {
+      vi.mocked(calculateLandedCost).mockReturnValue(new Promise(() => {}))
+      open(eur)
+      fireEvent.click(calcButton())
+      await waitFor(() => expect(calcButton()).toBeDisabled())
+      fireEvent.click(calcButton())
+      expect(calculateLandedCost).toHaveBeenCalledTimes(1)
+    })
+
+    it('a shipment with no currency is not sent and says the currency is needed', () => {
+      open({ ...eur, valueCurrency: undefined })
+      expect(screen.getByText("Set the shipment's currency to calculate landed cost.")).toBeInTheDocument()
+      fireEvent.click(calcButton())
+      expect(calculateLandedCost).not.toHaveBeenCalled()
     })
   })
 
