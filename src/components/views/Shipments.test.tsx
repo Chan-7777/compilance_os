@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { Shipments } from './Shipments'
 import type { Shipment, CountryCode, GateCheckResult } from '@/types'
+import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 
 // Only the two network calls the gate tests drive are replaced; the rest of the
 // module stays real.
@@ -275,6 +276,40 @@ describe('Shipments', () => {
       await waitFor(() => expect(onGateResult).toHaveBeenCalledTimes(2))
       expect(onGateResult).toHaveBeenLastCalledWith('g1', 'approved')
       expect(runGateCheck).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('CBAM levy names its basis (FIX-31)', () => {
+    const eu: Shipment = { id: 'cb1', name: 'Steel Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', hsCode: '72081000' }
+
+    beforeEach(() => {
+      vi.mocked(runGateCheck).mockReset()
+      vi.mocked(loadShipmentFacts).mockReset()
+      vi.mocked(loadShipmentFacts).mockResolvedValue(null)
+    })
+
+    it('prints the basis under the levy figure', async () => {
+      vi.mocked(runGateCheck).mockResolvedValue({
+        ...gateResult('pending'),
+        cbam_scope: { applies: true, sector: 'Iron and steel', co2e_tonnes: 10, estimated_levy_eur: 823, emissions_formatted: '10.0 tCO2e' },
+      })
+      render(<Shipments {...defaultProps} shipments={[eu]} />)
+      fireEvent.click(screen.getByText(eu.name))
+      fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
+      expect(await screen.findByText(/823 CBAM levy/)).toBeInTheDocument()
+      expect(screen.getByText(CBAM_LEVY_BASIS.label)).toBeInTheDocument()
+    })
+
+    it('prints no levy basis when there is no levy figure', async () => {
+      vi.mocked(runGateCheck).mockResolvedValue({
+        ...gateResult('pending'),
+        cbam_scope: { applies: true, sector: 'Iron and steel' },
+      })
+      render(<Shipments {...defaultProps} shipments={[eu]} />)
+      fireEvent.click(screen.getByText(eu.name))
+      fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
+      expect(await screen.findByText(/EU CBAM Required/)).toBeInTheDocument()
+      expect(screen.queryByText(CBAM_LEVY_BASIS.label)).not.toBeInTheDocument()
     })
   })
 

@@ -129,3 +129,8 @@ export function productDescriptionFor(
   const name = shipment.hsCode ? getHSProduct(shipment.hsCode.trim())?.name : undefined
   return name && name.trim() ? name.trim() : null
 }
+
+/** RED stub: replaced in the GREEN commit. */
+export function shipmentWeightKg(_facts: ShipmentFacts | null): number | null {
+  return null
+}
