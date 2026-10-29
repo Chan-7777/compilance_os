@@ -19,7 +19,8 @@ import { fetchLinkedInvoices } from './invoices'
 import { planShippingBillImport, type ImportAction, type ImportShipment, type ShippingBillRow } from './sb-import'
 import { dutySaving, type TariffRow } from './fta-savings'
 import { schemeNoteFor } from './gsp'
-import type { ShipmentFacts } from './shipment-facts'
+import { loadShipmentFacts, shipmentWeightKg, type ShipmentFacts } from './shipment-facts'
+import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 import type { CountryCode, GateCheckResult, GateStatus, Shipment, CompanyProfile, CompanySize } from '@/types'
 
 // ─── Local Helpers ────────────────────────────────────────────
@@ -875,22 +876,45 @@ export async function runGateCheck(
 ): Promise<GateCheckResult> {
   const sanctions = screenBuyer(shipment.buyerName)
   const codes = shipment.lineHsCodes
+  // The invoice is read once, and only when some HS code is in CBAM scope.
+  const weight = (codes && codes.length > 0 ? codes : [shipment.hsCode]).some(
+    c => !!c && isCBAMScope(c, shipment.country),
+  )
+    ? invoiceWeightFor(shipment.id)
+    : Promise.resolve<InvoiceWeight>({ kg: null, unreadable: false })
   if (!codes || codes.length === 0) {
-    return gateCheckForHs(shipment, checkedItems, companyProfile, sanctions)
+    return gateCheckForHs(shipment, checkedItems, companyProfile, sanctions, weight)
   }
   const primary = shipment.hsCode && codes.includes(shipment.hsCode) ? shipment.hsCode : codes[0]
   const ordered = [primary, ...codes.filter(c => c !== primary)]
   const results = await Promise.all(
-    ordered.map(hsCode => gateCheckForHs({ ...shipment, hsCode }, checkedItems, companyProfile, sanctions))
+    ordered.map(hsCode => gateCheckForHs({ ...shipment, hsCode }, checkedItems, companyProfile, sanctions, weight))
   )
   return mergeGateResults(results)
+}
+
+/** The weight the Gate's emissions estimate rests on: the issued invoice's net weights. */
+interface InvoiceWeight {
+  kg: number | null
+  /** True when the invoice could not be read, as opposed to having no weights. */
+  unreadable: boolean
+}
+
+async function invoiceWeightFor(shipmentId: string): Promise<InvoiceWeight> {
+  try {
+    return { kg: shipmentWeightKg(await loadShipmentFacts(shipmentId)), unreadable: false }
+  } catch (err) {
+    console.error('Could not read the shipment invoice for the emissions weight', err)
+    return { kg: null, unreadable: true }
+  }
 }
 
 async function gateCheckForHs(
   shipment: Shipment,
   checkedItems: Record<string, boolean>,
   companyProfile: CompanyProfile,
-  sanctionsPromise: Promise<SanctionsResponse>
+  sanctionsPromise: Promise<SanctionsResponse>,
+  weightPromise: Promise<InvoiceWeight>
 ): Promise<GateCheckResult> {
   const risk = calculateRiskScore(shipment.product, shipment.country, companyProfile)
   const checklist = generateChecklist(shipment.product, shipment.country)
@@ -912,13 +936,16 @@ async function gateCheckForHs(
   // Sanctions check + CBAM emissions — fire in parallel with tariff lookups
   let sanctionsResult: import('@/types').SanctionsCheckResult | undefined
 
-  // CBAM emissions estimate — only for EU + CBAM-scoped HS code
+  // CBAM emissions estimate: only for EU + CBAM-scoped HS code, and only from the
+  // net weights on the shipment's issued invoice. Nothing is derived from value.
   let cbamEmissions: { co2e_tonnes: number; formatted: string; activity_id: string } | undefined
+  const cbamInScope = !!(shipment.hsCode && isCBAMScope(shipment.hsCode, shipment.country))
+  const invoiceWeight = cbamInScope ? await weightPromise : { kg: null, unreadable: false }
   const cbamEmissionsPromise =
-    shipment.hsCode && isCBAMScope(shipment.hsCode, shipment.country) && shipmentValue > 0
+    cbamInScope && invoiceWeight.kg !== null
       ? supabase.functions.invoke('climatiq-emissions', {
           body: {
-            weight_kg: Math.round(shipmentValue / 150), // rough estimate: ₹150/kg for industrial goods
+            weight_kg: invoiceWeight.kg,
             hs_code: shipment.hsCode,
             product_type: shipment.product,
             origin_country: 'IN',
@@ -984,8 +1011,12 @@ async function gateCheckForHs(
   const cbamSector = shipment.hsCode ? getCBAMSector(shipment.hsCode) : null
   if (shipment.hsCode && isCBAMScope(shipment.hsCode, shipment.country)) {
     const emissionsText = cbamEmissions
-      ? ` Estimated embedded emissions: ${cbamEmissions.formatted} (≈ €${Math.round(cbamEmissions.co2e_tonnes * 65)} CBAM levy at €65/tCO₂e).`
-      : ''
+      ? ` Estimated embedded emissions: ${cbamEmissions.formatted} (≈ €${Math.round(cbamEmissions.co2e_tonnes * CBAM_LEVY_BASIS.eurPerTonne)} CBAM levy ${CBAM_LEVY_BASIS.shortLabel}).`
+      : invoiceWeight.unreadable
+      ? " Embedded emissions not estimated: the shipment's invoice could not be read. Try again."
+      : invoiceWeight.kg === null
+      ? " Embedded emissions not estimated: enter net weights on the shipment's issued invoice, or use the CBAM estimator on Risk Score."
+      : ' Embedded emissions could not be estimated right now.'
     conditionalReasons.push(
       `CBAM scope: HS ${shipment.hsCode} (${cbamSector}) requires EU Carbon Border Adjustment report — file via EU CBAM portal before customs clearance.${emissionsText}`
     )
@@ -1057,7 +1088,7 @@ async function gateCheckForHs(
       applies: !!(shipment.hsCode && isCBAMScope(shipment.hsCode, shipment.country)),
       sector: cbamSector,
       co2e_tonnes: cbamEmissions?.co2e_tonnes,
-      estimated_levy_eur: cbamEmissions ? Math.round(cbamEmissions.co2e_tonnes * 65) : undefined,
+      estimated_levy_eur: cbamEmissions ? Math.round(cbamEmissions.co2e_tonnes * CBAM_LEVY_BASIS.eurPerTonne) : undefined,
       emissions_formatted: cbamEmissions?.formatted,
     },
   }

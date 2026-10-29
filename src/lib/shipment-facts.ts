@@ -130,7 +130,18 @@ export function productDescriptionFor(
   return name && name.trim() ? name.trim() : null
 }
 
-/** RED stub: replaced in the GREEN commit. */
-export function shipmentWeightKg(_facts: ShipmentFacts | null): number | null {
-  return null
+/**
+ * Total net weight of the shipment's issued invoice, in kg: the one weight source
+ * for the Gate and the CBAM estimator. Null when there is no invoice, no lines, or
+ * any line has no positive net weight. A partial sum would understate the figure,
+ * so a gap is "not on file", never a smaller total. Nothing is derived from value.
+ */
+export function shipmentWeightKg(facts: ShipmentFacts | null): number | null {
+  if (!facts || facts.lines.length === 0) return null
+  let total = 0
+  for (const line of facts.lines) {
+    if (line.netWeightKg === null || !(line.netWeightKg > 0)) return null
+    total += line.netWeightKg
+  }
+  return total
 }

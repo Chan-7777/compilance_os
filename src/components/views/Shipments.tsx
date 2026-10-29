@@ -19,6 +19,7 @@ import { GateStamp } from '@/components/GateStamp'
 import { buildLCTemplateHtml } from '@/lib/lc-template'
 import { formatMoney } from '@/lib/money'
 import { isBeforeCustoms, sortShipmentsForList } from '@/lib/shipment-stage'
+import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 import { loadShipmentFacts, productDescriptionFor } from '@/lib/shipment-facts'
 import type { ShipmentFacts } from '@/lib/shipment-facts'
 
@@ -813,6 +814,11 @@ export function Shipments({
                         </span>
                       )}
                     </div>
+                    {gate.cbam_scope.estimated_levy_eur !== undefined && (
+                      <div style={{ fontSize: '0.7rem', color: colors.textSubtle, marginTop: 2 }}>
+                        {CBAM_LEVY_BASIS.label}
+                      </div>
+                    )}
                     <div style={{ fontSize: '0.8rem', color: colors.surfaces.infoText, marginTop: 2 }}>
                       Submit embedded emissions declaration via EU CBAM portal before customs clearance. Non-compliance: penalty up to 3× carbon price per tCO₂e.
                     </div>

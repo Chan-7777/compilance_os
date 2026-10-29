@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 // The shipment's issued invoice is read through the shared facts loader
 // (invoices ... order ... limit); `db.invoices` is what that read returns.
 const { invoke, db } = vi.hoisted(() => ({
-  invoke: vi.fn(async (name: string) =>
+  invoke: vi.fn(async (name: string, _opts?: unknown) =>
     name === 'sanctions-check' ? { data: { risk_level: 'clear', matches: [] } }
     : name === 'climatiq-emissions' ? { data: { co2e_tonnes: 10, formatted: '10.0 tCO2e', activity_id: 'steel' } }
     : { data: null }),
