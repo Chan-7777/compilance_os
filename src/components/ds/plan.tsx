@@ -1,7 +1,11 @@
 import { useId, type ReactNode } from 'react'
 import { Eye } from 'lucide-react'
 import { ds } from '@theme/ds'
+import { formatDate } from '@/lib/date'
+import { PENDING } from '@/lib/glyphs'
+import { Button } from './Button'
 import { DsIcon } from './icons'
+import { Num } from './Num'
 import {
   ACCESS_PENDING_TEXT,
   READ_ONLY_TEXT,
@@ -70,5 +74,185 @@ export function ReadOnlyNote() {
       </span>
       <span>{text}</span>
     </p>
+  )
+}
+
+// ---- UsageMeter ------------------------------------------------------------
+
+type MeterTone = 'normal' | 'warn' | 'limit'
+
+const FILL: Record<MeterTone, string> = {
+  normal: ds.colors.meter.normal,
+  warn: ds.colors.meter.warn,
+  limit: ds.colors.meter.limit,
+}
+
+interface UsageMeterProps {
+  /** What is being counted, for example "AI checks". */
+  label: string
+  /** Undefined until usage has loaded. */
+  used: number | undefined
+  /** Undefined until usage has loaded. */
+  limit: number | undefined
+  unit: { one: string; other: string }
+  /** For example "this month". */
+  period?: string
+  /** ISO date (YYYY-MM-DD) the count starts again. */
+  resetsOn?: string
+  onUpgrade?: () => void
+}
+
+/**
+ * Tone by meaning, in whole numbers so 4 of 5 is exactly 80% (EP-23): the limit
+ * tone from the limit up (including a limit of 0), warn from 80%, else normal.
+ */
+function toneFor(used: number, limit: number): MeterTone {
+  if (used >= limit) return 'limit'
+  if (used * 100 >= limit * 80) return 'warn'
+  return 'normal'
+}
+
+function isCount(n: number | undefined): n is number {
+  return typeof n === 'number' && Number.isFinite(n)
+}
+
+function atLimitMessage(limit: number, unit: UsageMeterProps['unit'], period: string, resetsOn?: string) {
+  const when = period ? ` ${period}` : ''
+  if (limit === 0) return `Your plan has no ${unit.other}${when}.`
+  const reset = resetsOn ? ` ${limit === 1 ? 'It resets' : 'They reset'} on ${formatDate(resetsOn)}.` : ''
+  if (limit === 1) return `You've used your 1 ${unit.one}${when}.${reset}`
+  return `You've used all ${limit} ${unit.other}${when}.${reset}`
+}
+
+/**
+ * One usage count against a limit. While `used` or `limit` is undefined it shows
+ * dashes and no colour, never "0 of 3" (the owner's "lock until loaded" rule).
+ * Grey below 80%, amber from 80%, red at the limit; teal is for actions only.
+ */
+export function UsageMeter({ label, used, limit, unit, period, resetsOn, onUpgrade }: UsageMeterProps) {
+  const labelId = useId()
+  const loaded = isCount(used) && isCount(limit)
+  const periodText = period ? ` ${period}` : ''
+
+  const rowStyle = {
+    display: 'flex',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: ds.spacing.md,
+    rowGap: ds.spacing.xs,
+    marginBottom: ds.spacing.sm,
+    fontFamily: ds.fontFamily.ui,
+    color: ds.colors.text,
+  } as const
+
+  const trackStyle = {
+    height: '4px',
+    borderRadius: ds.radius.base,
+    background: ds.colors.meter.track,
+    overflow: 'hidden',
+  } as const
+
+  const labelNode = (
+    <span id={labelId} style={{ fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.strong }}>
+      {label}
+    </span>
+  )
+
+  if (!loaded) {
+    return (
+      <div>
+        <div style={rowStyle}>
+          {labelNode}
+          <span data-part="figures" style={{ fontSize: ds.fontSize.body }}>
+            <Num>{PENDING}</Num>
+            {' of '}
+            <Num>{PENDING}</Num>
+            {` ${unit.other}${periodText}`}
+          </span>
+        </div>
+        <div
+          role="progressbar"
+          aria-labelledby={labelId}
+          aria-busy="true"
+          aria-valuemin={0}
+          aria-valuetext="Loading"
+          style={trackStyle}
+        >
+          <div data-part="fill" style={{ width: '0%', height: '100%', borderRadius: ds.radius.base }} />
+        </div>
+      </div>
+    )
+  }
+
+  const usedNow = Math.max(0, used)
+  const max = Math.max(0, limit)
+  const tone = toneFor(usedNow, max)
+  const unitWord = max === 1 ? unit.one : unit.other
+  const figuresText = `${usedNow} of ${max} ${unitWord}${periodText}`
+  const percent = max === 0 ? 100 : Math.min(100, Math.floor((usedNow * 100) / max))
+
+  return (
+    <div>
+      <div style={rowStyle}>
+        {labelNode}
+        <span data-part="figures" style={{ fontSize: ds.fontSize.body }}>
+          <Num>{usedNow}</Num>
+          {' of '}
+          <Num>{max}</Num>
+          {` ${unitWord}${periodText}`}
+        </span>
+      </div>
+      <div
+        role="progressbar"
+        aria-labelledby={labelId}
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-valuenow={Math.min(usedNow, max)}
+        aria-valuetext={figuresText}
+        style={trackStyle}
+      >
+        <div
+          data-part="fill"
+          data-tone={tone}
+          style={{
+            width: `${percent}%`,
+            height: '100%',
+            borderRadius: ds.radius.base,
+            background: FILL[tone],
+          }}
+        />
+      </div>
+      {resetsOn && (
+        <p style={{ margin: `${ds.spacing.xs} 0 0`, fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>
+          {`Resets ${formatDate(resetsOn)}`}
+        </p>
+      )}
+      {tone === 'limit' && (
+        <div
+          role="status"
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: ds.spacing.md,
+            marginTop: ds.spacing.sm,
+            padding: `12px ${ds.spacing.md}`,
+            borderRadius: ds.radius.base,
+            background: ds.colors.status.breach.banner,
+            border: `1px solid ${ds.colors.status.breach.border}`,
+            color: ds.colors.status.breach.text,
+            fontSize: ds.fontSize.body,
+            fontFamily: ds.fontFamily.ui,
+          }}
+        >
+          <span style={{ flex: 1, minWidth: 0 }}>{atLimitMessage(max, unit, period ?? '', resetsOn)}</span>
+          {onUpgrade && (
+            <Button variant="primary" onClick={onUpgrade}>
+              Upgrade plan
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
