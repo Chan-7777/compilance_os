@@ -79,7 +79,7 @@ describe('PageHeader', () => {
     const { container } = render(<PageHeader title="Anything" />)
     const header = container.querySelector('header') as HTMLElement
     expect(header).toHaveClass('ds-page-header')
-    expect(header.style.borderBottom).toBe('1px solid #E2E8F0')
+    expect(header).toHaveStyle({ borderBottom: '1px solid #E2E8F0' })
     expect(header.style.marginBottom).toBe('24px')
     expect(header.style.paddingBottom).toBe('24px')
     expect(header.style.flexWrap).toBe('wrap')
