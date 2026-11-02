@@ -36,7 +36,6 @@ export function SideNavItem({ icon, label, active = false, locked = false, badge
         border: 'none',
         // The bar is always 2px wide, transparent when inactive, so nothing shifts.
         borderLeft: `2px solid ${active ? ds.colors.accent : 'transparent'}`,
-        background: 'transparent',
         fontSize: ds.fontSize.body,
         fontFamily: ds.fontFamily.ui,
         color: active ? ds.colors.accent : ds.colors.text,

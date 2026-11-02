@@ -221,6 +221,7 @@
   box-sizing: border-box;
   padding: 0 12px;
   border-radius: 4px;
+  background: transparent;
   color: var(--ds-text);
 }
 
