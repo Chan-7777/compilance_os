@@ -79,9 +79,9 @@ describe('NAV_ICONS', () => {
     }
   })
 
-  it('is keyed by view id, not list position', () => {
+  it('is keyed by view id, not list position (rendered class follows the canonical icon name)', () => {
     expect(classOf(NAV_ICONS.dashboard)).toBe('lucide-layout-dashboard')
-    expect(classOf(NAV_ICONS.upgrade)).toBe('lucide-layers')
+    expect(classOf(NAV_ICONS.upgrade)).toBe('lucide-layers-3')
     expect(classOf(NAV_ICONS.logout)).toBe('lucide-log-out')
   })
 
