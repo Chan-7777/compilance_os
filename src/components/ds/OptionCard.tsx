@@ -2,8 +2,8 @@ import { Check } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { DsIcon } from './icons'
 
-// ds OptionCard (D-23): a selectable card whose selected state is a 2px #1E293B
-// border plus a Check icon. Teal stays for actions and navy is not used, so a
+// ds OptionCard (D-23): a selectable card whose selected state is a 2px dark
+// border (the ds selected colour) plus a Check icon. Teal stays for actions and navy is not used, so a
 // selection never looks like a button or a link. Flat: no shadow.
 
 interface OptionCardProps {
