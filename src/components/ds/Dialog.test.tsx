@@ -143,7 +143,7 @@ describe('ds Dialog', () => {
     expect(dialog.style.boxShadow).not.toBe('')
     const scrim = dialog.parentElement as HTMLElement
     expect(scrim).toHaveStyle({ position: 'fixed' })
-    expect(scrim.style.inset === '0px' || scrim.style.top === '0px').toBe(true)
+    expect(scrim).toHaveStyle({ top: '0px', right: '0px', bottom: '0px', left: '0px' })
     // Width and padding live in ds.css so the phone sheet rule can win.
     expect(dialog.style.width).toBe('')
   })
