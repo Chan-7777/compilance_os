@@ -43,11 +43,14 @@ describe('SideNavItem not active', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
   })
 
-  it('takes hover colours from the stylesheet, not inline handlers', () => {
+  it('takes hover colours from the stylesheet: no inline handlers and no inline background to beat it', () => {
     render(<SideNavItem icon={Landmark} label="Shipments" onClick={() => {}} />)
     const btn = screen.getByRole('button')
     expect(btn.onmouseenter).toBeNull()
     expect(btn.onmouseover).toBeNull()
+    // An inline background would override .ds-nav-item:hover in ds.css.
+    expect(btn.style.background).toBe('')
+    expect(btn.style.backgroundColor).toBe('')
   })
 })
 

@@ -322,6 +322,10 @@ describe('sidebar item (EP-01)', () => {
     expect(rule('.ds-nav-item')).toMatch(/min-height:\s*44px/)
   })
 
+  it('starts transparent so the button default grey never shows and hover can paint over it', () => {
+    expect(rule('.ds-nav-item')).toMatch(/background:\s*transparent/)
+  })
+
   it('the active item keeps the lighter background on hover', () => {
     expect(rule('.ds-nav-item[aria-current=page]:hover')).toMatch(/background:\s*var\(--ds-nav-active-hover\)/)
   })
