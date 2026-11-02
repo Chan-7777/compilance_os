@@ -1,6 +1,8 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { useMobile } from '@/hooks/useMobile'
+import { RecordCard } from './RecordCard'
+import { orNoValue } from './empty-value'
 
 // ds DataTable (Release B-1): one list component, two layouts. Above 640px it is
 // a dense ledger table; at 640px and below it is one bordered card per record
@@ -76,19 +78,20 @@ function tdStyle<T>(col: DataColumn<T>): CSSProperties {
 export function DataTable<T>({ label, columns, rows, rowKey, card }: DataTableProps<T>) {
   const mobile = useMobile(641)
 
+  if (rows.length === 0) return null
+
   if (mobile) {
     return (
       <ul className="ds-record-list" aria-label={label}>
         {rows.map((row) => (
           <li key={rowKey(row)}>
-            <article>
-              <div>{card.title(row)}</div>
-              {card.lines.map((line) => (
-                <div key={line.label}>
-                  <span>{line.label}</span> <span>{line.render(row)}</span>
-                </div>
-              ))}
-            </article>
+            <RecordCard
+              title={card.title(row)}
+              titleText={card.titleText?.(row)}
+              status={card.status?.(row)}
+              lines={card.lines.map((line) => ({ label: line.label, value: line.render(row) }))}
+              actions={card.actions?.(row)}
+            />
           </li>
         ))}
       </ul>
@@ -112,7 +115,7 @@ export function DataTable<T>({ label, columns, rows, rowKey, card }: DataTablePr
             <tr key={rowKey(row)}>
               {columns.map((col) => (
                 <td key={col.key} style={tdStyle(col)}>
-                  {col.render(row)}
+                  {orNoValue(col.render(row))}
                 </td>
               ))}
             </tr>
