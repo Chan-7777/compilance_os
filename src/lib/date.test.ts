@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { formatDate, parseDisplayDate, toDisplayDate } from './date'
 import { PENDING, NO_VALUE, NBSP } from './glyphs'
 
@@ -103,5 +103,37 @@ describe('toDisplayDate', () => {
 
   it('round-trips through parseDisplayDate', () => {
     expect(parseDisplayDate(toDisplayDate('2026-01-05'))).toBe('2026-01-05')
+  })
+})
+
+// Windows node ignores an IANA zone in the TZ environment variable at start-up
+// (it prints the machine zone), but honours process.env.TZ set inside the
+// process. Setting it here proves the calendar-day rule on every host, so the
+// result does not depend on how the shell passes TZ.
+describe('formatDate under America/Los_Angeles', () => {
+  const original = process.env.TZ
+
+  beforeAll(() => {
+    process.env.TZ = 'America/Los_Angeles'
+  })
+
+  afterAll(() => {
+    if (original === undefined) delete process.env.TZ
+    else process.env.TZ = original
+  })
+
+  it('really runs in the Los Angeles zone (7 or 8 hours behind UTC)', () => {
+    expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('America/Los_Angeles')
+    expect([420, 480]).toContain(new Date(2026, 6, 15).getTimezoneOffset())
+  })
+
+  it('a date-only string prints the same calendar day, not the day before', () => {
+    expect(formatDate('2026-07-15')).toBe('15 Jul 2026')
+    expect(formatDate('2026-01-01')).toBe('1 Jan 2026')
+    expect(formatDate('2026-12-31')).toBe('31 Dec 2026')
+  })
+
+  it('a local-time timestamp prints the local calendar day', () => {
+    expect(formatDate('2026-07-15T23:30:00')).toBe('15 Jul 2026')
   })
 })
