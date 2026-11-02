@@ -24,8 +24,10 @@ describe('DateText', () => {
 
 describe('Money', () => {
   it('compact prints lakh/crore with a no-break space between figure and unit', () => {
-    render(<Money amount={10340000} currency="INR" compact />)
-    const el = screen.getByText(`₹1.03${NBSP}Cr`)
+    const { container } = render(<Money amount={10340000} currency="INR" compact />)
+    // getByText would fold the no-break space into a plain one, so read the raw text.
+    const el = container.firstElementChild as HTMLElement
+    expect(el.textContent).toBe(`₹1.03${NBSP}Cr`)
     expect(el).toHaveClass('ds-num')
     expect(el.textContent).not.toContain(String.fromCharCode(0x20))
   })

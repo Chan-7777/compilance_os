@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { ds } from '@theme/ds'
-import { formatMoney } from '@/lib/money'
+import { formatMoney, formatMoneyCompact } from '@/lib/money'
+import { formatDate } from '@/lib/date'
+import { NO_VALUE } from '@/lib/glyphs'
 
 interface NumProps {
   children: ReactNode
@@ -23,11 +25,19 @@ export function Num({ children, title, align }: NumProps) {
 }
 
 interface MoneyProps {
-  amount: number
+  amount: number | null | undefined
   currency: string | null | undefined
+  /** Lakh/crore short form on one line, for stat figures (DS-02). */
+  compact?: boolean
 }
 
 /** One amount in the currency it was recorded in; never converted or summed. */
-export function Money({ amount, currency }: MoneyProps) {
-  return <Num>{formatMoney(amount, currency)}</Num>
+export function Money({ amount, currency, compact = false }: MoneyProps) {
+  if (amount === null || amount === undefined) return <Num>{NO_VALUE}</Num>
+  return <Num>{compact ? formatMoneyCompact(amount, currency) : formatMoney(amount, currency)}</Num>
+}
+
+/** A date in the one display format (15 Jul 2026), as a figure that never wraps (DS-03). */
+export function DateText({ value }: { value: string | null | undefined }) {
+  return <Num>{formatDate(value)}</Num>
 }
