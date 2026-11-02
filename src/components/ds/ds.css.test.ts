@@ -270,8 +270,9 @@ describe('buttons and controls', () => {
     expect(css).toMatch(/var\(--ds-accent-pressed\)/)
   })
 
-  it('has no transform and no transition on transform', () => {
-    expect(css).not.toMatch(/transform\s*:/)
+  it('rules have no transform and no transition on transform (only the spinner keyframes rotate)', () => {
+    const ruleText = parsed.rules.map(r => r.body).join(' ')
+    expect(ruleText).not.toMatch(/transform\s*:/)
     expect(css).not.toMatch(/transition[^;]*transform/)
   })
 

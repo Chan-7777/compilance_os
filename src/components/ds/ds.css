@@ -1,6 +1,12 @@
-/* Design-system rules (Release B-1). Every selector starts with .ds- and the
-   file is imported only by the lazy preview, so it cannot restyle a live
-   screen (D-16). Task 3 of plan 02-01 completes this file. */
+/* Design-system rules (Release B-1, plan 02-01).
+
+   Every selector starts with .ds- and this file is imported only by the lazy
+   preview, so loading it cannot restyle a live screen (D-16). Colours are read
+   from custom properties that the preview root sets inline from dsCssVars in
+   src/theme/ds.ts, so no colour literal lives here. No !important anywhere: the
+   phone rules beat the base rules by source order and equal specificity. */
+
+/* ---- Root, type, focus ------------------------------------------------- */
 .ds-root {
   --ds-fs-body: 14px;
   font-family: var(--ds-font-ui);
@@ -9,8 +15,345 @@
   color: var(--ds-text);
 }
 
+.ds-root :focus-visible {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+.ds-root input[type=checkbox],
+.ds-root input[type=radio],
+.ds-root input[type=range] {
+  accent-color: var(--ds-accent);
+}
+
+/* Numbers: Space Grotesk, tabular figures, never wrap (DS-02, D-10b). */
 .ds-num {
   font-family: var(--ds-font-num);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* A long id is cut with an ellipsis; the full value goes in the title. */
+.ds-id {
+  font-family: var(--ds-font-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+}
+
+/* ---- Buttons, controls, tap targets ------------------------------------ */
+.ds-btn {
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border-radius: 4px;
+  font-family: inherit;
+  font-size: var(--ds-fs-body);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ds-btn[data-size=sm] { min-height: 32px; }
+.ds-btn[data-size=lg] { min-height: 44px; }
+
+.ds-btn:disabled,
+.ds-btn[aria-disabled=true] {
+  cursor: not-allowed;
+}
+
+.ds-btn[data-variant=primary]:hover:not(:disabled):not([aria-disabled=true]) {
+  background: var(--ds-accent-hover);
+}
+.ds-btn[data-variant=primary]:active:not(:disabled):not([aria-disabled=true]) {
+  background: var(--ds-accent-pressed);
+}
+.ds-btn[data-variant=secondary]:hover:not(:disabled):not([aria-disabled=true]),
+.ds-btn[data-variant=ghost]:hover:not(:disabled):not([aria-disabled=true]) {
+  background: var(--ds-surface-muted);
+}
+.ds-btn[data-variant=secondary]:active:not(:disabled):not([aria-disabled=true]),
+.ds-btn[data-variant=ghost]:active:not(:disabled):not([aria-disabled=true]) {
+  background: var(--ds-divider);
+}
+
+/* Input, select and textarea. */
+.ds-control {
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border: 1px solid var(--ds-input-border);
+  border-radius: 4px;
+  background: var(--ds-surface);
+  color: var(--ds-text);
+  font-family: inherit;
+  font-size: var(--ds-fs-body);
+}
+
+/* A 44px target on phones only; the size comes from the phone block below. */
+.ds-tap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---- Page, header ------------------------------------------------------ */
+.ds-page {
+  max-width: 1200px;
+  padding: 32px;
+  box-sizing: border-box;
+}
+
+.ds-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--ds-divider);
+}
+
+.ds-page-header__action {
+  flex-shrink: 0;
+}
+
+/* ---- Stat strip -------------------------------------------------------- */
+.ds-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--ds-divider);
+  border-radius: 4px;
+  background: var(--ds-surface);
+  overflow: hidden;
+}
+
+.ds-stats__cell {
+  min-width: 0;
+  padding: 16px;
+  border-left: 1px solid var(--ds-divider);
+}
+
+.ds-stats__cell:first-child {
+  border-left: 0;
+}
+
+/* ---- Tables, lists ----------------------------------------------------- */
+.ds-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ds-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ds-table th {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ds-divider-strong);
+  color: var(--ds-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.ds-table td {
+  height: 40px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--ds-divider);
+}
+
+.ds-table [data-numeric] {
+  text-align: right;
+}
+
+.ds-table tbody tr:hover {
+  background: var(--ds-surface-muted);
+}
+
+.ds-record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---- Chips and badges (20px, status only for badges) -------------------- */
+.ds-chip,
+.ds-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  box-sizing: border-box;
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ds-chip {
+  padding: 0 4px;
+  border: 1px solid var(--ds-divider-strong);
+  color: var(--ds-text-muted);
+  font-weight: 400;
+}
+
+.ds-badge {
+  padding: 0 8px;
+  font-weight: 600;
+}
+
+/* ---- Sidebar item ------------------------------------------------------ */
+.ds-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border-radius: 4px;
+  color: var(--ds-text);
+}
+
+.ds-nav-item:hover {
+  background: var(--ds-nav-hover);
+}
+
+.ds-nav-item[aria-current=page] {
+  background: var(--ds-nav-active-hover);
+  color: var(--ds-accent);
+  font-weight: 600;
+}
+
+/* Teal text on the hover background is 4.44:1, below AA, so the active item
+   keeps its own background when hovered. */
+.ds-nav-item[aria-current=page]:hover {
+  background: var(--ds-nav-active-hover);
+}
+
+/* ---- Loading, motion --------------------------------------------------- */
+.ds-skeleton {
+  background: var(--ds-skeleton);
+  border-radius: 4px;
+  animation: ds-pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes ds-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.5; }
+}
+
+/* The 16px saving spinner inside a button. */
+.ds-spin {
+  display: inline-block;
+  animation: ds-spin 1s linear infinite;
+}
+
+@keyframes ds-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* ---- Helpers, overlays ------------------------------------------------- */
+.ds-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.ds-dialog {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-divider);
+  border-radius: 6px;
+  box-shadow: var(--ds-shadow-overlay);
+}
+
+.ds-form-panel {
+  background: var(--ds-surface);
+  border: 1px solid var(--ds-divider);
+  border-radius: 4px;
+}
+
+.ds-dialog__footer,
+.ds-form-panel__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ---- Tablet: 24px page padding ----------------------------------------- */
+@media (max-width: 1023px) {
+  .ds-page { padding: 24px; }
+}
+
+/* ---- Phone (DS-08): one block, no nested at-rule, no !important ---------- */
+@media (max-width: 640px) {
+  .ds-root { --ds-fs-body: 16px; }
+
+  .ds-page { padding: 16px; }
+
+  .ds-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ds-stats__cell { padding: 12px; }
+  .ds-stats__cell:nth-child(odd) { border-left: 0; }
+  .ds-stats__cell:nth-child(n+3) { border-top: 1px solid var(--ds-divider); }
+
+  /* The size variants are listed because [data-size] makes them more specific
+     than .ds-btn; this block comes last, so equal specificity lets it win. */
+  .ds-btn,
+  .ds-btn[data-size=sm],
+  .ds-btn[data-size=lg],
+  .ds-control,
+  .ds-tap {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .ds-page-header { flex-direction: column; }
+  .ds-page-header__action { width: 100%; }
+  .ds-page-header__action .ds-btn { width: 100%; }
+
+  .ds-dialog,
+  .ds-form-panel {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    overflow-y: auto;
+    border-radius: 0;
+  }
+
+  .ds-dialog__footer,
+  .ds-form-panel__footer {
+    position: sticky;
+    bottom: 0;
+    padding: 16px;
+    background: var(--ds-surface);
+    border-top: 1px solid var(--ds-divider);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-skeleton,
+  .ds-spin {
+    animation: none;
+  }
 }

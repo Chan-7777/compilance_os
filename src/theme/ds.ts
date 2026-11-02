@@ -26,8 +26,29 @@ export const ds = {
     accentHover: '#115E59',
     accentPressed: '#134E4A',
     onAccent: '#FFFFFF',
+    destructive: '#B91C1C',
+    // Selected option card border (D-23).
+    selected: '#1E293B',
+    // Overlay scrim; callers append an alpha pair, e.g. `${scrim}66`.
+    scrim: '#0F172A',
+    // One meaning per colour (DS-01). `text` is for words, `mark` for icons and
+    // borders that carry meaning, `bg` for badges, `banner` for banner fills.
+    status: {
+      done: { text: '#166534', bg: '#DCFCE7', banner: '#F0FDF4', border: '#BBF7D0' },
+      needs: { text: '#92400E', mark: '#B45309', bg: '#FEF3C7', banner: '#FFFBEB', border: '#FDE68A' },
+      breach: { text: '#991B1B', mark: '#B91C1C', bg: '#FEE2E2', banner: '#FEF2F2', border: '#FECACA' },
+      info: { text: '#334155', muted: '#475569', bg: '#F1F5F9', border: '#E2E8F0' },
+    },
+    meter: {
+      track: '#E2E8F0',
+      normal: '#64748B',
+      warn: '#B45309',
+      limit: '#B91C1C',
+    },
   },
   nav: {
+    surface: '#F1F5F9',
+    border: '#E2E8F0',
     hoverBg: '#E2E8F0',
     // The active item keeps this background on hover: accent on #E2E8F0 is
     // 4.44:1, below AA for 14px text.
@@ -66,6 +87,22 @@ export const ds = {
     overlay: '6px',
     round: '50%',
   },
+  // Borders over shadows. The one overlay level is for modal, account menu,
+  // tooltip and toast only; cards and tables get none.
+  shadow: {
+    none: 'none',
+    overlay: '0 2px 8px rgb(0 0 0 / 0.10)',
+  },
+  layout: {
+    contentMax: '1200px',
+    phoneMax: 640,
+    tabletMax: 1023,
+    control: { sm: '32px', md: '36px', lg: '44px' },
+    tap: '44px',
+    rowMin: '40px',
+    chip: '20px',
+    icon: { inline: 16, nav: 20 },
+  },
 } as const
 
 /**
@@ -87,8 +124,16 @@ export const dsCssVars: CSSProperties = {
   '--ds-accent-hover': ds.colors.accentHover,
   '--ds-accent-pressed': ds.colors.accentPressed,
   '--ds-on-accent': ds.colors.onAccent,
+  '--ds-selected': ds.colors.selected,
+  '--ds-destructive': ds.colors.destructive,
+  '--ds-nav-surface': ds.nav.surface,
+  '--ds-nav-border': ds.nav.border,
   '--ds-nav-hover': ds.nav.hoverBg,
   '--ds-nav-active-hover': ds.nav.activeHoverBg,
   '--ds-font-ui': ds.fontFamily.ui,
   '--ds-font-num': ds.fontFamily.num,
+  '--ds-shadow-overlay': ds.shadow.overlay,
 } as Record<string, string> as CSSProperties
+
+/** The token object's type, for components that accept a token subset. */
+export type DsTokens = typeof ds
