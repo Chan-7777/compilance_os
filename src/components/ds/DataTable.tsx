@@ -1,0 +1,124 @@
+import type { CSSProperties, ReactNode } from 'react'
+import { ds } from '@theme/ds'
+import { useMobile } from '@/hooks/useMobile'
+
+// ds DataTable (Release B-1): one list component, two layouts. Above 640px it is
+// a dense ledger table; at 640px and below it is one bordered card per record
+// (D-02, D-10, DS-08). The hook with breakpoint 641 is true at innerWidth 640 and false at
+// 641, so the structural switch matches @media (max-width: 640px) in ds.css
+// (EP-14). Both layouts show the same rows.
+
+export interface DataColumn<T> {
+  key: string
+  header: string
+  render: (row: T) => ReactNode
+  align?: 'left' | 'right'
+  /** Identifier and numeric columns never wrap. */
+  nowrap?: boolean
+  /** Keeps a key column readable when the table scrolls sideways. */
+  minWidth?: string
+}
+
+export interface CardSpec<T> {
+  /** The identifier on the top line of the card. */
+  title: (row: T) => ReactNode
+  /** Full text of the identifier, shown on hover when it is cut. */
+  titleText?: (row: T) => string
+  /** The status node on the right of the top line. */
+  status?: (row: T) => ReactNode
+  lines: { label: string; render: (row: T) => ReactNode }[]
+  actions?: (row: T) => ReactNode
+}
+
+interface DataTableProps<T> {
+  /** Accessible name of the table or list. */
+  label: string
+  columns: DataColumn<T>[]
+  rows: T[]
+  rowKey: (row: T) => string
+  card: CardSpec<T>
+}
+
+const wrapStyle: CSSProperties = {
+  outline: `1px solid ${ds.colors.divider}`,
+  borderRadius: ds.radius.base,
+}
+
+const tableStyle: CSSProperties = {
+  width: '100%',
+  borderCollapse: 'collapse',
+  fontSize: ds.fontSize.body,
+  color: ds.colors.text,
+}
+
+function thStyle<T>(col: DataColumn<T>): CSSProperties {
+  return {
+    padding: `${ds.spacing.sm} ${ds.spacing.md}`,
+    fontSize: ds.fontSize.caption,
+    fontWeight: ds.fontWeight.strong,
+    color: ds.colors.textMuted,
+    borderBottom: `1px solid ${ds.colors.dividerStrong}`,
+    textAlign: col.align === 'right' ? 'right' : 'left',
+    minWidth: col.minWidth,
+  }
+}
+
+function tdStyle<T>(col: DataColumn<T>): CSSProperties {
+  return {
+    padding: `${ds.spacing.sm} ${ds.spacing.md}`,
+    borderBottom: `1px solid ${ds.colors.divider}`,
+    height: ds.layout.rowMin,
+    textAlign: col.align === 'right' ? 'right' : 'left',
+    whiteSpace: col.nowrap ? 'nowrap' : undefined,
+  }
+}
+
+export function DataTable<T>({ label, columns, rows, rowKey, card }: DataTableProps<T>) {
+  const mobile = useMobile(641)
+
+  if (mobile) {
+    return (
+      <ul className="ds-record-list" aria-label={label}>
+        {rows.map((row) => (
+          <li key={rowKey(row)}>
+            <article>
+              <div>{card.title(row)}</div>
+              {card.lines.map((line) => (
+                <div key={line.label}>
+                  <span>{line.label}</span> <span>{line.render(row)}</span>
+                </div>
+              ))}
+            </article>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+
+  return (
+    <div className="ds-table-wrap" style={wrapStyle}>
+      <table className="ds-table" aria-label={label} style={tableStyle}>
+        <thead>
+          <tr>
+            {columns.map((col) => (
+              <th key={col.key} scope="col" style={thStyle(col)}>
+                {col.header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={rowKey(row)}>
+              {columns.map((col) => (
+                <td key={col.key} style={tdStyle(col)}>
+                  {col.render(row)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
