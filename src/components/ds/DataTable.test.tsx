@@ -1,6 +1,10 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { DataTable, type DataColumn, type CardSpec } from './DataTable'
+import { RecordCard } from './RecordCard'
+import { ds } from '@theme/ds'
+import { NO_VALUE } from '@/lib/glyphs'
 import { setViewport, resetViewport } from '@/test/viewport'
 
 interface Row {
@@ -96,5 +100,159 @@ describe('setViewport / resetViewport', () => {
     resetViewport()
     expect(window.innerWidth).toBe(before)
     expect(window.matchMedia('(max-width: 640px)').matches).toBe(false)
+  })
+})
+
+describe('RecordCard', () => {
+  function renderCard(lines: { label: string; value: ReactNode }[] = [{ label: 'Buyer', value: 'Acme GmbH' }]) {
+    return render(
+      <RecordCard
+        title="BRC-001"
+        titleText="BRC-001 full reference"
+        status={<span data-testid="status">Pending</span>}
+        lines={lines}
+        actions={<button type="button">Open</button>}
+      />,
+    )
+  }
+
+  it('is a flat bordered white article with 16px padding and no shadow', () => {
+    renderCard()
+    const card = screen.getByRole('article')
+    expect(card).toHaveStyle({
+      border: `1px solid ${ds.colors.divider}`,
+      borderRadius: ds.radius.base,
+      backgroundColor: ds.colors.surface,
+      padding: ds.spacing.md,
+    })
+    expect(card.style.boxShadow).toBe('')
+  })
+
+  it('puts the id (ds-id, full value in title) and the status in the same top row', () => {
+    renderCard()
+    const id = screen.getByText('BRC-001')
+    expect(id).toHaveClass('ds-id')
+    expect(id).toHaveAttribute('title', 'BRC-001 full reference')
+    expect(id.parentElement).toBe(screen.getByTestId('status').parentElement)
+  })
+
+  it('prints an em dash for null, undefined, false and empty string, and keeps 0', () => {
+    renderCard([
+      { label: 'A', value: null },
+      { label: 'B', value: undefined },
+      { label: 'C', value: '' },
+      { label: 'D', value: false },
+      { label: 'E', value: 0 },
+    ])
+    const dd = (label: string) => screen.getByText(label).nextElementSibling as HTMLElement
+    expect(dd('A')).toHaveTextContent(NO_VALUE)
+    expect(dd('B')).toHaveTextContent(NO_VALUE)
+    expect(dd('C')).toHaveTextContent(NO_VALUE)
+    expect(dd('D')).toHaveTextContent(NO_VALUE)
+    expect(dd('E').textContent).toBe('0')
+  })
+
+  it('right-aligns values and puts the actions in a row with an 8px gap', () => {
+    renderCard()
+    const dd = screen.getByText('Buyer').nextElementSibling as HTMLElement
+    expect(dd).toHaveStyle({ textAlign: 'right' })
+    const actions = screen.getByRole('button', { name: 'Open' }).parentElement as HTMLElement
+    expect(actions).toHaveStyle({ display: 'flex', gap: ds.spacing.sm })
+  })
+})
+
+describe('DataTable ledger details', () => {
+  it('cells that render null, undefined or empty show an em dash; 0 stays 0', () => {
+    setViewport(1280)
+    const cols: DataColumn<Row>[] = [
+      { key: 'id', header: 'Reference', render: (r) => r.id },
+      { key: 'a', header: 'A', render: () => null },
+      { key: 'b', header: 'B', render: () => undefined },
+      { key: 'c', header: 'C', render: () => '' },
+      { key: 'd', header: 'D', render: () => 0 },
+    ]
+    render(<DataTable label="Receipts" columns={cols} rows={[ROWS[0]]} rowKey={(r) => r.id} card={CARD} />)
+    const cells = within(screen.getAllByRole('row')[1]).getAllByRole('cell')
+    expect(cells.map((c) => c.textContent)).toEqual(['BRC-001', NO_VALUE, NO_VALUE, NO_VALUE, '0'])
+  })
+
+  it('card lines with a missing value show an em dash and never borrow another column', () => {
+    setViewport(390)
+    const card: CardSpec<Row> = { ...CARD, lines: [{ label: 'Buyer', render: () => null }] }
+    render(<DataTable label="Receipts" columns={COLUMNS} rows={[ROWS[0]]} rowKey={(r) => r.id} card={card} />)
+    const dd = screen.getByText('Buyer').nextElementSibling as HTMLElement
+    expect(dd.textContent).toBe(NO_VALUE)
+  })
+
+  it('right-aligns and no-wraps the marked columns and applies minWidth to the th', () => {
+    setViewport(1280)
+    const cols: DataColumn<Row>[] = [
+      { key: 'id', header: 'Reference', render: (r) => r.id, minWidth: '110px' },
+      { key: 'amount', header: 'Amount', render: (r) => r.amount, align: 'right', nowrap: true },
+    ]
+    render(<DataTable label="Receipts" columns={cols} rows={ROWS} rowKey={(r) => r.id} card={CARD} />)
+    const [refTh, amountTh] = screen.getAllByRole('columnheader')
+    expect(refTh).toHaveStyle({ minWidth: '110px' })
+    expect(amountTh).toHaveStyle({ textAlign: 'right' })
+    const bodyCells = within(screen.getAllByRole('row')[1]).getAllByRole('cell')
+    expect(bodyCells[1]).toHaveStyle({ textAlign: 'right', whiteSpace: 'nowrap' })
+    expect(bodyCells[0].style.whiteSpace).toBe('')
+  })
+
+  it('header cells use 12px and a 1px strong bottom border; body rows have a divider and no zebra', () => {
+    setViewport(1280)
+    renderTable()
+    const th = screen.getAllByRole('columnheader')[0]
+    expect(th).toHaveStyle({
+      fontSize: ds.fontSize.caption,
+      borderBottom: `1px solid ${ds.colors.dividerStrong}`,
+      color: ds.colors.textMuted,
+    })
+    const rows = screen.getAllByRole('row').slice(1)
+    for (const tr of rows) {
+      expect(tr.style.backgroundColor).toBe('')
+      for (const td of within(tr).getAllByRole('cell')) {
+        expect(td).toHaveStyle({ borderBottom: `1px solid ${ds.colors.divider}` })
+        expect(td.style.backgroundColor).toBe('')
+      }
+    }
+  })
+
+  it('the table sits in a ds-table-wrap and the card list uses ds-record-list', () => {
+    setViewport(1280)
+    const { container, unmount } = renderTable()
+    expect(container.querySelector('.ds-table-wrap > table.ds-table')).not.toBeNull()
+    unmount()
+    setViewport(390)
+    renderTable()
+    expect(screen.getByRole('list')).toHaveClass('ds-record-list')
+  })
+
+  it.each([1280, 390])('renders nothing for zero rows at %i (the screen shows its EmptyState)', (w) => {
+    setViewport(w)
+    const { container } = renderTable([])
+    expect(container.firstChild).toBeNull()
+  })
+
+  it('one row keeps both layouts: one body row at 1280, one card with every line at 390', () => {
+    setViewport(1280)
+    const first = renderTable([ROWS[0]])
+    expect(screen.getAllByRole('row')).toHaveLength(2)
+    first.unmount()
+    setViewport(390)
+    renderTable([ROWS[0]])
+    const items = screen.getAllByRole('listitem')
+    expect(items).toHaveLength(1)
+    expect(items[0]).toHaveTextContent('Buyer')
+    expect(items[0]).toHaveTextContent('Amount')
+  })
+
+  it('the card branch shows the status and actions from the CardSpec', () => {
+    setViewport(390)
+    const card: CardSpec<Row> = { ...CARD, actions: (r) => <button type="button">Open {r.id}</button> }
+    render(<DataTable label="Receipts" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} card={card} />)
+    expect(screen.getByRole('button', { name: 'Open BRC-002' })).toBeInTheDocument()
+    expect(screen.getAllByRole('article')).toHaveLength(2)
+    expect(within(screen.getAllByRole('listitem')[1]).getByText('Realized')).toBeInTheDocument()
   })
 })
