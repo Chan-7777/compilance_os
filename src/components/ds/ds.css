@@ -1,0 +1,16 @@
+/* Design-system rules (Release B-1). Every selector starts with .ds- and the
+   file is imported only by the lazy preview, so it cannot restyle a live
+   screen (D-16). Task 3 of plan 02-01 completes this file. */
+.ds-root {
+  --ds-fs-body: 14px;
+  font-family: var(--ds-font-ui);
+  font-size: var(--ds-fs-body);
+  line-height: 1.5;
+  color: var(--ds-text);
+}
+
+.ds-num {
+  font-family: var(--ds-font-num);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

@@ -1,10 +1,12 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as Sentry from '@sentry/react'
 import './index.css'
 import App from './App.tsx'
-import { DesignSystemDemo } from './components/DesignSystemDemo'
 import { colors } from '@theme/index'
+
+// Release B-1 design-system preview: only fetched when the URL has a demo key.
+const Preview = lazy(() => import('./components/ds/Preview').then(m => ({ default: m.Preview })))
 
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN
 
@@ -35,11 +37,11 @@ if (SENTRY_DSN) {
   })
 }
 
-const isDemo = new URLSearchParams(window.location.search).has('demo')
+const demo = new URLSearchParams(window.location.search).get('demo')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isDemo ? <DesignSystemDemo /> : <Sentry.ErrorBoundary
+    {demo !== null ? <Suspense fallback={null}><Preview /></Suspense> : <Sentry.ErrorBoundary
       fallback={
         <div style={{
           display: 'flex', flexDirection: 'column', alignItems: 'center',
