@@ -1,0 +1,212 @@
+import { describe, it, expect } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { Badge, type BadgeVariant } from './Badge'
+import { DataChip, CountryChip } from './Chip'
+import { badgeTone, statusTone } from './status-tone'
+import { toCountryCode, countryName } from './country'
+
+// Plan 02-03 task 2: status colours have one meaning (DS-01), countries are
+// grey 2-letter chips and never a flag (DS-04, D-12).
+
+const REGIONAL_INDICATOR = /[\u{1F1E6}-\u{1F1FF}]/u
+
+describe('Badge', () => {
+  it('renders the four canonical tones under their own name', () => {
+    for (const tone of ['success', 'warning', 'danger', 'neutral'] as const) {
+      const { unmount } = render(<Badge variant={tone}>{tone} text</Badge>)
+      expect(screen.getByText(`${tone} text`).getAttribute('data-variant')).toBe(tone)
+      unmount()
+    }
+  })
+
+  it('maps every legacy name to its canonical tone', () => {
+    const map: Record<string, string> = {
+      primary: 'neutral',
+      default: 'neutral',
+      info: 'neutral',
+      'info-soft': 'neutral',
+      'success-soft': 'success',
+      'risk-low': 'success',
+      'warning-soft': 'warning',
+      'amber-soft': 'warning',
+      'risk-medium': 'warning',
+      'danger-soft': 'danger',
+      'risk-high': 'danger',
+    }
+    for (const [legacy, tone] of Object.entries(map)) {
+      const { unmount } = render(<Badge variant={legacy as BadgeVariant}>x</Badge>)
+      expect(screen.getByText('x').getAttribute('data-variant'), legacy).toBe(tone)
+      unmount()
+    }
+  })
+
+  it('maps an unknown variant to neutral, never to a status colour', () => {
+    render(<Badge variant={'mystery' as BadgeVariant}>odd</Badge>)
+    expect(screen.getByText('odd').getAttribute('data-variant')).toBe('neutral')
+    expect(badgeTone('mystery')).toBe('neutral')
+    expect(badgeTone(undefined)).toBe('neutral')
+  })
+
+  it('uses the soft background, dark text and 1px border of each tone, never teal', () => {
+    const expected = {
+      success: ['#166534', '#DCFCE7', '#BBF7D0'],
+      warning: ['#92400E', '#FEF3C7', '#FDE68A'],
+      danger: ['#991B1B', '#FEE2E2', '#FECACA'],
+      neutral: ['#334155', '#F1F5F9', '#E2E8F0'],
+    } as const
+    for (const tone of Object.keys(expected) as (keyof typeof expected)[]) {
+      const [text, bg, border] = expected[tone]
+      const { unmount } = render(<Badge variant={tone}>word</Badge>)
+      const el = screen.getByText('word')
+      expect(el).toHaveStyle({ color: text, backgroundColor: bg })
+      expect(el.style.border).toContain('1px solid')
+      expect(el).toHaveStyle({ borderColor: border })
+      expect(el.getAttribute('style')?.toLowerCase()).not.toContain('0f766e')
+      expect(el).toHaveClass('ds-badge')
+      expect(el.hasAttribute('role')).toBe(false)
+      unmount()
+    }
+  })
+
+  it('renders nothing for empty content, so a colour never appears without a word', () => {
+    for (const empty of ['', null, undefined, false]) {
+      const { container, unmount } = render(<Badge variant="danger">{empty}</Badge>)
+      expect(container.firstChild).toBeNull()
+      unmount()
+    }
+  })
+
+  it('defaults to neutral', () => {
+    render(<Badge>plain</Badge>)
+    expect(screen.getByText('plain').getAttribute('data-variant')).toBe('neutral')
+  })
+})
+
+describe('statusTone', () => {
+  it('maps the existing status values to the UI-SPEC colours', () => {
+    const success = ['realized', 'realised', 'received', 'Discharged', 'in force', 'compliant', 'low']
+    const warning = ['pending', 'partial', 'confirm_with_ad', 'on_track', 'due', 'medium']
+    const danger = ['overdue', 'advance_or_lc_only', 'Expired', 'blocked', 'failed', 'high']
+    for (const v of success) expect(statusTone(v), v).toBe('success')
+    for (const v of warning) expect(statusTone(v), v).toBe('warning')
+    for (const v of danger) expect(statusTone(v), v).toBe('danger')
+  })
+
+  it('sends document types, drafts and anything unknown to neutral', () => {
+    for (const v of ['firc', 'BRC', 'draft', 'closed', 'not run', 'unknown', 'whatever', '']) {
+      expect(statusTone(v), v).toBe('neutral')
+    }
+    expect(statusTone(undefined)).toBe('neutral')
+    expect(statusTone(null)).toBe('neutral')
+  })
+
+  it('is case-insensitive', () => {
+    expect(statusTone('REALIZED')).toBe('success')
+    expect(statusTone('Pending')).toBe('warning')
+    expect(statusTone('expired')).toBe('danger')
+  })
+})
+
+describe('toCountryCode and countryName', () => {
+  it('returns null for missing or blank input', () => {
+    expect(toCountryCode(null)).toBeNull()
+    expect(toCountryCode(undefined)).toBeNull()
+    expect(toCountryCode('')).toBeNull()
+    expect(toCountryCode('   ')).toBeNull()
+  })
+
+  it('maps the app names and aliases to 2-letter codes', () => {
+    expect(toCountryCode('UK')).toBe('GB')
+    expect(toCountryCode('uae')).toBe('AE')
+    expect(toCountryCode('Japan')).toBe('JP')
+    expect(toCountryCode('Australia')).toBe('AU')
+    expect(toCountryCode('India')).toBe('IN')
+    expect(toCountryCode('USA')).toBe('US')
+    expect(toCountryCode('in')).toBe('IN')
+    expect(toCountryCode('de')).toBe('DE')
+    expect(toCountryCode('EU')).toBe('EU')
+  })
+
+  it('returns an unknown longer value trimmed and unchanged', () => {
+    expect(toCountryCode('  Narnia Republic ')).toBe('Narnia Republic')
+  })
+
+  it('names known codes and returns null for unknown ones', () => {
+    expect(countryName('EU')).toBe('European Union')
+    expect(countryName('GB')).toBe('United Kingdom')
+    expect(countryName('AE')).toBe('United Arab Emirates')
+    expect(countryName('DE')).toBe('Germany')
+    expect(countryName('ZZ')).toBeNull()
+  })
+})
+
+describe('CountryChip', () => {
+  it('prints the code as text with the country name as title', () => {
+    render(<CountryChip code="DE" />)
+    const chip = screen.getByText('DE')
+    expect(chip.getAttribute('title')).toBe('Germany')
+    expect(chip).toHaveClass('ds-chip')
+  })
+
+  it('prints GB for UK, AE for UAE, JP for Japan, AU for Australia, IN for in', () => {
+    const cases: [string, string][] = [['UK', 'GB'], ['UAE', 'AE'], ['Japan', 'JP'], ['Australia', 'AU'], ['in', 'IN']]
+    for (const [input, printed] of cases) {
+      const { unmount } = render(<CountryChip code={input} />)
+      expect(screen.getByText(printed), input).toBeInTheDocument()
+      unmount()
+    }
+    render(<CountryChip code="UK" />)
+    expect(screen.getByText('GB').getAttribute('title')).toBe('United Kingdom')
+  })
+
+  it('gives EU the aria-label European Union', () => {
+    render(<CountryChip code="EU" />)
+    const chip = screen.getByText('EU')
+    expect(chip.getAttribute('aria-label')).toBe('European Union')
+    expect(chip.getAttribute('title')).toBe('European Union')
+  })
+
+  it('is a grey outlined chip: 1px #CBD5E1 border, #475569 text, no status colour', () => {
+    render(<CountryChip code="US" />)
+    const chip = screen.getByText('US')
+    expect(chip.style.border).toContain('1px solid')
+    expect(chip).toHaveStyle({ borderColor: '#CBD5E1', color: '#475569' })
+  })
+
+  it('renders an em dash and no chip for null, undefined or empty', () => {
+    for (const code of [null, undefined, '']) {
+      const { container, unmount } = render(<CountryChip code={code} />)
+      expect(container.textContent).toBe('—')
+      expect(container.querySelector('.ds-chip')).toBeNull()
+      unmount()
+    }
+  })
+
+  it('prints an unknown longer value in full', () => {
+    render(<CountryChip code="Narnia Republic" />)
+    expect(screen.getByText('Narnia Republic')).toBeInTheDocument()
+  })
+
+  it('never prints a regional-indicator (flag) code point', () => {
+    const { container } = render(
+      <>
+        <CountryChip code="UK" />
+        <CountryChip code="EU" />
+        <CountryChip code="IN" />
+        <DataChip>BRC</DataChip>
+        <Badge variant="success">Realized</Badge>
+      </>,
+    )
+    expect(REGIONAL_INDICATOR.test(container.textContent ?? '')).toBe(false)
+  })
+})
+
+describe('DataChip', () => {
+  it('renders a document type in the same grey chip', () => {
+    render(<DataChip>BRC</DataChip>)
+    const chip = screen.getByText('BRC')
+    expect(chip).toHaveClass('ds-chip')
+    expect(chip.style.border).toContain('1px solid')
+    expect(chip).toHaveStyle({ borderColor: '#CBD5E1', color: '#475569' })
+  })
+})
