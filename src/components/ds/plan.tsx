@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import { Eye } from 'lucide-react'
+import { Eye, Lock } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { formatDate } from '@/lib/date'
 import { PENDING } from '@/lib/glyphs'
@@ -254,5 +254,70 @@ export function UsageMeter({ label, used, limit, unit, period, resetsOn, onUpgra
         </div>
       )}
     </div>
+  )
+}
+
+// ---- LockedCard ------------------------------------------------------------
+
+interface LockedCardProps {
+  title: string
+  /** One sentence on what the feature does. */
+  description: string
+  onUpgrade: () => void
+  /**
+   * An empty slot. Phase 7 fills it ("Included in {plan}") once the plan names
+   * and prices are decided (D-15). Nothing about a plan or price is built in.
+   */
+  planLine?: ReactNode
+  headingLevel?: 2 | 3 | 4
+}
+
+/** A locked feature shown, never hidden: what it does, plus a way to upgrade. */
+export function LockedCard({ title, description, onUpgrade, planLine, headingLevel = 2 }: LockedCardProps) {
+  const Heading = `h${headingLevel}` as const
+  return (
+    <section
+      style={{
+        border: `1px solid ${ds.colors.divider}`,
+        borderRadius: ds.radius.base,
+        background: ds.colors.surface,
+        padding: ds.spacing.lg,
+        maxWidth: '560px',
+        textAlign: 'left',
+        fontFamily: ds.fontFamily.ui,
+        color: ds.colors.text,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'flex-start', gap: ds.spacing.sm }}>
+        <span style={{ display: 'inline-flex', flexShrink: 0, color: ds.colors.textMuted, paddingTop: 4 }}>
+          <DsIcon icon={Lock} size={16} />
+        </span>
+        <Heading
+          style={{
+            margin: 0,
+            fontSize: ds.fontSize.heading,
+            fontWeight: ds.fontWeight.strong,
+            lineHeight: ds.lineHeight.tight,
+            overflowWrap: 'anywhere',
+          }}
+        >
+          {title}
+        </Heading>
+      </div>
+      <p
+        style={{
+          margin: `${ds.spacing.sm} 0 ${ds.spacing.md}`,
+          fontSize: ds.fontSize.body,
+          lineHeight: ds.lineHeight.body,
+          color: ds.colors.textMuted,
+        }}
+      >
+        {description}
+      </p>
+      {planLine}
+      <Button variant="primary" onClick={onUpgrade}>
+        Upgrade plan
+      </Button>
+    </section>
   )
 }
