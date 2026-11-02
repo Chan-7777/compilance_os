@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Button } from './Button'
-import { ReadOnlyScope, ReadOnlyNote, UsageMeter } from './plan'
+import { ReadOnlyScope, ReadOnlyNote, UsageMeter, LockedCard } from './plan'
 
 // Tracer for plan 02-07: the read-only state end to end. Write buttons are
 // greyed (never removed) and one visible note says why (DS-09, E8, EP-22).
@@ -346,6 +346,86 @@ describe('UsageMeter colour', () => {
         expect(style).not.toContain('rgb(15, 118, 110)')
       }
       unmount()
+    }
+  })
+})
+
+// ---- LockedCard (Task 3) --------------------------------------------------
+
+const DESCRIPTION = 'Checks a contract against your shipment and lists the clauses to look at.'
+
+describe('LockedCard', () => {
+  it('shows the lock, the title in an 18px/600 h2, the sentence and one primary Upgrade plan button', () => {
+    const { container } = render(
+      <LockedCard title="Contract review" description={DESCRIPTION} onUpgrade={() => {}} />,
+    )
+    expect(container.querySelector('svg.lucide-lock')).not.toBeNull()
+    const h = screen.getByRole('heading', { level: 2, name: 'Contract review' })
+    expect(h).toHaveStyle({ fontSize: '18px', fontWeight: '600' })
+    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
+    const buttons = screen.getAllByRole('button')
+    expect(buttons).toHaveLength(1)
+    expect(buttons[0].textContent).toBe('Upgrade plan')
+    expect(buttons[0].getAttribute('data-variant')).toBe('primary')
+  })
+
+  it('is a flat 1px #E2E8F0 card, 4px radius, 24px padding, max 560px, no shadow', () => {
+    render(<LockedCard title="Contract review" description={DESCRIPTION} onUpgrade={() => {}} />)
+    const card = screen.getByRole('heading', { level: 2 }).closest('section') as HTMLElement
+    expect(card).toHaveStyle({
+      border: '1px solid #E2E8F0',
+      borderRadius: '4px',
+      padding: '24px',
+      maxWidth: '560px',
+    })
+    expect(card.style.boxShadow).toBe('')
+  })
+
+  it('renders no price, rupee sign, digit or plan name without a planLine', () => {
+    const { container } = render(
+      <LockedCard title="Contract review" description={DESCRIPTION} onUpgrade={() => {}} />,
+    )
+    const text = container.textContent ?? ''
+    expect(text).not.toContain('\u20B9')
+    expect(text).not.toMatch(/\bRs\.?\b/)
+    expect(text).not.toMatch(/\d/)
+    expect(text).not.toMatch(/\b(free|growth|enterprise|pro|starter|business|premium)\b/i)
+    expect(text).toBe(`Contract review${DESCRIPTION}Upgrade plan`)
+  })
+
+  it('renders the planLine node only when it is provided', () => {
+    const { rerender } = render(
+      <LockedCard title="Contract review" description={DESCRIPTION} onUpgrade={() => {}} />,
+    )
+    expect(screen.queryByText('Included in X')).toBeNull()
+    rerender(
+      <LockedCard
+        title="Contract review"
+        description={DESCRIPTION}
+        onUpgrade={() => {}}
+        planLine={<span>Included in X</span>}
+      />,
+    )
+    expect(screen.getByText('Included in X')).toBeInTheDocument()
+  })
+
+  it('calls onUpgrade once when Upgrade plan is clicked', async () => {
+    const onUpgrade = vi.fn()
+    render(<LockedCard title="Contract review" description={DESCRIPTION} onUpgrade={onUpgrade} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Upgrade plan' }))
+    expect(onUpgrade).toHaveBeenCalledTimes(1)
+  })
+
+  it('honours headingLevel', () => {
+    render(<LockedCard title="Contract review" description={DESCRIPTION} onUpgrade={() => {}} headingLevel={3} />)
+    expect(screen.getByRole('heading', { level: 3, name: 'Contract review' })).toBeInTheDocument()
+  })
+
+  it('lets a long title and description wrap', () => {
+    render(<LockedCard title={'T'.repeat(80)} description={'word '.repeat(60)} onUpgrade={() => {}} />)
+    const card = screen.getByRole('heading', { level: 2 }).closest('section') as HTMLElement
+    for (const el of Array.from(card.querySelectorAll('*'))) {
+      expect((el as HTMLElement).style.whiteSpace).not.toBe('nowrap')
     }
   })
 })
