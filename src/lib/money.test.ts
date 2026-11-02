@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatMoney, totalsByCurrency } from './money'
+import { formatMoney, formatMoneyCompact, totalsByCurrency } from './money'
 
 describe('formatMoney', () => {
   it('a USD shipment prints USD, not ₹', () => {
@@ -25,6 +25,83 @@ describe('formatMoney', () => {
   it('says so when no currency is recorded instead of guessing one', () => {
     expect(formatMoney(48500, null)).toBe('48,500 (currency not recorded)')
     expect(formatMoney(48500, '')).toBe('48,500 (currency not recorded)')
+  })
+})
+
+// Lakh and crore on one line (DS-02). The rupee sign is U+20B9 and the gap
+// before L or Cr is U+00A0, so the figure cannot break from its unit. Rounding
+// is half-up in hundredths using integer arithmetic on the rupee amount.
+const R = '\u20b9'
+const SP = '\u00a0'
+
+describe('formatMoneyCompact', () => {
+  describe('boundaries (EP-04)', () => {
+    it.each([
+      [99_999, `${R}99,999`],
+      [1_00_000, `${R}1${SP}L`],
+      [1_03_400, `${R}1.03${SP}L`],
+      [99_94_999, `${R}99.95${SP}L`],
+      [99_99_999, `${R}1${SP}Cr`],
+      [1_00_00_000, `${R}1${SP}Cr`],
+      [1_03_40_000, `${R}1.03${SP}Cr`],
+      [2_40_00_000, `${R}2.4${SP}Cr`],
+      [-2_50_000, `-${R}2.5${SP}L`],
+    ])('%s prints %s', (amount, expected) => {
+      expect(formatMoneyCompact(amount, 'INR')).toBe(expected)
+    })
+
+    it('a value that rounds to 100 L prints in crore', () => {
+      expect(formatMoneyCompact(99_99_500, 'INR')).toBe(`${R}1${SP}Cr`)
+    })
+
+    it('treats a lower-case inr code as INR', () => {
+      expect(formatMoneyCompact(1_03_400, 'inr')).toBe(`${R}1.03${SP}L`)
+      expect(formatMoneyCompact(1_03_400, ' Inr ')).toBe(`${R}1.03${SP}L`)
+    })
+  })
+
+  describe('rounding (EP-09)', () => {
+    it('rounds half up in hundredths of a lakh', () => {
+      expect(formatMoneyCompact(1_00_500, 'INR')).toBe(`${R}1.01${SP}L`)
+      expect(formatMoneyCompact(1_00_499, 'INR')).toBe(`${R}1${SP}L`)
+    })
+
+    it('trims trailing zeros', () => {
+      expect(formatMoneyCompact(1_50_000, 'INR')).toBe(`${R}1.5${SP}L`)
+      expect(formatMoneyCompact(3_00_00_000, 'INR')).toBe(`${R}3${SP}Cr`)
+    })
+  })
+
+  describe('encoding and adjacency (EP-05, EP-07)', () => {
+    it('uses one U+20B9 and a U+00A0 before the unit, with no U+0020 anywhere', () => {
+      for (const amount of [1_00_000, 1_03_400, 2_40_00_000, -2_50_000, 1_00_00_000]) {
+        const out = formatMoneyCompact(amount, 'INR')
+        expect(out).not.toContain(' ')
+        expect(out.split('\u20b9')).toHaveLength(2)
+        expect(out).toMatch(/\u00a0(L|Cr)$/)
+      }
+    })
+  })
+
+  describe('empty input (EP-06)', () => {
+    it('returns the no-value dash for null, undefined and NaN amounts', () => {
+      expect(formatMoneyCompact(null, 'INR')).toBe('\u2014')
+      expect(formatMoneyCompact(undefined, 'INR')).toBe('\u2014')
+      expect(formatMoneyCompact(NaN, 'INR')).toBe('\u2014')
+      expect(formatMoneyCompact(Infinity, 'INR')).toBe('\u2014')
+    })
+
+    it('keeps formatMoney wording when the currency is not recorded', () => {
+      expect(formatMoneyCompact(48500, null)).toBe('48,500 (currency not recorded)')
+      expect(formatMoneyCompact(48500, '')).toBe('48,500 (currency not recorded)')
+    })
+  })
+
+  describe('other currencies', () => {
+    it('returns exactly what formatMoney returns, never converted', () => {
+      expect(formatMoneyCompact(48500, 'USD')).toBe(formatMoney(48500, 'USD'))
+      expect(formatMoneyCompact(1_25_00_000, 'EUR')).toBe(formatMoney(1_25_00_000, 'EUR'))
+    })
   })
 })
 
