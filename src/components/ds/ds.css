@@ -277,6 +277,9 @@
 }
 
 .ds-dialog {
+  box-sizing: border-box;
+  width: min(480px, calc(100% - 32px));
+  padding: 24px;
   background: var(--ds-surface);
   border: 1px solid var(--ds-divider);
   border-radius: 6px;
@@ -339,6 +342,11 @@
     height: 100dvh;
     overflow-y: auto;
     border-radius: 0;
+  }
+
+  /* The sheet owns its edges; the sticky footer carries the bottom padding. */
+  .ds-dialog {
+    padding: 16px 16px 0;
   }
 
   .ds-dialog__footer,

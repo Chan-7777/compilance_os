@@ -1,0 +1,177 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { ds } from '@theme/ds'
+import { Button } from './Button'
+
+// ds Dialog (Release B-1, DS-06, DS-07): role dialog with a real focus trap,
+// Escape to close and focus returned to the opener. The live Modal has no focus
+// management (RESEARCH Pitfall 13) and is not imported. Width, padding and the
+// phone full-height sheet with a sticky footer live in ds.css (.ds-dialog), so
+// no inline width is set here: an inline width would beat the phone rule.
+
+const FOCUSABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(',')
+
+function focusables(root: HTMLElement): HTMLElement[] {
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
+}
+
+interface DialogProps {
+  open: boolean
+  title: string
+  children?: ReactNode
+  footer?: ReactNode
+  onClose: () => void
+  /** True while a write is in flight: Escape then does nothing. */
+  closeDisabled?: boolean
+}
+
+export function Dialog({ open, title, children, footer, onClose, closeDisabled }: DialogProps) {
+  const titleId = useId()
+  const boxRef = useRef<HTMLDivElement>(null)
+
+  // Move focus in on open and give it back to the opener on close or unmount.
+  useEffect(() => {
+    if (!open) return
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const box = boxRef.current
+    if (box) {
+      const preferred = box.querySelector<HTMLElement>('[data-autofocus]:not([disabled])')
+      ;(preferred ?? focusables(box)[0] ?? box).focus()
+    }
+    return () => {
+      if (opener && opener.isConnected) opener.focus()
+    }
+  }, [open])
+
+  // Trap Tab and Shift+Tab inside, and close on Escape.
+  useEffect(() => {
+    if (!open) return
+    function onKeyDown(e: KeyboardEvent) {
+      const box = boxRef.current
+      if (!box) return
+      if (e.key === 'Escape') {
+        if (closeDisabled) return
+        e.preventDefault()
+        onClose()
+        return
+      }
+      if (e.key !== 'Tab') return
+      const items = focusables(box)
+      if (items.length === 0) {
+        e.preventDefault()
+        box.focus()
+        return
+      }
+      const first = items[0]
+      const last = items[items.length - 1]
+      const active = document.activeElement
+      if (!(active instanceof Node) || !box.contains(active)) {
+        e.preventDefault()
+        ;(e.shiftKey ? last : first).focus()
+      } else if (e.shiftKey && (active === first || active === box)) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [open, onClose, closeDisabled])
+
+  if (!open) return null
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
+        zIndex: 1000,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: `${ds.colors.scrim}73`,
+      }}
+    >
+      <div
+        ref={boxRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="ds-dialog"
+        style={{
+          borderRadius: ds.radius.overlay,
+          boxShadow: ds.shadow.overlay,
+          fontFamily: ds.fontFamily.ui,
+          color: ds.colors.text,
+          outline: 'none',
+        }}
+      >
+        <h2
+          id={titleId}
+          style={{
+            margin: '0 0 8px',
+            fontSize: ds.fontSize.heading,
+            fontWeight: ds.fontWeight.strong,
+            lineHeight: ds.lineHeight.tight,
+          }}
+        >
+          {title}
+        </h2>
+        {children}
+        {footer && (
+          <div className="ds-dialog__footer" style={{ marginTop: ds.spacing.lg }}>
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+interface ConfirmDialogProps {
+  open: boolean
+  title: string
+  body: string
+  confirmLabel: string
+  keepLabel: string
+  onConfirm: () => void
+  onKeep: () => void
+  /** The delete is in flight: confirm shows loading and ignores clicks, keep and Escape do nothing. */
+  pending?: boolean
+}
+
+/** Destructive confirmation (EP-17). The delete itself is the caller's. */
+export function ConfirmDialog({ open, title, body, confirmLabel, keepLabel, onConfirm, onKeep, pending = false }: ConfirmDialogProps) {
+  return (
+    <Dialog
+      open={open}
+      title={title}
+      onClose={onKeep}
+      closeDisabled={pending}
+      footer={
+        <>
+          <Button variant="secondary" data-autofocus disabled={pending} onClick={onKeep}>
+            {keepLabel}
+          </Button>
+          <Button variant="danger" loading={pending} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <p style={{ margin: 0, fontSize: ds.fontSize.body, overflowWrap: 'anywhere' }}>{body}</p>
+    </Dialog>
+  )
+}
