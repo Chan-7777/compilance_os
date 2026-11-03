@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Preview } from './Preview'
 import { contrastRatio } from './contrast'
@@ -296,6 +296,299 @@ describe('section 4 Numbers, money and dates', () => {
     await user.type(input, '31022026')
     expect(within(s).getByText('Enter a date as dd/mm/yyyy.')).toBeInTheDocument()
     expect(within(s).getByText('Emitted: —')).toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Plan 02-09 task 2: sections 5 to 11.
+// ---------------------------------------------------------------------------
+
+describe('section 5 Page header and section 6 Stat strip', () => {
+  it('shows page headers with and without a badge, each with a short description and one action', () => {
+    render(<Preview />)
+    const s = section('Page header')
+    const headers = Array.from(s.querySelectorAll('header'))
+    expect(headers).toHaveLength(2)
+    expect(headers.filter(h => h.querySelector('.ds-badge'))).toHaveLength(1)
+    for (const h of headers) {
+      expect(within(h).getAllByRole('heading', { level: 1 })).toHaveLength(1)
+      const desc = h.querySelector('p') as HTMLElement
+      expect(desc.textContent!.length).toBeGreaterThan(0)
+      expect(desc.textContent!.length).toBeLessThanOrEqual(90)
+      expect(within(h).getAllByRole('button')).toHaveLength(1)
+    }
+    expect(within(s).getByText('Record each BRC or FIRC and see what is still waiting to be realised.')).toBeInTheDocument()
+    expect(within(s).getByText('Track IGST refunds from filing to credit.')).toBeInTheDocument()
+  })
+
+  it('shows a four-cell strip with Meridian values and a second strip with every cell waiting', () => {
+    render(<Preview />)
+    const s = section('Stat strip')
+    const loaded = within(s).getByRole('group', { name: 'Stat strip with data' })
+    expect(loaded.querySelectorAll('.ds-stats__cell')).toHaveLength(4)
+    for (const label of ['Total invoiced', 'Realised', 'Pending / partial', 'Past realisation deadline']) {
+      expect(within(loaded).getByText(label)).toBeInTheDocument()
+    }
+    expect(loaded.textContent).toContain('EUR 27,650')
+    const waiting = within(s).getByRole('group', { name: 'Stat strip waiting for data' })
+    const values = Array.from(waiting.querySelectorAll('[data-part="value"]')).map(v => v.textContent)
+    expect(values).toEqual(['–', '–', '–', '–'])
+  })
+})
+
+describe('section 7 Table and phone cards', () => {
+  it('shows a ledger of three rows and, beside it, a 390px column of three record cards', () => {
+    render(<Preview />)
+    const s = section('Table and phone cards')
+    const table = within(s).getByRole('table', { name: 'Meridian BRC / FIRC records' })
+    expect(table.querySelectorAll('tbody tr')).toHaveLength(3)
+    const column = within(s).getByRole('list', { name: 'Phone cards at 390px' })
+    expect(column.style.width).toBe('390px')
+    expect(within(column).getAllByRole('article')).toHaveLength(3)
+    for (const id of ['MTA/26-27/0041', 'EXP/2026-27/MTA/000123456789', 'MTA/26-27/0012']) {
+      expect(within(table).getByText(id)).toBeInTheDocument()
+      expect(within(column).getByText(id)).toBeInTheDocument()
+    }
+  })
+})
+
+describe('section 8 States', () => {
+  it('shows loading as skeleton rows and cards, both aria-busy', () => {
+    render(<Preview />)
+    const s = section('States')
+    expect(s.querySelectorAll('[aria-busy="true"][data-variant="rows"]').length).toBeGreaterThan(0)
+    expect(s.querySelectorAll('[aria-busy="true"][data-variant="cards"]').length).toBeGreaterThan(0)
+  })
+
+  it('shows empty with a next step and filtered-empty with Clear filters', () => {
+    render(<Preview />)
+    const s = section('States')
+    expect(within(s).getByRole('heading', { name: 'No BRC / FIRC records yet' })).toBeInTheDocument()
+    expect(within(s).getByRole('button', { name: 'Add BRC / FIRC record' })).toBeInTheDocument()
+    expect(within(s).getByRole('heading', { name: 'No records match these filters.' })).toBeInTheDocument()
+    expect(within(s).getByRole('button', { name: 'Clear filters' })).toBeInTheDocument()
+  })
+
+  it('shows the error banner with Retry loading, and a press says the preview does not reload', async () => {
+    const user = userEvent.setup()
+    render(<Preview />)
+    const s = section('States')
+    const alerts = within(s).getAllByRole('alert').map(el => el.textContent ?? '')
+    expect(alerts.some(text => text.includes("Couldn't load your BRC / FIRC records."))).toBe(true)
+    await user.click(within(s).getByRole('button', { name: 'Retry loading' }))
+    expect(within(s).getByText('Retry loading pressed (the preview does not load anything).')).toBeInTheDocument()
+  })
+
+  it('shows Saving, Saved and Failed with Retry saving', () => {
+    render(<Preview />)
+    const s = section('States')
+    expect(within(s).getByText('Saving…')).toBeInTheDocument()
+    expect(within(s).getByText('Saved')).toBeInTheDocument()
+    expect(within(s).getByText("Couldn't save -")).toBeInTheDocument()
+    expect(within(s).getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
+  })
+
+  it('shows banners ok, warn and info, and an inline field error', () => {
+    render(<Preview />)
+    const s = section('States')
+    expect(within(s).getByText('Your BRC / FIRC record was saved.')).toBeInTheDocument()
+    expect(within(s).getByText('Two records are past their realisation deadline.')).toBeInTheDocument()
+    expect(within(s).getByText('Sample - not for filing.')).toBeInTheDocument()
+    const field = within(s).getByLabelText('Invoice no')
+    expect(field).toHaveAttribute('aria-invalid', 'true')
+    expect(within(s).getByText('Enter the invoice number.')).toBeInTheDocument()
+  })
+})
+
+describe('section 9 Plan and role', () => {
+  function group(name: string) {
+    return within(section('Plan and role')).getByRole('group', { name })
+  }
+
+  it('shows the Locked card with its copy, no price and no plan name, and a working Upgrade plan', async () => {
+    const user = userEvent.setup()
+    render(<Preview />)
+    const card = group('Locked card example')
+    expect(within(card).getByRole('heading', { name: 'Contract review' })).toBeInTheDocument()
+    expect(
+      within(card).getByText('Checks a contract against your shipment and lists the clauses to look at.'),
+    ).toBeInTheDocument()
+    expect(card.textContent).not.toMatch(/₹|\bRs\b|\d/)
+    await user.click(within(card).getByRole('button', { name: 'Upgrade plan' }))
+    expect(
+      within(section('Plan and role')).getByText('Upgrade plan pressed (the preview does not navigate).'),
+    ).toBeInTheDocument()
+  })
+
+  it('shows 1 of 1 active shipment at the limit and 2 of 3 AI checks with its reset date', () => {
+    render(<Preview />)
+    const ship = group('Usage at the limit')
+    expect(within(ship).getByRole('progressbar')).toHaveAttribute('aria-valuetext', '1 of 1 active shipment')
+    expect(within(ship).getByText("You've used your 1 active shipment.")).toBeInTheDocument()
+    const ai = group('Usage with a reset date')
+    expect(within(ai).getByRole('progressbar')).toHaveAttribute('aria-valuetext', '2 of 3 AI checks this month')
+    expect(within(ai).getByText('Resets 1 Nov 2026')).toBeInTheDocument()
+  })
+
+  it('steps the usage control through loading, 0%, 50%, 80% and 100%', () => {
+    render(<Preview />)
+    const box = group('Usage slider example')
+    const slider = within(box).getByRole('slider', { name: 'Usage example' })
+    // First step: loading dashes, never 0.
+    expect(slider).toHaveValue('0')
+    expect(box.textContent).toContain('– of – AI checks this month')
+    expect(within(box).getByRole('progressbar')).toHaveAttribute('aria-busy', 'true')
+    const fill = () => box.querySelector('[data-part="fill"]') as HTMLElement
+    const step = (v: string) => fireEvent.change(slider, { target: { value: v } })
+    step('1')
+    expect(within(box).getByRole('progressbar')).toHaveAttribute('aria-valuetext', '0 of 10 AI checks this month')
+    step('2')
+    expect(within(box).getByRole('progressbar')).toHaveAttribute('aria-valuetext', '5 of 10 AI checks this month')
+    expect(fill()).toHaveAttribute('data-tone', 'normal')
+    step('3')
+    expect(within(box).getByRole('progressbar')).toHaveAttribute('aria-valuetext', '8 of 10 AI checks this month')
+    expect(fill()).toHaveAttribute('data-tone', 'warn')
+    step('4')
+    expect(within(box).getByRole('progressbar')).toHaveAttribute('aria-valuetext', '3 of 3 AI checks this month')
+    expect(fill()).toHaveAttribute('data-tone', 'limit')
+    expect(
+      within(box).getByText("You've used all 3 AI checks this month. They reset on 1 Nov 2026."),
+    ).toBeInTheDocument()
+  })
+
+  it('shows the usage-failed example: a banner with Retry loading above a meter in its loading look', () => {
+    render(<Preview />)
+    const box = group('Usage failed example')
+    expect(within(box).getByText("Couldn't load your usage.")).toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: 'Retry loading' })).toBeInTheDocument()
+    expect(box.textContent).toContain('– of –')
+    expect(within(box).getByRole('progressbar')).toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('switches pending, read-only and owner over the write buttons', async () => {
+    const user = userEvent.setup()
+    render(<Preview />)
+    const box = group('Role example')
+    const save = () => within(box).getByRole('button', { name: 'Save record' })
+    const del = () => within(box).getByRole('button', { name: 'Delete record' })
+    const exportCsv = () => within(box).getByRole('button', { name: 'Export CSV' })
+
+    await user.click(within(box).getByRole('radio', { name: 'Pending' }))
+    expect(within(box).getByText('You can make changes once your access has loaded.')).toBeInTheDocument()
+    expect(within(box).queryByText('View only - ask the owner')).toBeNull()
+    expect(save()).toHaveAttribute('aria-disabled', 'true')
+    expect(del()).toHaveAttribute('aria-disabled', 'true')
+    expect(exportCsv()).not.toHaveAttribute('aria-disabled')
+
+    await user.click(within(box).getByRole('radio', { name: 'Viewer' }))
+    expect(within(box).getByText('View only - ask the owner')).toBeInTheDocument()
+    expect(within(box).queryByText('You can make changes once your access has loaded.')).toBeNull()
+    expect(save()).toHaveAttribute('aria-disabled', 'true')
+    expect(del()).toHaveAttribute('aria-disabled', 'true')
+    expect(exportCsv()).not.toHaveAttribute('aria-disabled')
+
+    await user.click(within(box).getByRole('radio', { name: 'Owner' }))
+    expect(within(box).queryByText('View only - ask the owner')).toBeNull()
+    expect(within(box).queryByText('You can make changes once your access has loaded.')).toBeNull()
+    expect(save()).not.toHaveAttribute('aria-disabled')
+    expect(del()).not.toHaveAttribute('aria-disabled')
+    expect(exportCsv()).not.toHaveAttribute('aria-disabled')
+  })
+
+  it('shows the role-failed example: a banner with Retry loading while the write buttons stay locked', () => {
+    render(<Preview />)
+    const box = group('Role failed example')
+    expect(within(box).getByText("Couldn't load your access.")).toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: 'Retry loading' })).toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: 'Save record' })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(box).getByRole('button', { name: 'Delete record' })).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('names no price and no plan in sections 9 and 11', () => {
+    render(<Preview />)
+    for (const name of ['Plan and role', 'Sidebar']) {
+      expect(section(name).textContent).not.toMatch(/₹|\bRs\b|\bFree\b|\bGrowth\b|\bEnterprise\b|\bPro\b/)
+    }
+  })
+})
+
+describe('section 10 Form controls', () => {
+  it('renders the text field, select, text area, checkbox, date input, an error state and option cards', () => {
+    render(<Preview />)
+    const s = section('Form controls')
+    expect(within(s).getByLabelText('Shipping bill no')).toBeInTheDocument()
+    expect(within(s).getByRole('combobox', { name: 'Currency' })).toBeInTheDocument()
+    expect(within(s).getByRole('textbox', { name: 'Remarks' })).toBeInTheDocument()
+    expect(within(s).getByRole('checkbox', { name: 'The AD code matches my bank letter' })).toBeInTheDocument()
+    expect(within(s).getByLabelText('Invoice date')).toBeInTheDocument()
+    expect(within(s).getByLabelText('Realised amount')).toHaveAttribute('aria-invalid', 'true')
+    expect(within(s).getByText('Enter the amount as a number.')).toBeInTheDocument()
+  })
+
+  it('shows one selected option card (2px border and a Check) and one not, and selecting moves it', async () => {
+    const user = userEvent.setup()
+    render(<Preview />)
+    const s = section('Form controls')
+    const first = within(s).getByRole('button', { name: /^Bank certificate/ })
+    const second = within(s).getByRole('button', { name: /^Inward remittance certificate/ })
+    expect(first).toHaveAttribute('aria-pressed', 'true')
+    expect(first.style.border).toContain('2px')
+    expect(first.querySelector('.lucide-check')).not.toBeNull()
+    expect(second).toHaveAttribute('aria-pressed', 'false')
+    expect(second.querySelector('.lucide-check')).toBeNull()
+    await user.click(second)
+    expect(second).toHaveAttribute('aria-pressed', 'true')
+    expect(first).toHaveAttribute('aria-pressed', 'false')
+  })
+})
+
+describe('section 11 Sidebar', () => {
+  const LIVE_ORDER = [
+    'Dashboard', 'My Checklist', 'Regulatory Updates', 'Risk Score', 'Trade Deals', 'RoDTEP Recovery',
+    'Shipments', 'Invoices', 'Masters', 'Document Review', 'Contract Review', 'EU Compliance',
+    'CA Dashboard', 'Label Checker', 'IGST Refunds', 'BRC / FIRC', 'AA & EPCG', 'Upgrade',
+  ]
+
+  it('shows 18 items in the live order with 18 distinct icons, then Settings with a count and Logout', () => {
+    render(<Preview />)
+    const nav = screen.getByRole('navigation', { name: 'Sidebar preview' })
+    const buttons = within(nav).getAllByRole('button')
+    expect(buttons.map(b => b.getAttribute('title'))).toEqual([...LIVE_ORDER, 'Settings', 'Logout'])
+    const icons = buttons
+      .slice(0, 18)
+      .map(b => (b.querySelector('svg[width="20"]') as Element).getAttribute('class'))
+    expect(new Set(icons).size).toBe(18)
+  })
+
+  it('has the light surface and right border, BRC / FIRC active, one locked item, and a neutral Settings badge', () => {
+    render(<Preview />)
+    const nav = screen.getByRole('navigation', { name: 'Sidebar preview' })
+    expect(nav.style.background).toBeTruthy()
+    expect(nav.style.borderRight).toContain('1px solid')
+    const active = nav.querySelectorAll('[aria-current="page"]')
+    expect(active).toHaveLength(1)
+    expect(active[0].getAttribute('title')).toBe('BRC / FIRC')
+    expect(nav.querySelectorAll('.lucide-lock')).toHaveLength(1)
+    const settings = within(nav).getByRole('button', { name: /^Settings/ })
+    const badge = settings.querySelector('.ds-badge') as HTMLElement
+    expect(badge.textContent).toBe('2')
+    expect(badge).toHaveAttribute('data-variant', 'neutral')
+  })
+
+  it('moves the active item when one is pressed', async () => {
+    const user = userEvent.setup()
+    render(<Preview />)
+    const nav = screen.getByRole('navigation', { name: 'Sidebar preview' })
+    await user.click(within(nav).getByRole('button', { name: 'Shipments' }))
+    expect(within(nav).getByRole('button', { name: 'Shipments' })).toHaveAttribute('aria-current', 'page')
+    expect(within(nav).getByRole('button', { name: 'BRC / FIRC' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('shows a narrow strip so the longest label can be seen cut with an ellipsis', () => {
+    render(<Preview />)
+    const narrow = screen.getByRole('navigation', { name: 'Narrow sidebar preview' })
+    expect(narrow.style.width).toBe('160px')
+    expect(within(narrow).getByRole('button', { name: 'Regulatory Updates' })).toHaveAttribute('title', 'Regulatory Updates')
   })
 })
 
