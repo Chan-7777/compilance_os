@@ -15,13 +15,19 @@ import { realisationDue, realisationStatus } from '@/lib/brc'
 import { NBSP, NO_VALUE } from '@/lib/glyphs'
 import { MERIDIAN } from './demo-data'
 import {
+  BLANK_FORM,
   REALISATION_NOTE,
   RESTRICTED_NOTE,
   brcStats,
   deadlineFor,
   deadlineBadge,
+  formFromRecord,
   normaliseStatus,
+  pickShipment,
   shipmentOptionLabel,
+  toRecordInput,
+  validateForm,
+  type BRCForm,
   type BRCRecord,
   type BRCShipment,
 } from './brc-view-model'
@@ -320,5 +326,204 @@ describe('Meridian BRC demo data', () => {
     expect(usd).toBeGreaterThan(eur)
     expect(stats[1].values).toEqual([`₹1.03${NBSP}Cr`])
     expect(stats[3].sub?.tone).toBe('danger')
+  })
+})
+
+// ---- Write path (Task 2) ----------------------------------------------------
+
+function form(over: Partial<BRCForm> = {}): BRCForm {
+  return { ...BLANK_FORM, ...over }
+}
+
+describe('BLANK_FORM', () => {
+  it('has the live tracker defaults', () => {
+    expect(BLANK_FORM).toEqual({
+      shipment_id: '',
+      document_type: 'brc',
+      document_no: '',
+      invoice_no: '',
+      invoice_date: '',
+      invoice_amount: '',
+      invoice_currency: 'USD',
+      realized_amount: '',
+      realized_currency: 'INR',
+      realization_date: '',
+      bank_name: '',
+      ad_code: '',
+      status: 'pending',
+      notes: '',
+      ad_extended_due_date: '',
+      ad_confirmed_due_date: '',
+    })
+  })
+})
+
+describe('toRecordInput (the live tracker payload, field for field)', () => {
+  it('trims text, turns empty text into null, and uses parseFloat for the amount', () => {
+    const input = toRecordInput(form({
+      invoice_no: '  INV-9  ',
+      document_no: '',
+      invoice_amount: '1500.50',
+      realized_amount: '',
+      realized_currency: '',
+      shipment_id: '',
+    }))
+    expect(input.invoice_no).toBe('INV-9')
+    expect(input.document_no).toBeNull()
+    expect(input.invoice_amount).toBe(1500.5)
+    expect(input.realized_amount).toBeNull()
+    expect(input.realized_currency).toBe('INR')
+    expect(input.shipment_id).toBeNull()
+  })
+
+  it('covers every field of a full form', () => {
+    const input = toRecordInput({
+      shipment_id: 'shp-02',
+      document_type: 'firc',
+      document_no: '  FIRC/1 ',
+      invoice_no: ' MTA/1 ',
+      invoice_date: '2026-08-01',
+      invoice_amount: '12000',
+      invoice_currency: 'EUR',
+      realized_amount: '340000.25',
+      realized_currency: 'USD',
+      realization_date: '2026-09-25',
+      bank_name: ' ICICI Bank ',
+      ad_code: ' 0230045 ',
+      status: 'partial',
+      notes: '  call the bank  ',
+      ad_extended_due_date: '2027-06-30',
+      ad_confirmed_due_date: '2027-07-31',
+    })
+    expect(input).toEqual({
+      shipment_id: 'shp-02',
+      document_type: 'firc',
+      document_no: 'FIRC/1',
+      invoice_no: 'MTA/1',
+      invoice_date: '2026-08-01',
+      invoice_amount: 12000,
+      invoice_currency: 'EUR',
+      realized_amount: 340000.25,
+      realized_currency: 'USD',
+      realization_date: '2026-09-25',
+      bank_name: 'ICICI Bank',
+      ad_code: '0230045',
+      status: 'partial',
+      notes: 'call the bank',
+      ad_extended_due_date: '2027-06-30',
+      ad_confirmed_due_date: '2027-07-31',
+    })
+  })
+
+  it('turns every optional empty field into null and sends no company id', () => {
+    const input = toRecordInput(form({ invoice_date: '2026-08-01', invoice_amount: '1' }))
+    expect(input).toEqual({
+      shipment_id: null,
+      document_type: 'brc',
+      document_no: null,
+      invoice_no: null,
+      invoice_date: '2026-08-01',
+      invoice_amount: 1,
+      invoice_currency: 'USD',
+      realized_amount: null,
+      realized_currency: 'INR',
+      realization_date: null,
+      bank_name: null,
+      ad_code: null,
+      status: 'pending',
+      notes: null,
+      ad_extended_due_date: null,
+      ad_confirmed_due_date: null,
+    })
+    expect(Object.keys(input)).not.toContain('company_id')
+  })
+})
+
+describe('formFromRecord', () => {
+  it('slices timestamps to the day, turns numbers into strings and nulls into empty text', () => {
+    const f = formFromRecord(rec({
+      invoice_date: '2026-08-01T00:00:00Z',
+      realization_date: '2026-09-25T10:00:00Z',
+      ad_extended_due_date: '2027-06-30T00:00:00Z',
+      ad_confirmed_due_date: null,
+      invoice_amount: 5000.5,
+      realized_amount: 400,
+      realized_currency: null,
+      invoice_no: 'INV-1',
+      document_no: null,
+      bank_name: null,
+      ad_code: null,
+      notes: null,
+      shipment_id: null,
+    }))
+    expect(f).toEqual({
+      shipment_id: '',
+      document_type: 'brc',
+      document_no: '',
+      invoice_no: 'INV-1',
+      invoice_date: '2026-08-01',
+      invoice_amount: '5000.5',
+      invoice_currency: 'USD',
+      realized_amount: '400',
+      realized_currency: 'INR',
+      realization_date: '2026-09-25',
+      bank_name: '',
+      ad_code: '',
+      status: 'pending',
+      notes: '',
+      ad_extended_due_date: '2027-06-30',
+      ad_confirmed_due_date: '',
+    })
+  })
+})
+
+describe('pickShipment', () => {
+  const s = ship({ id: 's9', shipment_value: 18000, value_currency: 'GBP' })
+
+  it('fills the amount and moves the currency with it when the amount is empty', () => {
+    const f = pickShipment(form(), s)
+    expect(f.shipment_id).toBe('s9')
+    expect(f.invoice_amount).toBe('18000')
+    expect(f.invoice_currency).toBe('GBP')
+  })
+
+  it('keeps a typed amount and its currency, changing only the link', () => {
+    const f = pickShipment(form({ invoice_amount: '500', invoice_currency: 'EUR' }), s)
+    expect(f.shipment_id).toBe('s9')
+    expect(f.invoice_amount).toBe('500')
+    expect(f.invoice_currency).toBe('EUR')
+  })
+
+  it('does not fill from a shipment with no value, and keeps the current currency when it has none', () => {
+    expect(pickShipment(form(), ship({ id: 's8', shipment_value: null })).invoice_amount).toBe('')
+    const noCurrency = pickShipment(form({ invoice_currency: 'AED' }), ship({ shipment_value: 70, value_currency: null }))
+    expect(noCurrency.invoice_amount).toBe('70')
+    expect(noCurrency.invoice_currency).toBe('AED')
+  })
+
+  it('clears the link for null and leaves the rest alone', () => {
+    const f = pickShipment(form({ shipment_id: 's9', invoice_amount: '5' }), null)
+    expect(f.shipment_id).toBe('')
+    expect(f.invoice_amount).toBe('5')
+  })
+})
+
+describe('validateForm', () => {
+  it('asks for the date and the amount', () => {
+    expect(validateForm(form())).toEqual({
+      invoice_date: 'Enter a date as dd/mm/yyyy.',
+      invoice_amount: 'Enter the invoice amount.',
+    })
+  })
+
+  it('asks for the amount when it is not a number', () => {
+    expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: 'abc' }))).toEqual({
+      invoice_amount: 'Enter the invoice amount.',
+    })
+  })
+
+  it('accepts a zero amount and returns no errors for a complete form', () => {
+    expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: '0' }))).toEqual({})
+    expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: '1500.50' }))).toEqual({})
   })
 })
