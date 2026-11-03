@@ -1,0 +1,381 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`live shared components (the markup Release B-1 must leave alone) > Badge: default, success, warning, danger, info and the three sizes 1`] = `
+<div>
+  <span
+    class=""
+    data-size="md"
+    data-variant="default"
+    role="status"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+  >
+    default
+  </span>
+  <span
+    class=""
+    data-size="md"
+    data-variant="success"
+    role="status"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(22, 163, 74); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+  >
+    success
+  </span>
+  <span
+    class=""
+    data-size="md"
+    data-variant="warning"
+    role="status"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(217, 119, 6); color: rgb(30, 41, 59); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+  >
+    warning
+  </span>
+  <span
+    class=""
+    data-size="md"
+    data-variant="danger"
+    role="status"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(220, 38, 38); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+  >
+    danger
+  </span>
+  <span
+    class=""
+    data-size="md"
+    data-variant="info"
+    role="status"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(13, 148, 136); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+  >
+    info
+  </span>
+  <span
+    class=""
+    data-size="sm"
+    data-variant="default"
+    role="status"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.75rem; padding: 0.2rem 0.5rem; min-height: 24px;"
+  >
+    small
+  </span>
+  <span
+    class=""
+    data-size="lg"
+    data-variant="default"
+    role="status"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.875rem; padding: 0.375rem 0.875rem; min-height: 32px;"
+  >
+    large
+  </span>
+</div>
+`;
+
+exports[`live shared components (the markup Release B-1 must leave alone) > Banner: error with Retry, error without, ok 1`] = `
+<div>
+  <div
+    role="alert"
+    style="white-space: pre-line; padding: 10px 14px; border-radius: 0.375rem; margin-bottom: 1rem; font-size: 0.85rem; background: rgb(254, 242, 242); color: rgb(153, 27, 27); border: 1px solid rgb(254, 202, 202); display: flex; align-items: center; justify-content: space-between; gap: 1rem;"
+  >
+    <span>
+      Couldn't load your records.
+    </span>
+    <button
+      style="background: none; border: 1px solid rgb(153, 27, 27); color: inherit; border-radius: 0.375rem; padding: 4px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; font-family: inherit; flex-shrink: 0;"
+      type="button"
+    >
+      Retry loading
+    </button>
+  </div>
+  <div
+    role="alert"
+    style="white-space: pre-line; padding: 10px 14px; border-radius: 0.375rem; margin-bottom: 1rem; font-size: 0.85rem; background: rgb(254, 242, 242); color: rgb(153, 27, 27); border: 1px solid rgb(254, 202, 202);"
+  >
+    <span>
+      Something failed.
+    </span>
+  </div>
+  <div
+    role="status"
+    style="white-space: pre-line; padding: 10px 14px; border-radius: 0.375rem; margin-bottom: 1rem; font-size: 0.85rem; background: rgb(240, 253, 244); color: rgb(22, 101, 52); border: 1px solid rgb(187, 247, 208);"
+  >
+    <span>
+      Saved.
+    </span>
+  </div>
+</div>
+`;
+
+exports[`live shared components (the markup Release B-1 must leave alone) > Button: each of the six variants, a small one, a large one, a full-width one and a loading one 1`] = `
+<div>
+  <button
+    data-loading="false"
+    data-size="md"
+    data-variant="primary"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    type="button"
+  >
+    <span>
+      primary
+    </span>
+  </button>
+  <button
+    data-loading="false"
+    data-size="md"
+    data-variant="cta"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(249, 115, 22); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(249,115,22,0.22), 0 1px 2px rgba(249,115,22,0.14); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    type="button"
+  >
+    <span>
+      cta
+    </span>
+  </button>
+  <button
+    data-loading="false"
+    data-size="md"
+    data-variant="secondary"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(255, 255, 255); color: rgb(30, 41, 59); border: 1px solid rgb(226, 232, 240); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    type="button"
+  >
+    <span>
+      secondary
+    </span>
+  </button>
+  <button
+    data-loading="false"
+    data-size="md"
+    data-variant="outline"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: transparent; color: rgb(26, 36, 64); border: 1.5px solid rgb(26, 36, 64); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    type="button"
+  >
+    <span>
+      outline
+    </span>
+  </button>
+  <button
+    data-loading="false"
+    data-size="md"
+    data-variant="ghost"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: transparent; color: rgb(30, 41, 59); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    type="button"
+  >
+    <span>
+      ghost
+    </span>
+  </button>
+  <button
+    data-loading="false"
+    data-size="md"
+    data-variant="danger"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(220, 38, 38); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(220,38,38,0.2); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    type="button"
+  >
+    <span>
+      danger
+    </span>
+  </button>
+  <button
+    data-loading="false"
+    data-size="sm"
+    data-variant="primary"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 0.875rem; padding: 0.25rem 0.5rem; min-height: 36px;"
+    type="button"
+  >
+    <span>
+      small
+    </span>
+  </button>
+  <button
+    data-full-width="true"
+    data-loading="false"
+    data-size="lg"
+    data-variant="primary"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: 100%; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 1.125rem; padding: 0.5rem 1.5rem; min-height: 52px;"
+    type="button"
+  >
+    <span>
+      large
+    </span>
+  </button>
+  <button
+    data-loading="true"
+    data-size="md"
+    data-variant="primary"
+    disabled=""
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: not-allowed; opacity: 0.6; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    type="button"
+  >
+    <span
+      aria-hidden="true"
+      data-testid="button-spinner"
+      style="display: inline-block; width: 1em; height: 1em; border: 2px solid currentcolor; border-right-color: transparent; border-radius: 50%; animation: btn-spin 0.75s linear infinite;"
+    />
+    <span>
+      loading
+    </span>
+  </button>
+  <button
+    data-loading="false"
+    data-size="md"
+    data-variant="primary"
+    disabled=""
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: not-allowed; opacity: 0.6; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    type="button"
+  >
+    <span>
+      disabled
+    </span>
+  </button>
+</div>
+`;
+
+exports[`live shared components (the markup Release B-1 must leave alone) > Card: default, outlined and elevated 1`] = `
+<div>
+  <div
+    class=""
+    data-component="card"
+    data-variant="default"
+    style="border-radius: 0.625rem; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240); box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.06);"
+  >
+    default
+  </div>
+  <div
+    class=""
+    data-component="card"
+    data-variant="outlined"
+    style="border-radius: 0.625rem; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240);"
+  >
+    outlined
+  </div>
+  <div
+    class=""
+    data-component="card"
+    data-variant="elevated"
+    style="border-radius: 0.625rem; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240); box-shadow: 0 4px 12px 0 rgb(0 0 0 / 0.08);"
+  >
+    elevated
+  </div>
+</div>
+`;
+
+exports[`live shared components (the markup Release B-1 must leave alone) > EmptyState: with an icon and two actions, and with a title and description only 1`] = `
+<div>
+  <div
+    style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3rem; text-align: center; min-height: 300px;"
+  >
+    <div
+      style="font-size: 3rem; margin-bottom: 1.5rem; opacity: 0.6; display: flex; align-items: center; justify-content: center;"
+    >
+      <span>
+        icon
+      </span>
+    </div>
+    <h3
+      style="font-size: 1.25rem; font-weight: 600; color: rgb(30, 41, 59); margin-bottom: 0.5rem;"
+    >
+      No records yet
+    </h3>
+    <p
+      style="font-size: 0.875rem; color: rgb(100, 116, 139); max-width: 400px; margin-bottom: 1.5rem; line-height: 1.6;"
+    >
+      Add your first record to get started.
+    </p>
+    <div
+      style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;"
+    >
+      <button
+        data-loading="false"
+        data-size="md"
+        data-variant="primary"
+        style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+        type="button"
+      >
+        <span>
+          Add record
+        </span>
+      </button>
+      <button
+        data-loading="false"
+        data-size="md"
+        data-variant="secondary"
+        style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(255, 255, 255); color: rgb(30, 41, 59); border: 1px solid rgb(226, 232, 240); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+        type="button"
+      >
+        <span>
+          Learn more
+        </span>
+      </button>
+    </div>
+  </div>
+  <div
+    style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3rem; text-align: center; min-height: 300px;"
+  >
+    <h3
+      style="font-size: 1.25rem; font-weight: 600; color: rgb(30, 41, 59); margin-bottom: 0.5rem;"
+    >
+      Nothing here
+    </h3>
+    <p
+      style="font-size: 0.875rem; color: rgb(100, 116, 139); max-width: 400px; margin-bottom: 1.5rem; line-height: 1.6;"
+    >
+      There is nothing to show.
+    </p>
+    <div
+      style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;"
+    />
+  </div>
+</div>
+`;
+
+exports[`live shared components (the markup Release B-1 must leave alone) > PageHeader: title only, then title, subtitle, action and badge 1`] = `
+<div>
+  <div
+    style="margin-bottom: 2rem; display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap;"
+  >
+    <div
+      style="min-width: 0;"
+    >
+      <div
+        style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"
+      >
+        <h1
+          style="margin: 0px; font-size: 1.5rem; font-weight: 700; color: rgb(30, 41, 59); line-height: 1.2;"
+        >
+          Shipments
+        </h1>
+      </div>
+    </div>
+  </div>
+  <div
+    style="margin-bottom: 2rem; display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap;"
+  >
+    <div
+      style="min-width: 0;"
+    >
+      <div
+        style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"
+      >
+        <h1
+          style="margin: 0px; font-size: 1.5rem; font-weight: 700; color: rgb(30, 41, 59); line-height: 1.2;"
+        >
+          BRC / FIRC
+        </h1>
+        <span>
+          Sample
+        </span>
+      </div>
+      <p
+        style="margin: 0.25rem 0px 0px; font-size: 0.875rem; color: rgb(100, 116, 139); line-height: 1.5;"
+      >
+        Record each BRC or FIRC and see what is still waiting to be realised.
+      </p>
+    </div>
+    <div
+      style="flex-shrink: 0;"
+    >
+      <button
+        type="button"
+      >
+        Add record
+      </button>
+    </div>
+  </div>
+</div>
+`;

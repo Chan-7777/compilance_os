@@ -7,5 +7,12 @@
   ],
   "rewrites": [
     { "source": "/cbam-check", "destination": "/?public=cbam" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "query", "key": "demo" }],
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    }
   ]
 }
