@@ -212,6 +212,16 @@
   font-weight: 600;
 }
 
+/* A sentence badge wraps; the fixed 20px height and nowrap are for short labels. */
+.ds-badge[data-wrap="true"] {
+  height: auto;
+  min-height: 20px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  white-space: normal;
+  text-align: left;
+}
+
 /* ---- Sidebar item ------------------------------------------------------ */
 .ds-nav-item {
   display: flex;

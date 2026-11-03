@@ -6,7 +6,7 @@ import { MERIDIAN } from './demo-data'
 // React 19 hoists <meta> into document.head and removes it on unmount. The font
 // link has no `precedence` on purpose: with it React suspends the tree until the
 // stylesheet's load event, which jsdom never fires, so tests would hang.
-function PreviewHead() {
+export function PreviewHead() {
   return (
     <>
       <meta name="robots" content="noindex, nofollow" />

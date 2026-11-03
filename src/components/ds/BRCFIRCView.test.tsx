@@ -57,8 +57,10 @@ function rowFor(invoiceNo: string): HTMLTableRowElement {
 }
 
 function statCell(label: string): HTMLElement {
-  const cell = screen.getByText(label).parentElement
-  expect(cell).not.toBeNull()
+  const cell = Array.from(document.querySelectorAll<HTMLElement>('.ds-stats__cell')).find(
+    c => c.firstElementChild?.textContent === label,
+  )
+  expect(cell, `stat cell ${label}`).toBeDefined()
   return cell as HTMLElement
 }
 
@@ -168,7 +170,7 @@ describe('BRCFIRCView read path at 1280px', () => {
     const cell = rowFor('MTA/25-26/0301').cells[4]
     expect(cell.textContent).toContain(`${nb('10 Nov 2026')} or ${nb('10 May 2027')}`)
     expect(cell.textContent).toContain('from your entered ship date')
-    expect(cell).toHaveStyle({ minWidth: '110px' })
+    expect(within(table()).getByRole('columnheader', { name: 'Realise by' })).toHaveStyle({ minWidth: '110px' })
   })
 
   it('shows the basis line, with the AD bank note when the date came from the bank', () => {

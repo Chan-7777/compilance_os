@@ -22,6 +22,12 @@ export type BadgeVariant =
 interface BadgeProps {
   children?: ReactNode
   variant?: BadgeVariant
+  /**
+   * Lets a long sentence wrap over several lines instead of staying on one
+   * (a sentence badge on a phone would otherwise push the page sideways).
+   * The look comes from .ds-badge[data-wrap] in ds.css; short labels stay on one line.
+   */
+  wrap?: boolean
 }
 
 const LOOK: Record<Tone, { text: string; bg: string; border: string }> = {
@@ -31,7 +37,7 @@ const LOOK: Record<Tone, { text: string; bg: string; border: string }> = {
   neutral: ds.colors.status.info,
 }
 
-export function Badge({ children, variant = 'neutral' }: BadgeProps) {
+export function Badge({ children, variant = 'neutral', wrap = false }: BadgeProps) {
   // A status colour must never appear without a word.
   if (children === null || children === undefined || children === false || children === '') return null
   const tone = badgeTone(variant)
@@ -46,7 +52,7 @@ export function Badge({ children, variant = 'neutral' }: BadgeProps) {
     fontWeight: ds.fontWeight.strong,
   }
   return (
-    <span className="ds-badge" data-variant={tone} style={style}>
+    <span className="ds-badge" data-variant={tone} data-wrap={wrap ? 'true' : undefined} style={style}>
       {children}
     </span>
   )

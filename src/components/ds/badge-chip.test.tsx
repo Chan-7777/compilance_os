@@ -80,6 +80,16 @@ describe('Badge', () => {
     render(<Badge>plain</Badge>)
     expect(screen.getByText('plain').getAttribute('data-variant')).toBe('neutral')
   })
+
+  it('marks a wrapping badge only when asked, and keeps its tone', () => {
+    const { unmount } = render(<Badge variant="danger" wrap>a long sentence</Badge>)
+    const el = screen.getByText('a long sentence')
+    expect(el.getAttribute('data-wrap')).toBe('true')
+    expect(el.getAttribute('data-variant')).toBe('danger')
+    unmount()
+    render(<Badge variant="danger">short</Badge>)
+    expect(screen.getByText('short').hasAttribute('data-wrap')).toBe(false)
+  })
 })
 
 describe('statusTone', () => {

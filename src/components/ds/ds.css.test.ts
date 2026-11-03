@@ -315,6 +315,13 @@ describe('tables, lists, chips', () => {
       expect(body).toMatch(/box-sizing:\s*border-box/)
     }
   })
+
+  it('a wrapping badge may grow in height and break lines (a sentence badge on a phone)', () => {
+    const body = rule('.ds-badge[data-wrap="true"]')
+    expect(body).toMatch(/height:\s*auto/)
+    expect(body).toMatch(/min-height:\s*20px/)
+    expect(body).toMatch(/white-space:\s*normal/)
+  })
 })
 
 describe('sidebar item (EP-01)', () => {

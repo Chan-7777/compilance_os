@@ -7,6 +7,8 @@ import { colors } from '@theme/index'
 
 // Release B-1 design-system preview: only fetched when the URL has a demo key.
 const Preview = lazy(() => import('./components/ds/Preview').then(m => ({ default: m.Preview })))
+// ?demo=brc: the BRC / FIRC pilot screen from Meridian dummy data (D-14).
+const BRCDemoPage = lazy(() => import('./components/ds/BRCDemoPage').then(m => ({ default: m.BRCDemoPage })))
 
 const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN
 
@@ -41,7 +43,7 @@ const demo = new URLSearchParams(window.location.search).get('demo')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {demo !== null ? <Suspense fallback={null}><Preview /></Suspense> : <Sentry.ErrorBoundary
+    {demo !== null ? <Suspense fallback={null}>{demo === 'brc' ? <BRCDemoPage /> : <Preview />}</Suspense> : <Sentry.ErrorBoundary
       fallback={
         <div style={{
           display: 'flex', flexDirection: 'column', alignItems: 'center',
