@@ -2834,6 +2834,111 @@ LIVE (29 Oct 2026, owner replied "deployed"):
      the script.
   Production data is unchanged: markets EU, US, UK; product steel.
 
+## Release B-1 (3 Nov 2026): design system and ?demo preview, nothing live changes - COMMITTED, awaiting owner deploy
+Phase 2 plans 02-01 to 02-09 (.planning/phases/02-b-design-system), DS-01 to DS-09 as shared components shown in
+the preview. Decisions that apply to B-1: D-13 to D-16 (preview first, live look unchanged), D-21 to D-23 (one
+page title, generated documents untouched, selected cards use a dark border). Release plan: 02-10.
+FRONTEND ONLY: no edge function, no migration, no secret or env var, no database write. One new dependency,
+lucide-react 1.57.0 (ISC licence, exact pin), which the owner verified before install (plan 02-02). The six
+uncommitted supabase/functions edits and the untracked files are not part of it.
+CODE COMMITTED (not pushed), RED then GREEN per task (phase base da39041, gated HEAD 53d2a24, 56 commits):
+  02-01 tokens, ds.css, date and money helpers, lazy ?demo tracer:
+        bf021c9 / 5dd45e6 (tracer), aa889b2 / 2b860e6 (helpers), 2f702bc / a16b113 (tokens and ds.css)
+  02-02 icons: 377f47a (lucide-react 1.57.0), 596b5aa / b2a8798 (DsIcon), b2fe734 / b677f3f (sidebar icons)
+  02-03 Button, Badge and chips, Banner and SaveStatus: 1ea3850 / 6c69468, 06a2aed / b994cea, 50d0b2c / 562b68d
+  02-04 DataTable and RecordCard: 52e85e5 / f0ec427, cc5d3ae / be18728
+  02-05 PageHeader, StatStrip, Skeleton, EmptyState: 3edc2af / 90dc0c1, 446211d / 12b0ad2, db402c4 / 2fd5504
+  02-06 DateInput, fields, OptionCard, Dialog: e2d0aac / 97c625a, 4eb1fd7 / 88b3728 (+ b6e4a56),
+        7fee2d3 / e4d555e (+ c804621)
+  02-07 read-only scope, usage meter, Locked card, sidebar item: afca223 / d0d1cdf, efb8fce / a2a879e,
+        d3f122b / 81784b1, cea33b5 / 15a0357
+  02-08 BRC / FIRC pilot at ?demo=brc: a224d93 / ea19beb, 1ad9856 / 96d895a, 74e28af / ee5bce0
+  02-09 ?demo preview page, noindex rule, guards: 5e2ca63 / 42174f8, 23b50d1 / 4720129, 11eb119 / db85f1f,
+        53d2a24 (no links to ?demo)
+WHAT CHANGED, in plain words: a new ?demo page shows every part of the new design system with made-up Meridian
+  data (12 sections: colours and fonts, buttons, badges and chips, money and dates, page headers and stat
+  strips, tables and phone cards, loading / empty / error / saving states, plan and role examples, form
+  controls and option cards, the sidebar), plus the BRC / FIRC screen restyled at full width and at phone width
+  (?demo=brc, with a "Preview state" switch). The live app's screens, fonts and colours do not change; only the
+  ?demo URL is different. The live main CSS file stays index-DOXyQZ4Z.css, byte for byte.
+  Decisions to look at during the review:
+  - en dash for "still loading" and em dash for "no value" (one constant, PENDING, to change);
+  - the default Retry label stays "Retry" on old screens; the new screens say "Retry loading" / "Retry saving";
+  - the date picker button shows "Pick a date" beside the icon;
+  - stat cells use 12px padding on phones (the spec said 16px);
+  - the font link lives inside the preview, so the live pages load no new font file;
+  - window.confirm stays on the other screens until their Phase 2.2 batch (RESEARCH Open Question 5);
+  - the GateStamp's "05 JUL 26" stays as artwork (Open Question 6).
+VISIBLE TO USERS: nothing. The ?demo page is not linked from anywhere, carries noindex (meta tag and the
+  X-Robots-Tag header from vercel.json) and holds no real data.
+GATES (on HEAD 53d2a24): npx tsc -b clean (no "error TS"); npx vitest run --maxWorkers=4 105 files / 2378 tests
+  passed (0 failed); VITE_ALLOW_NO_SUPABASE=true npm run build clean, repo build index-DhqI_iJQ.js,
+  Preview-fyggWhLm.js, BRCDemoPage-DGC1mpo5.js, Preview-CtamLGfI.css (the ds styles) and index-DOXyQZ4Z.css
+  (the references for the byte comparison; Preview and BRCDemoPage are lazy chunks, so every file is compared);
+  ESLint 0 on all 70 files Release B-1 added or changed. D-16 diff (git diff --name-status da39041 HEAD -- src
+  index.html vercel.json package.json package-lock.json): 75 entries, only the allowed set (6 modified:
+  package.json, package-lock.json, src/lib/money.ts, src/lib/money.test.ts, src/main.tsx, vercel.json; 69 added,
+  all under src/components/ds, src/theme/ds.ts, src/theme/ds.test.ts, src/lib/date.ts, src/lib/date.test.ts,
+  src/lib/glyphs.ts, src/test/viewport.ts); no change to index.html, src/index.css, src/theme/index.ts or any
+  live component. The repo build's index-DOXyQZ4Z.css is byte-identical to the live file (cmp clean). Clean
+  export of HEAD built and tested in %TEMP%\cos-b1 (see the SUMMARY for the export results).
+OWNER STEPS:
+  1. Deploy (PowerShell, one line):  cd $env:TEMP\cos-b1; vercel --prod
+  2. Reply "deployed: <deployment URL>".
+  3. After the executor's checks, open https://www.complianceos.co.in/?demo on a desktop window about 1280px
+     wide and on your phone, go through the numbered review list below, and reply "approved" or list changes
+     by item number. Release B-2 is not started without "approved".
+OWNER REVIEW LIST (reply OK or what to change, by number):
+  1. Colours (section 1): green done, amber needs you, red breach, grey information, teal only on buttons, links
+     and the active sidebar item. No orange, no purple, no gradients.
+  2. Fonts (section 1): body text in IBM Plex Sans, numbers in Space Grotesk; the 1111 and 8888 rows line up digit
+     for digit; the rupee sign looks the same as the text around it in both fonts (if not, the fallback is to
+     print INR).
+  3. Buttons and badges (sections 2-3): one teal primary per area; badges only for status; countries as grey
+     2-letter chips, no flags.
+  4. Money and dates (section 4): ₹1.03 L and ₹2.4 Cr stay on one line; dates read like 15 Jul 2026; the date
+     field takes 15/07/2026 and refuses 31/02/2026; the button beside it reads "Pick a date".
+  5. Loading dash: a stat still loading shows the short dash, a missing value shows the long dash. Keep this, or
+     use one dash for both?
+  6. Stat strip (section 6) on your phone: 2 by 2, each figure on one line, nothing cut off.
+  7. Table and cards (section 7): a dense table on desktop; one bordered card per record on the phone.
+  8. States (section 8): loading, empty with a next step, error with "Retry loading", Saving / Saved / Couldn't
+     save. Older screens keep the word "Retry" on their button until each is restyled; is that fine?
+  9. Plan and role (section 9): the Locked card shows what the feature does and "Upgrade plan", no price, no
+     plan name; the usage meter shows the dash while loading, turns amber at 80% and red at the limit with a
+     clear sentence (the slider changes the limit from 10 to 3 on its last step); switching the role to Viewer
+     greys the write buttons and shows "View only - ask the owner".
+  10. Selected option card (section 10): dark 2px border with a tick, not teal (D-23).
+  11. Sidebar (section 11): light grey, dark text, every item its own icon, the active item teal with a thin bar;
+      "Regulatory Updates" in the 160px strip is cut with an ellipsis and does not wrap.
+  12. BRC / FIRC (section 12 and ?demo=brc, desktop and phone): one title "BRC / FIRC" with no second title above
+      it (this is how live screens will look once the top bar hides its title there, D-21); totals per currency;
+      "Realise by" shows both dates where the period is unsettled; the FEMA note in a grey box with its wording
+      unchanged; Add, Edit and Delete (with the "Delete this record?" box) all work; on the phone the form fills
+      the screen and no content spills sideways.
+  13. Long text on the phone: long labels in the sidebar, the usage meter and the Locked card wrap or truncate
+      cleanly.
+KNOWN LIMITATIONS FOR OWNER (seen in the browser by the orchestrator before this release; not fixed in B-1, to
+  be fixed in Release B-2 planning unless you say otherwise; they only affect the ?demo pages). Please also
+  judge them while you review items 12, 7 and 8:
+  a. BRC / FIRC ledger width (item 12): at ?demo=brc the ledger table is 1179px wide at every desktop width but
+     its frame is at most 1136px, so it scrolls sideways and the Delete action is clipped, even at 1280px.
+     Widest columns: Invoice no 212px, Realise by 199px, Actions 148px.
+  b. Icons in banners (item 8): the info and alert icons centre vertically on multi-line text instead of lining
+     up with the first line.
+  c. Phone cards (items 7 and 12): the "Realise by" label wraps onto two lines.
+  d. Preview state radios on ?demo=brc, and the Role example radios in section 9, are small (13px radio with 12px
+     text). Demo-only controls, not part of the design system.
+  e. The usage-meter loading text uses the short dash ("- of -"); the spec drew the long dash (item 5).
+  f. The ?demo=brc and section 12 frame are same-origin and hold fictional rows. vercel.json sets no
+     X-Frame-Options; if one is ever added, ?demo must be exempted.
+NOT DONE / LATER:
+  - Release B-2 (theme live, emoji and flags removed on every screen, light sidebar with distinct icons, TopBar
+    title hidden where PageHeader owns the h1 per D-21, BRC / FIRC live) and the D-19 batches wait for the
+    owner's approval of this preview.
+  - Generated documents in src/lib stay untouched (D-22).
+  - No legal or claim wording was written (HR-10); the FEMA note on the BRC pilot keeps its existing wording.
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
