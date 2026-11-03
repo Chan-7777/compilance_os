@@ -1,0 +1,324 @@
+import { describe, it, expect, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+// The model is pure: if any module in its tree imports the database client or
+// the API module, these factories throw and the test file fails to load (D-13).
+vi.mock('@/lib/supabase', () => {
+  throw new Error('the BRC view model must not import the database client')
+})
+vi.mock('@/lib/api', () => {
+  throw new Error('the BRC view model must not import the API module')
+})
+
+import { realisationDue, realisationStatus } from '@/lib/brc'
+import { NBSP, NO_VALUE } from '@/lib/glyphs'
+import { MERIDIAN } from './demo-data'
+import {
+  REALISATION_NOTE,
+  RESTRICTED_NOTE,
+  brcStats,
+  deadlineFor,
+  deadlineBadge,
+  normaliseStatus,
+  shipmentOptionLabel,
+  type BRCRecord,
+  type BRCShipment,
+} from './brc-view-model'
+
+const ASOF = '2026-10-30'
+
+function rec(over: Partial<BRCRecord> = {}): BRCRecord {
+  return {
+    id: 'r1',
+    shipment_id: null,
+    document_type: 'brc',
+    document_no: null,
+    invoice_no: 'INV-1',
+    invoice_date: '2026-07-01',
+    invoice_amount: 5000,
+    invoice_currency: 'USD',
+    realized_amount: null,
+    realized_currency: 'INR',
+    realization_date: null,
+    bank_name: null,
+    ad_code: null,
+    status: 'pending',
+    notes: null,
+    ad_extended_due_date: null,
+    ad_confirmed_due_date: null,
+    created_at: '2026-07-01',
+    ...over,
+  }
+}
+
+function ship(over: Partial<BRCShipment> = {}): BRCShipment {
+  return {
+    id: 's1',
+    name: 'Shipment one',
+    date: '2026-06-20',
+    shipping_bill_no: '7203451',
+    shipment_value: 5000,
+    value_currency: 'USD',
+    date_source: 'shipping_bill',
+    ...over,
+  }
+}
+
+const merRecords = MERIDIAN.brc.records as unknown as BRCRecord[]
+const merShipments = MERIDIAN.brc.shipments as unknown as BRCShipment[]
+
+describe('normaliseStatus', () => {
+  it('shows a row saved as overdue as pending and leaves the others alone', () => {
+    expect(normaliseStatus('overdue')).toBe('pending')
+    expect(normaliseStatus('pending')).toBe('pending')
+    expect(normaliseStatus('partial')).toBe('partial')
+    expect(normaliseStatus('realized')).toBe('realized')
+  })
+})
+
+describe('deadlineFor', () => {
+  it('matches the live computation for a row linked to a shipping-bill shipment', () => {
+    const s = ship({ id: 's1', date: '2026-06-20', date_source: 'shipping_bill' })
+    const r = rec({ shipment_id: 's1', invoice_date: '2026-07-01' })
+    const got = deadlineFor(r, [s], ASOF)
+    const due = realisationDue({
+      invoiceDate: '2026-07-01', invoiceCurrency: 'USD', settlementCurrency: 'INR',
+      shipmentDate: '2026-06-20', shipmentDateSource: 'shipping_bill',
+      adExtendedDueDate: null, adConfirmedDueDate: null,
+    })
+    expect(got.due).toEqual(due)
+    expect(got.state).toEqual(realisationStatus(due, false, ASOF))
+    expect(got.due?.basisSource).toBe('shipping_bill')
+    expect(got.due?.basisDate).toBe('2026-06-20')
+  })
+
+  it('matches the live computation for an entered-date shipment', () => {
+    const s = ship({ id: 's2', date: '2026-08-02', shipping_bill_no: null, date_source: 'entered' })
+    const got = deadlineFor(rec({ shipment_id: 's2' }), [s], ASOF)
+    expect(got.due?.basisSource).toBe('entered')
+    expect(got.due?.basisDate).toBe('2026-08-02')
+  })
+
+  it('estimates from the invoice date with no shipment, and when the linked shipment is not in the list', () => {
+    const none = deadlineFor(rec(), [], ASOF)
+    expect(none.due?.basisSource).toBe('invoice')
+    expect(none.due?.basisDate).toBe('2026-07-01')
+    const missing = deadlineFor(rec({ shipment_id: 'gone' }), [ship()], ASOF)
+    expect(missing.due?.basisSource).toBe('invoice')
+  })
+
+  it('treats a realised row as realised whatever the dates say', () => {
+    const got = deadlineFor(rec({ status: 'realized', invoice_date: '2024-01-01' }), [], ASOF)
+    expect(got.state.status).toBe('realised')
+  })
+
+  it('uses the AD bank dates', () => {
+    const got = deadlineFor(rec({ ad_extended_due_date: '2026-11-14' }), [], ASOF)
+    expect(got.due?.dueSource).toBe('ad_extended')
+    expect(got.state.daysToDue).toBe(15)
+  })
+})
+
+describe('deadlineBadge', () => {
+  const badge = (status: Parameters<typeof deadlineBadge>[0]['status'], daysToDue: number | null) =>
+    deadlineBadge({ status, daysToDue, restrictedFrom: null })
+
+  it('is amber for confirm and for 30 days or fewer, with singular and plural', () => {
+    expect(badge('confirm_with_ad', 60)).toEqual({ text: 'Confirm with your AD bank', tone: 'warning' })
+    expect(badge('on_track', 0)).toEqual({ text: 'Due today', tone: 'warning' })
+    expect(badge('on_track', 1)).toEqual({ text: '1 day left', tone: 'warning' })
+    expect(badge('on_track', 30)).toEqual({ text: '30 days left', tone: 'warning' })
+  })
+
+  it('has no badge for realised rows, rows more than 30 days out and unknown rows', () => {
+    expect(badge('realised', null)).toBeNull()
+    expect(badge('on_track', 31)).toBeNull()
+    expect(badge('unknown', null)).toBeNull()
+  })
+
+  it('is red for overdue and for over one year, with singular and plural', () => {
+    expect(badge('overdue', -1)).toEqual({ text: 'Overdue · 1 day', tone: 'danger' })
+    expect(badge('overdue', -107)).toEqual({ text: 'Overdue · 107 days', tone: 'danger' })
+    expect(badge('advance_or_lc_only', -375)).toEqual({
+      text: 'Overdue over 1 year: further exports only against full advance or irrevocable LC',
+      tone: 'danger',
+    })
+  })
+})
+
+describe('brcStats', () => {
+  const four = (loading: boolean, shipmentsLoading: boolean, records: BRCRecord[] = [], shipments: BRCShipment[] = []) =>
+    brcStats(records, shipments, { loading, shipmentsLoading }, ASOF)
+
+  it('returns the four stats in order', () => {
+    expect(four(false, false).map(s => s.label)).toEqual([
+      'Total invoiced', 'Realised', 'Pending / partial', 'Past realisation deadline',
+    ])
+  })
+
+  it('waits on all four while records load, with no sub-line', () => {
+    const stats = four(true, false)
+    expect(stats.every(s => s.waiting)).toBe(true)
+    expect(stats.every(s => s.sub === undefined)).toBe(true)
+  })
+
+  it('waits only on the deadline stat while shipments load', () => {
+    const stats = four(false, true, [rec()])
+    expect(stats.map(s => s.waiting)).toEqual([false, false, false, true])
+  })
+
+  it('gives one value per currency in alphabetical order, never summed', () => {
+    const stats = four(false, false, [
+      rec({ id: 'a', invoice_amount: 27650, invoice_currency: 'EUR' }),
+      rec({ id: 'b', invoice_amount: 12000, invoice_currency: 'USD' }),
+    ])
+    expect(stats[0].values).toEqual(['EUR 27,650', 'USD 12,000'])
+  })
+
+  it('does not convert or add across currencies even when the amounts look alike', () => {
+    const stats = four(false, false, [
+      rec({ id: 'a', invoice_amount: 100, invoice_currency: 'USD' }),
+      rec({ id: 'b', invoice_amount: 100, invoice_currency: 'EUR' }),
+      rec({ id: 'c', invoice_amount: 50, invoice_currency: 'USD' }),
+    ])
+    expect(stats[0].values).toEqual(['EUR 100', 'USD 150'])
+  })
+
+  it('prints an INR total in lakh and crore form with a no-break space', () => {
+    const stats = four(false, false, [rec({ invoice_amount: 10340000, invoice_currency: 'INR' })])
+    expect(stats[0].values).toEqual([`₹1.03${NBSP}Cr`])
+  })
+
+  it('uses 1 invoice and N invoices', () => {
+    expect(four(false, false, [rec()])[0].sub?.text).toBe('1 invoice')
+    expect(four(false, false, [rec(), rec({ id: 'r2' })])[0].sub?.text).toBe('2 invoices')
+    expect(four(false, false, [])[0].sub?.text).toBe('0 invoices')
+  })
+
+  it('shows the no-value dash, never zero, when nothing has an amount', () => {
+    const stats = four(false, false, [])
+    expect(stats[0].values).toEqual([NO_VALUE])
+    expect(stats[1].values).toEqual([NO_VALUE])
+    expect(stats[1].sub?.text).toBe('0 realised')
+  })
+
+  it('counts a realised row with no amount instead of filling it in', () => {
+    const stats = four(false, false, [
+      rec({ id: 'a', status: 'realized', realized_amount: 400000, realized_currency: 'INR' }),
+      rec({ id: 'b', status: 'realized', realized_amount: null, invoice_amount: 9999 }),
+    ])
+    expect(stats[1].values).toEqual([`₹4${NBSP}L`])
+    expect(stats[1].sub?.text).toBe('2 realised · 1 with no amount recorded')
+  })
+
+  it('totals a realised amount in its own currency, INR when none is recorded', () => {
+    const stats = four(false, false, [
+      rec({ id: 'a', status: 'realized', realized_amount: 1000, realized_currency: null }),
+      rec({ id: 'b', status: 'realized', realized_amount: 500, realized_currency: 'USD' }),
+    ])
+    expect(stats[1].values).toEqual(['₹1,000', 'USD 500'])
+  })
+
+  it('counts pending and partial rows only', () => {
+    const stats = four(false, false, [
+      rec({ id: 'a', status: 'pending' }),
+      rec({ id: 'b', status: 'partial' }),
+      rec({ id: 'c', status: 'realized', realized_amount: 1 }),
+    ])
+    expect(stats[2].values).toEqual(['2'])
+    expect(stats[2].sub?.text).toBe('awaiting realisation')
+  })
+
+  it('reports none overdue in success tone when nothing is past due', () => {
+    const stats = four(false, false, [rec({ invoice_date: '2026-10-01' })])
+    expect(stats[3].values).toEqual(['0'])
+    expect(stats[3].sub).toEqual({ text: 'none overdue', tone: 'success' })
+  })
+
+  it('reports action required in danger tone, with the AD bank count when there is one', () => {
+    const stats = four(false, false, [
+      rec({ id: 'a', invoice_date: '2025-10-20' }),
+      rec({ id: 'b', invoice_date: '2025-01-24' }),
+      rec({ id: 'c', invoice_date: '2026-02-12' }),
+    ])
+    expect(stats[3].values).toEqual(['2'])
+    expect(stats[3].sub).toEqual({ text: 'action required · 1 to confirm with your AD bank', tone: 'danger' })
+  })
+
+  it('adds the AD bank count after none overdue', () => {
+    const stats = four(false, false, [rec({ invoice_date: '2026-02-12' })])
+    expect(stats[3].sub).toEqual({ text: 'none overdue · 1 to confirm with your AD bank', tone: 'success' })
+  })
+})
+
+describe('shipmentOptionLabel', () => {
+  it('joins name, date and shipping bill with a middle dot', () => {
+    expect(shipmentOptionLabel(ship({ name: 'Antwerp bars', date: '2026-10-06T00:00:00Z', shipping_bill_no: '7311290' })))
+      .toBe('Antwerp bars · 2026-10-06 · SB 7311290')
+    expect(shipmentOptionLabel(ship({ name: 'Antwerp bars', date: '2026-10-06', shipping_bill_no: null })))
+      .toBe('Antwerp bars · 2026-10-06')
+  })
+})
+
+describe('regulatory wording (HR-9, HR-10)', () => {
+  const live = readFileSync(resolve(__dirname, '..', 'views', 'BRCFIRCTracker.tsx'), 'utf8')
+
+  it('REALISATION_NOTE equals the live tracker note, character for character, without the Note: prefix', () => {
+    const line = live.split(/\r?\n/).find(l => l.includes('For exports from 1 Oct 2026'))
+    expect(line, 'the live note line').toBeDefined()
+    const after = (line as string).split('</strong>')[1]
+    expect(after, 'text after the Note: markup').toBeDefined()
+    expect(REALISATION_NOTE).toBe(after.trim())
+    expect(REALISATION_NOTE.startsWith('For exports from 1 Oct 2026')).toBe(true)
+    expect(REALISATION_NOTE).not.toMatch(/^Note:/)
+  })
+
+  it('RESTRICTED_NOTE equals the live over-one-year sentence, character for character', () => {
+    const match = /<>\s*(If proceeds stay unrealised[^<]*)<\/>/.exec(live)
+    expect(match, 'the live restricted sentence').not.toBeNull()
+    expect(RESTRICTED_NOTE).toBe((match as RegExpExecArray)[1].trim())
+  })
+})
+
+describe('Meridian BRC demo data', () => {
+  const states = merRecords.map(r => deadlineFor(r, merShipments, MERIDIAN.brc.asOf))
+
+  it('is evaluated at the fixed date 2026-10-30', () => {
+    expect(MERIDIAN.brc.asOf).toBe('2026-10-30')
+  })
+
+  it('has a row in every realisation state', () => {
+    const statuses = states.map(s => s.state.status)
+    expect(statuses).toContain('realised')
+    expect(statuses).toContain('confirm_with_ad')
+    expect(statuses).toContain('overdue')
+    expect(statuses).toContain('advance_or_lc_only')
+    expect(states.some(s => s.state.status === 'on_track' && (s.state.daysToDue ?? 0) <= 30)).toBe(true)
+    expect(states.some(s => s.state.status === 'on_track' && (s.state.daysToDue ?? 0) > 30)).toBe(true)
+  })
+
+  it('has a FIRC, a EUR row, a realised INR row of 1,03,40,000, a row with no bank or AD code and a 28-character invoice no', () => {
+    expect(merRecords.some(r => r.document_type === 'firc')).toBe(true)
+    expect(merRecords.some(r => r.invoice_currency === 'EUR')).toBe(true)
+    expect(merRecords.some(r => r.status === 'realized' && r.realized_currency === 'INR' && r.realized_amount === 10340000)).toBe(true)
+    expect(merRecords.some(r => !r.bank_name && !r.ad_code)).toBe(true)
+    expect(merRecords.some(r => r.invoice_no?.length === 28)).toBe(true)
+  })
+
+  it('has unique ids and every linked shipment exists', () => {
+    expect(new Set(merRecords.map(r => r.id)).size).toBe(merRecords.length)
+    const ids = new Set(merShipments.map(s => s.id))
+    for (const r of merRecords) if (r.shipment_id) expect(ids.has(r.shipment_id)).toBe(true)
+  })
+
+  it('gives the stat strip honest Meridian figures', () => {
+    const stats = brcStats(merRecords, merShipments, { loading: false, shipmentsLoading: false }, MERIDIAN.brc.asOf)
+    const eur = stats[0].values.findIndex(v => v.startsWith('EUR '))
+    const usd = stats[0].values.findIndex(v => v.startsWith('USD '))
+    expect(eur).toBeGreaterThanOrEqual(0)
+    expect(usd).toBeGreaterThan(eur)
+    expect(stats[1].values).toEqual([`₹1.03${NBSP}Cr`])
+    expect(stats[3].sub?.tone).toBe('danger')
+  })
+})
