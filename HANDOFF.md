@@ -2834,7 +2834,7 @@ LIVE (29 Oct 2026, owner replied "deployed"):
      the script.
   Production data is unchanged: markets EU, US, UK; product steel.
 
-## Release B-1 (3 Nov 2026): design system and ?demo preview, nothing live changes - COMMITTED, awaiting owner deploy
+## Release B-1 (3 Nov 2026): design system and ?demo preview, nothing live changes - LIVE (3 Nov 2026) as index-DhqI_iJQ.js; preview at ?demo awaiting owner review
 Phase 2 plans 02-01 to 02-09 (.planning/phases/02-b-design-system), DS-01 to DS-09 as shared components shown in
 the preview. Decisions that apply to B-1: D-13 to D-16 (preview first, live look unchanged), D-21 to D-23 (one
 page title, generated documents untouched, selected cards use a dark border). Release plan: 02-10.
@@ -2938,6 +2938,38 @@ NOT DONE / LATER:
     owner's approval of this preview.
   - Generated documents in src/lib stay untouched (D-22).
   - No legal or claim wording was written (HR-10); the FEMA note on the BRC pilot keeps its existing wording.
+LIVE (3 Nov 2026, owner replied with the deploy output of `cd $env:TEMP\cos-b1; vercel --prod`):
+  FRONTEND ONLY: deployed to Vercel production from the clean `git archive HEAD` export in %TEMP%\cos-b1 (export
+  HEAD 6b8c3d5; src/ identical to 53d2a24, the gated HEAD: `git diff --name-only 53d2a24 6b8c3d5` lists
+  HANDOFF.md only; the export's HANDOFF.md differs from the committed one in line endings only). Deployment
+  https://compilance-ltt1q2h7r-chandans-projects-8e0b4ca0.vercel.app (inspect
+  https://vercel.com/chandans-projects-8e0b4ca0/compilance-os/GMvGwPSGCgJTjTTXHZbKt79czXKW), aliased to
+  https://www.complianceos.co.in. No edge function deployed; no migration; no secret or env var changed.
+  Live bundle (HR-6): www.complianceos.co.in and complianceos.co.in (curl -L) both reference
+  assets/index-DhqI_iJQ.js and assets/index-DOXyQZ4Z.css.
+  `cmp` against the repo reference build (dist/assets of HEAD 53d2a24 src), HTTP 200 on every fetch, run twice
+  (the orchestrator, then the executor), same result both times: 10 of 10 compares identical.
+    index-DhqI_iJQ.js        www IDENTICAL   apex IDENTICAL
+    Preview-fyggWhLm.js      www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    BRCDemoPage-DGC1mpo5.js  www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    Preview-CtamLGfI.css     www IDENTICAL   apex IDENTICAL   (the ds styles)
+    index-DOXyQZ4Z.css       www IDENTICAL   apex IDENTICAL   (the main CSS: the live look, D-16; same name as
+                                                              before the release)
+  Headers (curl -sI on www): /?demo 200 with X-Robots-Tag: noindex, nofollow; /?demo=brc 200 with X-Robots-Tag:
+  noindex, nofollow; / 200 with no X-Robots-Tag; /cbam-check 200.
+  `node scripts/live-state.mjs` run after the deploy (read-only): frontend built 3 Nov 2026, 8:30 pm, deployment
+  compilance-ltt1q2h7r, source files changed since 0; functions 0 unknown / 6 stale (the owner's six edited,
+  undeployed functions, expected); 8 uncommitted source files (the six function edits plus untracked
+  scripts/projections-model.mjs and supabase/.branches/, none part of B-1). LIVE_STATE.md is the generated output of that run, not hand-edited.
+  NOT RUN, pending (no browser tool was connected in this session: chrome-devtools and claude-in-chrome were
+  unavailable). These are NOT recorded as passed; the owner confirms them in the review above:
+    - preview in a browser: 12 sections present, meta robots "noindex, nofollow", screenshots at 1280 and 390,
+      ?demo=brc scrollWidth <= 390, the Preview state switch rendering Loading, Load failed and Empty;
+    - signed-in live look (needs the owner's own session, HR-7): body font begins Space Grotesk, the nav
+      background is rgb(15, 26, 46), the TopBar h1 reads "BRC / FIRC", the tracker h2 reads "BRC / FIRC Tracker".
+      Supporting evidence only, not a pass: the main CSS and the index JS are byte-identical to the reference,
+      and src/components/views, src/index.css and src/theme/index.ts are unchanged since da39041.
+  Owner review: awaiting (Task 3). Release B-2 is not started without "approved".
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
