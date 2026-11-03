@@ -680,6 +680,242 @@ describe('BRCFIRCView write controls (DS-09 readiness)', () => {
   })
 })
 
+// ---- States and delete (Task 3) -------------------------------------------
+
+const NO_COMPANY = 'Sign in and complete your company profile to track bank realisation.'
+
+describe('BRCFIRCView loading', () => {
+  it('shows four en dashes, no zero or none overdue, a busy skeleton of five rows, and no table or empty state', () => {
+    setViewport(1280)
+    const { container } = render(<BRCFIRCView {...makeProps({ status: 'loading', records: [] })} />)
+    const values = Array.from(container.querySelectorAll('.ds-stats__cell [data-part="value"]')).map(e => e.textContent)
+    expect(values).toEqual(['–', '–', '–', '–'])
+    for (const sub of Array.from(container.querySelectorAll('[data-part="sub"]'))) expect(sub.textContent).toBe('')
+    expect(container.textContent).not.toMatch(/₹0|none overdue/)
+    const skeleton = container.querySelector('[data-variant="rows"][aria-busy="true"]') as HTMLElement
+    expect(skeleton).not.toBeNull()
+    expect(skeleton.querySelectorAll('.ds-skeleton')).toHaveLength(5)
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText('No BRC / FIRC records yet')).toBeNull()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('shows skeleton cards at 390px', () => {
+    setViewport(390)
+    const { container } = render(<BRCFIRCView {...makeProps({ status: 'loading', records: [] })} />)
+    const skeleton = container.querySelector('[data-variant="cards"][aria-busy="true"]') as HTMLElement
+    expect(skeleton.querySelectorAll('[data-part="card"]')).toHaveLength(5)
+  })
+
+  it('keeps the FEMA note on screen while loading (the live tracker does), without the over-one-year sentence', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ status: 'loading', records: [] })} />)
+    expect(screen.getByText(REALISATION_NOTE)).toBeInTheDocument()
+  })
+
+  it('waits only on the deadline stat while the shipments load', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ shipmentsStatus: 'loading' })} />)
+    expect(statCell('Past realisation deadline').querySelector('[data-part="value"]')).toHaveTextContent('–')
+    expect(statCell('Past realisation deadline').querySelector('[data-part="sub"]')?.textContent).toBe('')
+    expect(statCell('Total invoiced').querySelector('[data-part="value"]')).toHaveTextContent('EUR 27,650')
+    expect(statCell('Realised').querySelector('[data-part="value"]')).toHaveTextContent('₹1.03')
+    expect(statCell('Pending / partial').querySelector('[data-part="value"]')).toHaveTextContent('6')
+  })
+})
+
+describe('BRCFIRCView load failed', () => {
+  it('shows only the header and the error with Retry loading, which calls onRetryLoad once', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onRetryLoad = vi.fn()
+    const { container } = render(<BRCFIRCView {...makeProps({ status: 'error', records: [], onRetryLoad })} />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your BRC / FIRC records.")
+    expect(container.querySelector('.ds-stats')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+    expect(screen.queryByText('No BRC / FIRC records yet')).toBeNull()
+    expect(container.textContent).not.toMatch(/₹0|none overdue|0 invoices/)
+    expect(screen.queryByText(REALISATION_NOTE)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(onRetryLoad).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the Add action in the header, and the form opens from it', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps({ status: 'error', records: [] })} />)
+    await user.click(openAddButton())
+    expect(panel(ADD)).toBeInTheDocument()
+  })
+})
+
+describe('BRCFIRCView empty', () => {
+  it('shows the empty state with a secondary button that opens the form, and keeps the one primary in the header', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const { container } = render(<BRCFIRCView {...makeProps({ records: [] })} />)
+    expect(screen.getByRole('heading', { level: 2, name: 'No BRC / FIRC records yet' })).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Add a record for each shipment your bank has certified. The tracker then shows what is still waiting to be realised.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+    const adds = screen.getAllByRole('button', { name: ADD })
+    expect(adds.map(b => b.getAttribute('data-variant'))).toEqual(['primary', 'secondary'])
+    expect((container.querySelector('.ds-page-header') as HTMLElement).contains(adds[0])).toBe(true)
+    await user.click(adds[1])
+    expect(panel(ADD)).toBeInTheDocument()
+  })
+
+  it('shows honest stats for zero records: a dash for amounts and 0 invoices only after the load', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ records: [] })} />)
+    expect(statCell('Total invoiced').querySelector('[data-part="value"]')).toHaveTextContent('—')
+    expect(statCell('Total invoiced').querySelector('[data-part="sub"]')).toHaveTextContent('0 invoices')
+  })
+})
+
+describe('BRCFIRCView no company', () => {
+  it('shows the sign-in note in an info banner, with no stats, table or add action', () => {
+    setViewport(1280)
+    const { container } = render(<BRCFIRCView {...makeProps({ status: 'no-company', records: [] })} />)
+    const note = screen.getByText(NO_COMPANY)
+    expect(note.parentElement).toHaveAttribute('role', 'status')
+    expect(container.querySelector('.ds-stats')).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByRole('button', { name: ADD })).toBeNull()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+})
+
+describe('BRCFIRCView delete', () => {
+  const OPEN = 'MTA/26-27/0041'
+
+  async function askToDelete(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(within(rowFor(OPEN)).getByRole('button', { name: 'Delete' }))
+  }
+
+  it('opens a confirmation naming the invoice, with focus on Keep record', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps()} />)
+    await askToDelete(user)
+    const dialog = screen.getByRole('dialog', { name: 'Delete this record?' })
+    expect(dialog).toHaveTextContent(`This removes ${OPEN} from your BRC / FIRC list. It can't be undone.`)
+    expect(within(dialog).getByRole('button', { name: 'Keep record' })).toHaveFocus()
+    expect(within(dialog).getByRole('button', { name: 'Delete record' })).toHaveAttribute('data-variant', 'danger')
+    expect(within(dialog).getByRole('button', { name: 'Keep record' })).toHaveAttribute('data-variant', 'secondary')
+  })
+
+  it('Keep record closes it without calling onDelete', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onDelete = vi.fn(async () => true)
+    render(<BRCFIRCView {...makeProps({ onDelete })} />)
+    await askToDelete(user)
+    await user.click(screen.getByRole('button', { name: 'Keep record' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('Escape also keeps the record', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onDelete = vi.fn(async () => true)
+    render(<BRCFIRCView {...makeProps({ onDelete })} />)
+    await askToDelete(user)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onDelete).not.toHaveBeenCalled()
+  })
+
+  it('Delete record calls onDelete once with the row id, is busy while pending, and ignores a second click', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const pending = deferred<boolean>()
+    const onDelete = vi.fn(() => pending.promise)
+    render(<BRCFIRCView {...makeProps({ onDelete })} />)
+    await askToDelete(user)
+    const confirm = screen.getByRole('button', { name: 'Delete record' })
+    await user.click(confirm)
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    expect(onDelete).toHaveBeenCalledTimes(1)
+    expect(onDelete).toHaveBeenCalledWith('brc-01')
+    expect(screen.getByRole('button', { name: 'Delete record' })).toHaveAttribute('aria-busy', 'true')
+    pending.resolve(true)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByText('Could not delete this record. It is still saved; try again.')).toBeNull()
+  })
+
+  it('closes the dialog and shows the error banner when onDelete resolves false, leaving the row', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onDelete = vi.fn(async () => false)
+    render(<BRCFIRCView {...makeProps({ onDelete })} />)
+    await askToDelete(user)
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Could not delete this record. It is still saved; try again.')
+    expect(rowFor(OPEN)).toBeInTheDocument()
+    const strip = document.querySelector('.ds-stats') as HTMLElement
+    expect(alert.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('treats a rejected delete like a failed one', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onDelete = vi.fn(async () => {
+      throw new Error('network')
+    })
+    render(<BRCFIRCView {...makeProps({ onDelete })} />)
+    await askToDelete(user)
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    expect(await screen.findByText('Could not delete this record. It is still saved; try again.')).toBeInTheDocument()
+  })
+
+  it('clears the error when another delete starts', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onDelete = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    render(<BRCFIRCView {...makeProps({ onDelete })} />)
+    await askToDelete(user)
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    expect(await screen.findByText('Could not delete this record. It is still saved; try again.')).toBeInTheDocument()
+    await askToDelete(user)
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    await waitFor(() => expect(screen.queryByText('Could not delete this record. It is still saved; try again.')).toBeNull())
+  })
+
+  it('uses the document no in the confirmation when a record has no invoice no, and a plain sentence when it has neither', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const noInvoice: BRCRecord = { ...merRecords[1], id: 'x1', invoice_no: null, document_no: 'DOC-77' }
+    const nothing: BRCRecord = { ...merRecords[1], id: 'x2', invoice_no: null, document_no: null }
+    render(<BRCFIRCView {...makeProps({ records: [noInvoice, nothing] })} />)
+    const rows = within(table()).getAllByRole('row').slice(1)
+    await user.click(within(rows[0] as HTMLElement).getByRole('button', { name: 'Delete' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent("This removes DOC-77 from your BRC / FIRC list. It can't be undone.")
+    await user.click(screen.getByRole('button', { name: 'Keep record' }))
+    await user.click(within(rows[1] as HTMLElement).getByRole('button', { name: 'Delete' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent("This removes this record from your BRC / FIRC list. It can't be undone.")
+  })
+
+  it('works from a phone card too', async () => {
+    setViewport(390)
+    const user = userEvent.setup()
+    const onDelete = vi.fn(async () => true)
+    render(<BRCFIRCView {...makeProps({ onDelete })} />)
+    const card = screen.getByText(OPEN).closest('article') as HTMLElement
+    await user.click(within(card).getByRole('button', { name: 'Delete' }))
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    expect(onDelete).toHaveBeenCalledWith('brc-01')
+  })
+})
+
 describe('BRCDemoPage', () => {
   it('renders the view with the Meridian records and a noindex meta in head', () => {
     setViewport(1280)
@@ -691,5 +927,118 @@ describe('BRCDemoPage', () => {
     expect(metas[0].getAttribute('content')).toBe('noindex, nofollow')
     unmount()
     expect(document.head.querySelectorAll('meta[name="robots"]')).toHaveLength(0)
+  })
+
+  it('has a labelled radio group Preview state with the eight options', () => {
+    setViewport(1280)
+    render(<BRCDemoPage />)
+    const group = screen.getByRole('radiogroup', { name: 'Preview state' })
+    const names = within(group).getAllByRole('radio').map(r => (r as HTMLInputElement).labels?.[0]?.textContent)
+    expect(names).toEqual([
+      'Ready', 'Loading', 'Empty', 'Load failed', 'No company', 'Shipments loading', 'Saves fail', 'Deletes fail',
+    ])
+    expect(within(group).getByRole('radio', { name: 'Ready' })).toBeChecked()
+    // Preview chrome only: no heading element of its own.
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  async function choose(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(within(screen.getByRole('radiogroup', { name: 'Preview state' })).getByRole('radio', { name }))
+  }
+
+  it('Loading shows the loading state of the view', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCDemoPage />)
+    await choose(user, 'Loading')
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(document.querySelectorAll('.ds-stats__cell [data-part="value"]')).toHaveLength(4)
+    expect(document.body.textContent).not.toMatch(/₹0|none overdue/)
+  })
+
+  it('Empty shows the empty state, and Ready brings the Meridian rows back', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCDemoPage />)
+    await choose(user, 'Empty')
+    expect(screen.getByRole('heading', { level: 2, name: 'No BRC / FIRC records yet' })).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+    await choose(user, 'Ready')
+    expect(within(table()).getAllByRole('row')).toHaveLength(1 + merRecords.length)
+  })
+
+  it('Load failed shows the error, and Retry loading goes back to Ready', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCDemoPage />)
+    await choose(user, 'Load failed')
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your BRC / FIRC records.")
+    await user.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(screen.getByRole('radio', { name: 'Ready' })).toBeChecked()
+    expect(within(table()).getAllByRole('row')).toHaveLength(1 + merRecords.length)
+  })
+
+  it('No company shows the sign-in note', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCDemoPage />)
+    await choose(user, 'No company')
+    expect(screen.getByText('Sign in and complete your company profile to track bank realisation.')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('Shipments loading makes only the deadline stat wait', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCDemoPage />)
+    await choose(user, 'Shipments loading')
+    expect(statCell('Past realisation deadline').querySelector('[data-part="value"]')).toHaveTextContent('–')
+    expect(statCell('Total invoiced').querySelector('[data-part="value"]')).not.toHaveTextContent('–')
+  })
+
+  it('a simulated save adds the record to the table', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCDemoPage />)
+    await user.click(openAddButton())
+    await user.type(screen.getByLabelText('Invoice no'), 'NEW-DEMO-1')
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(await within(table()).findByText('NEW-DEMO-1', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2, name: ADD })).toBeNull()
+  })
+
+  it('Saves fail makes the simulated save fail and keep the form', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCDemoPage />)
+    await choose(user, 'Saves fail')
+    await user.click(openAddButton())
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(await screen.findByText(/Couldn't save -/, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.getByLabelText('Invoice amount')).toHaveValue(5000)
+  })
+
+  it('Deletes fail makes the simulated delete fail and keep the row', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCDemoPage />)
+    await choose(user, 'Deletes fail')
+    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: 'Delete' }))
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    expect(
+      await screen.findByText('Could not delete this record. It is still saved; try again.', {}, { timeout: 3000 }),
+    ).toBeInTheDocument()
+    expect(rowFor('MTA/26-27/0041')).toBeInTheDocument()
+  })
+
+  it('a simulated delete removes the row', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCDemoPage />)
+    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: 'Delete' }))
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    await waitFor(() => expect(within(table()).queryByText('MTA/26-27/0041')).toBeNull(), { timeout: 3000 })
   })
 })
