@@ -298,6 +298,9 @@
 }
 
 .ds-form-panel {
+  box-sizing: border-box;
+  margin-bottom: 24px;
+  padding: 24px;
   background: var(--ds-surface);
   border: 1px solid var(--ds-divider);
   border-radius: 4px;
@@ -308,6 +311,12 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.ds-form-panel__footer {
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 24px;
 }
 
 /* ---- Tablet: 24px page padding ----------------------------------------- */
@@ -356,8 +365,18 @@
   }
 
   /* The sheet owns its edges; the sticky footer carries the bottom padding. */
-  .ds-dialog {
+  .ds-dialog,
+  .ds-form-panel {
     padding: 16px 16px 0;
+  }
+
+  .ds-form-panel {
+    z-index: 900;
+    margin-bottom: 0;
+  }
+
+  .ds-form-panel__footer {
+    margin-top: auto;
   }
 
   .ds-dialog__footer,

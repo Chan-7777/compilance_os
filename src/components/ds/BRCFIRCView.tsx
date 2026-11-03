@@ -1,33 +1,46 @@
-import { useMemo, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Plus } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { BASIS_SOURCE_LABEL, type RealisationDue } from '@/lib/brc'
 import { formatDate } from '@/lib/date'
 import { NO_VALUE } from '@/lib/glyphs'
+import { useMobile } from '@/hooks/useMobile'
 import { Badge } from './Badge'
-import { Banner } from './Banner'
+import { Banner, type SaveState } from './Banner'
 import { Button } from './Button'
 import { DataChip } from './Chip'
 import { DataTable, type CardSpec, type DataColumn } from './DataTable'
+import { DateInput } from './DateInput'
+import { SelectField, TextField } from './Field'
 import { DsIcon } from './icons'
 import { DateText, Money, Num } from './Num'
 import { PageHeader } from './PageHeader'
 import { PageShell } from './PageShell'
+import { SaveStatus } from './SaveStatus'
 import { StatStrip, type StatItem } from './StatStrip'
 import { statusTone } from './status-tone'
 import {
+  BLANK_FORM,
   REALISATION_NOTE,
   RESTRICTED_NOTE,
   brcStats,
   deadlineBadge,
   deadlineFor,
+  formFromRecord,
   normaliseStatus,
+  pickShipment,
   recordLabel,
+  shipmentOptionLabel,
+  toRecordInput,
+  validateForm,
+  type BRCForm,
   type BRCRecord,
   type BRCRecordInput,
   type BRCShipment,
   type BRCStatus,
   type Deadline,
+  type DocType,
+  type FormErrors,
   type StatSub,
 } from './brc-view-model'
 
@@ -161,11 +174,214 @@ function typeChip(r: BRCRecord): ReactNode {
   return <DataChip>{r.document_type === 'firc' ? 'FIRC' : 'BRC'}</DataChip>
 }
 
+const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'JPY', 'AUD', 'SGD']
+
+interface FormPanelProps {
+  title: string
+  form: BRCForm
+  errors: FormErrors
+  shipments: BRCShipment[]
+  shipmentsStatus: BRCFIRCViewProps['shipmentsStatus']
+  saveState: SaveState
+  onChange: (next: BRCForm | ((f: BRCForm) => BRCForm)) => void
+  onClearError: (key: keyof FormErrors) => void
+  onSave: () => void
+  onDiscard: () => void
+}
+
+/**
+ * The Add / Edit panel (UI-SPEC E3): an inline bordered panel above the table,
+ * a full-height sheet at 640px and under (the sheet look lives in ds.css under
+ * .ds-form-panel, so no width or padding is set inline). Mounted with a new key
+ * each time it opens, so every field starts from the values it was opened with.
+ */
+function FormPanel({
+  title, form, errors, shipments, shipmentsStatus, saveState, onChange, onClearError, onSave, onDiscard,
+}: FormPanelProps) {
+  const uid = useId()
+  const titleId = `${uid}-title`
+  const id = (name: string) => `${uid}-${name}`
+  const phone = useMobile(641)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const saving = saveState === 'saving'
+
+  // Move focus to the panel's heading when it opens, so a keyboard or screen
+  // reader user lands on the form they asked for.
+  useEffect(() => {
+    titleRef.current?.focus()
+  }, [])
+
+  const set = <K extends keyof BRCForm>(key: K, value: BRCForm[K]) =>
+    onChange(f => ({ ...f, [key]: value }))
+
+  const text = (key: 'document_no' | 'invoice_no' | 'bank_name' | 'ad_code' | 'notes') => ({
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value),
+  })
+
+  const missingLink = form.shipment_id !== '' && !shipments.some(s => s.id === form.shipment_id)
+  const currencies = [...new Set([...CURRENCIES, form.invoice_currency])]
+  const full: React.CSSProperties = { gridColumn: '1 / -1' }
+
+  return (
+    <section className="ds-form-panel" aria-labelledby={titleId}>
+      <h2
+        id={titleId}
+        ref={titleRef}
+        tabIndex={-1}
+        style={{
+          margin: `0 0 ${ds.spacing.md}`,
+          fontFamily: ds.fontFamily.ui,
+          fontSize: ds.fontSize.heading,
+          fontWeight: ds.fontWeight.strong,
+          lineHeight: ds.lineHeight.tight,
+          color: ds.colors.text,
+          outline: 'none',
+        }}
+      >
+        {title}
+      </h2>
+      <fieldset disabled={saving} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+        <div
+          data-part="fields"
+          data-columns={phone ? '1' : '2'}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: phone ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
+            gap: ds.spacing.md,
+          }}
+        >
+          <div style={full}>
+            <SelectField
+              id={id('shipment')}
+              label="Linked shipment"
+              value={form.shipment_id}
+              hint={shipmentsStatus === 'error' ? 'Could not load your shipments. You can still save without a link.' : undefined}
+              onChange={e => onChange(f => pickShipment(f, shipments.find(s => s.id === e.target.value) ?? null))}
+            >
+              <option value="">No shipment</option>
+              {/* A linked shipment missing from the list (deleted, or the load failed)
+                  stays selected rather than silently becoming "No shipment". */}
+              {missingLink && <option value={form.shipment_id}>Linked shipment (not in list)</option>}
+              {shipments.map(s => (
+                <option key={s.id} value={s.id}>
+                  {shipmentOptionLabel(s)}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <SelectField
+            id={id('document_type')}
+            label="Document type"
+            value={form.document_type}
+            onChange={e => set('document_type', e.target.value as DocType)}
+          >
+            <option value="brc">BRC (Bank Realisation Certificate)</option>
+            <option value="firc">FIRC (Foreign Inward Remittance Certificate)</option>
+          </SelectField>
+          <TextField id={id('document_no')} label="Document / BRC no" placeholder="Bank-issued reference number" {...text('document_no')} />
+          <TextField id={id('invoice_no')} label="Invoice no" placeholder="Your export invoice number" {...text('invoice_no')} />
+          <DateInput
+            id={id('invoice_date')}
+            label="Invoice date"
+            required
+            value={form.invoice_date}
+            error={errors.invoice_date}
+            onChange={iso => {
+              set('invoice_date', iso)
+              onClearError('invoice_date')
+            }}
+          />
+          <TextField
+            id={id('invoice_amount')}
+            label="Invoice amount"
+            type="number"
+            step="0.01"
+            required
+            placeholder="0.00"
+            error={errors.invoice_amount}
+            value={form.invoice_amount}
+            onChange={e => {
+              set('invoice_amount', e.target.value)
+              onClearError('invoice_amount')
+            }}
+          />
+          <SelectField
+            id={id('invoice_currency')}
+            label="Invoice currency"
+            value={form.invoice_currency}
+            onChange={e => set('invoice_currency', e.target.value)}
+          >
+            {/* A shipment's currency (for example INR) joins the list rather than showing as USD. */}
+            {currencies.map(c => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </SelectField>
+          <TextField
+            id={id('realized_amount')}
+            label="Realised amount (INR)"
+            type="number"
+            step="0.01"
+            placeholder="Amount received in INR"
+            value={form.realized_amount}
+            onChange={e => set('realized_amount', e.target.value)}
+          />
+          <DateInput
+            id={id('realization_date')}
+            label="Realisation date"
+            value={form.realization_date}
+            onChange={iso => set('realization_date', iso)}
+          />
+          <SelectField
+            id={id('status')}
+            label="Status"
+            value={form.status}
+            onChange={e => set('status', e.target.value as BRCStatus)}
+          >
+            <option value="pending">Pending</option>
+            <option value="partial">Partial</option>
+            <option value="realized">Fully realised</option>
+          </SelectField>
+          <TextField id={id('bank_name')} label="Bank name" placeholder="e.g. HDFC Bank, SBI" {...text('bank_name')} />
+          <TextField id={id('ad_code')} label="AD code" placeholder="Authorized Dealer code" {...text('ad_code')} />
+          <DateInput
+            id={id('ad_extended')}
+            label="AD bank extension: new due date"
+            value={form.ad_extended_due_date}
+            onChange={iso => set('ad_extended_due_date', iso)}
+          />
+          <DateInput
+            id={id('ad_confirmed')}
+            label="Due date confirmed by AD bank"
+            value={form.ad_confirmed_due_date}
+            onChange={iso => set('ad_confirmed_due_date', iso)}
+          />
+          <TextField id={id('notes')} label="Notes" placeholder="Optional notes…" {...text('notes')} />
+        </div>
+      </fieldset>
+      <div className="ds-form-panel__footer">
+        <span style={{ marginRight: 'auto' }}>
+          <SaveStatus state={saveState} onRetry={onSave} />
+        </span>
+        <Button variant="ghost" disabled={saving} onClick={onDiscard}>
+          Discard changes
+        </Button>
+        <Button variant="primary" write loading={saving} onClick={onSave}>
+          Save record
+        </Button>
+      </div>
+    </section>
+  )
+}
+
 export function BRCFIRCView({
   records,
   shipments,
   shipmentsStatus,
   asOf,
+  onSave,
 }: BRCFIRCViewProps) {
   // Overdue is computed, never typed: a row saved as 'overdue' counts as pending.
   const rows = useMemo(
@@ -177,6 +393,60 @@ export function BRCFIRCView({
     [rows, shipments, asOf],
   )
 
+  // Form state. `formKey` changes on every open so the panel starts fresh.
+  const [open, setOpen] = useState(false)
+  const [formKey, setFormKey] = useState(0)
+  const [form, setForm] = useState<BRCForm>(BLANK_FORM)
+  const [editId, setEditId] = useState<string | null>(null)
+  const [errors, setErrors] = useState<FormErrors>({})
+  const [saveState, setSaveState] = useState<SaveState>('idle')
+  // One save in flight (EP-18): a ref, so a second click in the same tick is ignored too.
+  const savingRef = useRef(false)
+
+  const openForm = (next: BRCForm, id: string | null) => {
+    if (savingRef.current) return
+    setForm(next)
+    setEditId(id)
+    setErrors({})
+    setSaveState('idle')
+    setFormKey(k => k + 1)
+    setOpen(true)
+  }
+  const openAdd = () => openForm(BLANK_FORM, null)
+  const openEdit = (r: BRCRecord) => openForm(formFromRecord(r), r.id)
+  const discard = () => {
+    if (savingRef.current) return
+    setOpen(false)
+    setEditId(null)
+    setErrors({})
+    setSaveState('idle')
+  }
+
+  const save = async () => {
+    if (savingRef.current) return
+    const found = validateForm(form)
+    setErrors(found)
+    if (found.invoice_date || found.invoice_amount) return
+    savingRef.current = true
+    setSaveState('saving')
+    let ok = false
+    try {
+      ok = await onSave(toRecordInput(form), editId)
+    } catch {
+      ok = false
+    }
+    savingRef.current = false
+    if (ok) {
+      setOpen(false)
+      setForm(BLANK_FORM)
+      setEditId(null)
+      setSaveState('idle')
+    } else {
+      // The form stays open with every typed value; Retry saving repeats the same input.
+      setSaveState('failed')
+    }
+  }
+
   const stats: StatItem[] = brcStats(
     rows,
     shipments,
@@ -186,9 +456,9 @@ export function BRCFIRCView({
 
   const restricted = rows.some(r => deadlines.get(r.id)?.state.status === 'advance_or_lc_only')
 
-  const rowActions = (): ReactNode => (
+  const rowActions = (r: BRCRecord): ReactNode => (
     <>
-      <Button variant="ghost" size="sm" write>
+      <Button variant="ghost" size="sm" write onClick={() => openEdit(r)}>
         Edit
       </Button>
       <Button variant="ghost" size="sm" write>
@@ -248,7 +518,7 @@ export function BRCFIRCView({
         title="BRC / FIRC"
         subtitle={DESCRIPTION}
         action={
-          <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />}>
+          <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={openAdd}>
             {ADD_LABEL}
           </Button>
         }
@@ -256,6 +526,21 @@ export function BRCFIRCView({
       <div style={{ marginBottom: ds.spacing.lg }}>
         <StatStrip stats={stats} label="BRC / FIRC totals" />
       </div>
+      {open && (
+        <FormPanel
+          key={formKey}
+          title={editId ? 'Edit BRC / FIRC record' : 'Add BRC / FIRC record'}
+          form={form}
+          errors={errors}
+          shipments={shipments}
+          shipmentsStatus={shipmentsStatus}
+          saveState={saveState}
+          onChange={setForm}
+          onClearError={key => setErrors(e => ({ ...e, [key]: undefined }))}
+          onSave={save}
+          onDiscard={discard}
+        />
+      )}
       <DataTable
         label="BRC / FIRC records"
         columns={columns}

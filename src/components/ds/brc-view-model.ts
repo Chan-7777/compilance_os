@@ -202,10 +202,49 @@ export function shipmentOptionLabel(s: BRCShipment): string {
     .join(' · ')
 }
 
-// ---- Save payload -----------------------------------------------------------
-// BRCRecordInput is the payload the live tracker writes (BRCFIRCTracker.tsx
-// handleSave, minus company_id). Task 2 adds the form type and the functions
-// that build it; the type is declared here so the view's props are complete.
+// ---- Form and save payload ---------------------------------------------------
+// These follow the live tracker (BRCFIRCTracker.tsx handleSave, handleEdit,
+// pickShipment) rule for rule, so Release B-2 can hand BRCRecordInput to the
+// database unchanged. The payload carries no company id: the container adds it.
+
+export interface BRCForm {
+  shipment_id: string
+  document_type: DocType
+  document_no: string
+  invoice_no: string
+  /** ISO YYYY-MM-DD or ''. */
+  invoice_date: string
+  invoice_amount: string
+  invoice_currency: string
+  realized_amount: string
+  realized_currency: string
+  realization_date: string
+  bank_name: string
+  ad_code: string
+  status: BRCStatus
+  notes: string
+  ad_extended_due_date: string
+  ad_confirmed_due_date: string
+}
+
+export const BLANK_FORM: BRCForm = {
+  shipment_id: '',
+  document_type: 'brc',
+  document_no: '',
+  invoice_no: '',
+  invoice_date: '',
+  invoice_amount: '',
+  invoice_currency: 'USD',
+  realized_amount: '',
+  realized_currency: 'INR',
+  realization_date: '',
+  bank_name: '',
+  ad_code: '',
+  status: 'pending',
+  notes: '',
+  ad_extended_due_date: '',
+  ad_confirmed_due_date: '',
+}
 
 export interface BRCRecordInput {
   shipment_id: string | null
@@ -224,4 +263,77 @@ export interface BRCRecordInput {
   notes: string | null
   ad_extended_due_date: string | null
   ad_confirmed_due_date: string | null
+}
+
+/** Edit fill: dates sliced to the day, numbers to strings, nulls to ''. */
+export function formFromRecord(r: BRCRecord): BRCForm {
+  return {
+    shipment_id: r.shipment_id ?? '',
+    document_type: r.document_type,
+    document_no: r.document_no ?? '',
+    invoice_no: r.invoice_no ?? '',
+    invoice_date: r.invoice_date?.slice(0, 10) ?? '',
+    invoice_amount: r.invoice_amount?.toString() ?? '',
+    invoice_currency: r.invoice_currency ?? 'USD',
+    realized_amount: r.realized_amount?.toString() ?? '',
+    realized_currency: r.realized_currency ?? 'INR',
+    realization_date: r.realization_date?.slice(0, 10) ?? '',
+    bank_name: r.bank_name ?? '',
+    ad_code: r.ad_code ?? '',
+    status: r.status,
+    notes: r.notes ?? '',
+    ad_extended_due_date: r.ad_extended_due_date?.slice(0, 10) ?? '',
+    ad_confirmed_due_date: r.ad_confirmed_due_date?.slice(0, 10) ?? '',
+  }
+}
+
+/** The save payload: trimmed text or null, parseFloat amounts, realised currency INR by default. */
+export function toRecordInput(f: BRCForm): BRCRecordInput {
+  return {
+    shipment_id: f.shipment_id || null,
+    document_type: f.document_type,
+    document_no: f.document_no.trim() || null,
+    invoice_no: f.invoice_no.trim() || null,
+    invoice_date: f.invoice_date || null,
+    invoice_amount: parseFloat(f.invoice_amount),
+    invoice_currency: f.invoice_currency,
+    realized_amount: f.realized_amount ? parseFloat(f.realized_amount) : null,
+    realized_currency: f.realized_currency || 'INR',
+    realization_date: f.realization_date || null,
+    bank_name: f.bank_name.trim() || null,
+    ad_code: f.ad_code.trim() || null,
+    status: f.status,
+    notes: f.notes.trim() || null,
+    ad_extended_due_date: f.ad_extended_due_date || null,
+    ad_confirmed_due_date: f.ad_confirmed_due_date || null,
+  }
+}
+
+export interface FormErrors {
+  invoice_date?: string
+  invoice_amount?: string
+}
+
+/** Invoice date and invoice amount are required; an empty object means the form may be saved. */
+export function validateForm(f: BRCForm): FormErrors {
+  const errors: FormErrors = {}
+  if (!f.invoice_date) errors.invoice_date = 'Enter a date as dd/mm/yyyy.'
+  if (!f.invoice_amount.trim() || !Number.isFinite(parseFloat(f.invoice_amount))) {
+    errors.invoice_amount = 'Enter the invoice amount.'
+  }
+  return errors
+}
+
+/**
+ * Choosing a shipment fills only empty fields. Amount and currency move
+ * together: a typed amount keeps its own currency.
+ */
+export function pickShipment(f: BRCForm, s: BRCShipment | null): BRCForm {
+  const fill = !f.invoice_amount && s !== null && s.shipment_value != null
+  return {
+    ...f,
+    shipment_id: s?.id ?? '',
+    invoice_amount: fill ? String(s.shipment_value) : f.invoice_amount,
+    invoice_currency: fill ? (s.value_currency || f.invoice_currency) : f.invoice_currency,
+  }
 }

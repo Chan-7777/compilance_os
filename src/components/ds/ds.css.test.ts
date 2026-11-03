@@ -230,6 +230,24 @@ describe('the 640px phone block (DS-08)', () => {
   })
 })
 
+describe('form panel (UI-SPEC E3)', () => {
+  it('is a 1px bordered, 4px radius panel with 24px padding and 24px below it on desktop', () => {
+    const body = rule('.ds-form-panel')
+    expect(body).toMatch(/padding:\s*24px/)
+    expect(body).toMatch(/margin-bottom:\s*24px/)
+    expect(body).toMatch(/border:\s*1px solid var\(--ds-divider\)/)
+    expect(body).toMatch(/border-radius:\s*4px/)
+  })
+
+  it('owns its padding on a phone, so the sticky footer carries the bottom edge', () => {
+    const hit = parsed.rules.find(
+      r => r.media === PHONE && r.selectors.includes('.ds-form-panel') && /padding:\s*16px 16px 0/.test(r.body),
+    )
+    expect(hit, 'phone padding rule for the form panel').toBeDefined()
+    expect(rule('.ds-form-panel__footer', PHONE)).toMatch(/margin-top:\s*auto/)
+  })
+})
+
 describe('stat strip (DS-05)', () => {
   it('is four equal columns with a 1px divider outline and a 4px radius', () => {
     const body = rule('.ds-stats')
