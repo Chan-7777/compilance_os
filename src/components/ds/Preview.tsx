@@ -1,8 +1,10 @@
 import './ds.css'
 import { ds, dsCssVars } from '@theme/ds'
 import { BadgesSection, ButtonsSection, NumbersSection, TokensSection } from './preview/FoundationSections'
+import { FormsSection, SidebarSection } from './preview/FormNavSections'
+import { PageHeaderSection, StatStripSection, TableSection } from './preview/LayoutSections'
 import { PilotSection } from './preview/PilotSection'
-import { PreviewSection } from './preview/parts'
+import { PlanRoleSection, StatesSection } from './preview/StateSections'
 
 // React 19 hoists <meta> into document.head and removes it on unmount. The font
 // link has no `precedence` on purpose: with it React suspends the tree until the
@@ -35,11 +37,6 @@ const INDEX: { id: string; name: string }[] = [
   { id: 'sidebar', name: 'Sidebar' },
   { id: 'pilot', name: 'BRC / FIRC pilot' },
 ]
-
-function PlaceholderSection({ id }: { id: string }) {
-  const entry = INDEX.find(item => item.id === id)
-  return <PreviewSection id={id} title={entry ? entry.name : id} />
-}
 
 export function Preview() {
   return (
@@ -76,13 +73,13 @@ export function Preview() {
         <ButtonsSection />
         <BadgesSection />
         <NumbersSection />
-        <PlaceholderSection id="page-header" />
-        <PlaceholderSection id="stat-strip" />
-        <PlaceholderSection id="table" />
-        <PlaceholderSection id="states" />
-        <PlaceholderSection id="plan-role" />
-        <PlaceholderSection id="forms" />
-        <PlaceholderSection id="sidebar" />
+        <PageHeaderSection />
+        <StatStripSection />
+        <TableSection />
+        <StatesSection />
+        <PlanRoleSection />
+        <FormsSection />
+        <SidebarSection />
         <PilotSection />
       </div>
     </>
