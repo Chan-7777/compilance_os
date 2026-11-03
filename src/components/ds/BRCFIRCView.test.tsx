@@ -660,6 +660,16 @@ describe('BRCFIRCView write controls (DS-09 readiness)', () => {
     for (const b of screen.getAllByRole('button', { name: 'Delete' })) expect(b).toHaveAttribute('aria-disabled', 'true')
   })
 
+  it('greys the empty-state add button too', () => {
+    setViewport(1280)
+    render(
+      <ReadOnlyContext.Provider value={scope(true)}>
+        <BRCFIRCView {...makeProps({ records: [] })} />
+      </ReadOnlyContext.Provider>,
+    )
+    for (const b of screen.getAllByRole('button', { name: ADD })) expect(b).toHaveAttribute('aria-disabled', 'true')
+  })
+
   it('greys Save record too', async () => {
     setViewport(1280)
     const user = userEvent.setup()

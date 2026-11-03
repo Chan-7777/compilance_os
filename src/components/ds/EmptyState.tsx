@@ -12,6 +12,8 @@ interface EmptyStateProps {
   actionLabel?: string
   onAction?: () => void
   actionVariant?: 'primary' | 'secondary'
+  /** The action changes data: it is greyed inside a read-only scope (DS-09). */
+  actionWrite?: boolean
   /** h2 by default; use 3 when the page already has an h2 above. */
   headingLevel?: 2 | 3
 }
@@ -22,6 +24,7 @@ export function EmptyState({
   actionLabel,
   onAction,
   actionVariant = 'primary',
+  actionWrite = false,
   headingLevel = 2,
 }: EmptyStateProps) {
   const Heading = headingLevel === 3 ? 'h3' : 'h2'
@@ -52,7 +55,7 @@ export function EmptyState({
         {description}
       </p>
       {actionLabel && (
-        <Button variant={actionVariant} onClick={onAction}>
+        <Button variant={actionVariant} write={actionWrite} onClick={onAction}>
           {actionLabel}
         </Button>
       )}

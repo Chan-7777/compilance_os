@@ -10,13 +10,16 @@ import { Banner, type SaveState } from './Banner'
 import { Button } from './Button'
 import { DataChip } from './Chip'
 import { DataTable, type CardSpec, type DataColumn } from './DataTable'
+import { ConfirmDialog } from './Dialog'
 import { DateInput } from './DateInput'
+import { EmptyState } from './EmptyState'
 import { SelectField, TextField } from './Field'
 import { DsIcon } from './icons'
 import { DateText, Money, Num } from './Num'
 import { PageHeader } from './PageHeader'
 import { PageShell } from './PageShell'
 import { SaveStatus } from './SaveStatus'
+import { StateLoading } from './Skeleton'
 import { StatStrip, type StatItem } from './StatStrip'
 import { statusTone } from './status-tone'
 import {
@@ -376,12 +379,22 @@ function FormPanel({
   )
 }
 
+const NO_COMPANY = 'Sign in and complete your company profile to track bank realisation.'
+const LOAD_FAILED = "Couldn't load your BRC / FIRC records."
+const DELETE_FAILED = 'Could not delete this record. It is still saved; try again.'
+const EMPTY_TITLE = 'No BRC / FIRC records yet'
+const EMPTY_BODY =
+  'Add a record for each shipment your bank has certified. The tracker then shows what is still waiting to be realised.'
+
 export function BRCFIRCView({
+  status,
   records,
   shipments,
   shipmentsStatus,
   asOf,
+  onRetryLoad,
   onSave,
+  onDelete,
 }: BRCFIRCViewProps) {
   // Overdue is computed, never typed: a row saved as 'overdue' counts as pending.
   const rows = useMemo(
@@ -402,6 +415,12 @@ export function BRCFIRCView({
   const [saveState, setSaveState] = useState<SaveState>('idle')
   // One save in flight (EP-18): a ref, so a second click in the same tick is ignored too.
   const savingRef = useRef(false)
+
+  // Delete state (UI-SPEC E9). One delete in flight, same reason.
+  const [pendingDelete, setPendingDelete] = useState<BRCRecord | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const deletingRef = useRef(false)
 
   const openForm = (next: BRCForm, id: string | null) => {
     if (savingRef.current) return
@@ -428,6 +447,7 @@ export function BRCFIRCView({
     setErrors(found)
     if (found.invoice_date || found.invoice_amount) return
     savingRef.current = true
+    setDeleteError(null)
     setSaveState('saving')
     let ok = false
     try {
@@ -447,10 +467,28 @@ export function BRCFIRCView({
     }
   }
 
+  const confirmDelete = async () => {
+    if (!pendingDelete || deletingRef.current) return
+    deletingRef.current = true
+    setDeleting(true)
+    setDeleteError(null)
+    let ok = false
+    try {
+      ok = await onDelete(pendingDelete.id)
+    } catch {
+      ok = false
+    }
+    deletingRef.current = false
+    setDeleting(false)
+    setPendingDelete(null)
+    if (!ok) setDeleteError(DELETE_FAILED)
+  }
+
+  const loading = status === 'loading'
   const stats: StatItem[] = brcStats(
     rows,
     shipments,
-    { loading: false, shipmentsLoading: shipmentsStatus === 'loading' },
+    { loading, shipmentsLoading: shipmentsStatus === 'loading' },
     asOf,
   ).map(s => ({ label: s.label, values: s.values, waiting: s.waiting, sub: subNode(s.sub) }))
 
@@ -461,7 +499,7 @@ export function BRCFIRCView({
       <Button variant="ghost" size="sm" write onClick={() => openEdit(r)}>
         Edit
       </Button>
-      <Button variant="ghost" size="sm" write>
+      <Button variant="ghost" size="sm" write onClick={() => setPendingDelete(r)}>
         Delete
       </Button>
     </>
@@ -512,45 +550,95 @@ export function BRCFIRCView({
     actions: rowActions,
   }
 
+  const addAction = (
+    <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={openAdd}>
+      {ADD_LABEL}
+    </Button>
+  )
+
+  const formPanel = open && (
+    <FormPanel
+      key={formKey}
+      title={editId ? 'Edit BRC / FIRC record' : 'Add BRC / FIRC record'}
+      form={form}
+      errors={errors}
+      shipments={shipments}
+      shipmentsStatus={shipmentsStatus}
+      saveState={saveState}
+      onChange={setForm}
+      onClearError={key => setErrors(e => ({ ...e, [key]: undefined }))}
+      onSave={save}
+      onDiscard={discard}
+    />
+  )
+
+  // The FEMA note is regulatory wording: only its look changed (HR-9, HR-10).
+  const note = (
+    <div style={{ marginTop: ds.spacing.md }}>
+      <Banner kind="info" text={restricted ? `${REALISATION_NOTE} ${RESTRICTED_NOTE}` : REALISATION_NOTE} />
+    </div>
+  )
+
+  // No company: nothing to load, so only the header and the sign-in note.
+  if (status === 'no-company') {
+    return (
+      <PageShell>
+        <PageHeader title="BRC / FIRC" subtitle={DESCRIPTION} />
+        <Banner kind="info" text={NO_COMPANY} />
+      </PageShell>
+    )
+  }
+
+  // A failed load shows the error and Retry, never an empty state or zeros (E1, E2).
+  if (status === 'error') {
+    return (
+      <PageShell>
+        <PageHeader title="BRC / FIRC" subtitle={DESCRIPTION} action={addAction} />
+        <Banner kind="error" text={LOAD_FAILED} onRetry={onRetryLoad} retryLabel="Retry loading" />
+        {formPanel}
+      </PageShell>
+    )
+  }
+
   return (
     <PageShell>
-      <PageHeader
-        title="BRC / FIRC"
-        subtitle={DESCRIPTION}
-        action={
-          <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={openAdd}>
-            {ADD_LABEL}
-          </Button>
-        }
-      />
+      <PageHeader title="BRC / FIRC" subtitle={DESCRIPTION} action={addAction} />
+      {deleteError && <Banner kind="error" text={deleteError} />}
       <div style={{ marginBottom: ds.spacing.lg }}>
         <StatStrip stats={stats} label="BRC / FIRC totals" />
       </div>
-      {open && (
-        <FormPanel
-          key={formKey}
-          title={editId ? 'Edit BRC / FIRC record' : 'Add BRC / FIRC record'}
-          form={form}
-          errors={errors}
-          shipments={shipments}
-          shipmentsStatus={shipmentsStatus}
-          saveState={saveState}
-          onChange={setForm}
-          onClearError={key => setErrors(e => ({ ...e, [key]: undefined }))}
-          onSave={save}
-          onDiscard={discard}
+      {formPanel}
+      {loading ? (
+        <StateLoading />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          title={EMPTY_TITLE}
+          description={EMPTY_BODY}
+          actionLabel={ADD_LABEL}
+          actionVariant="secondary"
+          actionWrite
+          onAction={openAdd}
+        />
+      ) : (
+        <DataTable
+          label="BRC / FIRC records"
+          columns={columns}
+          rows={rows}
+          rowKey={r => r.id}
+          card={card}
         />
       )}
-      <DataTable
-        label="BRC / FIRC records"
-        columns={columns}
-        rows={rows}
-        rowKey={r => r.id}
-        card={card}
+      {note}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete this record?"
+        body={`This removes ${pendingDelete ? (recordLabel(pendingDelete) ?? 'this record') : 'this record'} from your BRC / FIRC list. It can't be undone.`}
+        confirmLabel="Delete record"
+        keepLabel="Keep record"
+        pending={deleting}
+        onConfirm={confirmDelete}
+        onKeep={() => setPendingDelete(null)}
       />
-      <div style={{ marginTop: ds.spacing.md }}>
-        <Banner kind="info" text={restricted ? `${REALISATION_NOTE} ${RESTRICTED_NOTE}` : REALISATION_NOTE} />
-      </div>
     </PageShell>
   )
 }
