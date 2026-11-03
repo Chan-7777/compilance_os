@@ -2834,7 +2834,7 @@ LIVE (29 Oct 2026, owner replied "deployed"):
      the script.
   Production data is unchanged: markets EU, US, UK; product steel.
 
-## Release B-1 (3 Nov 2026): design system and ?demo preview, nothing live changes - LIVE (3 Nov 2026) as index-DhqI_iJQ.js; preview at ?demo awaiting owner review
+## Release B-1 (3 Nov 2026): design system and ?demo preview, nothing live changes - LIVE (3 Nov 2026) as index-DhqI_iJQ.js; owner APPROVED the ?demo preview (3 Nov 2026), gate for Release B-2 is open
 Phase 2 plans 02-01 to 02-09 (.planning/phases/02-b-design-system), DS-01 to DS-09 as shared components shown in
 the preview. Decisions that apply to B-1: D-13 to D-16 (preview first, live look unchanged), D-21 to D-23 (one
 page title, generated documents untouched, selected cards use a dark border). Release plan: 02-10.
@@ -2969,7 +2969,29 @@ LIVE (3 Nov 2026, owner replied with the deploy output of `cd $env:TEMP\cos-b1; 
       background is rgb(15, 26, 46), the TopBar h1 reads "BRC / FIRC", the tracker h2 reads "BRC / FIRC Tracker".
       Supporting evidence only, not a pass: the main CSS and the index JS are byte-identical to the reference,
       and src/components/views, src/index.css and src/theme/index.ts are unchanged since da39041.
-  Owner review: awaiting (Task 3). Release B-2 is not started without "approved".
+OWNER REVIEW (3 Nov 2026): APPROVED. The gate for Release B-2 is open.
+  Owner's reply, verbatim: "Approved"
+  Items 1 to 13 of the OWNER REVIEW LIST: each OK, approved as shown (1 colours, 2 fonts, 3 buttons and badges,
+  4 money and dates, 5 loading dash, 6 stat strip, 7 table and cards, 8 states, 9 plan and role, 10 selected
+  option card, 11 sidebar, 12 BRC / FIRC, 13 long text on the phone).
+  The owner gave no separate answers on the specific questions, so they are recorded as follows:
+  - Part 0 P1/P2 (the browser and signed-in checks listed above as NOT RUN): covered by the owner's approval
+    after their own review. Recorded as "owner approved after own review; not independently probed", NOT as a
+    probe pass by the executor or the orchestrator.
+  - Item 2: the rupee sign is accepted as shown. No INR fallback.
+  - Item 5: keep the en dash for loading and the em dash for no value (the current PENDING constant).
+  - Known limitations a to f: accepted for B-1 and carried into Release B-2 planning:
+      a. BRC ledger width clips Delete at desktop widths: fix in B-2 before the BRC pilot goes live;
+      b. banner icon top-alignment;
+      c. phone-card "Realise by" label wrap;
+      d. the small demo radios;
+      e. usage-meter loading dash, following item 5;
+      f. exempt ?demo if X-Frame-Options is ever added.
+  - Part 3 decisions confirmed as listed: the dash pair, "Retry" on old screens, "Pick a date", 12px phone
+    stat padding, the preview-only font link, window.confirm until Phase 2.2, the GateStamp "05 JUL 26" as
+    artwork (Open Question 6), EP-16 and EP-19.
+  Nothing changes for users: B-1 is still invisible (the ?demo page is unlinked and noindex). Release B-2 may
+  now be planned.
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
