@@ -3,11 +3,19 @@
 // ============================================================================
 
 import { useEffect, useRef, useState } from 'react'
-import { colors, spacing, borderRadius } from '@theme/index'
+import { Menu } from 'lucide-react'
+import { colors, spacing } from '@theme/index'
+import { ds } from '@theme/ds'
 import type { ViewType } from '@/types'
+import { DsIcon } from './ds/icons'
 
 export interface TopBarProps {
   title: string
+  /**
+   * False when the screen's content renders the ds PageHeader, which owns the page h1
+   * (D-21): the top bar then shows no title, so the page has exactly one h1.
+   */
+  titleVisible?: boolean
   userName?: string
   userEmail?: string
   isMobile?: boolean
@@ -38,7 +46,7 @@ const TITLES: Record<ViewType, string> = {
   upgrade: 'Plans',
 }
 
-export function TopBar({ title, userName = 'User', userEmail, isMobile = false, onMenuToggle, onSignOut }: TopBarProps) {
+export function TopBar({ title, titleVisible = true, userName = 'User', userEmail, isMobile = false, onMenuToggle, onSignOut }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const signingOutRef = useRef(false)
@@ -75,12 +83,12 @@ export function TopBar({ title, userName = 'User', userEmail, isMobile = false, 
   }
 
   return (
-    <div style={{
+    <div data-testid="top-bar" style={{
       position: 'fixed', top: 0,
       left: isMobile ? 0 : 228,
       right: 0, height: 56,
-      backgroundColor: colors.white,
-      borderBottom: `1px solid ${colors.border}`,
+      backgroundColor: ds.colors.surface,
+      borderBottom: `1px solid ${ds.colors.divider}`,
       display: 'flex', alignItems: 'center',
       padding: `0 ${isMobile ? spacing.md : spacing.xl}`,
       gap: spacing.md,
@@ -92,22 +100,26 @@ export function TopBar({ title, userName = 'User', userEmail, isMobile = false, 
           onClick={onMenuToggle}
           aria-label="Open menu"
           style={{
-            width: 32, height: 32, borderRadius: borderRadius.md,
+            width: ds.layout.tap, height: ds.layout.tap, borderRadius: ds.radius.base,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: `1px solid ${colors.border}`, backgroundColor: colors.white,
-            color: colors.textMuted, cursor: 'pointer', flexShrink: 0,
+            border: `1px solid ${ds.colors.divider}`, backgroundColor: ds.colors.surface,
+            color: ds.colors.textMuted, cursor: 'pointer', flexShrink: 0,
           }}
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
-          </svg>
+          <DsIcon icon={Menu} size={20} />
         </button>
       )}
 
-      {/* Page Title */}
-      <h1 style={{ fontSize: isMobile ? '0.9rem' : '1.05rem', fontWeight: 700, color: colors.text, margin: 0, flex: '0 0 auto', letterSpacing: '-0.01em' }}>
-        {pageTitle}
-      </h1>
+      {/* Page Title. Hidden where the screen's PageHeader owns the h1 (D-21). */}
+      {titleVisible && (
+        <h1 style={{
+          fontSize: isMobile ? ds.fontSize.body : ds.fontSize.heading,
+          fontWeight: ds.fontWeight.strong, color: ds.colors.text,
+          margin: 0, flex: '0 0 auto',
+        }}>
+          {pageTitle}
+        </h1>
+      )}
 
       {/* Spacer */}
       <div style={{ flex: 1 }} />
@@ -122,10 +134,10 @@ export function TopBar({ title, userName = 'User', userEmail, isMobile = false, 
           title={userName}
           onClick={() => setMenuOpen(o => !o)}
           style={{
-            width: 32, height: 32, borderRadius: '50%', border: 'none', padding: 0,
+            width: 32, height: 32, borderRadius: ds.radius.round, border: 'none', padding: 0,
             backgroundColor: colors.primary,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: colors.white, fontSize: '0.75rem', fontWeight: 700, cursor: 'pointer',
+            color: ds.colors.onAccent, fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.strong, cursor: 'pointer',
             fontFamily: 'inherit',
           }}
         >
@@ -137,13 +149,13 @@ export function TopBar({ title, userName = 'User', userEmail, isMobile = false, 
             aria-label="Account"
             style={{
               position: 'absolute', top: 40, right: 0, minWidth: 200, maxWidth: 280,
-              backgroundColor: colors.white, border: `1px solid ${colors.border}`,
-              borderRadius: borderRadius.md, boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
+              backgroundColor: ds.colors.surface, border: `1px solid ${ds.colors.divider}`,
+              borderRadius: ds.radius.overlay, boxShadow: ds.shadow.overlay,
               padding: spacing.xs, zIndex: 200,
             }}
           >
             <div style={{
-              padding: `${spacing.xs} ${spacing.sm}`, fontSize: '0.75rem', color: colors.textMuted,
+              padding: `${spacing.xs} ${spacing.sm}`, fontSize: ds.fontSize.caption, color: ds.colors.textMuted,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
             }}>
               {userEmail || userName}
@@ -155,8 +167,8 @@ export function TopBar({ title, userName = 'User', userEmail, isMobile = false, 
               onClick={handleSignOut}
               style={{
                 display: 'block', width: '100%', textAlign: 'left',
-                padding: `${spacing.xs} ${spacing.sm}`, border: 'none', borderRadius: borderRadius.sm,
-                backgroundColor: 'transparent', color: colors.text, fontSize: '0.8rem',
+                padding: `${spacing.xs} ${spacing.sm}`, border: 'none', borderRadius: ds.radius.base,
+                backgroundColor: 'transparent', color: ds.colors.text, fontSize: ds.fontSize.body,
                 fontFamily: 'inherit', cursor: signingOut ? 'default' : 'pointer',
                 opacity: signingOut ? 0.6 : 1,
               }}

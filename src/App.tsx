@@ -11,6 +11,7 @@ import { Spinner } from '@/components/Spinner'
 import { Onboarding } from '@/components/Onboarding'
 import { ProblemSelector } from '@/components/ProblemSelector'
 import { TopBar } from '@/components/TopBar'
+import { PAGE_HEADER_VIEWS } from '@/components/page-header-views'
 import { Banner, type SaveState } from '@/components/Banner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useMobile } from '@/hooks/useMobile'
@@ -1183,6 +1184,7 @@ function App() {
 
       <TopBar
         title={currentView}
+        titleVisible={!(isPaid && PAGE_HEADER_VIEWS.has(currentView))}
         isMobile={isMobile}
         onMenuToggle={() => setSidebarOpen(o => !o)}
         userName={auth.user?.email || companyProfile.name || 'User'}
