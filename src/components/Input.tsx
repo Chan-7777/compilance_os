@@ -1,9 +1,14 @@
 // ============================================================================
-// Input Component — label + error + hint, 44px touch target
+// Input Component — label + error + hint, ds control look
 // ============================================================================
+// The control takes the .ds-control class from ds.css: 36px high, 44px with 16px
+// text at 640px and under, 1px form-control border (3:1), 4px
+// radius. The focus ring comes from the global input:focus-visible rule.
 
-import type { InputHTMLAttributes, ReactNode } from 'react'
-import { colors, spacing, borderRadius, fontSize, fontWeight, transition } from '@theme/index'
+import { useId, type InputHTMLAttributes, type ReactNode } from 'react'
+import { CircleAlert } from 'lucide-react'
+import { ds } from '@theme/ds'
+import { DsIcon } from '@/components/ds/icons'
 
 export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string
@@ -12,6 +17,43 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   fullWidth?: boolean
   leftAddon?: ReactNode
   rightAddon?: ReactNode
+}
+
+const LABEL_STYLE = {
+  fontSize: ds.fontSize.caption,
+  fontWeight: ds.fontWeight.strong,
+  color: ds.colors.textMuted,
+} as const
+
+const NOTE_STYLE = {
+  margin: 0,
+  fontSize: ds.fontSize.caption,
+  color: ds.colors.textMuted,
+} as const
+
+function joinIds(...ids: Array<string | undefined | false>): string | undefined {
+  const joined = ids.filter(Boolean).join(' ')
+  return joined || undefined
+}
+
+function ErrorLine({ id, error }: { id: string; error: string }) {
+  return (
+    <p
+      id={id}
+      role="alert"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: ds.spacing.xs,
+        margin: 0,
+        fontSize: ds.fontSize.caption,
+        color: ds.colors.status.breach.text,
+      }}
+    >
+      <DsIcon icon={CircleAlert} size={16} />
+      <span>{error}</span>
+    </p>
+  )
 }
 
 export function Input({
@@ -23,94 +65,68 @@ export function Input({
   rightAddon,
   id,
   style,
+  className,
   onFocus,
   onBlur,
   ...props
 }: InputProps) {
+  const autoId = useId()
   const inputId = id ?? (label ? `input-${label.toLowerCase().replace(/\s+/g, '-')}` : undefined)
+  const baseId = inputId ?? autoId
   const hasError = Boolean(error)
+  const errorId = `${baseId}-error`
+  const hintId = `${baseId}-hint`
+  const describedBy = joinIds(props['aria-describedby'], hasError && errorId, !hasError && hint ? hintId : undefined)
 
-  const wrapStyle: React.CSSProperties = {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: spacing.xs,
-    width: fullWidth ? '100%' : 'auto',
-  }
-
-  const fieldWrapStyle: React.CSSProperties = {
+  const addonStyle: React.CSSProperties = {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
     display: 'flex',
     alignItems: 'center',
-    border: `1px solid ${hasError ? colors.status.error : colors.border}`,
-    borderRadius: borderRadius.md,
-    backgroundColor: props.disabled ? colors.surface : colors.white,
-    overflow: 'hidden',
-    transition: `border-color ${transition.fast}`,
+    padding: `0 ${ds.spacing.sm}`,
+    color: ds.colors.textMuted,
+    fontSize: ds.fontSize.body,
   }
 
   const inputStyle: React.CSSProperties = {
-    flex: 1,
-    padding: `0 ${spacing.md}`,
-    minHeight: '44px',
-    border: 'none',
-    outline: 'none',
-    fontSize: fontSize.base,
-    fontFamily: 'inherit',
-    color: colors.text,
-    backgroundColor: 'transparent',
     width: '100%',
+    border: `1px solid ${hasError ? ds.colors.status.breach.mark : ds.colors.inputBorder}`,
+    ...(props.disabled ? { backgroundColor: ds.colors.surfaceMuted } : {}),
+    ...(leftAddon ? { paddingLeft: ds.spacing.xl } : {}),
+    ...(rightAddon ? { paddingRight: ds.spacing.xl } : {}),
     ...style,
   }
 
-  const addonStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    padding: `0 ${spacing.sm}`,
-    color: colors.textMuted,
-    fontSize: fontSize.sm,
-    flexShrink: 0,
-  }
-
   return (
-    <div style={wrapStyle}>
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: ds.spacing.xs,
+        width: fullWidth ? '100%' : 'auto',
+      }}
+    >
       {label && (
-        <label
-          htmlFor={inputId}
-          style={{
-            fontSize: fontSize.sm,
-            fontWeight: fontWeight.medium,
-            color: hasError ? colors.status.error : colors.text,
-          }}
-        >
+        <label htmlFor={inputId} style={LABEL_STYLE}>
           {label}
         </label>
       )}
-      <div
-        style={fieldWrapStyle}
-        data-error={hasError || undefined}
-        onFocus={e => {
-          ;(e.currentTarget as HTMLDivElement).style.borderColor = hasError
-            ? colors.status.error
-            : colors.borderFocus
-          ;(e.currentTarget as HTMLDivElement).style.boxShadow = `0 0 0 3px ${hasError ? colors.surfaces.dangerBg : colors.accentSurface}`
-        }}
-        onBlur={e => {
-          ;(e.currentTarget as HTMLDivElement).style.borderColor = hasError
-            ? colors.status.error
-            : colors.border
-          ;(e.currentTarget as HTMLDivElement).style.boxShadow = 'none'
-        }}
-      >
-        {leftAddon && <span style={addonStyle}>{leftAddon}</span>}
-        <input id={inputId} style={inputStyle} {...props} />
-        {rightAddon && <span style={addonStyle}>{rightAddon}</span>}
+      <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }} data-error={hasError || undefined}>
+        {leftAddon && <span style={{ ...addonStyle, left: 0 }}>{leftAddon}</span>}
+        <input
+          {...props}
+          id={inputId}
+          className={['ds-control', className].filter(Boolean).join(' ')}
+          style={inputStyle}
+          aria-invalid={hasError ? true : props['aria-invalid']}
+          aria-describedby={describedBy}
+        />
+        {rightAddon && <span style={{ ...addonStyle, right: 0 }}>{rightAddon}</span>}
       </div>
-      {hasError && (
-        <p style={{ margin: 0, fontSize: fontSize.xs, color: colors.status.error }} role="alert">
-          {error}
-        </p>
-      )}
+      {hasError && <ErrorLine id={errorId} error={error as string} />}
       {!hasError && hint && (
-        <p style={{ margin: 0, fontSize: fontSize.xs, color: colors.textMuted }}>
+        <p id={hintId} style={NOTE_STYLE}>
           {hint}
         </p>
       )}
@@ -126,49 +142,44 @@ export interface TextareaProps extends React.TextareaHTMLAttributes<HTMLTextArea
   fullWidth?: boolean
 }
 
-export function Textarea({ label, error, hint, fullWidth = true, id, style, ...props }: TextareaProps) {
+export function Textarea({ label, error, hint, fullWidth = true, id, style, className, ...props }: TextareaProps) {
+  const autoId = useId()
   const inputId = id ?? (label ? `textarea-${label.toLowerCase().replace(/\s+/g, '-')}` : undefined)
+  const baseId = inputId ?? autoId
   const hasError = Boolean(error)
+  const errorId = `${baseId}-error`
+  const hintId = `${baseId}-hint`
+  const describedBy = joinIds(props['aria-describedby'], hasError && errorId, !hasError && hint ? hintId : undefined)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs, width: fullWidth ? '100%' : 'auto' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.xs, width: fullWidth ? '100%' : 'auto' }}>
       {label && (
-        <label
-          htmlFor={inputId}
-          style={{ fontSize: fontSize.sm, fontWeight: fontWeight.medium, color: hasError ? colors.status.error : colors.text }}
-        >
+        <label htmlFor={inputId} style={LABEL_STYLE}>
           {label}
         </label>
       )}
       <textarea
+        {...props}
         id={inputId}
+        className={['ds-control', className].filter(Boolean).join(' ')}
         style={{
-          padding: `${spacing.sm} ${spacing.md}`,
-          border: `1px solid ${hasError ? colors.status.error : colors.border}`,
-          borderRadius: borderRadius.md,
-          fontSize: fontSize.base,
-          fontFamily: 'inherit',
-          color: colors.text,
-          backgroundColor: colors.white,
-          outline: 'none',
           width: '100%',
+          padding: `${ds.spacing.sm} 12px`,
           resize: 'vertical',
           minHeight: '100px',
-          transition: `border-color ${transition.fast}`,
+          border: `1px solid ${hasError ? ds.colors.status.breach.mark : ds.colors.inputBorder}`,
+          ...(props.disabled ? { backgroundColor: ds.colors.surfaceMuted } : {}),
           ...style,
         }}
-        onFocus={e => {
-          e.target.style.borderColor = hasError ? colors.status.error : colors.borderFocus
-          e.target.style.boxShadow = `0 0 0 3px ${hasError ? colors.surfaces.dangerBg : colors.accentSurface}`
-        }}
-        onBlur={e => {
-          e.target.style.borderColor = hasError ? colors.status.error : colors.border
-          e.target.style.boxShadow = 'none'
-        }}
-        {...props}
+        aria-invalid={hasError ? true : props['aria-invalid']}
+        aria-describedby={describedBy}
       />
-      {hasError && <p style={{ margin: 0, fontSize: fontSize.xs, color: colors.status.error }} role="alert">{error}</p>}
-      {!hasError && hint && <p style={{ margin: 0, fontSize: fontSize.xs, color: colors.textMuted }}>{hint}</p>}
+      {hasError && <ErrorLine id={errorId} error={error as string} />}
+      {!hasError && hint && (
+        <p id={hintId} style={NOTE_STYLE}>
+          {hint}
+        </p>
+      )}
     </div>
   )
 }

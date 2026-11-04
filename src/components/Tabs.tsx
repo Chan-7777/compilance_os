@@ -12,7 +12,7 @@ import {
   type ReactNode,
   type KeyboardEvent,
 } from 'react'
-import { colors, spacing, borderRadius, transition } from '@theme/index'
+import { ds } from '@theme/ds'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -114,15 +114,14 @@ export interface TabListProps {
 
 const variantListStyles: Record<TabsVariant, React.CSSProperties> = {
   default: {
-    borderBottom: `2px solid ${colors.border}`,
+    borderBottom: `2px solid ${ds.colors.divider}`,
   },
   pills: {
-    backgroundColor: colors.surface,
-    padding: spacing.xs,
-    borderRadius: borderRadius.lg,
+    padding: ds.spacing.xs,
+    borderRadius: ds.radius.base,
   },
   underline: {
-    borderBottom: `1px solid ${colors.border}`,
+    borderBottom: `1px solid ${ds.colors.divider}`,
   },
 }
 
@@ -142,7 +141,7 @@ export function TabList({ children, className = '' }: TabListProps) {
 
   const style: React.CSSProperties = {
     display: 'flex',
-    gap: spacing.xs,
+    gap: ds.spacing.xs,
     ...variantListStyles[variant],
   }
 
@@ -229,7 +228,7 @@ export function Tab({ children, disabled = false, className = '' }: TabProps) {
   }
 
   const baseStyle: React.CSSProperties = {
-    padding: `${spacing.sm} ${spacing.md}`,
+    padding: `${ds.spacing.sm} ${ds.spacing.md}`,
     borderTop: 'none',
     borderLeft: 'none',
     borderRight: 'none',
@@ -237,9 +236,11 @@ export function Tab({ children, disabled = false, className = '' }: TabProps) {
     background: 'none',
     cursor: disabled ? 'not-allowed' : 'pointer',
     opacity: disabled ? 0.5 : 1,
-    fontWeight: isSelected ? 600 : 400,
-    color: isSelected ? colors.accent : colors.textMuted,
-    transition: `all ${transition.fast}`,
+    fontFamily: 'inherit',
+    fontSize: ds.fontSize.body,
+    fontWeight: isSelected ? ds.fontWeight.strong : ds.fontWeight.regular,
+    color: isSelected ? ds.colors.text : ds.colors.textMuted,
+    transition: 'color 120ms ease, background-color 120ms ease',
     position: 'relative',
   }
 
@@ -247,20 +248,21 @@ export function Tab({ children, disabled = false, className = '' }: TabProps) {
   const variantSelectedStyles: Record<TabsVariant, React.CSSProperties> = {
     default: isSelected
       ? {
-          borderBottom: `2px solid ${colors.accent}`,
+          borderBottom: `2px solid ${ds.colors.accent}`,
           marginBottom: '-2px',
         }
       : {},
     pills: isSelected
       ? {
-          backgroundColor: colors.accent,
-          color: colors.white,
-          borderRadius: borderRadius.md,
+          backgroundColor: ds.colors.surfaceMuted,
+          color: ds.colors.text,
+          fontWeight: ds.fontWeight.strong,
+          borderRadius: ds.radius.base,
         }
       : {},
     underline: isSelected
       ? {
-          borderBottom: `2px solid ${colors.accent}`,
+          borderBottom: `2px solid ${ds.colors.accent}`,
           marginBottom: '-1px',
         }
       : {},
@@ -328,7 +330,7 @@ export function TabPanel({ children, className = '' }: TabPanelProps) {
   const panelId = registerPanel(index)
 
   const style: React.CSSProperties = {
-    padding: spacing.lg,
+    padding: ds.spacing.lg,
     display: isSelected ? 'block' : 'none',
   }
 

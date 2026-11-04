@@ -3,7 +3,10 @@
 // ============================================================================
 
 import { useEffect, type ReactNode } from 'react'
-import { colors, spacing, borderRadius, fontSize, fontWeight, shadow, transition, zIndex } from '@theme/index'
+import { X } from 'lucide-react'
+import { ds } from '@theme/ds'
+import { zIndex } from '@theme/index'
+import { DsIcon } from '@/components/ds/icons'
 
 export interface ModalProps {
   open: boolean
@@ -57,23 +60,25 @@ export function Modal({
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: 'rgba(0, 0, 0, 0.45)',
-        padding: spacing.md,
-        animation: `modal-bg-in ${transition.fast}`,
+        backgroundColor: `${ds.colors.scrim}73`,
+        padding: ds.spacing.md,
+        fontFamily: ds.fontFamily.ui,
+        animation: 'modal-bg-in 150ms ease-out',
       }}
       onClick={closeOnOverlay ? onClose : undefined}
     >
       <div
         style={{
-          backgroundColor: colors.white,
-          borderRadius: borderRadius.xl,
-          boxShadow: shadow.xl,
+          backgroundColor: ds.colors.surface,
+          color: ds.colors.text,
+          borderRadius: ds.radius.overlay,
+          boxShadow: ds.shadow.overlay,
           width: '100%',
           maxWidth: sizeMap[size],
           maxHeight: '90vh',
           display: 'flex',
           flexDirection: 'column',
-          animation: `modal-in ${transition.normal}`,
+          animation: 'modal-in 200ms ease-out',
         }}
         onClick={e => e.stopPropagation()}
       >
@@ -81,20 +86,30 @@ export function Modal({
         {title && (
           <div
             style={{
-              padding: `${spacing.md} ${spacing.lg}`,
-              borderBottom: `1px solid ${colors.border}`,
+              padding: `${ds.spacing.md} ${ds.spacing.lg}`,
+              borderBottom: `1px solid ${ds.colors.divider}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               flexShrink: 0,
             }}
           >
-            <h2 style={{ margin: 0, fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text }}>
+            <h2
+              style={{
+                margin: 0,
+                textAlign: 'left',
+                fontSize: ds.fontSize.heading,
+                fontWeight: ds.fontWeight.strong,
+                lineHeight: ds.lineHeight.tight,
+                color: ds.colors.text,
+              }}
+            >
               {title}
             </h2>
             <button
               onClick={onClose}
               aria-label="Close dialog"
+              className="tap-44"
               style={{
                 display: 'flex',
                 alignItems: 'center',
@@ -104,21 +119,20 @@ export function Modal({
                 border: 'none',
                 background: 'none',
                 cursor: 'pointer',
-                color: colors.textMuted,
-                fontSize: '1.25rem',
-                borderRadius: borderRadius.md,
-                transition: `background-color ${transition.fast}`,
+                color: ds.colors.textMuted,
+                borderRadius: ds.radius.base,
+                transition: 'background-color 120ms ease',
               }}
-              onMouseEnter={e => (e.currentTarget.style.backgroundColor = colors.surface)}
+              onMouseEnter={e => (e.currentTarget.style.backgroundColor = ds.colors.surfaceMuted)}
               onMouseLeave={e => (e.currentTarget.style.backgroundColor = 'transparent')}
             >
-              ×
+              <DsIcon icon={X} size={16} />
             </button>
           </div>
         )}
 
         {/* Body */}
-        <div style={{ padding: spacing.lg, overflowY: 'auto', flex: 1 }}>
+        <div style={{ padding: ds.spacing.lg, overflowY: 'auto', flex: 1 }}>
           {children}
         </div>
 
@@ -126,14 +140,14 @@ export function Modal({
         {footer && (
           <div
             style={{
-              padding: `${spacing.md} ${spacing.lg}`,
-              borderTop: `1px solid ${colors.border}`,
+              padding: `${ds.spacing.md} ${ds.spacing.lg}`,
+              borderTop: `1px solid ${ds.colors.divider}`,
               display: 'flex',
               justifyContent: 'flex-end',
-              gap: spacing.sm,
+              gap: ds.spacing.sm,
               flexShrink: 0,
-              backgroundColor: colors.surface,
-              borderRadius: `0 0 ${borderRadius.xl} ${borderRadius.xl}`,
+              backgroundColor: ds.colors.surface,
+              borderRadius: `0 0 ${ds.radius.overlay} ${ds.radius.overlay}`,
             }}
           >
             {footer}
@@ -143,7 +157,7 @@ export function Modal({
 
       <style>{`
         @keyframes modal-bg-in { from { opacity: 0 } to { opacity: 1 } }
-        @keyframes modal-in { from { opacity: 0; transform: scale(0.96) translateY(8px) } to { opacity: 1; transform: scale(1) translateY(0) } }
+        @keyframes modal-in { from { opacity: 0 } to { opacity: 1 } }
       `}</style>
     </div>
   )
