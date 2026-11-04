@@ -7,7 +7,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Badg
     data-size="md"
     data-variant="default"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
   >
     default
   </span>
@@ -16,7 +16,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Badg
     data-size="md"
     data-variant="success"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(22, 163, 74); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(22, 101, 52); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
   >
     success
   </span>
@@ -25,7 +25,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Badg
     data-size="md"
     data-variant="warning"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(217, 119, 6); color: rgb(30, 41, 59); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(180, 83, 9); color: rgb(30, 41, 59); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
   >
     warning
   </span>
@@ -34,7 +34,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Badg
     data-size="md"
     data-variant="danger"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(220, 38, 38); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(185, 28, 28); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
   >
     danger
   </span>
@@ -43,7 +43,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Badg
     data-size="md"
     data-variant="info"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(13, 148, 136); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(71, 85, 105); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
   >
     info
   </span>
@@ -52,7 +52,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Badg
     data-size="sm"
     data-variant="default"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.75rem; padding: 0.2rem 0.5rem; min-height: 24px;"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.75rem; padding: 0.2rem 0.5rem; min-height: 24px;"
   >
     small
   </span>
@@ -61,7 +61,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Badg
     data-size="lg"
     data-variant="default"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 500; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.875rem; padding: 0.375rem 0.875rem; min-height: 32px;"
+    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.875rem; padding: 0.375rem 0.875rem; min-height: 32px;"
   >
     large
   </span>
@@ -72,13 +72,13 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Bann
 <div>
   <div
     role="alert"
-    style="white-space: pre-line; padding: 10px 14px; border-radius: 0.375rem; margin-bottom: 1rem; font-size: 0.85rem; background: rgb(254, 242, 242); color: rgb(153, 27, 27); border: 1px solid rgb(254, 202, 202); display: flex; align-items: center; justify-content: space-between; gap: 1rem;"
+    style="white-space: pre-line; padding: 10px 14px; border-radius: 4px; margin-bottom: 1rem; font-size: 0.85rem; background: rgb(254, 242, 242); color: rgb(153, 27, 27); border: 1px solid rgb(254, 202, 202); display: flex; align-items: center; justify-content: space-between; gap: 1rem;"
   >
     <span>
       Couldn't load your records.
     </span>
     <button
-      style="background: none; border: 1px solid rgb(153, 27, 27); color: inherit; border-radius: 0.375rem; padding: 4px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; font-family: inherit; flex-shrink: 0;"
+      style="background: none; border: 1px solid rgb(153, 27, 27); color: inherit; border-radius: 4px; padding: 4px 12px; font-size: 0.8rem; font-weight: 600; cursor: pointer; font-family: inherit; flex-shrink: 0;"
       type="button"
     >
       Retry loading
@@ -86,7 +86,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Bann
   </div>
   <div
     role="alert"
-    style="white-space: pre-line; padding: 10px 14px; border-radius: 0.375rem; margin-bottom: 1rem; font-size: 0.85rem; background: rgb(254, 242, 242); color: rgb(153, 27, 27); border: 1px solid rgb(254, 202, 202);"
+    style="white-space: pre-line; padding: 10px 14px; border-radius: 4px; margin-bottom: 1rem; font-size: 0.85rem; background: rgb(254, 242, 242); color: rgb(153, 27, 27); border: 1px solid rgb(254, 202, 202);"
   >
     <span>
       Something failed.
@@ -94,7 +94,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Bann
   </div>
   <div
     role="status"
-    style="white-space: pre-line; padding: 10px 14px; border-radius: 0.375rem; margin-bottom: 1rem; font-size: 0.85rem; background: rgb(240, 253, 244); color: rgb(22, 101, 52); border: 1px solid rgb(187, 247, 208);"
+    style="white-space: pre-line; padding: 10px 14px; border-radius: 4px; margin-bottom: 1rem; font-size: 0.85rem; background: rgb(240, 253, 244); color: rgb(22, 101, 52); border: 1px solid rgb(187, 247, 208);"
   >
     <span>
       Saved.
@@ -109,7 +109,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
     data-loading="false"
     data-size="md"
     data-variant="primary"
-    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(30, 41, 59); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: var(--ds-fs-body, 14px); padding: 0.5rem 1rem; min-height: 44px;"
     type="button"
   >
     <span>
@@ -120,7 +120,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
     data-loading="false"
     data-size="md"
     data-variant="cta"
-    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(249, 115, 22); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(249,115,22,0.22), 0 1px 2px rgba(249,115,22,0.14); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(15, 118, 110); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(249,115,22,0.22), 0 1px 2px rgba(249,115,22,0.14); font-size: var(--ds-fs-body, 14px); padding: 0.5rem 1rem; min-height: 44px;"
     type="button"
   >
     <span>
@@ -131,7 +131,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
     data-loading="false"
     data-size="md"
     data-variant="secondary"
-    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(255, 255, 255); color: rgb(30, 41, 59); border: 1px solid rgb(226, 232, 240); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(255, 255, 255); color: rgb(30, 41, 59); border: 1px solid rgb(226, 232, 240); font-size: var(--ds-fs-body, 14px); padding: 0.5rem 1rem; min-height: 44px;"
     type="button"
   >
     <span>
@@ -142,7 +142,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
     data-loading="false"
     data-size="md"
     data-variant="outline"
-    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: transparent; color: rgb(26, 36, 64); border: 1.5px solid rgb(26, 36, 64); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: transparent; color: rgb(30, 41, 59); border: 1.5px solid rgb(30, 41, 59); font-size: var(--ds-fs-body, 14px); padding: 0.5rem 1rem; min-height: 44px;"
     type="button"
   >
     <span>
@@ -153,7 +153,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
     data-loading="false"
     data-size="md"
     data-variant="ghost"
-    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: transparent; color: rgb(30, 41, 59); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: transparent; color: rgb(30, 41, 59); font-size: var(--ds-fs-body, 14px); padding: 0.5rem 1rem; min-height: 44px;"
     type="button"
   >
     <span>
@@ -164,7 +164,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
     data-loading="false"
     data-size="md"
     data-variant="danger"
-    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(220, 38, 38); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(220,38,38,0.2); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(185, 28, 28); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(220,38,38,0.2); font-size: var(--ds-fs-body, 14px); padding: 0.5rem 1rem; min-height: 44px;"
     type="button"
   >
     <span>
@@ -175,7 +175,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
     data-loading="false"
     data-size="sm"
     data-variant="primary"
-    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 0.875rem; padding: 0.25rem 0.5rem; min-height: 36px;"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(30, 41, 59); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: var(--ds-fs-body, 14px); padding: 0.25rem 0.5rem; min-height: 36px;"
     type="button"
   >
     <span>
@@ -187,7 +187,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
     data-loading="false"
     data-size="lg"
     data-variant="primary"
-    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: 100%; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 1.125rem; padding: 0.5rem 1.5rem; min-height: 52px;"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: 100%; background-color: rgb(30, 41, 59); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 18px; padding: 0.5rem 1.5rem; min-height: 52px;"
     type="button"
   >
     <span>
@@ -199,7 +199,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
     data-size="md"
     data-variant="primary"
     disabled=""
-    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: not-allowed; opacity: 0.6; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: not-allowed; opacity: 0.6; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(30, 41, 59); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: var(--ds-fs-body, 14px); padding: 0.5rem 1rem; min-height: 44px;"
     type="button"
   >
     <span
@@ -216,7 +216,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
     data-size="md"
     data-variant="primary"
     disabled=""
-    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: not-allowed; opacity: 0.6; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+    style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: not-allowed; opacity: 0.6; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(30, 41, 59); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: var(--ds-fs-body, 14px); padding: 0.5rem 1rem; min-height: 44px;"
     type="button"
   >
     <span>
@@ -232,7 +232,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Card
     class=""
     data-component="card"
     data-variant="default"
-    style="border-radius: 0.625rem; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240); box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.06);"
+    style="border-radius: 6px; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240); box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.06);"
   >
     default
   </div>
@@ -240,7 +240,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Card
     class=""
     data-component="card"
     data-variant="outlined"
-    style="border-radius: 0.625rem; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240);"
+    style="border-radius: 6px; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240);"
   >
     outlined
   </div>
@@ -248,7 +248,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Card
     class=""
     data-component="card"
     data-variant="elevated"
-    style="border-radius: 0.625rem; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240); box-shadow: 0 4px 12px 0 rgb(0 0 0 / 0.08);"
+    style="border-radius: 6px; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240); box-shadow: 0 4px 12px 0 rgb(0 0 0 / 0.08);"
   >
     elevated
   </div>
@@ -273,7 +273,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Empt
       No records yet
     </h3>
     <p
-      style="font-size: 0.875rem; color: rgb(100, 116, 139); max-width: 400px; margin-bottom: 1.5rem; line-height: 1.6;"
+      style="font-size: 0.875rem; color: rgb(71, 85, 105); max-width: 400px; margin-bottom: 1.5rem; line-height: 1.6;"
     >
       Add your first record to get started.
     </p>
@@ -284,7 +284,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Empt
         data-loading="false"
         data-size="md"
         data-variant="primary"
-        style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(26, 36, 64); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+        style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(30, 41, 59); color: rgb(255, 255, 255); box-shadow: 0 1px 3px rgba(26,36,64,0.18), 0 1px 2px rgba(26,36,64,0.12); font-size: var(--ds-fs-body, 14px); padding: 0.5rem 1rem; min-height: 44px;"
         type="button"
       >
         <span>
@@ -295,7 +295,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Empt
         data-loading="false"
         data-size="md"
         data-variant="secondary"
-        style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 0.375rem; font-family: inherit; font-weight: 500; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(255, 255, 255); color: rgb(30, 41, 59); border: 1px solid rgb(226, 232, 240); font-size: 1rem; padding: 0.5rem 1rem; min-height: 44px;"
+        style="display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 4px; font-family: inherit; font-weight: 600; cursor: pointer; opacity: 1; transition: opacity 150ms ease-in-out, background-color 150ms ease-in-out, transform 150ms ease, box-shadow 150ms ease-in-out; width: auto; background-color: rgb(255, 255, 255); color: rgb(30, 41, 59); border: 1px solid rgb(226, 232, 240); font-size: var(--ds-fs-body, 14px); padding: 0.5rem 1rem; min-height: 44px;"
         type="button"
       >
         <span>
@@ -313,7 +313,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Empt
       Nothing here
     </h3>
     <p
-      style="font-size: 0.875rem; color: rgb(100, 116, 139); max-width: 400px; margin-bottom: 1.5rem; line-height: 1.6;"
+      style="font-size: 0.875rem; color: rgb(71, 85, 105); max-width: 400px; margin-bottom: 1.5rem; line-height: 1.6;"
     >
       There is nothing to show.
     </p>
@@ -336,7 +336,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Page
         style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"
       >
         <h1
-          style="margin: 0px; font-size: 1.5rem; font-weight: 700; color: rgb(30, 41, 59); line-height: 1.2;"
+          style="margin: 0px; font-size: 24px; font-weight: 600; color: rgb(30, 41, 59); line-height: 1.2;"
         >
           Shipments
         </h1>
@@ -353,7 +353,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Page
         style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"
       >
         <h1
-          style="margin: 0px; font-size: 1.5rem; font-weight: 700; color: rgb(30, 41, 59); line-height: 1.2;"
+          style="margin: 0px; font-size: 24px; font-weight: 600; color: rgb(30, 41, 59); line-height: 1.2;"
         >
           BRC / FIRC
         </h1>
@@ -362,7 +362,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Page
         </span>
       </div>
       <p
-        style="margin: 0.25rem 0px 0px; font-size: 0.875rem; color: rgb(100, 116, 139); line-height: 1.5;"
+        style="margin: 0.25rem 0px 0px; font-size: var(--ds-fs-body, 14px); color: rgb(71, 85, 105); line-height: 1.5;"
       >
         Record each BRC or FIRC and see what is still waiting to be realised.
       </p>

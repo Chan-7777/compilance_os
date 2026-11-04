@@ -3,7 +3,7 @@
 // "Finance This Order" panel. Pure builder so the HTML can be tested.
 // ============================================================================
 
-import { colors } from '@theme/index'
+import { documentColors as colors } from '@theme/index'
 import type { CompanyProfile } from '@/types'
 import { escapeHtml as esc } from './eu-documents'
 
