@@ -4,8 +4,8 @@
   "description": "Export compliance and risk management platform for Indian exporters",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0C0F14",
-  "theme_color": "#0C0F14",
+  "background_color": "#FAFAF8",
+  "theme_color": "#FFFFFF",
   "orientation": "portrait-primary",
   "icons": [
     {
