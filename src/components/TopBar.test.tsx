@@ -3,6 +3,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { TopBar } from './TopBar'
+import { ds } from '@theme/ds'
 import type { ViewType } from '@/types'
 
 // Compile-time exhaustive: adding a ViewType without listing it here is a type error.
@@ -186,5 +187,55 @@ describe('TopBar avatar sign-out menu', () => {
     open()
     expect(() => fireEvent.click(screen.getByRole('menuitem', { name: 'Sign out' }))).not.toThrow()
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+  })
+})
+
+// D-21: a screen whose content renders the ds PageHeader owns the page h1, so the
+// top bar drops its own title there (one h1 per page).
+describe('TopBar titleVisible (D-21)', () => {
+  it('renders no h1 and no title text when titleVisible is false', () => {
+    render(<TopBar title="brc-firc" titleVisible={false} />)
+    expect(screen.queryAllByRole('heading', { level: 1 })).toHaveLength(0)
+    expect(screen.queryByText('BRC / FIRC')).toBeNull()
+  })
+
+  it('keeps the avatar menu working when the title is hidden', () => {
+    render(<TopBar title="brc-firc" titleVisible={false} userEmail="owner@example.com" onSignOut={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /account menu/i }))
+    expect(screen.getByRole('menu')).toHaveTextContent('owner@example.com')
+  })
+
+  it('shows exactly one h1 by default and when titleVisible is true', () => {
+    const { unmount } = render(<TopBar title="dashboard" />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    unmount()
+    render(<TopBar title="dashboard" titleVisible />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('marks its root so the App can be asked what the top bar holds', () => {
+    render(<TopBar title="dashboard" />)
+    expect(screen.getByTestId('top-bar')).toBeInTheDocument()
+  })
+})
+
+describe('TopBar look on the design system', () => {
+  it('the h1 is weight 600', () => {
+    render(<TopBar title="dashboard" />)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveStyle({ fontWeight: '600' })
+  })
+
+  it('the mobile hamburger is a lucide Menu icon in a 44px target named Open menu', () => {
+    render(<TopBar title="dashboard" isMobile />)
+    const btn = screen.getByRole('button', { name: 'Open menu' })
+    expect(btn.querySelector('svg.lucide-menu')).not.toBeNull()
+    expect(btn.style.width).toBe('44px')
+    expect(btn.style.height).toBe('44px')
+  })
+
+  it('the open account menu uses the one overlay shadow and a 6px radius', () => {
+    render(<TopBar title="dashboard" userEmail="owner@example.com" />)
+    fireEvent.click(screen.getByRole('button', { name: /account menu/i }))
+    expect(screen.getByRole('menu')).toHaveStyle({ boxShadow: ds.shadow.overlay, borderRadius: '6px' })
   })
 })
