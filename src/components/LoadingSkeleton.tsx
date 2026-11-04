@@ -1,8 +1,11 @@
 // ============================================================================
 // LoadingSkeleton Component - Skeleton screen for loading states
 // ============================================================================
+// Grey bars in the shape of the content, no visible words (DS-07). The container
+// is aria-busy and carries visually hidden "Loading" text. The pulse and its
+// reduced-motion rule live in ds.css (.ds-skeleton), so no animation is set here.
 
-import { colors, spacing, borderRadius } from '@theme/index'
+import { ds } from '@theme/ds'
 
 export interface LoadingSkeletonProps {
     variant?: 'text' | 'card' | 'circle' | 'rectangular'
@@ -36,27 +39,19 @@ export function LoadingSkeleton({
     const skeletonStyle: React.CSSProperties = {
         width,
         height: getHeight(),
-        backgroundColor: colors.surface,
-        borderRadius: variant === 'circle' ? '50%' : borderRadius.md,
-        animation: 'pulse 1.5s ease-in-out infinite',
-        marginBottom: variant === 'text' ? spacing.xs : spacing.sm,
+        backgroundColor: ds.colors.skeleton,
+        borderRadius: variant === 'circle' ? ds.radius.round : ds.radius.base,
+        marginBottom: variant === 'text' ? ds.spacing.xs : ds.spacing.sm,
     }
 
     const items = Array.from({ length: count }, (_, i) => (
-        <div key={i} style={skeletonStyle} aria-label="Loading content" />
+        <div key={i} className="ds-skeleton" style={skeletonStyle} aria-hidden="true" />
     ))
 
     return (
-        <>
-            <style>
-                {`
-          @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-          }
-        `}
-            </style>
-            <div>{items}</div>
-        </>
+        <div aria-busy="true">
+            <span className="ds-visually-hidden">Loading</span>
+            {items}
+        </div>
     )
 }
