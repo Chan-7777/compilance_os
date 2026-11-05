@@ -1,4 +1,5 @@
 import type {
+  AriaAttributes,
   CSSProperties,
   InputHTMLAttributes,
   ReactNode,
@@ -28,7 +29,15 @@ export type TextAreaFieldProps = FieldBase & Omit<TextareaHTMLAttributes<HTMLTex
 interface ControlA11y {
   className: string
   style: CSSProperties
-  'aria-invalid'?: true
+  'aria-invalid'?: AriaAttributes['aria-invalid']
+  'aria-describedby'?: string
+}
+
+/** What a caller may pass that the field also sets itself (WR-06). */
+interface CallerControlProps {
+  className?: string
+  style?: CSSProperties
+  'aria-invalid'?: AriaAttributes['aria-invalid']
   'aria-describedby'?: string
 }
 
@@ -50,6 +59,23 @@ function controlProps({ id, error, hint }: FieldBase, extra?: CSSProperties): Co
     className: 'ds-control',
     style: { ...CONTROL_STYLE, ...extra },
     'aria-invalid': error ? true : undefined,
+    'aria-describedby': describedBy || undefined,
+  }
+}
+
+/**
+ * The field's own look and wiring merged with what the caller passed: class
+ * names are joined, the caller's style wins property by property, the
+ * aria-describedby ids are joined (the field's error and hint first), and the
+ * caller's aria-invalid stands when the field has no error of its own.
+ */
+function mergeControl(base: FieldBase, native: CallerControlProps, extra?: CSSProperties): ControlA11y {
+  const own = controlProps(base, extra)
+  const describedBy = [own['aria-describedby'], native['aria-describedby']].filter(Boolean).join(' ')
+  return {
+    className: [own.className, native.className].filter(Boolean).join(' '),
+    style: { ...own.style, ...native.style },
+    'aria-invalid': own['aria-invalid'] ?? native['aria-invalid'],
     'aria-describedby': describedBy || undefined,
   }
 }
@@ -97,7 +123,7 @@ function Frame({ id, label, error, hint, children }: FieldBase & { children: Rea
 export function TextField({ id, label, error, hint, ...native }: TextFieldProps) {
   return (
     <Frame id={id} label={label} error={error} hint={hint}>
-      <input {...native} id={id} {...controlProps({ id, label, error, hint })} />
+      <input {...native} id={id} {...mergeControl({ id, label, error, hint }, native)} />
     </Frame>
   )
 }
@@ -105,7 +131,7 @@ export function TextField({ id, label, error, hint, ...native }: TextFieldProps)
 export function SelectField({ id, label, error, hint, children, ...native }: SelectFieldProps) {
   return (
     <Frame id={id} label={label} error={error} hint={hint}>
-      <select {...native} id={id} {...controlProps({ id, label, error, hint })}>
+      <select {...native} id={id} {...mergeControl({ id, label, error, hint }, native)}>
         {children}
       </select>
     </Frame>
@@ -115,7 +141,7 @@ export function SelectField({ id, label, error, hint, children, ...native }: Sel
 export function TextAreaField({ id, label, error, hint, ...native }: TextAreaFieldProps) {
   return (
     <Frame id={id} label={label} error={error} hint={hint}>
-      <textarea {...native} id={id} {...controlProps({ id, label, error, hint }, { padding: '8px 12px' })} />
+      <textarea {...native} id={id} {...mergeControl({ id, label, error, hint }, native, { padding: '8px 12px' })} />
     </Frame>
   )
 }

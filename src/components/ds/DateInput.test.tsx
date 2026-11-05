@@ -319,6 +319,15 @@ describe('ds DateInput onValidityChange (WR-04)', () => {
     expect(onValidityChange).not.toHaveBeenCalledWith(true)
   })
 
+  it('pressing Enter on a partial entry reports true without a blur', async () => {
+    const user = userEvent.setup()
+    const { input, onValidityChange } = withValidity()
+    await user.type(input, '1205')
+    expect(onValidityChange).not.toHaveBeenCalled()
+    await user.keyboard('{Enter}')
+    expect(onValidityChange).toHaveBeenLastCalledWith(true)
+  })
+
   it('an external value change that replaces unparsed text reports false', () => {
     const onChange = vi.fn()
     const onValidityChange = vi.fn()

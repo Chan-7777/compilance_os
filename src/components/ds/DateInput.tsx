@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent } from 'react'
 import { Calendar, CircleAlert } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { parseDisplayDate, toDisplayDate } from '@/lib/date'
@@ -21,6 +21,15 @@ export interface DateInputProps {
   error?: string
   hint?: string
   required?: boolean
+  /**
+   * Called with true when the field holds text that is not a full valid date
+   * (a partial entry, or a date that does not exist), and with false when it is
+   * empty or valid again. A form uses it to block Save and focus the field: the
+   * field itself only ever emits an ISO date or '', so without this a half-typed
+   * date would be dropped silently on save (WR-04). Called only when the state
+   * changes, never on mount for a valid or empty value.
+   */
+  onValidityChange?: (hasUnparsedText: boolean) => void
 }
 
 const ISO_FULL = /^\d{4}-\d{2}-\d{2}$/
@@ -38,9 +47,11 @@ function canShowPicker(): boolean {
   return typeof HTMLInputElement !== 'undefined' && 'showPicker' in HTMLInputElement.prototype
 }
 
-export function DateInput({ id, label, value, onChange, error, hint, required }: DateInputProps) {
+export function DateInput({ id, label, value, onChange, error, hint, required, onValidityChange }: DateInputProps) {
   const [text, setText] = useState(() => toDisplayDate(value))
   const [internalError, setInternalError] = useState(false)
+  // The field has been left (or Enter pressed) since it last held a date or nothing.
+  const [left, setLeft] = useState(false)
   // The last value this field handed to its parent, so a prop echo is not re-applied.
   const [emitted, setEmitted] = useState(value)
   const [seenValue, setSeenValue] = useState(value)
@@ -51,9 +62,24 @@ export function DateInput({ id, label, value, onChange, error, hint, required }:
     if (value !== emitted) {
       setText(toDisplayDate(value))
       setInternalError(false)
+      setLeft(false)
       setEmitted(value)
     }
   }
+
+  // Report whether the text is something other than a date or nothing. Derived
+  // from the text itself, so typing, blur and an outside value change all go
+  // through one path, and the last reported value stops repeat calls. A full
+  // 10-character entry that is not a date counts at once; a shorter one counts
+  // once the field is left or Enter is pressed (Enter submits a form without a
+  // blur), so a date that is still being typed is not flagged.
+  const hasUnparsedText = text !== '' && parseDisplayDate(text) === null && (text.length === 10 || left)
+  const reportedRef = useRef(false)
+  useEffect(() => {
+    if (hasUnparsedText === reportedRef.current) return
+    reportedRef.current = hasUnparsedText
+    onValidityChange?.(hasUnparsedText)
+  }, [hasUnparsedText, onValidityChange])
 
   function emit(iso: string) {
     if (iso === emitted) return
@@ -67,12 +93,14 @@ export function DateInput({ id, label, value, onChange, error, hint, required }:
       if (iso) {
         setText(toDisplayDate(iso))
         setInternalError(false)
+        setLeft(false)
         emit(iso)
         return
       }
     }
     const next = mask(raw)
     setText(next)
+    if (next === '') setLeft(false)
     if (next.length === 10) {
       const iso = parseDisplayDate(next)
       if (iso) {
@@ -94,7 +122,12 @@ export function DateInput({ id, label, value, onChange, error, hint, required }:
   }
 
   function handleBlur() {
+    setLeft(true)
     if (text !== '' && parseDisplayDate(text) === null) setInternalError(true)
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') setLeft(true)
   }
 
   function handlePick(e: ChangeEvent<HTMLInputElement>) {
@@ -103,6 +136,7 @@ export function DateInput({ id, label, value, onChange, error, hint, required }:
     if (!iso) return
     setText(toDisplayDate(iso))
     setInternalError(false)
+    setLeft(false)
     emit(iso)
   }
 
@@ -154,6 +188,7 @@ export function DateInput({ id, label, value, onChange, error, hint, required }:
           value={text}
           onChange={handleChange}
           onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
           placeholder="dd/mm/yyyy"
           inputMode="numeric"
           maxLength={10}
