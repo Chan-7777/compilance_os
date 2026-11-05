@@ -19,6 +19,11 @@ export interface DataColumn<T> {
   nowrap?: boolean
   /** Keeps a key column readable when the table scrolls sideways. */
   minWidth?: string
+  /**
+   * Pins the column to the right edge of the table frame while the table scrolls
+   * sideways, so an actions column is never clipped (limitation a).
+   */
+  stickyEnd?: boolean
 }
 
 export interface CardSpec<T> {
@@ -53,6 +58,15 @@ const tableStyle: CSSProperties = {
   color: ds.colors.text,
 }
 
+// A pinned column needs its own surface and divider: without them the cells
+// that scroll underneath show through and run into it.
+const stickyEndStyle: CSSProperties = {
+  position: 'sticky',
+  right: 0,
+  backgroundColor: ds.colors.surface,
+  borderLeft: `1px solid ${ds.colors.divider}`,
+}
+
 function thStyle<T>(col: DataColumn<T>): CSSProperties {
   return {
     padding: `${ds.spacing.sm} ${ds.spacing.md}`,
@@ -62,6 +76,7 @@ function thStyle<T>(col: DataColumn<T>): CSSProperties {
     borderBottom: `1px solid ${ds.colors.dividerStrong}`,
     textAlign: col.align === 'right' ? 'right' : 'left',
     minWidth: col.minWidth,
+    ...(col.stickyEnd ? stickyEndStyle : null),
   }
 }
 
@@ -72,6 +87,7 @@ function tdStyle<T>(col: DataColumn<T>): CSSProperties {
     height: ds.layout.rowMin,
     textAlign: col.align === 'right' ? 'right' : 'left',
     whiteSpace: col.nowrap ? 'nowrap' : undefined,
+    ...(col.stickyEnd ? stickyEndStyle : null),
   }
 }
 

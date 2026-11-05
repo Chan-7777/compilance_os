@@ -3,7 +3,7 @@ import { CircleAlert, CircleCheck, Plus } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { BASIS_SOURCE_LABEL, type RealisationDue } from '@/lib/brc'
 import { formatDate } from '@/lib/date'
-import { NO_VALUE } from '@/lib/glyphs'
+import { NO_VALUE, PENDING } from '@/lib/glyphs'
 import { useMobile } from '@/hooks/useMobile'
 import { Badge } from './Badge'
 import { Banner, type SaveState } from './Banner'
@@ -67,6 +67,8 @@ export interface BRCFIRCViewProps {
 }
 
 const DESCRIPTION = 'Record each BRC or FIRC and see what is still waiting to be realised.'
+const SHIPMENTS_FAILED =
+  "Couldn't load your shipments. Realise by dates below are worked out from invoice dates and show no status until shipments load."
 const ADD_LABEL = 'Add BRC / FIRC record'
 
 const STATUS_LABEL: Record<BRCStatus, string> = {
@@ -119,9 +121,16 @@ function RealiseByDates({ due }: { due: RealisationDue }) {
   )
 }
 
-function realiseBy(d: Deadline | undefined): ReactNode {
+/**
+ * The Realise by cell. A date that depends on the linked shipment is never stated
+ * as fact before the shipments have loaded: while they load the cell is the
+ * pending dash, and if they failed it shows the estimate from the invoice date
+ * with no status badge (WR-03, UX-SPEC principle 4).
+ */
+function realiseBy(d: Deadline | undefined, shipmentsStatus: BRCFIRCViewProps['shipmentsStatus']): ReactNode {
+  if (shipmentsStatus === 'loading') return <Num>{PENDING}</Num>
   if (!d || !d.due) return null
-  const badge = deadlineBadge(d.state)
+  const badge = shipmentsStatus === 'ready' ? deadlineBadge(d.state) : null
   const basis = [BASIS_SOURCE_LABEL[d.due.basisSource], DUE_SOURCE_NOTE[d.due.dueSource]]
     .filter(Boolean)
     .join(' · ')
@@ -401,9 +410,12 @@ export function BRCFIRCView({
     () => records.map(r => (r.status === 'overdue' ? { ...r, status: normaliseStatus(r.status) } : r)),
     [records],
   )
+  // Dates are worked out from the shipments only once they have loaded; a failed
+  // or pending load never feeds a stale list into a deadline (WR-03).
+  const shipmentsReady = shipmentsStatus === 'ready'
   const deadlines = useMemo(
-    () => new Map(rows.map(r => [r.id, deadlineFor(r, shipments, asOf)])),
-    [rows, shipments, asOf],
+    () => new Map(rows.map(r => [r.id, deadlineFor(r, shipmentsReady ? shipments : [], asOf)])),
+    [rows, shipments, shipmentsReady, asOf],
   )
 
   // Form state. `formKey` changes on every open so the panel starts fresh.
@@ -488,11 +500,11 @@ export function BRCFIRCView({
   const stats: StatItem[] = brcStats(
     rows,
     shipments,
-    { loading, shipmentsLoading: shipmentsStatus === 'loading' },
+    { loading, shipmentsLoading: !shipmentsReady },
     asOf,
   ).map(s => ({ label: s.label, values: s.values, waiting: s.waiting, sub: subNode(s.sub) }))
 
-  const restricted = rows.some(r => deadlines.get(r.id)?.state.status === 'advance_or_lc_only')
+  const restricted = shipmentsReady && rows.some(r => deadlines.get(r.id)?.state.status === 'advance_or_lc_only')
 
   const rowActions = (r: BRCRecord): ReactNode => (
     <>
@@ -514,7 +526,7 @@ export function BRCFIRCView({
       render: r => {
         const label = recordLabel(r)
         return label ? (
-          <span className="ds-id" title={label} style={{ maxWidth: '180px' }}>
+          <span className="ds-id" title={label} style={{ maxWidth: '120px' }}>
             {label}
           </span>
         ) : null
@@ -528,11 +540,16 @@ export function BRCFIRCView({
       nowrap: true,
       render: r => <Money amount={r.invoice_amount} currency={r.invoice_currency} />,
     },
-    { key: 'realise_by', header: 'Realise by', minWidth: '110px', render: r => realiseBy(deadlines.get(r.id)) },
+    {
+      key: 'realise_by',
+      header: 'Realise by',
+      minWidth: '110px',
+      render: r => realiseBy(deadlines.get(r.id), shipmentsStatus),
+    },
     { key: 'bank', header: 'Bank / AD code', render: bankAndCode },
     { key: 'realised', header: 'Realised amount', align: 'right', nowrap: true, render: realisedAmount },
     { key: 'status', header: 'Status', nowrap: true, render: statusBadge },
-    { key: 'actions', header: 'Actions', nowrap: true, render: rowActions },
+    { key: 'actions', header: 'Actions', nowrap: true, stickyEnd: true, render: rowActions },
   ]
 
   const card: CardSpec<BRCRecord> = {
@@ -543,7 +560,7 @@ export function BRCFIRCView({
       { label: 'Type', render: typeChip },
       { label: 'Invoice date', render: r => <DateText value={r.invoice_date} /> },
       { label: 'Invoice amount', render: r => <Money amount={r.invoice_amount} currency={r.invoice_currency} /> },
-      { label: 'Realise by', render: r => realiseBy(deadlines.get(r.id)) },
+      { label: 'Realise by', render: r => realiseBy(deadlines.get(r.id), shipmentsStatus) },
       { label: 'Realised amount', render: realisedAmount },
       { label: 'Bank / AD code', render: bankAndCode },
     ],
@@ -620,13 +637,16 @@ export function BRCFIRCView({
           onAction={openAdd}
         />
       ) : (
-        <DataTable
-          label="BRC / FIRC records"
-          columns={columns}
-          rows={rows}
-          rowKey={r => r.id}
-          card={card}
-        />
+        <>
+          {shipmentsStatus === 'error' && <Banner kind="warn" text={SHIPMENTS_FAILED} />}
+          <DataTable
+            label="BRC / FIRC records"
+            columns={columns}
+            rows={rows}
+            rowKey={r => r.id}
+            card={card}
+          />
+        </>
       )}
       {note}
       <ConfirmDialog

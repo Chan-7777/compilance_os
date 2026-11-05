@@ -53,9 +53,13 @@ const lineStyle: CSSProperties = {
   marginTop: ds.spacing.xs,
 }
 
+// The label never wraps or shrinks ("Realise by" stays on one line); the value
+// side is the one that gives way (limitation c).
 const labelStyle: CSSProperties = {
   fontSize: ds.fontSize.caption,
   color: ds.colors.textMuted,
+  whiteSpace: 'nowrap',
+  flexShrink: 0,
 }
 
 const valueStyle: CSSProperties = {
@@ -63,6 +67,7 @@ const valueStyle: CSSProperties = {
   fontSize: ds.fontSize.body,
   textAlign: 'right',
   minWidth: 0,
+  overflowWrap: 'anywhere',
 }
 
 const actionsStyle: CSSProperties = {

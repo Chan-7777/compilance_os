@@ -299,7 +299,7 @@ describe('RecordCard label column (limitation c)', () => {
     const dt = screen.getByText('Realise by')
     expect(dt).toHaveStyle({ whiteSpace: 'nowrap', flexShrink: '0' })
     const dd = dt.nextElementSibling as HTMLElement
-    expect(dd).toHaveStyle({ minWidth: '0px' })
+    expect(dd.style.minWidth).toMatch(/^0(px)?$/)
     expect(dd.style.whiteSpace).not.toBe('nowrap')
   })
 })
