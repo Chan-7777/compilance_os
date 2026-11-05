@@ -17,8 +17,20 @@ const FOCUSABLE = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',')
 
+// Only elements that can really take focus count for the trap (WR-05): a
+// tabindex of -1 (the DateInput's hidden native picker), a control inside a
+// disabled fieldset, a hidden or visibility:hidden control all keep the
+// selector match but cannot be tabbed to, so counting them made Tab escape.
+// jsdom has no layout and returns no client rects for anything, so the
+// rendered check only applies when the dialog box itself has layout.
 function focusables(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE))
+  const hasLayout = root.getClientRects().length > 0
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(el => {
+    if (el.tabIndex < 0) return false
+    if (el.closest('fieldset:disabled, [hidden]')) return false
+    if (hasLayout && el.getClientRects().length === 0) return false
+    return getComputedStyle(el).visibility !== 'hidden'
+  })
 }
 
 interface DialogProps {
@@ -165,7 +177,7 @@ export function ConfirmDialog({ open, title, body, confirmLabel, keepLabel, onCo
           <Button variant="secondary" data-autofocus disabled={pending} onClick={onKeep}>
             {keepLabel}
           </Button>
-          <Button variant="danger" loading={pending} onClick={onConfirm}>
+          <Button variant="danger" write loading={pending} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </>

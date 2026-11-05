@@ -43,7 +43,7 @@ export function SaveStatus({ state, onRetry }: { state: SaveState; onRetry?: () 
       <DsIcon icon={CircleAlert} size={16} />
       {onRetry ? "Couldn't save -" : "Couldn't save."}
       {onRetry && (
-        <Button variant="ghost" size="sm" onClick={onRetry}>
+        <Button variant="ghost" size="sm" write onClick={onRetry}>
           Retry saving
         </Button>
       )}

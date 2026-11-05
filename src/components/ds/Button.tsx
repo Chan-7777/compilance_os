@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, CSSProperties, ReactNode } from 'react'
+import type { ButtonHTMLAttributes, CSSProperties, MouseEvent, ReactNode } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { DsIcon } from './icons'
@@ -72,6 +72,17 @@ export function Button({
   const inactive = locked || loading
   const canonical = CANONICAL[variant] ?? 'primary'
 
+  // A loading or locked button stays focusable (aria-disabled, not native
+  // disabled), so its click must be swallowed here or a type=submit button would
+  // still submit its form (WR-08).
+  function handleClick(e: MouseEvent<HTMLButtonElement>) {
+    if (inactive) {
+      e.preventDefault()
+      return
+    }
+    onClick?.(e)
+  }
+
   const describedIds = [describedBy, locked ? scope.noteId : null].filter(Boolean).join(' ')
 
   const baseStyle: CSSProperties = {
@@ -98,7 +109,7 @@ export function Button({
       aria-disabled={inactive ? true : undefined}
       aria-describedby={describedIds || undefined}
       style={baseStyle}
-      onClick={inactive ? undefined : onClick}
+      onClick={handleClick}
       {...props}
     >
       {loading ? (
