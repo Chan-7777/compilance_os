@@ -26,6 +26,20 @@ describe('PRODUCT_CATEGORIES', () => {
       })
     })
 
+    it('keeps the nine labels unchanged', () => {
+      expect(PRODUCT_CATEGORIES.map(p => p.label)).toEqual([
+        'Food & Agriculture',
+        'Textiles & Apparel',
+        'Chemicals & Fertilizers',
+        'Electronics & Electricals',
+        'Steel & Iron Products',
+        'Pharmaceuticals',
+        'Automotive & Parts',
+        'Machinery & Equipment',
+        'Other / General',
+      ])
+    })
+
     it('has no duplicate IDs', () => {
       const ids = PRODUCT_CATEGORIES.map(p => p.id)
       const uniqueIds = new Set(ids)
@@ -39,14 +53,14 @@ describe('PRODUCT_CATEGORIES', () => {
         it('has required fields', () => {
           expect(product).toHaveProperty('id')
           expect(product).toHaveProperty('label')
-          expect(product).toHaveProperty('icon')
+          expect(product).not.toHaveProperty('icon')
           expect(product).toHaveProperty('hsPrefix')
         })
 
         it('has valid field types', () => {
           expect(typeof product.id).toBe('string')
           expect(typeof product.label).toBe('string')
-          expect(typeof product.icon).toBe('string')
+          expect('icon' in product).toBe(false)
           expect(Array.isArray(product.hsPrefix)).toBe(true)
         })
 
@@ -55,9 +69,10 @@ describe('PRODUCT_CATEGORIES', () => {
           expect(product.label.length).toBeGreaterThan(0)
         })
 
-        it('has an emoji icon', () => {
-          // Emoji icons should have length > 0
-          expect(product.icon.length).toBeGreaterThan(0)
+        it('has no emoji in its id or label (D-17)', () => {
+          const EMOJI = /[🇦-🇿🌀-🫿☀-➿]/u
+          expect(EMOJI.test(product.id)).toBe(false)
+          expect(EMOJI.test(product.label)).toBe(false)
         })
       })
     })
@@ -102,7 +117,7 @@ describe('PRODUCT_CATEGORIES', () => {
       it('returns food product correctly', () => {
         const food = getProductById('food')
         expect(food?.label).toBe('Food & Agriculture')
-        expect(food?.icon).toBe('🌾')
+        expect(food).not.toHaveProperty('icon')
       })
     })
 
