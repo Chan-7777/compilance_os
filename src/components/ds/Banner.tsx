@@ -39,19 +39,23 @@ export function Banner({ kind, text, onRetry, retryLabel = 'Retry' }: BannerMess
   const look = LOOK[kind]
   const style: CSSProperties = {
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: ds.spacing.sm,
     padding: ds.spacing.md,
     marginBottom: ds.spacing.md,
     borderRadius: ds.radius.base,
     fontSize: ds.fontSize.body,
+    lineHeight: ds.lineHeight.body,
     backgroundColor: look.bg,
     color: look.text,
     border: `1px solid ${look.border}`,
   }
   return (
     <div role={look.role} style={style}>
-      <DsIcon icon={look.icon} size={16} />
+      {/* One line high and top-aligned, so the icon sits on the first text line. */}
+      <span style={{ display: 'inline-flex', alignItems: 'center', height: '1.5em', flexShrink: 0, alignSelf: 'flex-start' }}>
+        <DsIcon icon={look.icon} size={16} />
+      </span>
       <span style={{ flex: 1, whiteSpace: 'pre-line' }}>{text}</span>
       {onRetry && (
         <Button variant="secondary" size="sm" leftIcon={<DsIcon icon={RotateCw} size={16} />} onClick={onRetry}>
