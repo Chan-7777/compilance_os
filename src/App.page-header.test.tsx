@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import App from './App'
 import { PAGE_HEADER_VIEWS } from '@/components/page-header-views'
+import { ds } from '@theme/ds'
+import { colors } from '@theme/index'
 
 // D-21 on the rendered App: the top bar keeps its h1 on every view except the ones
 // whose content renders the ds PageHeader (brc-firc in this release), so a page
@@ -113,5 +115,35 @@ describe('App top bar title (D-21)', () => {
     const bar = await screen.findByTestId('top-bar')
     await waitFor(() => expect(within(bar).getAllByRole('heading', { level: 1 })).toHaveLength(1))
     expect(within(bar).getByRole('heading', { level: 1 })).toHaveTextContent('Shipments')
+  })
+})
+
+describe('App chrome colours on the design system', () => {
+  it('draws the mobile drawer backdrop in the scrim colour', async () => {
+    const original = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 500 })
+    try {
+      const { container } = render(<App />)
+      fireEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+      const backdrop = Array.from(container.querySelectorAll<HTMLElement>('div')).find(
+        (d) => d.style.position === 'fixed' && d.style.zIndex === '150',
+      )
+      expect(backdrop).toBeDefined()
+      const probe = document.createElement('div')
+      probe.style.backgroundColor = `${ds.colors.scrim}80`
+      expect(backdrop?.style.backgroundColor).toBe(probe.style.backgroundColor)
+      expect(backdrop?.style.backgroundColor).not.toBe('')
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: original })
+    }
+  })
+
+  it('sets the footer disclaimer in the muted text colour with its wording unchanged', async () => {
+    render(<App />)
+    const footer = await screen.findByText(/informational guidance only/i)
+    expect(footer).toHaveStyle({ color: colors.textMuted })
+    expect(footer).toHaveTextContent(
+      'ComplianceOS provides informational guidance only — not legal, tax, or trade advice. Always consult a qualified professional.',
+    )
   })
 })

@@ -100,3 +100,33 @@ describe('SideNavItem long label', () => {
     expect(span.style.overflow).toBe('hidden')
   })
 })
+
+// Plan 02.1-04: the live Sidebar needs a danger-toned badge (alert count), test ids
+// on the badges, and an accessible name that carries the pending count.
+describe('SideNavItem badgeTone, badgeTestId and ariaLabel', () => {
+  it('defaults the badge to neutral and renders danger when asked', () => {
+    const { rerender } = render(<SideNavItem icon={Landmark} label="Alerts" badge={4} onClick={() => {}} />)
+    expect(screen.getByText('4').getAttribute('data-variant')).toBe('neutral')
+    rerender(<SideNavItem icon={Landmark} label="Alerts" badge={4} badgeTone="danger" onClick={() => {}} />)
+    expect(screen.getByText('4').getAttribute('data-variant')).toBe('danger')
+  })
+
+  it('puts the test id on an element that holds the badge and its count', () => {
+    render(<SideNavItem icon={Landmark} label="Alerts" badge={7} badgeTestId="alert-badge" onClick={() => {}} />)
+    const holder = screen.getByTestId('alert-badge')
+    expect(holder).toHaveTextContent('7')
+    expect(holder.querySelector('.ds-badge')).not.toBeNull()
+  })
+
+  it('renders no test id element when there is no badge to show', () => {
+    render(<SideNavItem icon={Landmark} label="Alerts" badge={0} badgeTestId="alert-badge" onClick={() => {}} />)
+    expect(screen.queryByTestId('alert-badge')).toBeNull()
+  })
+
+  it('sets aria-label on the button when given and leaves it off otherwise', () => {
+    const { rerender } = render(<SideNavItem icon={Landmark} label="Settings" ariaLabel="Settings, 2 pending accountant requests" onClick={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Settings, 2 pending accountant requests' })).toBeInTheDocument()
+    rerender(<SideNavItem icon={Landmark} label="Settings" onClick={() => {}} />)
+    expect(screen.getByRole('button').hasAttribute('aria-label')).toBe(false)
+  })
+})
