@@ -2,6 +2,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { useState } from 'react'
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { setViewport, resetViewport } from '@/test/viewport'
 
 // The pilot view takes its data by props. If anything in its tree imports the
@@ -503,7 +505,7 @@ describe('BRCFIRCView edit form', () => {
     const user = userEvent.setup()
     const onSave = vi.fn(async () => true)
     render(<BRCFIRCView {...makeProps({ onSave })} />)
-    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: 'Edit' }))
+    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: /^Edit / }))
     expect(panel('Edit BRC / FIRC record')).toBeInTheDocument()
     expect(screen.getByLabelText('Invoice date')).toHaveValue('08/10/2026')
     expect(screen.getByLabelText('Invoice no')).toHaveValue('MTA/26-27/0041')
@@ -523,11 +525,11 @@ describe('BRCFIRCView edit form', () => {
     setViewport(1280)
     const user = userEvent.setup()
     render(<BRCFIRCView {...makeProps()} />)
-    await user.click(within(rowFor('MTA/25-26/0388')).getByRole('button', { name: 'Edit' }))
+    await user.click(within(rowFor('MTA/25-26/0388')).getByRole('button', { name: /^Edit / }))
     expect(screen.getByLabelText('Due date confirmed by AD bank')).toHaveValue('04/11/2026')
     expect(screen.getByLabelText('AD bank extension: new due date')).toHaveValue('')
     await user.click(screen.getByRole('button', { name: 'Discard changes' }))
-    await user.click(within(rowFor('MTA/26-27/0012')).getByRole('button', { name: 'Edit' }))
+    await user.click(within(rowFor('MTA/26-27/0012')).getByRole('button', { name: /^Edit / }))
     expect(screen.getByLabelText('Realisation date')).toHaveValue('20/09/2026')
     expect(screen.getByLabelText('Status')).toHaveValue('realized')
   })
@@ -536,8 +538,8 @@ describe('BRCFIRCView edit form', () => {
     setViewport(1280)
     const user = userEvent.setup()
     render(<BRCFIRCView {...makeProps()} />)
-    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: 'Edit' }))
-    await user.click(within(rowFor('MTA/24-25/0117')).getByRole('button', { name: 'Edit' }))
+    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: /^Edit / }))
+    await user.click(within(rowFor('MTA/24-25/0117')).getByRole('button', { name: /^Edit / }))
     expect(screen.getByLabelText('Invoice date')).toHaveValue('24/01/2025')
     expect(screen.getByLabelText('Invoice no')).toHaveValue('MTA/24-25/0117')
   })
@@ -580,7 +582,7 @@ describe('BRCFIRCView linked shipment', () => {
     const user = userEvent.setup()
     const orphan: BRCRecord = { ...merRecords[1], id: 'orphan', invoice_no: 'ORPH-1', shipment_id: 'gone' }
     render(<BRCFIRCView {...makeProps({ records: [orphan] })} />)
-    await user.click(within(rowFor('ORPH-1')).getByRole('button', { name: 'Edit' }))
+    await user.click(within(rowFor('ORPH-1')).getByRole('button', { name: /^Edit / }))
     expect(screen.getByLabelText('Linked shipment')).toHaveDisplayValue('Linked shipment (not in list)')
   })
 
@@ -601,7 +603,7 @@ describe('BRCFIRCView linked shipment', () => {
     const user = userEvent.setup()
     const inr: BRCRecord = { ...merRecords[2], id: 'inr-row', invoice_no: 'INR-1' }
     render(<BRCFIRCView {...makeProps({ records: [inr] })} />)
-    await user.click(within(rowFor('INR-1')).getByRole('button', { name: 'Edit' }))
+    await user.click(within(rowFor('INR-1')).getByRole('button', { name: /^Edit / }))
     const currency = screen.getByLabelText('Invoice currency')
     expect(currency).toHaveValue('INR')
     expect(within(currency).getAllByRole('option').map(o => o.textContent)).toEqual([
@@ -620,15 +622,15 @@ describe('BRCFIRCView form layout', () => {
     expect(grid).toHaveAttribute('data-columns', '2')
   })
 
-  it('is a ds-form-panel sheet with one column at 390px, and its footer sits in ds-form-panel__footer', async () => {
+  it('is a one-column dialog sheet at 390px, and its footer sits in ds-dialog__footer (WR-12)', async () => {
     setViewport(390)
     const user = userEvent.setup()
     render(<BRCFIRCView {...makeProps()} />)
     await user.click(openAddButton())
-    const form = panel(ADD)
-    expect(form).toHaveClass('ds-form-panel')
-    expect((form.querySelector('[data-part="fields"]') as HTMLElement)).toHaveAttribute('data-columns', '1')
-    const footer = form.querySelector('.ds-form-panel__footer') as HTMLElement
+    const dialog = screen.getByRole('dialog', { name: ADD })
+    expect(dialog.closest('section.ds-form-panel')).toBeNull()
+    expect(dialog.querySelector('[data-part="fields"]') as HTMLElement).toHaveAttribute('data-columns', '1')
+    const footer = dialog.querySelector('.ds-dialog__footer') as HTMLElement
     expect(within(footer).getByRole('button', { name: 'Save record' })).toBeInTheDocument()
     expect(within(footer).getByRole('button', { name: 'Discard changes' })).toBeInTheDocument()
   })
@@ -656,8 +658,8 @@ describe('BRCFIRCView write controls (DS-09 readiness)', () => {
       </ReadOnlyContext.Provider>,
     )
     expect(openAddButton()).toHaveAttribute('aria-disabled', 'true')
-    for (const b of screen.getAllByRole('button', { name: 'Edit' })) expect(b).toHaveAttribute('aria-disabled', 'true')
-    for (const b of screen.getAllByRole('button', { name: 'Delete' })) expect(b).toHaveAttribute('aria-disabled', 'true')
+    for (const b of screen.getAllByRole('button', { name: /^Edit / })) expect(b).toHaveAttribute('aria-disabled', 'true')
+    for (const b of screen.getAllByRole('button', { name: /^Delete / })) expect(b).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('greys the empty-state add button too', () => {
@@ -805,7 +807,7 @@ describe('BRCFIRCView delete', () => {
   const OPEN = 'MTA/26-27/0041'
 
   async function askToDelete(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(within(rowFor(OPEN)).getByRole('button', { name: 'Delete' }))
+    await user.click(within(rowFor(OPEN)).getByRole('button', { name: /^Delete / }))
   }
 
   it('opens a confirmation naming the invoice, with focus on Keep record', async () => {
@@ -907,10 +909,10 @@ describe('BRCFIRCView delete', () => {
     const nothing: BRCRecord = { ...merRecords[1], id: 'x2', invoice_no: null, document_no: null }
     render(<BRCFIRCView {...makeProps({ records: [noInvoice, nothing] })} />)
     const rows = within(table()).getAllByRole('row').slice(1)
-    await user.click(within(rows[0] as HTMLElement).getByRole('button', { name: 'Delete' }))
+    await user.click(within(rows[0] as HTMLElement).getByRole('button', { name: /^Delete / }))
     expect(screen.getByRole('dialog')).toHaveTextContent("This removes DOC-77 from your BRC / FIRC list. It can't be undone.")
     await user.click(screen.getByRole('button', { name: 'Keep record' }))
-    await user.click(within(rows[1] as HTMLElement).getByRole('button', { name: 'Delete' }))
+    await user.click(within(rows[1] as HTMLElement).getByRole('button', { name: /^Delete / }))
     expect(screen.getByRole('dialog')).toHaveTextContent("This removes this record from your BRC / FIRC list. It can't be undone.")
   })
 
@@ -920,7 +922,7 @@ describe('BRCFIRCView delete', () => {
     const onDelete = vi.fn(async () => true)
     render(<BRCFIRCView {...makeProps({ onDelete })} />)
     const card = screen.getByText(OPEN).closest('article') as HTMLElement
-    await user.click(within(card).getByRole('button', { name: 'Delete' }))
+    await user.click(within(card).getByRole('button', { name: /^Delete / }))
     await user.click(screen.getByRole('button', { name: 'Delete record' }))
     expect(onDelete).toHaveBeenCalledWith('brc-01')
   })
@@ -1035,7 +1037,7 @@ describe('BRCDemoPage', () => {
     const user = userEvent.setup()
     render(<BRCDemoPage />)
     await choose(user, 'Deletes fail')
-    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: 'Delete' }))
+    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: /^Delete / }))
     await user.click(screen.getByRole('button', { name: 'Delete record' }))
     expect(
       await screen.findByText('Could not delete this record. It is still saved; try again.', {}, { timeout: 3000 }),
@@ -1047,7 +1049,7 @@ describe('BRCDemoPage', () => {
     setViewport(1280)
     const user = userEvent.setup()
     render(<BRCDemoPage />)
-    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: 'Delete' }))
+    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: /^Delete / }))
     await user.click(screen.getByRole('button', { name: 'Delete record' }))
     await waitFor(() => expect(within(table()).queryByText('MTA/26-27/0041')).toBeNull(), { timeout: 3000 })
   })
@@ -1163,5 +1165,295 @@ describe('BRCFIRCView waits for shipments before stating a deadline (WR-03)', ()
     setViewport(1280)
     render(<BRCFIRCView {...makeProps({ records: [], shipments: [], shipmentsStatus: 'error' })} />)
     expect(screen.queryByText(/Couldn't load your shipments/)).toBeNull()
+  })
+})
+
+// ---- Form and dialog behaviour (plan 02.1-08 task 2: WR-04, WR-09, WR-10, WR-12, IN-03, IN-10, IN-11) ----
+
+const DATE_ERROR = 'Enter a date as dd/mm/yyyy.'
+const editButton = (no: string) => within(rowFor(no)).getByRole('button', { name: /^Edit / })
+
+describe('BRCFIRCView date validity gate (WR-04, T-02.1-16)', () => {
+  it('blocks Save on an impossible date, focuses that field, shows the format error, and saves once it is fixed', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => true)
+    render(<BRCFIRCView {...makeProps({ onSave })} />)
+    await user.click(openAddButton())
+    await fillRequired(user)
+    const confirmed = screen.getByLabelText('Due date confirmed by AD bank')
+    await user.type(confirmed, '31/02/2026')
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(confirmed).toHaveFocus()
+    expect(screen.getByText(DATE_ERROR)).toBeInTheDocument()
+    await user.clear(confirmed)
+    await user.type(confirmed, '30/11/2026')
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect((onSave.mock.calls[0] as unknown as [Record<string, unknown>])[0].ad_confirmed_due_date).toBe('2026-11-30')
+  })
+
+  it('blocks Save on a half-typed date, marks every such field, and focuses the first in form order', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => true)
+    render(<BRCFIRCView {...makeProps({ onSave })} />)
+    await user.click(openAddButton())
+    await fillRequired(user)
+    await user.type(screen.getByLabelText('AD bank extension: new due date'), '31/1')
+    await user.type(screen.getByLabelText('Realisation date'), '12/0')
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(onSave).not.toHaveBeenCalled()
+    expect(screen.getByLabelText('Realisation date')).toHaveFocus()
+    expect(screen.getAllByText(DATE_ERROR)).toHaveLength(2)
+  })
+
+  it('does not block a form whose date fields are empty or complete', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => true)
+    render(<BRCFIRCView {...makeProps({ onSave })} />)
+    await user.click(openAddButton())
+    await fillRequired(user)
+    await user.type(screen.getByLabelText('Realisation date'), '20/09/2026')
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('BRCFIRCView focus return (WR-09)', () => {
+  it('returns focus to the Edit button that opened the panel after Discard', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps()} />)
+    const edit = editButton('MTA/26-27/0041')
+    await user.click(edit)
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(edit).toHaveFocus()
+  })
+
+  it('returns focus to the Add button after a successful Add save', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps()} />)
+    const add = openAddButton()
+    await user.click(add)
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: ADD })).toBeNull())
+    expect(add).toHaveFocus()
+  })
+
+  it('returns focus to the opener after Escape on the phone sheet', async () => {
+    setViewport(390)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps()} />)
+    const add = openAddButton()
+    await user.click(add)
+    expect(screen.getByRole('dialog', { name: ADD })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(add).toHaveFocus()
+  })
+
+  it('sends focus to the Add button when the opener has gone, and closes the panel (IN-11)', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    function Live() {
+      const [records, setRecords] = useState(merRecords)
+      return (
+        <BRCFIRCView
+          {...makeProps({
+            records,
+            onDelete: async id => {
+              setRecords(rs => rs.filter(r => r.id !== id))
+              return true
+            },
+          })}
+        />
+      )
+    }
+    render(<Live />)
+    await user.click(editButton('MTA/26-27/0041'))
+    expect(panel('Edit BRC / FIRC record')).toBeInTheDocument()
+    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: /^Delete / }))
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Edit BRC / FIRC record' })).toBeNull())
+    expect(within(table()).queryByText('MTA/26-27/0041')).toBeNull()
+    expect(openAddButton()).toHaveFocus()
+  })
+
+  it('keeps the panel open when deleting a different record than the one being edited', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps()} />)
+    await user.click(editButton('MTA/26-27/0041'))
+    await user.click(within(rowFor('MTA/24-25/0117')).getByRole('button', { name: /^Delete / }))
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(panel('Edit BRC / FIRC record')).toBeInTheDocument()
+  })
+
+  it('keeps the panel open when the delete of the edited record fails', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps({ onDelete: vi.fn(async () => false) })} />)
+    await user.click(editButton('MTA/26-27/0041'))
+    await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: /^Delete / }))
+    await user.click(screen.getByRole('button', { name: 'Delete record' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(panel('Edit BRC / FIRC record')).toBeInTheDocument()
+  })
+})
+
+describe('BRCFIRCView row action names (WR-10)', () => {
+  it('names Edit and Delete after the record, and no two rows share a name', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps()} />)
+    const names: string[] = []
+    for (const r of merRecords) {
+      const label = r.invoice_no || r.document_no
+      const row = rowFor(label as string)
+      const buttons = within(row).getAllByRole('button')
+      expect(buttons.map(b => b.getAttribute('aria-label'))).toEqual([`Edit ${label}`, `Delete ${label}`])
+      names.push(...buttons.map(b => b.getAttribute('aria-label') as string))
+    }
+    expect(new Set(names).size).toBe(names.length)
+  })
+
+  it('falls back to "record" when a row has neither an invoice no nor a document no', () => {
+    setViewport(1280)
+    const nothing: BRCRecord = { ...merRecords[1], id: 'x2', invoice_no: null, document_no: null }
+    render(<BRCFIRCView {...makeProps({ records: [nothing] })} />)
+    expect(screen.getByRole('button', { name: 'Edit record' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete record' })).toBeInTheDocument()
+  })
+
+  it('names the phone card actions the same way', () => {
+    setViewport(390)
+    render(<BRCFIRCView {...makeProps()} />)
+    expect(screen.getByRole('button', { name: 'Edit MTA/26-27/0041' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete MTA/26-27/0041' })).toBeInTheDocument()
+  })
+})
+
+describe('BRCFIRCView phone form is a dialog (WR-12)', () => {
+  it('opens Add as a modal dialog holding the fields and a footer with Save, Discard and the save status', async () => {
+    setViewport(390)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps({ onSave: vi.fn(async () => false) })} />)
+    await user.click(openAddButton())
+    const dialog = screen.getByRole('dialog', { name: ADD })
+    expect(dialog).toHaveAttribute('aria-modal', 'true')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    expect(within(dialog).getByLabelText('Invoice date')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Bank name')).toBeInTheDocument()
+    const footer = dialog.querySelector('.ds-dialog__footer') as HTMLElement
+    expect(within(footer).getByRole('button', { name: 'Discard changes' })).toBeInTheDocument()
+    await fillRequired(user)
+    await user.click(within(footer).getByRole('button', { name: 'Save record' }))
+    expect(await within(footer).findByText(/Couldn't save -/)).toBeInTheDocument()
+    expect(within(footer).getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
+  })
+
+  it('opens Edit as a dialog titled Edit BRC / FIRC record, filled from the row', async () => {
+    setViewport(390)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps()} />)
+    await user.click(screen.getByRole('button', { name: 'Edit MTA/26-27/0041' }))
+    const dialog = screen.getByRole('dialog', { name: 'Edit BRC / FIRC record' })
+    expect(within(dialog).getByLabelText('Invoice no')).toHaveValue('MTA/26-27/0041')
+  })
+
+  it('keeps Tab inside the sheet, so the page behind is not reachable', async () => {
+    setViewport(390)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps()} />)
+    await user.click(openAddButton())
+    const dialog = screen.getByRole('dialog', { name: ADD })
+    screen.getByRole('button', { name: 'Save record' }).focus()
+    await user.tab()
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    await user.tab({ shift: true })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    expect(screen.getByRole('button', { name: 'Save record' })).toHaveFocus()
+  })
+
+  it('Escape closes the sheet and never calls onSave', async () => {
+    setViewport(390)
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => true)
+    render(<BRCFIRCView {...makeProps({ onSave })} />)
+    await user.click(openAddButton())
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('Escape does nothing while a save is in flight', async () => {
+    setViewport(390)
+    const user = userEvent.setup()
+    const pending = deferred<boolean>()
+    render(<BRCFIRCView {...makeProps({ onSave: vi.fn(() => pending.promise) })} />)
+    await user.click(openAddButton())
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: ADD })).toBeInTheDocument()
+    pending.resolve(true)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('leaves the desktop panel inline, with no dialog', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps()} />)
+    await user.click(openAddButton())
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(panel(ADD)).toHaveClass('ds-form-panel')
+  })
+})
+
+describe('BRCFIRCView logs a thrown save or delete (IN-10)', () => {
+  it('logs the error from a throwing onSave and shows the failed state', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const boom = new Error('network down')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      render(<BRCFIRCView {...makeProps({ onSave: vi.fn(async () => { throw boom }) })} />)
+      await user.click(openAddButton())
+      await fillRequired(user)
+      await user.click(screen.getByRole('button', { name: 'Save record' }))
+      expect(await screen.findByText(/Couldn't save -/)).toBeInTheDocument()
+      expect(spy.mock.calls.some(args => args.includes(boom))).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  it('logs the error from a throwing onDelete and shows the delete error banner', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const boom = new Error('network down')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      render(<BRCFIRCView {...makeProps({ onDelete: vi.fn(async () => { throw boom }) })} />)
+      await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: /^Delete / }))
+      await user.click(screen.getByRole('button', { name: 'Delete record' }))
+      expect(await screen.findByText('Could not delete this record. It is still saved; try again.')).toBeInTheDocument()
+      expect(spy.mock.calls.some(args => args.includes(boom))).toBe(true)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+describe('BRCFIRCView source hygiene (IN-03)', () => {
+  it('holds no literal no-break space; the constant comes from glyphs', () => {
+    const source = readFileSync(resolve(__dirname, 'BRCFIRCView.tsx'), 'utf8')
+    expect(source.includes(NBSP)).toBe(false)
+    expect(source).toMatch(/NBSP[\s\S]*from '@\/lib\/glyphs'/)
   })
 })

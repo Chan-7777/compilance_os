@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ds } from '@theme/ds'
 import { Dialog, ConfirmDialog } from './Dialog'
 import { ReadOnlyContext, READ_ONLY_TEXT } from './read-only-context'
 
@@ -133,15 +132,13 @@ describe('ds Dialog', () => {
     expect(opener).toHaveFocus()
   })
 
-  it('has a 6px radius, the single overlay shadow and a scrim covering the viewport', () => {
+  it('takes its radius and shadow from the .ds-dialog rule, not inline, and has a scrim covering the viewport', () => {
     render(<Basic />)
     const dialog = screen.getByRole('dialog')
     expect(dialog).toHaveClass('ds-dialog')
-    expect(dialog).toHaveStyle({ borderRadius: '6px' })
-    const probe = document.createElement('div')
-    probe.style.boxShadow = ds.shadow.overlay
-    expect(dialog.style.boxShadow).toBe(probe.style.boxShadow)
-    expect(dialog.style.boxShadow).not.toBe('')
+    // IN-04: an inline radius or shadow would beat the 640px sheet rule in ds.css.
+    expect(dialog.style.borderRadius).toBe('')
+    expect(dialog.style.boxShadow).toBe('')
     const scrim = dialog.parentElement as HTMLElement
     expect(scrim).toHaveStyle({ position: 'fixed' })
     expect(scrim).toHaveStyle({ top: '0px', right: '0px', bottom: '0px', left: '0px' })

@@ -376,6 +376,12 @@ describe('overlay base rules', () => {
     expect(body).toMatch(/box-shadow:\s*var\(--ds-shadow-overlay\)/)
   })
 
+  it('the phone sheet has square corners and no shadow (IN-04)', () => {
+    const body = rule('.ds-dialog', PHONE)
+    expect(body).toMatch(/border-radius:\s*0/)
+    expect(body).toMatch(/box-shadow:\s*none/)
+  })
+
   it('has a visually-hidden helper using the clip pattern', () => {
     const body = rule('.ds-visually-hidden')
     expect(body).toMatch(/position:\s*absolute/)
