@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, afterEach, beforeAll, afterAll } from 'vitest'
 import { useState } from 'react'
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -1455,5 +1455,84 @@ describe('BRCFIRCView source hygiene (IN-03)', () => {
     const source = readFileSync(resolve(__dirname, 'BRCFIRCView.tsx'), 'utf8')
     expect(source.includes(NBSP)).toBe(false)
     expect(source).toMatch(/NBSP[\s\S]*from '@\/lib\/glyphs'/)
+  })
+})
+
+// ---- WR-02: the view resolves one local "today" per render (plan 02.1-09) --------
+describe('BRCFIRCView uses the local calendar day for every deadline (WR-02)', () => {
+  const original = process.env.TZ
+
+  beforeAll(() => {
+    process.env.TZ = 'Asia/Kolkata'
+  })
+
+  afterAll(() => {
+    if (original === undefined) delete process.env.TZ
+    else process.env.TZ = original
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const dueOn = (id: string, invoiceNo: string, day: string): BRCRecord => ({
+    ...merRecords[3],
+    id,
+    invoice_no: invoiceNo,
+    shipment_id: null,
+    ad_confirmed_due_date: day,
+  })
+
+  const clockAt = (y: number, m: number, d: number, h: number, min: number) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(y, m, d, h, min))
+  }
+
+  const realiseBadge = (invoiceNo: string) => rowFor(invoiceNo).cells[4].querySelector('.ds-badge')
+
+  it('reads "Due today" at 01:30 IST on the due date, not "1 day left"', () => {
+    setViewport(1280)
+    clockAt(2026, 9, 31, 1, 30)
+    render(<BRCFIRCView {...makeProps({ asOf: undefined, records: [dueOn('d1', 'DUE-0', '2026-10-31')], shipments: [] })} />)
+    expect(realiseBadge('DUE-0')).toHaveTextContent('Due today')
+    expect(realiseBadge('DUE-0')).not.toHaveTextContent('1 day left')
+  })
+
+  it('shows the same day in the table badge and the deadline stat', () => {
+    setViewport(1280)
+    clockAt(2026, 9, 31, 1, 30)
+    render(
+      <BRCFIRCView
+        {...makeProps({
+          asOf: undefined,
+          shipments: [],
+          records: [dueOn('d1', 'DUE-0', '2026-10-31'), dueOn('d2', 'DUE-PAST', '2026-10-30')],
+        })}
+      />,
+    )
+    expect(realiseBadge('DUE-0')).toHaveTextContent('Due today')
+    expect(realiseBadge('DUE-PAST')).toHaveTextContent('Overdue · 1 day')
+    expect(statCell('Past realisation deadline').querySelector('[data-part="value"]')).toHaveTextContent('1')
+  })
+
+  it('moves the table and the stat to the new day together when the clock passes midnight between renders', () => {
+    setViewport(1280)
+    clockAt(2026, 9, 30, 23, 30)
+    const props = makeProps({ asOf: undefined, shipments: [], records: [dueOn('d1', 'DUE-MIDNIGHT', '2026-10-30')] })
+    const { rerender } = render(<BRCFIRCView {...props} />)
+    expect(realiseBadge('DUE-MIDNIGHT')).toHaveTextContent('Due today')
+    expect(statCell('Past realisation deadline').querySelector('[data-part="value"]')).toHaveTextContent('0')
+
+    vi.setSystemTime(new Date(2026, 9, 31, 0, 30))
+    rerender(<BRCFIRCView {...props} />)
+    expect(realiseBadge('DUE-MIDNIGHT')).toHaveTextContent('Overdue · 1 day')
+    expect(statCell('Past realisation deadline').querySelector('[data-part="value"]')).toHaveTextContent('1')
+  })
+
+  it('keeps using the fixed asOf of the demo page', () => {
+    setViewport(1280)
+    clockAt(2030, 0, 1, 12, 0)
+    render(<BRCFIRCView {...makeProps()} />)
+    expect(realiseBadge('MTA/25-26/0388')).toHaveTextContent('5 days left')
   })
 })

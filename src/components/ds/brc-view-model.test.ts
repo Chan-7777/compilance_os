@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -22,6 +22,7 @@ import {
   deadlineFor,
   deadlineBadge,
   formFromRecord,
+  localToday,
   normaliseStatus,
   pickShipment,
   shipmentOptionLabel,
@@ -525,5 +526,82 @@ describe('validateForm', () => {
   it('accepts a zero amount and returns no errors for a complete form', () => {
     expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: '0' }))).toEqual({})
     expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: '1500.50' }))).toEqual({})
+  })
+})
+
+// ---- WR-02: one local calendar day for "today" (plan 02.1-09) ------------------
+// Windows node honours process.env.TZ set inside the process (see date.test.ts),
+// so the zone is set here and the result does not depend on the host.
+describe('localToday (WR-02)', () => {
+  const original = process.env.TZ
+
+  beforeAll(() => {
+    process.env.TZ = 'Asia/Kolkata'
+  })
+
+  afterAll(() => {
+    if (original === undefined) delete process.env.TZ
+    else process.env.TZ = original
+  })
+
+  it('really runs in the Kolkata zone, 5 h 30 min ahead of UTC', () => {
+    expect(new Date(2026, 9, 31).getTimezoneOffset()).toBe(-330)
+  })
+
+  it('is the local calendar day at 02:00 IST on 31 Oct, where the UTC day is still 30 Oct', () => {
+    const now = new Date(2026, 9, 31, 2, 0)
+    expect(now.toISOString().slice(0, 10)).toBe('2026-10-30')
+    expect(localToday(now)).toBe('2026-10-31')
+  })
+
+  it('pads month and day to two digits', () => {
+    expect(localToday(new Date(2026, 0, 5, 12, 0))).toBe('2026-01-05')
+    expect(localToday(new Date(2026, 10, 9, 23, 59))).toBe('2026-11-09')
+  })
+})
+
+describe('deadlineFor and brcStats default to the local day (WR-02)', () => {
+  const original = process.env.TZ
+
+  beforeAll(() => {
+    process.env.TZ = 'Asia/Kolkata'
+  })
+
+  afterAll(() => {
+    if (original === undefined) delete process.env.TZ
+    else process.env.TZ = original
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // 01:30 IST on 31 Oct 2026 is 20:00 UTC on 30 Oct.
+  const at0130Ist = () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 9, 31, 1, 30))
+  }
+
+  it('says a deadline due today is due today (0 days), not 1 day left', () => {
+    at0130Ist()
+    const got = deadlineFor(rec({ ad_confirmed_due_date: '2026-10-31' }), [])
+    expect(got.state.status).toBe('on_track')
+    expect(got.state.daysToDue).toBe(0)
+  })
+
+  it('counts a deadline that was due yesterday as overdue in the stat strip', () => {
+    at0130Ist()
+    const stats = brcStats(
+      [rec({ ad_confirmed_due_date: '2026-10-30' })],
+      [],
+      { loading: false, shipmentsLoading: false },
+    )
+    expect(stats[3].values).toEqual(['1'])
+    expect(stats[3].sub?.text).toBe('action required')
+  })
+
+  it('still honours an explicit asOf', () => {
+    at0130Ist()
+    expect(deadlineFor(rec({ ad_confirmed_due_date: '2026-10-31' }), [], '2026-10-30').state.daysToDue).toBe(1)
   })
 })
