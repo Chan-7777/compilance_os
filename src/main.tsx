@@ -4,7 +4,8 @@ import * as Sentry from '@sentry/react'
 import './index.css'
 import './components/ds/ds.css'
 import App from './App.tsx'
-import { colors } from '@theme/index'
+import { CrashFallback } from './components/CrashFallback'
+import { StateLoading } from './components/ds/Skeleton'
 import { applyDsRoot } from '@theme/ds-root'
 
 // Release B-1 design-system preview: only fetched when the URL has a demo key.
@@ -45,33 +46,20 @@ const demo = new URLSearchParams(window.location.search).get('demo')
 
 applyDsRoot(document)
 
+const reloadPage = () => window.location.reload()
+
+// The ?demo chunks sit behind their own error boundary and a visible loading
+// fallback, so a chunk a new deploy removed never leaves a blank page (WR-11).
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {demo !== null ? <Suspense fallback={null}>{demo === 'brc' ? <BRCDemoPage /> : <Preview />}</Suspense> : <Sentry.ErrorBoundary
-      fallback={
-        <div style={{
-          display: 'flex', flexDirection: 'column', alignItems: 'center',
-          justifyContent: 'center', height: '100vh', gap: 16,
-          fontFamily: 'sans-serif', color: colors.text,
-        }}>
-          <div style={{ fontSize: '2rem' }}>⚠️</div>
-          <div style={{ fontWeight: 700, fontSize: '1.1rem' }}>Something went wrong</div>
-          <div style={{ fontSize: '0.875rem', color: colors.textMuted }}>
-            Our team has been notified. Please refresh to continue.
-          </div>
-          <button
-            onClick={() => window.location.reload()}
-            style={{
-              padding: '8px 20px', backgroundColor: colors.primary, color: colors.white,
-              border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: '0.875rem',
-            }}
-          >
-            Refresh
-          </button>
-        </div>
-      }
-    >
-      <App />
-    </Sentry.ErrorBoundary>}
+    {demo !== null ? (
+      <Sentry.ErrorBoundary fallback={<CrashFallback onReload={reloadPage} />}>
+        <Suspense fallback={<StateLoading />}>{demo === 'brc' ? <BRCDemoPage /> : <Preview />}</Suspense>
+      </Sentry.ErrorBoundary>
+    ) : (
+      <Sentry.ErrorBoundary fallback={<CrashFallback onReload={reloadPage} />}>
+        <App />
+      </Sentry.ErrorBoundary>
+    )}
   </StrictMode>,
 )
