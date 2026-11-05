@@ -1,9 +1,13 @@
 // ============================================================================
-// Card Component - v3 Clean SaaS card
+// Card Component
+//
+// Release B-2: every variant is the same flat box (D-02, D-03): a white surface,
+// a 1px divider border, a 4px radius and no shadow. The variant prop and
+// data-variant stay so no caller changes; "elevated" no longer lifts.
 // ============================================================================
 
 import type { ReactNode } from 'react'
-import { colors, borderRadius, spacing } from '@theme/index'
+import { ds } from '@theme/ds'
 
 export type CardVariant = 'default' | 'outlined' | 'elevated'
 
@@ -14,27 +18,21 @@ export interface CardProps {
   style?: React.CSSProperties
 }
 
+const FLAT: React.CSSProperties = {
+  backgroundColor: ds.colors.surface,
+  border: `1px solid ${ds.colors.divider}`,
+}
+
 const variantStyles: Record<CardVariant, React.CSSProperties> = {
-  default: {
-    backgroundColor: colors.white,
-    border: `1px solid ${colors.border}`,
-    boxShadow: '0 1px 3px 0 rgb(0 0 0 / 0.06)',
-  },
-  outlined: {
-    backgroundColor: colors.white,
-    border: `1px solid ${colors.border}`,
-  },
-  elevated: {
-    backgroundColor: colors.white,
-    border: `1px solid ${colors.border}`,
-    boxShadow: '0 4px 12px 0 rgb(0 0 0 / 0.08)',
-  },
+  default: FLAT,
+  outlined: FLAT,
+  elevated: FLAT,
 }
 
 export function Card({ children, variant = 'default', className = '', style }: CardProps) {
   return (
     <div data-component="card" data-variant={variant} className={className}
-      style={{ borderRadius: borderRadius.lg, overflow: 'hidden', ...variantStyles[variant], ...style }}>
+      style={{ borderRadius: ds.radius.base, overflow: 'hidden', ...variantStyles[variant], ...style }}>
       {children}
     </div>
   )
@@ -49,9 +47,9 @@ export interface CardHeaderProps {
 export function CardHeader({ children, className = '', action }: CardHeaderProps) {
   return (
     <div data-component="card-header" className={className}
-      style={{ padding: `14px ${spacing.lg}`, borderBottom: `1px solid ${colors.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-      <div style={{ fontWeight: 600, fontSize: '0.875rem', color: colors.text }}>{children}</div>
-      {action && <div style={{ color: colors.textMuted }}>{action}</div>}
+      style={{ padding: `14px ${ds.spacing.lg}`, borderBottom: `1px solid ${ds.colors.divider}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div style={{ fontWeight: ds.fontWeight.strong, fontSize: ds.fontSize.body, color: ds.colors.text }}>{children}</div>
+      {action && <div style={{ color: ds.colors.textMuted }}>{action}</div>}
     </div>
   )
 }
@@ -65,7 +63,7 @@ export interface CardTitleProps {
 export function CardTitle({ children, as: Tag = 'h3', className = '' }: CardTitleProps) {
   return (
     <Tag data-component="card-title" className={className}
-      style={{ margin: 0, fontSize: '0.875rem', fontWeight: 600, color: colors.text }}>
+      style={{ margin: 0, fontSize: ds.fontSize.body, fontWeight: ds.fontWeight.strong, color: ds.colors.text }}>
       {children}
     </Tag>
   )
@@ -79,7 +77,7 @@ export interface CardContentProps {
 
 export function CardContent({ children, className = '', style }: CardContentProps) {
   return (
-    <div data-component="card-content" className={className} style={{ padding: spacing.lg, ...style }}>
+    <div data-component="card-content" className={className} style={{ padding: ds.spacing.lg, ...style }}>
       {children}
     </div>
   )
@@ -93,7 +91,7 @@ export interface CardFooterProps {
 export function CardFooter({ children, className = '' }: CardFooterProps) {
   return (
     <div data-component="card-footer" className={className}
-      style={{ padding: `12px ${spacing.lg}`, borderTop: `1px solid ${colors.border}`, backgroundColor: colors.surface }}>
+      style={{ padding: `12px ${ds.spacing.lg}`, borderTop: `1px solid ${ds.colors.divider}`, backgroundColor: ds.colors.surface }}>
       {children}
     </div>
   )

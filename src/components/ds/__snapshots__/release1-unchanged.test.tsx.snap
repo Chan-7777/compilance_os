@@ -3,65 +3,65 @@
 exports[`live shared components (the markup Release B-1 must leave alone) > Badge: default, success, warning, danger, info and the three sizes 1`] = `
 <div>
   <span
-    class=""
+    class="ds-badge"
     data-size="md"
     data-variant="default"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+    style="color: rgb(51, 65, 85); background-color: rgb(241, 245, 249); border: 1px solid rgb(226, 232, 240); border-radius: 4px; height: 20px; padding: 0px 8px; font-size: 12px; font-weight: 600;"
   >
     default
   </span>
   <span
-    class=""
+    class="ds-badge"
     data-size="md"
     data-variant="success"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(22, 101, 52); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+    style="color: rgb(22, 101, 52); background-color: rgb(220, 252, 231); border: 1px solid rgb(187, 247, 208); border-radius: 4px; height: 20px; padding: 0px 8px; font-size: 12px; font-weight: 600;"
   >
     success
   </span>
   <span
-    class=""
+    class="ds-badge"
     data-size="md"
     data-variant="warning"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(180, 83, 9); color: rgb(30, 41, 59); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+    style="color: rgb(146, 64, 14); background-color: rgb(254, 243, 199); border: 1px solid rgb(253, 230, 138); border-radius: 4px; height: 20px; padding: 0px 8px; font-size: 12px; font-weight: 600;"
   >
     warning
   </span>
   <span
-    class=""
+    class="ds-badge"
     data-size="md"
     data-variant="danger"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(185, 28, 28); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+    style="color: rgb(153, 27, 27); background-color: rgb(254, 226, 226); border: 1px solid rgb(254, 202, 202); border-radius: 4px; height: 20px; padding: 0px 8px; font-size: 12px; font-weight: 600;"
   >
     danger
   </span>
   <span
-    class=""
+    class="ds-badge"
     data-size="md"
     data-variant="info"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(71, 85, 105); color: rgb(255, 255, 255); font-size: 0.8125rem; padding: 0.25rem 0.625rem; min-height: 28px;"
+    style="color: rgb(51, 65, 85); background-color: rgb(241, 245, 249); border: 1px solid rgb(226, 232, 240); border-radius: 4px; height: 20px; padding: 0px 8px; font-size: 12px; font-weight: 600;"
   >
     info
   </span>
   <span
-    class=""
+    class="ds-badge"
     data-size="sm"
     data-variant="default"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.75rem; padding: 0.2rem 0.5rem; min-height: 24px;"
+    style="color: rgb(51, 65, 85); background-color: rgb(241, 245, 249); border: 1px solid rgb(226, 232, 240); border-radius: 4px; height: 20px; padding: 0px 8px; font-size: 12px; font-weight: 600;"
   >
     small
   </span>
   <span
-    class=""
+    class="ds-badge"
     data-size="lg"
     data-variant="default"
     role="status"
-    style="display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; font-weight: 600; line-height: 1; white-space: nowrap; background-color: rgb(241, 245, 249); color: rgb(71, 85, 105); border: 1px solid rgb(226, 232, 240); font-size: 0.875rem; padding: 0.375rem 0.875rem; min-height: 32px;"
+    style="color: rgb(51, 65, 85); background-color: rgb(241, 245, 249); border: 1px solid rgb(226, 232, 240); border-radius: 4px; height: 20px; padding: 0px 8px; font-size: 12px; font-weight: 600;"
   >
     large
   </span>
@@ -371,7 +371,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Card
     class=""
     data-component="card"
     data-variant="default"
-    style="border-radius: 6px; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240); box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.06);"
+    style="border-radius: 4px; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240);"
   >
     default
   </div>
@@ -379,7 +379,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Card
     class=""
     data-component="card"
     data-variant="outlined"
-    style="border-radius: 6px; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240);"
+    style="border-radius: 4px; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240);"
   >
     outlined
   </div>
@@ -387,7 +387,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Card
     class=""
     data-component="card"
     data-variant="elevated"
-    style="border-radius: 6px; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240); box-shadow: 0 4px 12px 0 rgb(0 0 0 / 0.08);"
+    style="border-radius: 4px; overflow: hidden; background-color: rgb(255, 255, 255); border: 1px solid rgb(226, 232, 240);"
   >
     elevated
   </div>
@@ -467,34 +467,36 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Empt
 
 exports[`live shared components (the markup Release B-1 must leave alone) > PageHeader: title only, then title, subtitle, action and badge 1`] = `
 <div>
-  <div
-    style="margin-bottom: 2rem; display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap;"
+  <header
+    class="ds-page-header"
+    style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid rgb(226, 232, 240); margin-bottom: 24px;"
   >
     <div
       style="min-width: 0;"
     >
       <div
-        style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"
+        style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;"
       >
         <h1
-          style="margin: 0px; font-size: 24px; font-weight: 600; color: rgb(30, 41, 59); line-height: 1.2;"
+          style="margin: 0px; font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 24px; font-weight: 600; line-height: 1.2; color: rgb(30, 41, 59); overflow-wrap: anywhere;"
         >
           Shipments
         </h1>
       </div>
     </div>
-  </div>
-  <div
-    style="margin-bottom: 2rem; display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; flex-wrap: wrap;"
+  </header>
+  <header
+    class="ds-page-header"
+    style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 24px; border-bottom: 1px solid rgb(226, 232, 240); margin-bottom: 24px;"
   >
     <div
       style="min-width: 0;"
     >
       <div
-        style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;"
+        style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;"
       >
         <h1
-          style="margin: 0px; font-size: 24px; font-weight: 600; color: rgb(30, 41, 59); line-height: 1.2;"
+          style="margin: 0px; font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 24px; font-weight: 600; line-height: 1.2; color: rgb(30, 41, 59); overflow-wrap: anywhere;"
         >
           BRC / FIRC
         </h1>
@@ -503,12 +505,13 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Page
         </span>
       </div>
       <p
-        style="margin: 0.25rem 0px 0px; font-size: var(--ds-fs-body, 14px); color: rgb(71, 85, 105); line-height: 1.5;"
+        style="margin: 4px 0px 0px; font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: var(--ds-fs-body, 14px); line-height: 1.5; color: rgb(71, 85, 105);"
       >
         Record each BRC or FIRC and see what is still waiting to be realised.
       </p>
     </div>
     <div
+      class="ds-page-header__action"
       style="flex-shrink: 0;"
     >
       <button
@@ -517,6 +520,6 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Page
         Add record
       </button>
     </div>
-  </div>
+  </header>
 </div>
 `;

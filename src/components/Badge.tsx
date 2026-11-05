@@ -2,8 +2,13 @@
 // Badge Component
 // ============================================================================
 
-import type { ReactNode } from 'react'
-import { colors, borderRadius, fontWeight } from '@theme/index'
+import type { CSSProperties, ReactNode } from 'react'
+import { ds } from '@theme/ds'
+import { badgeTone, type Tone } from './ds/status-tone'
+
+// Release B-2: a badge shows status only, in one of four status tones (D-05).
+// Every variant name still compiles and keeps its data-variant, but is mapped to
+// a tone by the same UI-SPEC map the ds Badge uses; none is ever teal.
 
 export type BadgeVariant =
   | 'default'
@@ -30,100 +35,35 @@ export interface BadgeProps {
   className?: string
 }
 
-const variantStyles: Record<BadgeVariant, React.CSSProperties> = {
-  default: {
-    backgroundColor: colors.surfaces.neutralBg,
-    color: colors.surfaces.neutralText,
-    border: `1px solid ${colors.border}`,
-  },
-  primary: {
-    backgroundColor: colors.primary,
-    color: colors.white,
-  },
-  success: {
-    backgroundColor: colors.status.success,
-    color: colors.white,
-  },
-  warning: {
-    backgroundColor: colors.status.pending,
-    color: colors.text,
-  },
-  danger: {
-    backgroundColor: colors.status.error,
-    color: colors.white,
-  },
-  info: {
-    backgroundColor: colors.severity.info,
-    color: colors.white,
-  },
-  // Soft (tinted bg + dark text) — use these inside cards/tables
-  'success-soft': {
-    backgroundColor: colors.surfaces.successBg,
-    color: colors.surfaces.successText,
-  },
-  'warning-soft': {
-    backgroundColor: colors.surfaces.warningBg,
-    color: colors.surfaces.warningText,
-  },
-  'danger-soft': {
-    backgroundColor: colors.surfaces.dangerBg,
-    color: colors.surfaces.dangerText,
-  },
-  'info-soft': {
-    backgroundColor: colors.surfaces.infoBg,
-    color: colors.surfaces.infoText,
-  },
-  'amber-soft': {
-    backgroundColor: colors.surfaces.amberBg,
-    color: colors.surfaces.amberText,
-  },
-  'risk-high': {
-    backgroundColor: colors.risk.high,
-    color: colors.white,
-  },
-  'risk-medium': {
-    backgroundColor: colors.surfaces.warningBg,
-    color: colors.surfaces.warningText,
-  },
-  'risk-low': {
-    backgroundColor: colors.surfaces.successBg,
-    color: colors.surfaces.successText,
-  },
-}
-
-const sizeStyles: Record<BadgeSize, React.CSSProperties> = {
-  sm: {
-    fontSize: '0.75rem',
-    padding: '0.2rem 0.5rem',
-    minHeight: '24px',
-  },
-  md: {
-    fontSize: '0.8125rem',
-    padding: '0.25rem 0.625rem',
-    minHeight: '28px',
-  },
-  lg: {
-    fontSize: '0.875rem',
-    padding: '0.375rem 0.875rem',
-    minHeight: '32px',
-  },
+const TONE_LOOK: Record<Tone, { text: string; bg: string; border: string }> = {
+  success: ds.colors.status.done,
+  warning: ds.colors.status.needs,
+  danger: ds.colors.status.breach,
+  neutral: ds.colors.status.info,
 }
 
 export function Badge({ children, variant = 'default', size = 'md', className = '' }: BadgeProps) {
-  const baseStyle: React.CSSProperties = {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: borderRadius.full,
-    fontWeight: fontWeight.medium,
-    lineHeight: 1,
-    whiteSpace: 'nowrap',
-    ...variantStyles[variant],
-    ...sizeStyles[size],
+  const look = TONE_LOOK[badgeTone(variant)]
+  // The size prop is kept for callers; every size shares the 20px badge height.
+  const baseStyle: CSSProperties = {
+    color: look.text,
+    backgroundColor: look.bg,
+    border: `1px solid ${look.border}`,
+    borderRadius: ds.radius.base,
+    height: ds.layout.chip,
+    padding: '0 8px',
+    fontSize: ds.fontSize.caption,
+    fontWeight: ds.fontWeight.strong,
   }
 
   return (
-    <span role="status" data-variant={variant} data-size={size} className={className} style={baseStyle}>
+    <span
+      role="status"
+      data-variant={variant}
+      data-size={size}
+      className={className ? `ds-badge ${className}` : 'ds-badge'}
+      style={baseStyle}
+    >
       {children}
     </span>
   )

@@ -4,6 +4,10 @@ import { ds } from '@theme/ds'
 import { Button } from './Button'
 import { Banner } from './Banner'
 import { Banner as DsBanner } from './ds/Banner'
+import { Badge, type BadgeVariant } from './Badge'
+import { Card, CardTitle } from './Card'
+import { PageHeader } from './PageHeader'
+import { PageHeader as DsPageHeader } from './ds/PageHeader'
 
 // Release B-2 look contract for the live shared components (UI-SPEC "Release
 // Mechanism" 5(b), Retrofit Map row 2). Each component keeps its path and props
@@ -115,5 +119,85 @@ describe('Banner', () => {
     expect(wrapper.style.height).toBe('1.5em')
     const text = screen.getByText(/Line one/)
     expect(text.style.whiteSpace).toBe('pre-line')
+  })
+})
+
+describe('Badge', () => {
+  type ToneKey = 'done' | 'needs' | 'breach' | 'info'
+  // Typed as a Record so a new BadgeVariant member fails tsc until it is listed here.
+  const EXPECTED: Record<BadgeVariant, ToneKey> = {
+    default: 'info',
+    primary: 'info',
+    success: 'done',
+    warning: 'needs',
+    danger: 'breach',
+    info: 'info',
+    'success-soft': 'done',
+    'warning-soft': 'needs',
+    'danger-soft': 'breach',
+    'info-soft': 'info',
+    'amber-soft': 'needs',
+    'risk-high': 'breach',
+    'risk-medium': 'needs',
+    'risk-low': 'done',
+  }
+
+  it.each(Object.entries(EXPECTED) as [BadgeVariant, ToneKey][])('%s renders the %s tone, 4px radius, 20px high', (variant, tone) => {
+    render(<Badge variant={variant}>Label</Badge>)
+    const badge = screen.getByText('Label')
+    const look = ds.colors.status[tone]
+    expect(badge).toHaveAttribute('data-variant', variant)
+    expect(badge).toHaveStyle({
+      backgroundColor: look.bg,
+      color: look.text,
+      borderColor: look.border,
+      borderRadius: '4px',
+      height: '20px',
+      fontSize: '12px',
+    })
+    expect(badge.style.border).toContain('1px solid')
+    expect(badge.style.backgroundColor).not.toBe('')
+    expect(badge).not.toHaveStyle({ backgroundColor: ds.colors.accent })
+  })
+
+  it('all three sizes share the 20px height', () => {
+    render(
+      <>
+        <Badge size="sm">a</Badge>
+        <Badge size="md">b</Badge>
+        <Badge size="lg">c</Badge>
+      </>,
+    )
+    for (const t of ['a', 'b', 'c']) expect(screen.getByText(t)).toHaveStyle({ height: '20px' })
+  })
+})
+
+describe('Card', () => {
+  it.each(['default', 'outlined', 'elevated'] as const)('%s is a flat white box with a 1px divider border', variant => {
+    render(<Card variant={variant}>Body</Card>)
+    const card = screen.getByText('Body')
+    expect(card).toHaveStyle({ backgroundColor: ds.colors.surface, borderColor: ds.colors.divider, borderRadius: '4px' })
+    expect(card.style.border).toContain('1px solid')
+    expect(card.style.boxShadow === '' || card.style.boxShadow === 'none').toBe(true)
+    expect(card).toHaveAttribute('data-variant', variant)
+  })
+
+  it('CardTitle is the ds strong weight', () => {
+    render(<CardTitle>Title</CardTitle>)
+    expect(screen.getByText('Title')).toHaveStyle({ fontWeight: String(ds.fontWeight.strong) })
+  })
+})
+
+describe('PageHeader', () => {
+  it('the live PageHeader is the ds PageHeader', () => {
+    expect(PageHeader).toBe(DsPageHeader)
+  })
+
+  it('renders one h1 with the title, the subtitle and the action', () => {
+    render(<PageHeader title="Shipments" subtitle="All your shipments." action={<button type="button">Add</button>} />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Shipments')
+    expect(screen.getByText('All your shipments.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument()
   })
 })
