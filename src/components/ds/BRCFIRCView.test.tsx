@@ -14,7 +14,7 @@ vi.mock('@/lib/api', () => {
   throw new Error('the BRC view must not import the API module')
 })
 
-import { NBSP, NO_VALUE } from '@/lib/glyphs'
+import { NBSP, NO_VALUE, PENDING } from '@/lib/glyphs'
 import { MERIDIAN } from './demo-data'
 import { BRCFIRCView, type BRCFIRCViewProps } from './BRCFIRCView'
 import { BRCDemoPage } from './BRCDemoPage'
@@ -1050,5 +1050,118 @@ describe('BRCDemoPage', () => {
     await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: 'Delete' }))
     await user.click(screen.getByRole('button', { name: 'Delete record' }))
     await waitFor(() => expect(within(table()).queryByText('MTA/26-27/0041')).toBeNull(), { timeout: 3000 })
+  })
+})
+
+// ---- Ledger fit and shipments wait (plan 02.1-08 task 1: limitations a and c, WR-03) ----
+
+describe('BRCFIRCView ledger fit (limitation a)', () => {
+  it('pins the Actions column to the right edge so Delete is never clipped', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps()} />)
+    const th = within(table()).getByRole('columnheader', { name: 'Actions' })
+    expect(th.style.position).toBe('sticky')
+    expect(th.style.right).toMatch(/^0(px)?$/)
+    for (const row of within(table()).getAllByRole('row').slice(1)) {
+      const cell = (row as HTMLTableRowElement).cells[8]
+      expect(cell.style.position).toBe('sticky')
+      expect(cell.style.right).toMatch(/^0(px)?$/)
+    }
+  })
+
+  it('cuts the Invoice no at 120px with the full value in the title', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps()} />)
+    const id = rowFor('EXP/2026-27/MTA/000123456789').cells[1].querySelector('.ds-id') as HTMLElement
+    expect(id.style.maxWidth).toBe('120px')
+    expect(id).toHaveAttribute('title', 'EXP/2026-27/MTA/000123456789')
+  })
+
+  it('lets the Realise by cell wrap (no nowrap), so it can break at "or"', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps()} />)
+    for (const row of within(table()).getAllByRole('row').slice(1)) {
+      expect((row as HTMLTableRowElement).cells[4].style.whiteSpace).not.toBe('nowrap')
+    }
+  })
+})
+
+describe('BRCFIRCView phone card labels (limitation c)', () => {
+  it('keeps every label on one line', () => {
+    setViewport(390)
+    render(<BRCFIRCView {...makeProps()} />)
+    const card = screen.getByText('MTA/26-27/0012').closest('article') as HTMLElement
+    for (const dt of Array.from(card.querySelectorAll('dt'))) {
+      expect(dt).toHaveStyle({ whiteSpace: 'nowrap', flexShrink: '0' })
+    }
+  })
+})
+
+describe('BRCFIRCView waits for shipments before stating a deadline (WR-03)', () => {
+  const realiseCells = () =>
+    within(table()).getAllByRole('row').slice(1).map(r => (r as HTMLTableRowElement).cells[4])
+
+  it('shows only the pending dash and no badge in Realise by while shipments load', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ shipments: [], shipmentsStatus: 'loading' })} />)
+    for (const cell of realiseCells()) {
+      expect(cell.textContent).toBe(PENDING)
+      expect(cell.querySelector('.ds-badge')).toBeNull()
+    }
+    expect(statCell('Past realisation deadline').querySelector('[data-part="value"]')).toHaveTextContent(PENDING)
+  })
+
+  it('does the same on a phone card', () => {
+    setViewport(390)
+    render(<BRCFIRCView {...makeProps({ shipments: [], shipmentsStatus: 'loading' })} />)
+    const card = screen.getByText('MTA/26-27/0041').closest('article') as HTMLElement
+    const dd = Array.from(card.querySelectorAll('dt')).find(d => d.textContent === 'Realise by')
+      ?.nextElementSibling as HTMLElement
+    expect(dd.textContent).toBe(PENDING)
+    expect(dd.querySelector('.ds-badge')).toBeNull()
+  })
+
+  it('does not print the over-one-year sentence from a guessed date while shipments load', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ shipments: [], shipmentsStatus: 'loading' })} />)
+    expect(screen.getByText(REALISATION_NOTE)).toBeInTheDocument()
+    expect(screen.queryByText(/If proceeds stay unrealised/)).toBeNull()
+  })
+
+  it('on a failed shipments load, warns, shows the invoice-date estimate with no badge, and keeps the stat waiting', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ shipments: [], shipmentsStatus: 'error' })} />)
+    const warning = screen.getByText(
+      "Couldn't load your shipments. Realise by dates below are worked out from invoice dates and show no status until shipments load.",
+    )
+    expect(warning.parentElement).toHaveAttribute('role', 'status')
+    expect(warning.compareDocumentPosition(table()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    for (const cell of realiseCells()) {
+      expect(cell.querySelector('.ds-badge')).toBeNull()
+      expect(cell.textContent).not.toBe(PENDING)
+    }
+    expect(rowFor('MTA/26-27/0041').cells[4].textContent).toContain('estimated from invoice date')
+    expect(statCell('Past realisation deadline').querySelector('[data-part="value"]')).toHaveTextContent(PENDING)
+    expect(screen.queryByText(/If proceeds stay unrealised/)).toBeNull()
+  })
+
+  it('ignores a stale shipment list when the load failed, so no date is worked out from it', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ shipmentsStatus: 'error' })} />)
+    expect(rowFor('MTA/26-27/0041').cells[4].textContent).toContain('estimated from invoice date')
+    expect(rowFor('MTA/26-27/0041').cells[4].textContent).not.toContain('from shipping bill')
+  })
+
+  it('shows no warning, and today\'s dates and badges, once shipments are ready', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps()} />)
+    expect(screen.queryByText(/Couldn't load your shipments/)).toBeNull()
+    expect(rowFor('MTA/25-26/0388').cells[4].querySelector('.ds-badge')).toHaveTextContent('5 days left')
+  })
+
+  it('shows no shipments warning when there are no records to date', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ records: [], shipments: [], shipmentsStatus: 'error' })} />)
+    expect(screen.queryByText(/Couldn't load your shipments/)).toBeNull()
   })
 })

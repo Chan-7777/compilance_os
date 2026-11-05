@@ -256,3 +256,50 @@ describe('DataTable ledger details', () => {
     expect(within(screen.getAllByRole('listitem')[1]).getByText('Realized')).toBeInTheDocument()
   })
 })
+
+describe('DataTable stickyEnd column (limitation a)', () => {
+  const stickyCols: DataColumn<Row>[] = [
+    { key: 'id', header: 'Reference', render: (r) => r.id },
+    { key: 'actions', header: 'Actions', render: (r) => <button type="button">Open {r.id}</button>, stickyEnd: true },
+  ]
+
+  it('pins the th and every td of a stickyEnd column to the right edge on the surface colour with a divider on its left', () => {
+    setViewport(1280)
+    render(<DataTable label="Receipts" columns={stickyCols} rows={ROWS} rowKey={(r) => r.id} card={CARD} />)
+    const th = screen.getByRole('columnheader', { name: 'Actions' })
+    const cells = screen.getAllByRole('row').slice(1).map((tr) => within(tr).getAllByRole('cell')[1])
+    for (const el of [th, ...cells]) {
+      expect(el.style.position).toBe('sticky')
+      expect(el.style.right).toMatch(/^0(px)?$/)
+      expect(el).toHaveStyle({ backgroundColor: ds.colors.surface, borderLeft: `1px solid ${ds.colors.divider}` })
+    }
+  })
+
+  it('leaves the columns without stickyEnd as they were', () => {
+    setViewport(1280)
+    render(<DataTable label="Receipts" columns={stickyCols} rows={ROWS} rowKey={(r) => r.id} card={CARD} />)
+    const th = screen.getByRole('columnheader', { name: 'Reference' })
+    const td = within(screen.getAllByRole('row')[1]).getAllByRole('cell')[0]
+    for (const el of [th, td]) {
+      expect(el.style.position).toBe('')
+      expect(el.style.right).toBe('')
+      expect(el.style.backgroundColor).toBe('')
+    }
+  })
+})
+
+describe('RecordCard label column (limitation c)', () => {
+  it('never wraps or shrinks the label, and lets the value side shrink and wrap', () => {
+    render(
+      <RecordCard
+        title="BRC-001"
+        lines={[{ label: 'Realise by', value: 'a long value that may wrap on the value side' }]}
+      />,
+    )
+    const dt = screen.getByText('Realise by')
+    expect(dt).toHaveStyle({ whiteSpace: 'nowrap', flexShrink: '0' })
+    const dd = dt.nextElementSibling as HTMLElement
+    expect(dd).toHaveStyle({ minWidth: '0px' })
+    expect(dd.style.whiteSpace).not.toBe('nowrap')
+  })
+})
