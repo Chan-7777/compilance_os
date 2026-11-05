@@ -160,7 +160,7 @@ describe('brcStats', () => {
 
   it('returns the four stats in order', () => {
     expect(four(false, false).map(s => s.label)).toEqual([
-      'Total invoiced', 'Realised', 'Pending / partial', 'Past realisation deadline',
+      'Total invoiced', 'Fully realised', 'Pending / partial', 'Past realisation deadline',
     ])
   })
 
@@ -262,9 +262,9 @@ describe('brcStats', () => {
 describe('shipmentOptionLabel', () => {
   it('joins name, date and shipping bill with a middle dot', () => {
     expect(shipmentOptionLabel(ship({ name: 'Antwerp bars', date: '2026-10-06T00:00:00Z', shipping_bill_no: '7311290' })))
-      .toBe('Antwerp bars · 2026-10-06 · SB 7311290')
+      .toBe('Antwerp bars · 6 Oct 2026 · SB 7311290')
     expect(shipmentOptionLabel(ship({ name: 'Antwerp bars', date: '2026-10-06', shipping_bill_no: null })))
-      .toBe('Antwerp bars · 2026-10-06')
+      .toBe('Antwerp bars · 6 Oct 2026')
   })
 })
 
@@ -523,8 +523,16 @@ describe('validateForm', () => {
     })
   })
 
-  it('accepts a zero amount and returns no errors for a complete form', () => {
-    expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: '0' }))).toEqual({})
+  it('asks for the amount when it is zero or less (IN-12)', () => {
+    for (const amount of ['0', '0.00', '-5', '-0.01']) {
+      expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: amount })), amount).toEqual({
+        invoice_amount: 'Enter the invoice amount.',
+      })
+    }
+  })
+
+  it('accepts the smallest positive amount and returns no errors for a complete form', () => {
+    expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: '0.01' }))).toEqual({})
     expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: '1500.50' }))).toEqual({})
   })
 })
@@ -603,5 +611,101 @@ describe('deadlineFor and brcStats default to the local day (WR-02)', () => {
   it('still honours an explicit asOf', () => {
     at0130Ist()
     expect(deadlineFor(rec({ ad_confirmed_due_date: '2026-10-31' }), [], '2026-10-30').state.daysToDue).toBe(1)
+  })
+})
+
+// ---- CR-01 / IN-05 / IN-06 / IN-12 (plan 02.1-09, owner decision 2026-11-05) ----
+// Owner reply: CR-01 = "cr01-a: 9 months (Recommended)"; IN-05 = "in05-a: relabel (Recommended)".
+describe('CR-01: the invoice currency decides the realisation period (owner decision cr01-a)', () => {
+  const dueOf = (over: Partial<BRCRecord>) => deadlineFor(rec({ shipment_id: null, realized_currency: 'INR', ...over }), [], ASOF).due
+
+  it('gives a USD invoice dated 8 Oct 2026 nine months, although realized_currency is INR', () => {
+    const due = dueOf({ invoice_currency: 'USD', invoice_date: '2026-10-08' })
+    expect(due?.months).toBe(9)
+    expect(due?.rupeeTerms).toBe(false)
+    expect(due?.computedDue).toBe('2027-07-08')
+  })
+
+  it('gives a EUR invoice dated 8 Oct 2026 nine months too', () => {
+    expect(dueOf({ invoice_currency: 'EUR', invoice_date: '2026-10-08' })?.computedDue).toBe('2027-07-08')
+  })
+
+  it('still gives an INR invoice dated 8 Oct 2026 twelve months', () => {
+    const due = dueOf({ invoice_currency: 'INR', invoice_date: '2026-10-08' })
+    expect(due?.months).toBe(12)
+    expect(due?.rupeeTerms).toBe(true)
+    expect(due?.computedDue).toBe('2027-10-08')
+  })
+
+  it('does not treat a recorded USD realised currency as a rupee settlement either', () => {
+    expect(dueOf({ invoice_currency: 'USD', invoice_date: '2026-10-08', realized_currency: 'USD' })?.computedDue)
+      .toBe('2027-07-08')
+  })
+
+  it('leaves invoices before 1 Oct 2026 as they were (nine months whatever the currency)', () => {
+    expect(dueOf({ invoice_currency: 'USD', invoice_date: '2026-09-30' })?.computedDue).toBe('2027-06-30')
+    expect(dueOf({ invoice_currency: 'INR', invoice_date: '2026-09-30' })?.computedDue).toBe('2027-06-30')
+  })
+
+  it('makes the Meridian EUR row (brc-01) due 8 Jul 2027, and its comment says so', () => {
+    const brc01 = merRecords.find(r => r.id === 'brc-01') as BRCRecord
+    expect(deadlineFor(brc01, merShipments, MERIDIAN.brc.asOf).due?.computedDue).toBe('2027-07-08')
+    const demo = readFileSync(resolve(__dirname, 'demo-data.ts'), 'utf8')
+    expect(demo).toMatch(/shipped 8 Oct 2026, 9 months, due 8 Jul 2027, EUR/)
+  })
+})
+
+describe('IN-05: the second stat is labelled Fully realised (owner decision in05-a)', () => {
+  const stats = (records: BRCRecord[]) => brcStats(records, [], { loading: false, shipmentsLoading: false }, ASOF)
+
+  it('is labelled Fully realised, not Realised', () => {
+    const labels = stats([]).map(s => s.label)
+    expect(labels[1]).toBe('Fully realised')
+    expect(labels).not.toContain('Realised')
+  })
+
+  it('leaves the figure alone: a part-realised amount is still not added', () => {
+    const got = stats([
+      rec({ id: 'a', status: 'realized', realized_amount: 400000, realized_currency: 'INR' }),
+      rec({ id: 'b', status: 'partial', realized_amount: 340000, realized_currency: 'INR' }),
+    ])
+    expect(got[1].values).toEqual([`₹4${NBSP}L`])
+    expect(got[1].sub?.text).toBe('1 realised')
+  })
+})
+
+describe('IN-06: shipment option labels print the house date format', () => {
+  it('prints 8 Oct 2026, never the ISO date', () => {
+    const label = shipmentOptionLabel(ship({ name: 'Antwerp alloy bars', date: '2026-10-08', shipping_bill_no: '7311290' }))
+    expect(label).toBe('Antwerp alloy bars · 8 Oct 2026 · SB 7311290')
+    expect(label).not.toMatch(/\d{4}-\d{2}-\d{2}/)
+  })
+
+  it('reads the calendar day of a timestamp value, not a shifted day', () => {
+    expect(shipmentOptionLabel(ship({ name: 'X', date: '2026-10-06T00:00:00Z', shipping_bill_no: null }))).toBe('X · 6 Oct 2026')
+  })
+
+  it('formats through formatDate in the source (no slice of the ISO string in the label)', () => {
+    const src = readFileSync(resolve(__dirname, 'brc-view-model.ts'), 'utf8')
+    const body = src.slice(src.indexOf('export function shipmentOptionLabel'), src.indexOf('// ---- Form and save payload'))
+    expect(body).toContain('formatDate')
+    expect(body).not.toContain('slice(0, 10)')
+  })
+})
+
+describe('IN-12: a row saved as overdue is counted as pending by brcStats itself', () => {
+  it('counts a status overdue record as pending without the caller normalising it', () => {
+    const got = brcStats(
+      [rec({ id: 'a', status: 'overdue' }), rec({ id: 'b', status: 'pending' }), rec({ id: 'c', status: 'partial' })],
+      [],
+      { loading: false, shipmentsLoading: false },
+      ASOF,
+    )
+    expect(got[2].values).toEqual(['3'])
+  })
+
+  it('does not count it as fully realised', () => {
+    const got = brcStats([rec({ status: 'overdue' })], [], { loading: false, shipmentsLoading: false }, ASOF)
+    expect(got[1].sub?.text).toBe('0 realised')
   })
 })

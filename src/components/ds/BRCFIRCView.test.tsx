@@ -98,7 +98,7 @@ describe('BRCFIRCView read path at 1280px', () => {
     const labels = Array.from(container.querySelectorAll('.ds-stats__cell')).map(
       c => (c.firstElementChild as HTMLElement).textContent,
     )
-    expect(labels).toEqual(['Total invoiced', 'Realised', 'Pending / partial', 'Past realisation deadline'])
+    expect(labels).toEqual(['Total invoiced', 'Fully realised', 'Pending / partial', 'Past realisation deadline'])
   })
 
   it('prints money per currency, EUR before USD, with INR in lakh and crore form', () => {
@@ -106,7 +106,7 @@ describe('BRCFIRCView read path at 1280px', () => {
     render(<BRCFIRCView {...makeProps()} />)
     const lines = Array.from(statCell('Total invoiced').querySelectorAll('[data-part="value"]')).map(e => e.textContent)
     expect(lines).toEqual(['EUR 27,650', `₹1.03${NBSP}Cr`, 'USD 67,700'])
-    const realised = Array.from(statCell('Realised').querySelectorAll('[data-part="value"]')).map(e => e.textContent)
+    const realised = Array.from(statCell('Fully realised').querySelectorAll('[data-part="value"]')).map(e => e.textContent)
     expect(realised).toEqual([`₹1.03${NBSP}Cr`])
   })
 
@@ -114,7 +114,7 @@ describe('BRCFIRCView read path at 1280px', () => {
     setViewport(1280)
     render(<BRCFIRCView {...makeProps()} />)
     expect(statCell('Total invoiced').querySelector('[data-part="sub"]')).toHaveTextContent('7 invoices')
-    expect(statCell('Realised').querySelector('[data-part="sub"]')).toHaveTextContent('1 realised')
+    expect(statCell('Fully realised').querySelector('[data-part="sub"]')).toHaveTextContent('1 realised')
     expect(statCell('Pending / partial').querySelector('[data-part="sub"]')).toHaveTextContent('awaiting realisation')
     const sub = statCell('Past realisation deadline').querySelector('[data-part="sub"]') as HTMLElement
     expect(sub).toHaveTextContent('action required · 1 to confirm with your AD bank')
@@ -731,7 +731,7 @@ describe('BRCFIRCView loading', () => {
     expect(statCell('Past realisation deadline').querySelector('[data-part="value"]')).toHaveTextContent('–')
     expect(statCell('Past realisation deadline').querySelector('[data-part="sub"]')?.textContent).toBe('')
     expect(statCell('Total invoiced').querySelector('[data-part="value"]')).toHaveTextContent('EUR 27,650')
-    expect(statCell('Realised').querySelector('[data-part="value"]')).toHaveTextContent('₹1.03')
+    expect(statCell('Fully realised').querySelector('[data-part="value"]')).toHaveTextContent('₹1.03')
     expect(statCell('Pending / partial').querySelector('[data-part="value"]')).toHaveTextContent('6')
   })
 })
@@ -1534,5 +1534,47 @@ describe('BRCFIRCView uses the local calendar day for every deadline (WR-02)', (
     clockAt(2030, 0, 1, 12, 0)
     render(<BRCFIRCView {...makeProps()} />)
     expect(realiseBadge('MTA/25-26/0388')).toHaveTextContent('5 days left')
+  })
+})
+
+// ---- CR-01, IN-05, IN-06, IN-12 on the live screen (plan 02.1-09) ---------------
+describe('BRCFIRCView realisation rule, stat label, shipment dates and amount check (CR-01, IN-05, IN-06, IN-12)', () => {
+  it('shows the Meridian EUR invoice of 8 Oct 2026 as due 8 Jul 2027 (nine months), not 8 Oct 2027', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps()} />)
+    const cell = rowFor('MTA/26-27/0041').cells[4]
+    expect(cell.textContent).toContain(nb('8 Jul 2027'))
+    expect(cell.textContent).not.toContain(nb('8 Oct 2027'))
+  })
+
+  it('labels the second stat Fully realised and has no stat called Realised', () => {
+    setViewport(1280)
+    const { container } = render(<BRCFIRCView {...makeProps()} />)
+    const labels = Array.from(container.querySelectorAll('.ds-stats__cell')).map(c => (c.firstElementChild as HTMLElement).textContent)
+    expect(labels).toContain('Fully realised')
+    expect(labels).not.toContain('Realised')
+  })
+
+  it('prints the linked-shipment options as 8 Oct 2026, with no ISO date', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps()} />)
+    await user.click(openAddButton())
+    const options = within(screen.getByLabelText('Linked shipment')).getAllByRole('option').map(o => o.textContent as string)
+    expect(options).toContain('Antwerp alloy bars · 8 Oct 2026 · SB 7311290')
+    for (const o of options) expect(o).not.toMatch(/\d{4}-\d{2}-\d{2}/)
+  })
+
+  it.each(['0', '-5'])('refuses an invoice amount of %s with "Enter the invoice amount." and does not save', async amount => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => true)
+    render(<BRCFIRCView {...makeProps({ onSave })} />)
+    await user.click(openAddButton())
+    await user.type(screen.getByLabelText('Invoice date'), '01/08/2026')
+    await user.type(screen.getByLabelText('Invoice amount'), amount)
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(screen.getByText('Enter the invoice amount.')).toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
   })
 })
