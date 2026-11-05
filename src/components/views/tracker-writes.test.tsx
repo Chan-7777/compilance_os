@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { setViewport, resetViewport } from '@/test/viewport'
 
 const { results, writes, held, reads, payloads, eqs } = vi.hoisted(() => ({
   // Keyed "table" for reads and "table:insert|update|delete" for writes.
@@ -95,8 +96,14 @@ beforeEach(() => {
   eqs.length = 0
   for (const k of Object.keys(held)) delete held[k]
   vi.spyOn(window, 'confirm').mockReturnValue(true)
+  // The BRC / FIRC view reads the window width. vi.restoreAllMocks below also
+  // wipes the matchMedia stub from the test setup, so each test sets its own.
+  setViewport(1280)
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  resetViewport()
+})
 
 async function editAndSave(rowText: string, saveLabel: RegExp) {
   await screen.findByText(rowText)
@@ -619,7 +626,7 @@ describe('BRCFIRCTracker ledger', () => {
 
   it('shows a record saved as "overdue" as Pending (overdue is computed, never typed)', async () => {
     await show({ ...brcRow, status: 'overdue' })
-    expect(cellOf('INV-222', 'Status')).toHaveTextContent('Pending')
-    expect(statValue('Pending / partial')).toBe('1')
+    await waitFor(() => expect(cellOf('INV-222', 'Status')).toHaveTextContent('Pending'))
+    await waitFor(() => expect(statValue('Pending / partial')).toBe('1'))
   })
 })

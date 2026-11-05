@@ -268,23 +268,25 @@ describe('shipmentOptionLabel', () => {
   })
 })
 
-describe('regulatory wording (HR-9, HR-10)', () => {
-  const live = readFileSync(resolve(__dirname, '..', 'views', 'BRCFIRCTracker.tsx'), 'utf8')
+// HR-9, HR-10. These two literals are the wording the live tracker carried at
+// 95fd274, before the tracker became a container around this view (plan 02.1-10).
+// The tracker file no longer holds the text, so the check that compared the two
+// files now pins the words here, and the live container's own test shows them on
+// screen. Changing a character below is a decision for the lawyer, not a refactor.
+const PINNED_REALISATION_NOTE =
+  'For exports from 1 Oct 2026, proceeds must be realised within 9 months of shipment (12 months where invoiced or settled in rupees), under FEMA 23(R)/2026-RB as amended on 22 Sep 2026. Earlier exports keep the period in force when they were shipped. For exports between 14 Nov 2025 and 4 Jun 2026 the period is not settled, so both dates are shown until your AD bank confirms the due date. Your AD bank can extend the period; enter its new date on the record.'
+const PINNED_RESTRICTED_NOTE =
+  'If proceeds stay unrealised more than one year past the due date, further exports may be made only against full advance payment or an irrevocable letter of credit.'
 
-  it('REALISATION_NOTE equals the live tracker note, character for character, without the Note: prefix', () => {
-    const line = live.split(/\r?\n/).find(l => l.includes('For exports from 1 Oct 2026'))
-    expect(line, 'the live note line').toBeDefined()
-    const after = (line as string).split('</strong>')[1]
-    expect(after, 'text after the Note: markup').toBeDefined()
-    expect(REALISATION_NOTE).toBe(after.trim())
+describe('regulatory wording (HR-9, HR-10)', () => {
+  it('REALISATION_NOTE is the wording the tracker carried, character for character, without the Note: prefix', () => {
+    expect(REALISATION_NOTE).toBe(PINNED_REALISATION_NOTE)
     expect(REALISATION_NOTE.startsWith('For exports from 1 Oct 2026')).toBe(true)
     expect(REALISATION_NOTE).not.toMatch(/^Note:/)
   })
 
-  it('RESTRICTED_NOTE equals the live over-one-year sentence, character for character', () => {
-    const match = /<>\s*(If proceeds stay unrealised[^<]*)<\/>/.exec(live)
-    expect(match, 'the live restricted sentence').not.toBeNull()
-    expect(RESTRICTED_NOTE).toBe((match as RegExpExecArray)[1].trim())
+  it('RESTRICTED_NOTE is the over-one-year sentence the tracker carried, character for character', () => {
+    expect(RESTRICTED_NOTE).toBe(PINNED_RESTRICTED_NOTE)
   })
 })
 

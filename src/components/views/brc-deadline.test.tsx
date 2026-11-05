@@ -157,7 +157,8 @@ describe('BRC/FIRC realisation period follows the invoice currency (CR-01)', () 
     results.brc_firc_records = ok([record({ invoice_date: '2026-09-08', invoice_currency: 'USD' })])
     render(<BRCFIRCTracker companyId="co-1" />)
     await screen.findByText(/estimated from invoice date/)
-    expect(realiseByCell('INV-1')).toHaveTextContent('8 Sep 2027')
+    // 5 Jun to 30 Sep 2026 is nine months whatever the currency: 8 Sep -> 8 Jun.
+    expect(realiseByCell('INV-1')).toHaveTextContent('8 Jun 2027')
   })
 })
 
