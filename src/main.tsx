@@ -2,8 +2,10 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import * as Sentry from '@sentry/react'
 import './index.css'
+import './components/ds/ds.css'
 import App from './App.tsx'
 import { colors } from '@theme/index'
+import { applyDsRoot } from '@theme/ds-root'
 
 // Release B-1 design-system preview: only fetched when the URL has a demo key.
 const Preview = lazy(() => import('./components/ds/Preview').then(m => ({ default: m.Preview })))
@@ -40,6 +42,8 @@ if (SENTRY_DSN) {
 }
 
 const demo = new URLSearchParams(window.location.search).get('demo')
+
+applyDsRoot(document)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
