@@ -7,6 +7,7 @@ import { useMobile } from '@/hooks/useMobile'
 import { Card, CardContent } from '@/components/Card'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
+import { CountryChip } from '@/components/ds/Chip'
 import { Banner, type BannerMessage, type SaveState } from '@/components/Banner'
 import { Tabs, TabList, Tab, TabPanels, TabPanel } from '@/components/Tabs'
 import { colors, spacing, borderRadius } from '@theme/index'
@@ -45,13 +46,13 @@ export interface SettingsProps {
   onAccountantAccessChange?: () => void
 }
 
-const COUNTRY_LIST: Array<{ code: CountryCode; name: string; flag: string }> = [
-  { code: 'EU', name: 'European Union', flag: '🇪🇺' },
-  { code: 'US', name: 'United States', flag: '🇺🇸' },
-  { code: 'UK', name: 'United Kingdom', flag: '🇬🇧' },
-  { code: 'UAE', name: 'United Arab Emirates', flag: '🇦🇪' },
-  { code: 'Japan', name: 'Japan', flag: '🇯🇵' },
-  { code: 'Australia', name: 'Australia', flag: '🇦🇺' },
+const COUNTRY_LIST: Array<{ code: CountryCode; name: string }> = [
+  { code: 'EU', name: 'European Union' },
+  { code: 'US', name: 'United States' },
+  { code: 'UK', name: 'United Kingdom' },
+  { code: 'UAE', name: 'United Arab Emirates' },
+  { code: 'Japan', name: 'Japan' },
+  { code: 'Australia', name: 'Australia' },
 ]
 
 const COMPANY_SIZES: Array<{ id: CompanySize; label: string; description: string }> = [
@@ -547,7 +548,6 @@ export function Settings({
                     style={{ ...optionCardStyle(selectedProduct === product.id), ...lockedStyle }}
                     data-testid={`product-${product.id}`}
                   >
-                    <div style={{ fontSize: '1.5rem', marginBottom: spacing.xs }}>{product.icon}</div>
                     <div style={{ fontWeight: 600 }}>{product.label}</div>
                     <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>
                       HS: {product.hsPrefix.join(', ')}
@@ -584,7 +584,7 @@ export function Settings({
                     style={{ ...countryCardStyle(selectedCountries.includes(country.code)), ...lockedStyle }}
                     data-testid={`country-${country.code}`}
                   >
-                    <span style={{ fontSize: '1.5rem' }}>{country.flag}</span>
+                    <CountryChip code={country.code} name={country.name} />
                     <div>
                       <div style={{ fontWeight: 600 }}>{country.name}</div>
                       <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>{country.code}</div>

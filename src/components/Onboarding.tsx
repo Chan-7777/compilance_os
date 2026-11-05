@@ -11,6 +11,9 @@
 import { useState, useRef, useEffect } from 'react'
 import { useMobile } from '@/hooks/useMobile'
 import { colors, spacing, borderRadius } from '@theme/index'
+import { ArrowLeft, ArrowLeftRight, ArrowRight, Check } from 'lucide-react'
+import { CountryChip } from '@/components/ds/Chip'
+import { DsIcon } from '@/components/ds/icons'
 import type { CountryCode } from '@/types'
 import { searchHSProducts } from '@/data/hs-product-db'
 import { fetchHSLookup } from '@/lib/api'
@@ -57,18 +60,18 @@ const PRODUCTS = [
 ]
 
 const MARKETS = [
-  { code: 'EU' as CountryCode, name: 'European Union', flag: '🇪🇺', note: 'CBAM + EUDR rules' },
-  { code: 'US' as CountryCode, name: 'United States', flag: '🇺🇸', note: 'Large volume market' },
-  { code: 'UK' as CountryCode, name: 'United Kingdom', flag: '🇬🇧', note: 'Post-Brexit ruleset' },
-  { code: 'UAE' as CountryCode, name: 'UAE / GCC', flag: '🇦🇪', note: 'CEPA with India' },
-  { code: 'Japan' as CountryCode, name: 'Japan', flag: '🇯🇵', note: 'IJCEPA with India' },
-  { code: 'Australia' as CountryCode, name: 'Australia', flag: '🇦🇺', note: 'ECTA with India' },
+  { code: 'EU' as CountryCode, name: 'European Union', note: 'CBAM + EUDR rules' },
+  { code: 'US' as CountryCode, name: 'United States', note: 'Large volume market' },
+  { code: 'UK' as CountryCode, name: 'United Kingdom', note: 'Post-Brexit ruleset' },
+  { code: 'UAE' as CountryCode, name: 'UAE / GCC', note: 'CEPA with India' },
+  { code: 'Japan' as CountryCode, name: 'Japan', note: 'IJCEPA with India' },
+  { code: 'Australia' as CountryCode, name: 'Australia', note: 'ECTA with India' },
 ]
 
 const ROLES = [
-  { id: 'exporter', label: 'Exporter', description: 'I sell goods to buyers in other countries', icon: '→' },
-  { id: 'importer', label: 'Importer', description: 'I bring goods into India', icon: '←' },
-  { id: 'both', label: 'Both', description: 'I export and import goods', icon: '⇄' },
+  { id: 'exporter', label: 'Exporter', description: 'I sell goods to buyers in other countries', Icon: ArrowRight },
+  { id: 'importer', label: 'Importer', description: 'I bring goods into India', Icon: ArrowLeft },
+  { id: 'both', label: 'Both', description: 'I export and import goods', Icon: ArrowLeftRight },
 ]
 
 const TURNOVER_OPTIONS = ['< ₹1 Crore', '₹1–5 Crore', '₹5–25 Crore', '₹25–100 Crore', '₹100 Crore+']
@@ -263,7 +266,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
 
   const btnPrimary: React.CSSProperties = {
     padding: `${spacing.sm} ${spacing.lg}`,
-    backgroundColor: canProceed ? colors.primary : colors.border,
+    backgroundColor: canProceed ? colors.accent : colors.border,
     color: canProceed ? colors.white : colors.textMuted,
     border: 'none', borderRadius: borderRadius.md, fontWeight: 600,
     fontSize: '0.875rem', cursor: canProceed ? 'pointer' : 'not-allowed',
@@ -308,14 +311,14 @@ export function Onboarding({ onComplete }: OnboardingProps) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
               {ROLES.map(r => (
                 <button key={r.id} onClick={() => setRole(r.id as TradeRole)} style={card(role === r.id)}>
-                  <span style={{ fontSize: '1.4rem', minWidth: 28, textAlign: 'center' }}>{r.icon}</span>
+                  <span style={{ minWidth: 28, display: 'inline-flex', justifyContent: 'center', color: colors.textMuted }}><DsIcon icon={r.Icon} size={16} /></span>
                   <div>
                     <div style={{ fontWeight: 600, fontSize: '0.9rem', color: colors.text }}>{r.label}</div>
                     <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>{r.description}</div>
                   </div>
                   {role === r.id && (
                     <span style={{ marginLeft: 'auto', color: colors.primary, display: 'inline-flex', alignItems: 'center' }}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                      <DsIcon icon={Check} size={16} />
                     </span>
                   )}
                 </button>
@@ -435,14 +438,14 @@ export function Onboarding({ onComplete }: OnboardingProps) {
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
               {MARKETS.map(m => (
                 <button key={m.code} onClick={() => toggleCountry(m.code)} style={card(countries.includes(m.code))}>
-                  <span style={{ fontSize: '1.4rem' }}>{m.flag}</span>
+                  <CountryChip code={m.code} name={m.name} />
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: '0.875rem', color: colors.text }}>{m.name}</div>
                     <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>{m.note}</div>
                   </div>
                   {countries.includes(m.code) && (
                     <span style={{ color: colors.primary, display: 'inline-flex', alignItems: 'center' }}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12" /></svg>
+                      <DsIcon icon={Check} size={16} />
                     </span>
                   )}
                 </button>
@@ -478,7 +481,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
               </div>
               <input type="range" min={1} max={5} value={complianceConfidence}
                 onChange={e => setComplianceConfidence(Number(e.target.value))}
-                style={{ width: '100%', accentColor: colors.primary }} />
+                style={{ width: '100%', accentColor: colors.accent }} />
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: colors.textMuted, marginTop: 4 }}>
                 <span>Not at all</span><span>Very confident</span>
               </div>
@@ -535,7 +538,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
               Next →
             </button>
           ) : (
-            <button style={{ ...btnPrimary, backgroundColor: colors.cta ?? colors.primary, color: colors.white, cursor: 'pointer' }} onClick={handleFinish}>
+            <button style={{ ...btnPrimary, backgroundColor: colors.accent, color: colors.white, cursor: 'pointer' }} onClick={handleFinish}>
               Set up my dashboard →
             </button>
           )}
