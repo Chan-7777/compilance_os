@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
+import type { FormEvent, ReactNode } from 'react'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Button, type ButtonVariant } from './Button'
+import { SaveStatus } from './SaveStatus'
 import { ReadOnlyContext, READ_ONLY_TEXT, ACCESS_PENDING_TEXT, type ReadOnlyState } from './read-only-context'
 
 // Tracer for plan 02-03: the ds Button end to end (looks, loading, and the
@@ -171,8 +173,83 @@ describe('ds Button write prop (DS-09)', () => {
     expect(onClick).toHaveBeenCalledTimes(1)
   })
 
+  it('SaveStatus failed: Retry saving is a write control, greyed in a read-only scope (WR-07)', async () => {
+    const onRetry = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <ReadOnlyContext.Provider value={locked()}>
+        <SaveStatus state="failed" onRetry={onRetry} />
+      </ReadOnlyContext.Provider>,
+    )
+    const btn = screen.getByRole('button', { name: 'Retry saving' })
+    expect(btn.getAttribute('aria-disabled')).toBe('true')
+    await user.click(btn)
+    expect(onRetry).toHaveBeenCalledTimes(0)
+  })
+
+  it('SaveStatus failed: Retry saving still works outside a read-only scope (WR-07)', async () => {
+    const onRetry = vi.fn()
+    const user = userEvent.setup()
+    render(<SaveStatus state="failed" onRetry={onRetry} />)
+    const btn = screen.getByRole('button', { name: 'Retry saving' })
+    expect(btn.hasAttribute('aria-disabled')).toBe(false)
+    await user.click(btn)
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
   it('exports the two fixed reason texts', () => {
     expect(READ_ONLY_TEXT).toBe('View only - ask the owner')
     expect(ACCESS_PENDING_TEXT).toBe('You can make changes once your access has loaded.')
+  })
+})
+
+// Review WR-08: a loading or locked button is only aria-disabled, so it stays
+// focusable; it must still never submit its form.
+describe('ds Button never submits while inactive (WR-08)', () => {
+  function renderInForm(button: ReactNode, scope?: ReadOnlyState) {
+    const onSubmit = vi.fn((e: FormEvent) => e.preventDefault())
+    render(
+      <ReadOnlyContext.Provider value={scope ?? { readOnly: false, pending: false, reason: null, noteId: 'n1' }}>
+        <form onSubmit={onSubmit}>{button}</form>
+      </ReadOnlyContext.Provider>,
+    )
+    return onSubmit
+  }
+
+  it('a loading submit button does not submit and does not call onClick', async () => {
+    const onClick = vi.fn()
+    const user = userEvent.setup()
+    const onSubmit = renderInForm(<Button type="submit" loading onClick={onClick}>Save</Button>)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSubmit).toHaveBeenCalledTimes(0)
+    expect(onClick).toHaveBeenCalledTimes(0)
+  })
+
+  it('a write submit button in a read-only scope does not submit and does not call onClick', async () => {
+    const onClick = vi.fn()
+    const user = userEvent.setup()
+    const onSubmit = renderInForm(<Button type="submit" write onClick={onClick}>Save</Button>, locked())
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSubmit).toHaveBeenCalledTimes(0)
+    expect(onClick).toHaveBeenCalledTimes(0)
+  })
+
+  it('a write submit button while access is pending does not submit', async () => {
+    const user = userEvent.setup()
+    const onSubmit = renderInForm(
+      <Button type="submit" write>Save</Button>,
+      locked({ readOnly: false, pending: true, reason: ACCESS_PENDING_TEXT }),
+    )
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSubmit).toHaveBeenCalledTimes(0)
+  })
+
+  it('an enabled submit button still submits and calls onClick', async () => {
+    const onClick = vi.fn()
+    const user = userEvent.setup()
+    const onSubmit = renderInForm(<Button type="submit" onClick={onClick}>Save</Button>)
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(onSubmit).toHaveBeenCalledTimes(1)
+    expect(onClick).toHaveBeenCalledTimes(1)
   })
 })

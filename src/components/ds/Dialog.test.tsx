@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ds } from '@theme/ds'
 import { Dialog, ConfirmDialog } from './Dialog'
+import { ReadOnlyContext, READ_ONLY_TEXT } from './read-only-context'
 
 // Plan 02-06 task 3: Dialog with a real focus trap, and ConfirmDialog (DS-06, DS-07, EP-17, T-02-10).
 
@@ -155,6 +156,58 @@ describe('ds Dialog', () => {
   })
 })
 
+// Review WR-05: the trap must count only elements that can really take focus.
+describe('ds Dialog focus trap ignores unfocusable elements (WR-05)', () => {
+  function WithHidden() {
+    return (
+      <>
+        <Dialog open title="Dates" onClose={() => {}}>
+          <input aria-label="First real" />
+          <button type="button">Last real</button>
+          <input aria-label="Skipped by tabindex" tabIndex={-1} />
+          <fieldset disabled>
+            <button type="button">In disabled fieldset</button>
+          </fieldset>
+        </Dialog>
+        <button type="button">Outside</button>
+      </>
+    )
+  }
+
+  it('Tab from the last real control wraps to the first real control', async () => {
+    const user = userEvent.setup()
+    render(<WithHidden />)
+    screen.getByRole('button', { name: 'Last real' }).focus()
+    await user.tab()
+    expect(screen.getByLabelText('First real')).toHaveFocus()
+  })
+
+  it('Shift+Tab from the first real control wraps to the last real control', async () => {
+    const user = userEvent.setup()
+    render(<WithHidden />)
+    expect(screen.getByLabelText('First real')).toHaveFocus()
+    await user.tab({ shift: true })
+    expect(screen.getByRole('button', { name: 'Last real' })).toHaveFocus()
+  })
+
+  it('a visibility hidden control is not counted either', async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <Dialog open title="Dates" onClose={() => {}}>
+          <input aria-label="First real" />
+          <button type="button">Last real</button>
+          <button type="button" style={{ visibility: 'hidden' }}>Invisible</button>
+        </Dialog>
+        <button type="button">Outside</button>
+      </>,
+    )
+    screen.getByRole('button', { name: 'Last real' }).focus()
+    await user.tab()
+    expect(screen.getByLabelText('First real')).toHaveFocus()
+  })
+})
+
 describe('ds ConfirmDialog', () => {
   const body = "This removes INV-222 from your BRC / FIRC list. It can't be undone."
   function renderConfirm(extra: { pending?: boolean; body?: string } = {}) {
@@ -216,6 +269,28 @@ describe('ds ConfirmDialog', () => {
     expect(keep).toBeDisabled()
     await user.click(keep)
     expect(onKeep).toHaveBeenCalledTimes(0)
+  })
+
+  it('the confirm button is a write control: greyed and inert in a read-only scope (WR-07)', async () => {
+    const user = userEvent.setup()
+    const onConfirm = vi.fn()
+    render(
+      <ReadOnlyContext.Provider value={{ readOnly: true, pending: false, reason: READ_ONLY_TEXT, noteId: 'n1' }}>
+        <ConfirmDialog
+          open
+          title="Delete this record?"
+          body={body}
+          confirmLabel="Delete record"
+          keepLabel="Keep record"
+          onConfirm={onConfirm}
+          onKeep={() => {}}
+        />
+      </ReadOnlyContext.Provider>,
+    )
+    const confirm = screen.getByRole('button', { name: 'Delete record' })
+    expect(confirm).toHaveAttribute('aria-disabled', 'true')
+    await user.click(confirm)
+    expect(onConfirm).toHaveBeenCalledTimes(0)
   })
 
   it('a 300-character body with no spaces wraps inside the dialog', () => {
