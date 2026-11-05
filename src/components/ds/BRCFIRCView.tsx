@@ -29,6 +29,7 @@ import {
   brcStats,
   deadlineBadge,
   deadlineFor,
+  localToday,
   formFromRecord,
   normaliseStatus,
   pickShipment,
@@ -469,6 +470,11 @@ export function BRCFIRCView({
   onSave,
   onDelete,
 }: BRCFIRCViewProps) {
+  // One calendar day for the whole render: the badges, the stat strip and the
+  // restricted check all measure from it, so they cannot disagree (WR-02). The
+  // demo page passes its fixed day; otherwise it is the user's local day.
+  const today = asOf ?? localToday()
+
   // Overdue is computed, never typed: a row saved as 'overdue' counts as pending.
   const rows = useMemo(
     () => records.map(r => (r.status === 'overdue' ? { ...r, status: normaliseStatus(r.status) } : r)),
@@ -478,8 +484,8 @@ export function BRCFIRCView({
   // or pending load never feeds a stale list into a deadline (WR-03).
   const shipmentsReady = shipmentsStatus === 'ready'
   const deadlines = useMemo(
-    () => new Map(rows.map(r => [r.id, deadlineFor(r, shipmentsReady ? shipments : [], asOf)])),
-    [rows, shipments, shipmentsReady, asOf],
+    () => new Map(rows.map(r => [r.id, deadlineFor(r, shipmentsReady ? shipments : [], today)])),
+    [rows, shipments, shipmentsReady, today],
   )
 
   // Form state. `formKey` changes on every open so the panel starts fresh.
@@ -599,7 +605,7 @@ export function BRCFIRCView({
     rows,
     shipments,
     { loading, shipmentsLoading: !shipmentsReady },
-    asOf,
+    today,
   ).map(s => ({ label: s.label, values: s.values, waiting: s.waiting, sub: subNode(s.sub) }))
 
   const restricted = shipmentsReady && rows.some(r => deadlines.get(r.id)?.state.status === 'advance_or_lc_only')

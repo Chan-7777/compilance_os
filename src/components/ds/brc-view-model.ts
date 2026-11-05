@@ -67,6 +67,18 @@ export function normaliseStatus(status: BRCStatus): BRCStatus {
   return status === 'overdue' ? 'pending' : status
 }
 
+/**
+ * The user's own calendar day as YYYY-MM-DD, read from the local date parts.
+ * src/lib/brc.ts turns a Date into a day through toISOString (UTC), which reads
+ * one day behind between 00:00 and 05:30 IST, so "today" is resolved here, as a
+ * string, and handed down (WR-02). A string is read by its parts, never shifted.
+ */
+export function localToday(now: Date = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}
+
 export interface Deadline {
   due: RealisationDue | null
   state: RealisationState
@@ -79,7 +91,7 @@ export interface Deadline {
 export function deadlineFor(
   record: BRCRecord,
   shipments: BRCShipment[],
-  asOf: string | Date = new Date(),
+  asOf: string | Date = localToday(),
 ): Deadline {
   const shipment = record.shipment_id ? shipments.find(s => s.id === record.shipment_id) : undefined
   const due = realisationDue({
@@ -159,7 +171,7 @@ export function brcStats(
   records: BRCRecord[],
   shipments: BRCShipment[],
   wait: { loading: boolean; shipmentsLoading: boolean },
-  asOf: string | Date = new Date(),
+  asOf: string | Date = localToday(),
 ): BRCStat[] {
   const invoiced = totalsByCurrency(records, r => r.invoice_amount, r => r.invoice_currency)
   const realisedRows = records.filter(r => r.status === 'realized')
