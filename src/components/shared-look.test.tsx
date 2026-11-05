@@ -7,6 +7,7 @@ import { Banner as DsBanner } from './ds/Banner'
 import { Badge, type BadgeVariant } from './Badge'
 import { Card, CardTitle } from './Card'
 import { PageHeader } from './PageHeader'
+import { EmptyState } from './EmptyState'
 import { PageHeader as DsPageHeader } from './ds/PageHeader'
 
 // Release B-2 look contract for the live shared components (UI-SPEC "Release
@@ -199,5 +200,56 @@ describe('PageHeader', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Shipments')
     expect(screen.getByText('All your shipments.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add' })).toBeInTheDocument()
+  })
+})
+
+describe('EmptyState', () => {
+  function container() {
+    return screen.getByRole('heading', { level: 3 }).parentElement as HTMLElement
+  }
+
+  it('is left-aligned with 48px vertical padding and no 300px minimum height', () => {
+    render(<EmptyState title="No records" description="Add one." />)
+    const box = container()
+    expect(box.style.textAlign).not.toBe('center')
+    expect(box.style.paddingTop).toBe('48px')
+    expect(box.style.paddingBottom).toBe('48px')
+    expect(box.style.minHeight).toBe('')
+  })
+
+  it('renders nothing from an icon prop (no svg, no emoji)', () => {
+    const { container: root } = render(
+      <EmptyState icon={<span data-testid="ico">icon</span>} title="No records" description="Add one." />,
+    )
+    expect(screen.queryByTestId('ico')).toBeNull()
+    expect(root.querySelector('svg')).toBeNull()
+  })
+
+  it('title is an 18px strong h3 and the description is muted with a 560px measure', () => {
+    render(<EmptyState title="No records" description="Add one." />)
+    expect(screen.getByRole('heading', { level: 3 })).toHaveStyle({ fontSize: '18px', fontWeight: '600' })
+    const desc = screen.getByText('Add one.')
+    expect(desc).toHaveStyle({ color: ds.colors.textMuted, maxWidth: '560px' })
+  })
+
+  it('actionLabel renders one primary button calling onAction; secondaryLabel a ghost button calling onSecondaryAction', () => {
+    const onAction = vi.fn()
+    const onSecondary = vi.fn()
+    render(
+      <EmptyState title="T" description="D" actionLabel="Add record" onAction={onAction} secondaryLabel="Learn more" onSecondaryAction={onSecondary} />,
+    )
+    const primary = screen.getByRole('button', { name: 'Add record' })
+    const secondary = screen.getByRole('button', { name: 'Learn more' })
+    expect(primary).toHaveAttribute('data-variant', 'primary')
+    expect(secondary).toHaveAttribute('data-variant', 'ghost')
+    fireEvent.click(primary)
+    fireEvent.click(secondary)
+    expect(onAction).toHaveBeenCalledTimes(1)
+    expect(onSecondary).toHaveBeenCalledTimes(1)
+  })
+
+  it('with neither label no button renders', () => {
+    render(<EmptyState title="T" description="D" />)
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })

@@ -1,12 +1,21 @@
 // ============================================================================
 // EmptyState Component - Reusable empty state UI
+//
+// Release B-2: left-aligned, 48px of vertical padding, no large icon or emoji, a
+// Heading-size title, one muted sentence and the next-step button (UI-SPEC
+// "Empty state"). The secondary action stays, as a ghost button: nothing is removed.
 // ============================================================================
 
-import { colors, spacing } from '@theme/index'
+import type { CSSProperties, ReactNode } from 'react'
+import { ds } from '@theme/ds'
 import { Button } from './Button'
 
 export interface EmptyStateProps {
-    icon?: React.ReactNode
+    /**
+     * @deprecated UI-SPEC Empty state: no large icon; callers drop it in their Phase 2.2 batch (Alerts, Checklist) or Phase 5 (Dashboard).
+     * Accepted so existing callers compile; it is not rendered.
+     */
+    icon?: ReactNode
     title: string
     description: string
     actionLabel?: string
@@ -15,54 +24,45 @@ export interface EmptyStateProps {
     onSecondaryAction?: () => void
 }
 
-export function EmptyState({ icon, title, description, actionLabel, onAction, secondaryLabel, onSecondaryAction }: EmptyStateProps) {
-    const containerStyle: React.CSSProperties = {
+export function EmptyState({ title, description, actionLabel, onAction, secondaryLabel, onSecondaryAction }: EmptyStateProps) {
+    const containerStyle: CSSProperties = {
         display: 'flex',
         flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: spacing['2xl'],
-        textAlign: 'center',
-        minHeight: '300px',
+        alignItems: 'flex-start',
+        paddingTop: ds.spacing['2xl'],
+        paddingBottom: ds.spacing['2xl'],
     }
 
-    const iconStyle: React.CSSProperties = {
-        fontSize: '3rem',
-        marginBottom: spacing.lg,
-        opacity: 0.6,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
+    const titleStyle: CSSProperties = {
+        margin: `0 0 ${ds.spacing.sm}`,
+        fontFamily: ds.fontFamily.ui,
+        fontSize: ds.fontSize.heading,
+        fontWeight: ds.fontWeight.strong,
+        lineHeight: ds.lineHeight.tight,
+        color: ds.colors.text,
     }
 
-    const titleStyle: React.CSSProperties = {
-        fontSize: '1.25rem',
-        fontWeight: 600,
-        color: colors.text,
-        marginBottom: spacing.sm,
-    }
-
-    const descriptionStyle: React.CSSProperties = {
-        fontSize: '0.875rem',
-        color: colors.textMuted,
-        maxWidth: '400px',
-        marginBottom: spacing.lg,
-        lineHeight: 1.6,
+    const descriptionStyle: CSSProperties = {
+        margin: `0 0 ${ds.spacing.md}`,
+        fontFamily: ds.fontFamily.ui,
+        fontSize: ds.fontSize.body,
+        color: ds.colors.textMuted,
+        maxWidth: '560px',
+        lineHeight: ds.lineHeight.body,
     }
 
     return (
         <div style={containerStyle}>
-            {icon && <div style={iconStyle}>{icon}</div>}
             <h3 style={titleStyle}>{title}</h3>
             <p style={descriptionStyle}>{description}</p>
-            <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', justifyContent: 'center' }}>
+            <div style={{ display: 'flex', gap: ds.spacing.sm, flexWrap: 'wrap' }}>
                 {actionLabel && onAction && (
                     <Button onClick={onAction} variant="primary">
                         {actionLabel}
                     </Button>
                 )}
                 {secondaryLabel && onSecondaryAction && (
-                    <Button onClick={onSecondaryAction} variant="secondary">
+                    <Button onClick={onSecondaryAction} variant="ghost">
                         {secondaryLabel}
                     </Button>
                 )}

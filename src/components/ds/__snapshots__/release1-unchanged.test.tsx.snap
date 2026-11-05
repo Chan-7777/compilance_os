@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`live shared components (the markup Release B-1 must leave alone) > Badge: default, success, warning, danger, info and the three sizes 1`] = `
+exports[`live shared components (the markup Release B-2 restyled on purpose) > Badge: default, success, warning, danger, info and the three sizes 1`] = `
 <div>
   <span
     class="ds-badge"
@@ -68,7 +68,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Badg
 </div>
 `;
 
-exports[`live shared components (the markup Release B-1 must leave alone) > Banner: error with Retry, error without, ok 1`] = `
+exports[`live shared components (the markup Release B-2 restyled on purpose) > Banner: error with Retry, error without, ok 1`] = `
 <div>
   <div
     role="alert"
@@ -231,7 +231,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Bann
 </div>
 `;
 
-exports[`live shared components (the markup Release B-1 must leave alone) > Button: each of the six variants, a small one, a large one, a full-width one and a loading one 1`] = `
+exports[`live shared components (the markup Release B-2 restyled on purpose) > Button: each of the six variants, a small one, a large one, a full-width one and a loading one 1`] = `
 <div>
   <button
     class="ds-btn"
@@ -365,7 +365,7 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Butt
 </div>
 `;
 
-exports[`live shared components (the markup Release B-1 must leave alone) > Card: default, outlined and elevated 1`] = `
+exports[`live shared components (the markup Release B-2 restyled on purpose) > Card: default, outlined and elevated 1`] = `
 <div>
   <div
     class=""
@@ -394,30 +394,23 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Card
 </div>
 `;
 
-exports[`live shared components (the markup Release B-1 must leave alone) > EmptyState: with an icon and two actions, and with a title and description only 1`] = `
+exports[`live shared components (the markup Release B-2 restyled on purpose) > EmptyState: with an icon and two actions, and with a title and description only 1`] = `
 <div>
   <div
-    style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3rem; text-align: center; min-height: 300px;"
+    style="display: flex; flex-direction: column; align-items: flex-start; padding-top: 48px; padding-bottom: 48px;"
   >
-    <div
-      style="font-size: 3rem; margin-bottom: 1.5rem; opacity: 0.6; display: flex; align-items: center; justify-content: center;"
-    >
-      <span>
-        icon
-      </span>
-    </div>
     <h3
-      style="font-size: 1.25rem; font-weight: 600; color: rgb(30, 41, 59); margin-bottom: 0.5rem;"
+      style="margin: 0px 0px 8px; font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 18px; font-weight: 600; line-height: 1.2; color: rgb(30, 41, 59);"
     >
       No records yet
     </h3>
     <p
-      style="font-size: 0.875rem; color: rgb(71, 85, 105); max-width: 400px; margin-bottom: 1.5rem; line-height: 1.6;"
+      style="margin: 0px 0px 16px; font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: var(--ds-fs-body, 14px); color: rgb(71, 85, 105); max-width: 560px; line-height: 1.5;"
     >
       Add your first record to get started.
     </p>
     <div
-      style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;"
+      style="display: flex; gap: 8px; flex-wrap: wrap;"
     >
       <button
         class="ds-btn"
@@ -435,8 +428,8 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Empt
         class="ds-btn"
         data-loading="false"
         data-size="md"
-        data-variant="secondary"
-        style="gap: 8px; border-radius: 4px; font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 600; font-size: var(--ds-fs-body, 14px); padding: 0px 16px; cursor: pointer; opacity: 1; transition: opacity 150ms ease, background-color 150ms ease; width: auto; background-color: rgb(255, 255, 255); color: rgb(30, 41, 59); border: 1px solid rgb(123, 135, 152);"
+        data-variant="ghost"
+        style="gap: 8px; border-radius: 4px; font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-weight: 600; font-size: var(--ds-fs-body, 14px); padding: 0px 16px; cursor: pointer; opacity: 1; transition: opacity 150ms ease, background-color 150ms ease; width: auto; background-color: transparent; color: rgb(15, 118, 110);"
         type="button"
       >
         <span>
@@ -446,26 +439,26 @@ exports[`live shared components (the markup Release B-1 must leave alone) > Empt
     </div>
   </div>
   <div
-    style="display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 3rem; text-align: center; min-height: 300px;"
+    style="display: flex; flex-direction: column; align-items: flex-start; padding-top: 48px; padding-bottom: 48px;"
   >
     <h3
-      style="font-size: 1.25rem; font-weight: 600; color: rgb(30, 41, 59); margin-bottom: 0.5rem;"
+      style="margin: 0px 0px 8px; font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 18px; font-weight: 600; line-height: 1.2; color: rgb(30, 41, 59);"
     >
       Nothing here
     </h3>
     <p
-      style="font-size: 0.875rem; color: rgb(71, 85, 105); max-width: 400px; margin-bottom: 1.5rem; line-height: 1.6;"
+      style="margin: 0px 0px 16px; font-family: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: var(--ds-fs-body, 14px); color: rgb(71, 85, 105); max-width: 560px; line-height: 1.5;"
     >
       There is nothing to show.
     </p>
     <div
-      style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;"
+      style="display: flex; gap: 8px; flex-wrap: wrap;"
     />
   </div>
 </div>
 `;
 
-exports[`live shared components (the markup Release B-1 must leave alone) > PageHeader: title only, then title, subtitle, action and badge 1`] = `
+exports[`live shared components (the markup Release B-2 restyled on purpose) > PageHeader: title only, then title, subtitle, action and badge 1`] = `
 <div>
   <header
     class="ds-page-header"

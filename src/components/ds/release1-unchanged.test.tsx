@@ -10,12 +10,17 @@ import { Card } from '../Card'
 // Plan 02-09 task 3 (UI-SPEC constraint 3, D-16): Release B-1 must not change how
 // any live screen looks. These are the six live shared components, imported from
 // their live paths and rendered with fixed props. The committed snapshot is the
-// reference. Release B-2 restyles these deliberately and updates the snapshot in
-// the same commit, so a diff here is a decision, never an accident.
+// reference.
+//
+// Release B-2 (plans 02.1-01 and 02.1-02) restyled these six components on purpose
+// and updated the snapshot in the same commits: Banner and PageHeader are now the
+// ds versions, Button/Badge/Card/EmptyState take their look from the ds tokens, and
+// the EmptyState icon prop no longer renders. The snapshot below is the B-2 look.
+// Any further diff here is a decision, never an accident.
 
 const noop = () => {}
 
-describe('live shared components (the markup Release B-1 must leave alone)', () => {
+describe('live shared components (the markup Release B-2 restyled on purpose)', () => {
   it('Banner: error with Retry, error without, ok', () => {
     const { container } = render(
       <>
