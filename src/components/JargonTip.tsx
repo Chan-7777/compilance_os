@@ -5,6 +5,7 @@
 
 import { useState } from 'react'
 import { colors } from '@theme/index'
+import { ds } from '@theme/ds'
 
 interface JargonTipProps {
   term: string
@@ -67,19 +68,19 @@ export function JargonTip({ term, definition, children }: JargonTipProps) {
             bottom: 'calc(100% + 8px)',
             left: '50%',
             transform: 'translateX(-50%)',
-            background: colors.sidebar,
+            backgroundColor: colors.primary,
             color: colors.white,
             fontSize: '0.72rem',
             fontWeight: 400,
             lineHeight: 1.4,
             padding: '6px 10px',
-            borderRadius: 6,
+            borderRadius: ds.radius.overlay,
             maxWidth: 220,
             whiteSpace: 'normal',
             textAlign: 'center',
             zIndex: 1000,
             pointerEvents: 'none',
-            boxShadow: '0 4px 12px rgb(0 0 0 / 0.2)',
+            boxShadow: ds.shadow.overlay,
           }}
         >
           {definition}
@@ -90,7 +91,7 @@ export function JargonTip({ term, definition, children }: JargonTipProps) {
               left: '50%',
               transform: 'translateX(-50%)',
               border: '5px solid transparent',
-              borderTopColor: colors.sidebar,
+              borderTopColor: colors.primary,
               display: 'block',
             }}
           />

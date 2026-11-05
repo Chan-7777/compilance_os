@@ -7,12 +7,14 @@
 // ============================================================================
 
 import { useCallback, useEffect, useState } from 'react'
+import { X } from 'lucide-react'
 import { Card, CardContent } from '@/components/Card'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
 import { Banner, type BannerMessage } from '@/components/Banner'
 import { useMobile } from '@/hooks/useMobile'
 import { colors, spacing, borderRadius } from '@theme/index'
+import { DsIcon } from '@/components/ds/icons'
 import {
   listInvoices, fetchInvoiceDocument, saveInvoiceDraft, issueInvoice, cancelInvoice, deleteInvoiceDraft,
   linkInvoiceToShipment, listShipmentOptions, type ShipmentOption,
@@ -434,7 +436,7 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
                         {cell('grossWeightKg', 80, { inputMode: 'decimal' })}
                         <td style={{ padding: 2 }}>
                           <Button size="sm" variant="ghost" aria-label={`Remove line ${i + 1}`} disabled={editing.lines.length === 1}
-                            onClick={() => setEditing(e => e && { ...e, lines: e.lines.filter((_, j) => j !== i) })}>✕</Button>
+                            onClick={() => setEditing(e => e && { ...e, lines: e.lines.filter((_, j) => j !== i) })}><DsIcon icon={X} size={16} /></Button>
                         </td>
                       </tr>
                     )
