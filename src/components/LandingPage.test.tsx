@@ -3,8 +3,9 @@
 // prices from the one plans file (supabase/functions/_shared/plans.ts). Claims
 // the owner and lawyer have not decided yet stay exactly as they are.
 import { describe, it, expect, vi } from 'vitest'
-import { render, within } from '@testing-library/react'
+import { render, within, fireEvent, screen } from '@testing-library/react'
 import { LandingPage } from './LandingPage'
+import { colors } from '@theme/index'
 import { LANDING_TIERS, formatInr } from '../../supabase/functions/_shared/plans.ts'
 
 function renderPage() {
@@ -60,5 +61,42 @@ describe('LandingPage pricing', () => {
       expect(within(pricing).getByText(tier.name)).toBeTruthy()
       expect(within(pricing).getAllByRole('button', { name: tier.cta }).length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe('LandingPage theme (D-20, D-01, D-17)', () => {
+  /** What the browser would compute for a CSS colour value, so hex and rgb() compare equal. */
+  function normalise(value: string): string {
+    const probe = document.createElement('div')
+    probe.style.background = value
+    return probe.style.background
+  }
+
+  it('closes the sign-in dialog with a lucide X labelled "Close sign-in"', () => {
+    renderPage()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Sign In' })[0])
+    const close = screen.getByRole('button', { name: 'Close sign-in' })
+    expect(close.querySelector('svg.lucide-x')).not.toBeNull()
+    expect(close.textContent).toBe('')
+  })
+
+  it('uses no gradient and no blur in any rendered style, including the open dialog', () => {
+    const { container } = renderPage()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Sign In' })[0])
+    const styled = [
+      ...Array.from(container.querySelectorAll('[style]')),
+      ...Array.from(document.body.querySelectorAll('[style]')),
+    ]
+    const bad = styled
+      .map(el => el.getAttribute('style') ?? '')
+      .filter(s => /gradient|backdrop|blur/i.test(s))
+    expect(bad).toEqual([])
+  })
+
+  it('puts the footer band on colors.primary', () => {
+    const { container } = renderPage()
+    const footer = container.querySelector('footer') as HTMLElement
+    expect(footer).not.toBeNull()
+    expect(footer.style.background).toBe(normalise(colors.primary))
   })
 })

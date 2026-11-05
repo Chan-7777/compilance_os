@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
 import { colors, fontFamily, borderRadius, shadow, spacing } from '@theme/index'
+import { ds } from '@theme/ds'
+import { DsIcon } from '@/components/ds/icons'
 import { LANDING_TIERS, formatInr } from '../../supabase/functions/_shared/plans.ts'
 
 const ff = fontFamily.sans
@@ -65,8 +68,7 @@ function AuthModal({ mode, onClose, onSwitchMode, onSignIn, onSignUp }: {
       onClick={e => { if (e.target === e.currentTarget) onClose() }}
       style={{
         position: 'fixed', top: 0, right: 0, bottom: 0, left: 0, zIndex: 9999,
-        background: 'rgba(8,15,30,0.72)', backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
+        background: `${ds.colors.scrim}B8`,
         display: 'flex', alignItems: 'center', justifyContent: 'center',
         padding: spacing.lg,
       }}
@@ -77,16 +79,16 @@ function AuthModal({ mode, onClose, onSwitchMode, onSignIn, onSignUp }: {
         padding: '2.25rem', boxShadow: shadow.xl,
         position: 'relative',
       }}>
-        <button type="button" onClick={onClose} style={{
+        <button type="button" onClick={onClose} aria-label="Close sign-in" style={{
           position: 'absolute', top: 14, right: 16, background: 'none',
           border: 'none', cursor: 'pointer', color: colors.textMuted,
           fontSize: 20, padding: '2px 8px', fontFamily: ff, lineHeight: 1,
-        }}>✕</button>
+        }}><DsIcon icon={X} size={16} /></button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 22 }}>
           <div style={{
             width: 28, height: 28, borderRadius: borderRadius.md,
-            background: `linear-gradient(135deg, ${colors.accent} 0%, #14B8A6 100%)`,
+            background: colors.accent,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2">
@@ -187,14 +189,14 @@ function AppPreview() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '0 5px', marginBottom: 14 }}>
           <div style={{
             width: 18, height: 18, borderRadius: 4, flexShrink: 0,
-            background: `linear-gradient(135deg, ${colors.accent}, #14B8A6)`,
+            background: colors.accent,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
             <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5">
               <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             </svg>
           </div>
-          <span style={{ color: '#fff', fontWeight: 700, fontSize: '0.575rem', letterSpacing: '-0.01em' }}>ComplianceOS</span>
+          <span style={{ color: colors.text, fontWeight: 700, fontSize: '0.575rem', letterSpacing: '-0.01em' }}>ComplianceOS</span>
         </div>
         {[
           { label: 'Dashboard', active: false },
@@ -208,8 +210,8 @@ function AppPreview() {
           <div key={item.label} style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
             padding: '5px 7px', borderRadius: 4,
-            background: item.active ? colors.sidebarActive : 'transparent',
-            color: item.active ? '#fff' : colors.sidebarText,
+            background: 'transparent',
+            color: item.active ? colors.sidebarActiveText : colors.sidebarText,
             fontWeight: item.active ? 600 : 400,
             fontSize: '0.6rem',
           }}>
@@ -309,7 +311,7 @@ export function LandingPage({ onSignIn, onSignUp }: LandingPageProps) {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <div style={{
             width: 24, height: 24, borderRadius: borderRadius.md,
-            background: `linear-gradient(135deg, ${colors.accent} 0%, #14B8A6 100%)`,
+            background: colors.accent,
             display: 'flex', alignItems: 'center', justifyContent: 'center',
           }}>
             <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5">
@@ -563,9 +565,9 @@ export function LandingPage({ onSignIn, onSignUp }: LandingPageProps) {
 
       {/* ── FOOTER ───────────────────────────────────────────────────────── */}
       <footer style={{
-        background: colors.sidebar, padding: '18px 5vw',
+        background: colors.primary, padding: '18px 5vw',
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        flexWrap: 'wrap', gap: 10, borderTop: `1px solid ${colors.sidebarBorder}`,
+        flexWrap: 'wrap', gap: 10, borderTop: `1px solid ${colors.textMuted}`,
       }}>
         <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.25)', fontFamily: ff }}>
           © 2026 ComplianceOS · Not legal or trade advice
