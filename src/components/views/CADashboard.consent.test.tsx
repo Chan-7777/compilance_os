@@ -134,6 +134,13 @@ describe('CADashboard: Remove reports failures', () => {
     results['rpc:list_ca_links'] = ok([link({ id: 'p', client_label: 'Pending Co' })])
   })
 
+  it('the remove control is a labelled lucide X, not a dingbat (D-17, D-11)', async () => {
+    render(<CADashboard companyId="ca-1" />)
+    const remove = within(await screen.findByTestId('ca-link-p')).getByRole('button', { name: 'Remove client' })
+    expect(remove.querySelector('svg.lucide-x')).not.toBeNull()
+    expect(remove.textContent).toBe('')
+  })
+
   it('a failed remove shows an alert and keeps the row', async () => {
     results['rpc:remove_ca_link'] = failed
     render(<CADashboard companyId="ca-1" />)
