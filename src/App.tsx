@@ -45,6 +45,7 @@ import { supabase } from '@/lib/supabase'
 import { fetchBatchRiskScore, fetchChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
 import { unclaimedRodtepInr } from '@/lib/rodtep-claims'
 import { colors, spacing } from '@theme/index'
+import { ds } from '@theme/ds'
 import type { LoadStatus, RodtepEstimate } from '@/components/views/Dashboard'
 import type {
   ViewType,
@@ -1198,7 +1199,7 @@ function App() {
           onClick={() => setSidebarOpen(false)}
           style={{
             position: 'fixed', inset: 0,
-            backgroundColor: 'rgba(0,0,0,0.5)',
+            backgroundColor: `${ds.colors.scrim}80`,
             zIndex: 150,
           }}
         />
@@ -1224,7 +1225,7 @@ function App() {
           <ErrorBoundary label={currentView}>
             {renderView()}
           </ErrorBoundary>
-          <div style={{ padding: '12px 24px 0', fontSize: '0.65rem', color: colors.textSubtle, borderTop: `1px solid ${colors.border}`, marginTop: '24px' }}>
+          <div style={{ padding: '12px 24px 0', fontSize: '0.65rem', color: colors.textMuted, borderTop: `1px solid ${colors.border}`, marginTop: '24px' }}>
             ComplianceOS provides informational guidance only — not legal, tax, or trade advice. Always consult a qualified professional.
           </div>
         </>
