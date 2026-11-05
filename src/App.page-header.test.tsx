@@ -118,6 +118,53 @@ describe('App top bar title (D-21)', () => {
   })
 })
 
+// The same rule on the whole page, not only in the top bar: the BRC / FIRC
+// screen is the live ds view, so its page header is the page's one h1 and the
+// top bar leaves its title out (plan 02.1-10).
+describe('App on the live BRC / FIRC screen (D-21)', () => {
+  const DESCRIPTION = 'Record each BRC or FIRC and see what is still waiting to be realised.'
+
+  async function openBrc() {
+    render(<App />)
+    await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: /BRC \/ FIRC/i }))
+    return screen.findByRole('heading', { level: 1, name: 'BRC / FIRC' })
+  }
+
+  it('shows exactly one h1, "BRC / FIRC", and it is not in the top bar', async () => {
+    const heading = await openBrc()
+    const h1s = screen.getAllByRole('heading', { level: 1 })
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0]).toBe(heading)
+    expect(h1s[0]).toHaveTextContent(/^BRC \/ FIRC$/)
+    expect(within(screen.getByTestId('top-bar')).queryAllByRole('heading', { level: 1 })).toHaveLength(0)
+    expect(screen.queryByRole('heading', { name: /BRC \/ FIRC Tracker/ })).toBeNull()
+  })
+
+  it('shows the one-line description from the page header', async () => {
+    await openBrc()
+    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
+  })
+})
+
+describe('App keeps the top bar h1 as the only h1 on other views (D-21)', () => {
+  it('has exactly one h1 on the dashboard, in the top bar', async () => {
+    render(<App />)
+    const bar = await screen.findByTestId('top-bar')
+    expect(within(bar).getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('has exactly one h1 on IGST Refunds, in the top bar', async () => {
+    render(<App />)
+    await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name: /IGST Refunds/i }))
+    const bar = await screen.findByTestId('top-bar')
+    await waitFor(() => expect(within(bar).getByRole('heading', { level: 1 })).toHaveTextContent('IGST Refunds'))
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+})
+
 describe('App chrome colours on the design system', () => {
   it('draws the mobile drawer backdrop in the scrim colour', async () => {
     const original = window.innerWidth
