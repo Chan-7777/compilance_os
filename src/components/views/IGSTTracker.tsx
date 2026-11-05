@@ -385,7 +385,6 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
           <div style={{ padding: spacing.xl, textAlign: 'center', color: colors.textMuted, fontSize: fontSize.sm }}>Loading claims…</div>
         ) : claims.length === 0 ? (
           <div style={{ padding: `${spacing.xl} ${spacing.lg}`, textAlign: 'center' }}>
-            <div style={{ fontSize: '2rem', marginBottom: spacing.sm }}>📋</div>
             <div style={{ fontWeight: fontWeight.semibold, color: colors.text, marginBottom: '4px' }}>No IGST claims yet</div>
             <div style={{ fontSize: fontSize.sm, color: colors.textMuted }}>Add your shipping bills to track IGST refunds from the GST portal.</div>
           </div>

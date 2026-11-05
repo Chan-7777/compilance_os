@@ -13,6 +13,8 @@ import { Badge } from '@/components/Badge'
 import type { BadgeVariant } from '@/components/Badge'
 import { Input } from '@/components/Input'
 import { Button } from '@/components/Button'
+import { X } from 'lucide-react'
+import { DsIcon } from '@/components/ds/icons'
 import { colors, spacing, borderRadius, shadow } from '@theme/index'
 import { supabase } from '@/lib/supabase'
 import { unclaimedRodtepInr } from '@/lib/rodtep-claims'
@@ -300,7 +302,6 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
           backgroundColor: colors.surface, border: `1px solid ${colors.border}`,
           borderRadius: borderRadius.lg, color: colors.textMuted, fontSize: '0.875rem',
         }}>
-          <div style={{ fontSize: '1.5rem', marginBottom: spacing.sm }}>👥</div>
           <strong style={{ color: colors.text, display: 'block', marginBottom: spacing.xs }}>
             No clients linked yet
           </strong>
@@ -398,7 +399,7 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
                       title="Remove client"
                       aria-label="Remove client"
                     >
-                      ✕
+                      <DsIcon icon={X} size={16} />
                     </button>
                   )}
                 </div>

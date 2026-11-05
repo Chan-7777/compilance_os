@@ -421,7 +421,6 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
               <div style={{ padding: spacing.xl, textAlign: 'center', color: colors.textMuted, fontSize: fontSize.sm }}>Loading licenses…</div>
             ) : aaLicenses.length === 0 ? (
               <div style={{ padding: `${spacing.xl} ${spacing.lg}`, textAlign: 'center' }}>
-                <div style={{ fontSize: '2rem', marginBottom: spacing.sm }}>📄</div>
                 <div style={{ fontWeight: fontWeight.semibold, color: colors.text, marginBottom: '4px' }}>No AA licenses yet</div>
                 <div style={{ fontSize: fontSize.sm, color: colors.textMuted }}>Add your DGFT Advance Authorization licenses to track import/export obligations and expiry deadlines.</div>
               </div>
@@ -559,7 +558,6 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
               <div style={{ padding: spacing.xl, textAlign: 'center', color: colors.textMuted, fontSize: fontSize.sm }}>Loading licenses…</div>
             ) : epcgLicenses.length === 0 ? (
               <div style={{ padding: `${spacing.xl} ${spacing.lg}`, textAlign: 'center' }}>
-                <div style={{ fontSize: '2rem', marginBottom: spacing.sm }}>🏭</div>
                 <div style={{ fontWeight: fontWeight.semibold, color: colors.text, marginBottom: '4px' }}>No EPCG licenses yet</div>
                 <div style={{ fontSize: fontSize.sm, color: colors.textMuted }}>Add your DGFT EPCG licenses to track the 6× export obligation and avoid interest penalties (15% p.a. on duty saved).</div>
               </div>

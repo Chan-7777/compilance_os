@@ -5,6 +5,8 @@
 import { useState, useRef } from 'react'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
+import { File as FileIcon, FileText, Package, Ship, type LucideIcon } from 'lucide-react'
+import { DsIcon } from '@/components/ds/icons'
 import { colors, spacing, borderRadius, shadow } from '@theme/index'
 import { reviewDocuments } from '@/lib/api'
 import type { DocumentReviewResult, DocumentReviewIssue } from '@/lib/api'
@@ -22,6 +24,13 @@ export interface DocumentReviewProps {
   companyProfile: CompanyProfile
   selectedProduct: string
   selectedCountries: readonly string[]
+}
+
+const DOC_TYPE_ICONS: Record<UploadedDoc['type'], LucideIcon> = {
+  invoice: FileText,
+  packing_list: Package,
+  shipping_bill: Ship,
+  other: FileIcon,
 }
 
 const DOC_TYPE_LABELS: Record<UploadedDoc['type'], string> = {
@@ -165,7 +174,6 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
           style={{ display: 'none' }}
           onChange={e => handleFileAdd(e.target.files)}
         />
-        <div style={{ fontSize: '2rem', marginBottom: spacing.sm }}>📄</div>
         <div style={{ fontWeight: 600, color: colors.text, marginBottom: spacing.xs }}>
           Drop documents here or click to upload
         </div>
@@ -186,8 +194,8 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
               borderRadius: borderRadius.md,
               boxShadow: shadow.sm,
             }}>
-              <span style={{ fontSize: '1.25rem', flexShrink: 0 }}>
-                {doc.type === 'invoice' ? '🧾' : doc.type === 'packing_list' ? '📦' : doc.type === 'shipping_bill' ? '🚢' : '📄'}
+              <span data-testid="doc-type-icon" style={{ display: 'inline-flex', flexShrink: 0, color: colors.textMuted }}>
+                <DsIcon icon={DOC_TYPE_ICONS[doc.type]} size={16} />
               </span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: '0.875rem', fontWeight: 500, color: colors.text, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }}>
@@ -349,7 +357,6 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
           border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg,
           backgroundColor: colors.surface,
         }}>
-          <div style={{ marginBottom: spacing.sm, fontSize: '1.5rem' }}>🛡️</div>
           <strong style={{ color: colors.text, display: 'block', marginBottom: spacing.xs }}>
             One rejected shipment costs ₹2–15 lakh
           </strong>

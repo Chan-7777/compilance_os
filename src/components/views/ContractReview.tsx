@@ -5,6 +5,8 @@
 import { useState, useRef } from 'react'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
+import { Check, X } from 'lucide-react'
+import { DsIcon } from '@/components/ds/icons'
 import { colors, spacing, borderRadius, shadow, fontFamily } from '@theme/index'
 import { reviewExportContract } from '@/lib/api'
 import type {
@@ -230,7 +232,7 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
                 <span style={{ fontSize: '0.875rem', fontWeight: 500, color: colors.text, flex: 1 }}>{uploadedFile.name}</span>
                 <button type="button" onClick={() => { setUploadedFile(null); setResult(null) }} style={{
                   background: 'none', border: 'none', cursor: 'pointer', color: colors.textMuted, padding: '2px 6px',
-                }}>✕</button>
+                }} aria-label="Remove file"><DsIcon icon={X} size={16} /></button>
               </div>
             ) : (
               <div
@@ -351,7 +353,7 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
               { key: 'terms',     label: `Key Terms (${result.key_terms.length})` },
               { key: 'missing',   label: `Missing (${result.missing_provisions.length})` },
               { key: 'negotiate', label: `Negotiate (${result.negotiability.length})` },
-              { key: 'protect',   label: `🛡 Protect Me (${result.protective_clauses?.length ?? 0})` },
+              { key: 'protect',   label: `Protect Me (${result.protective_clauses?.length ?? 0})` },
             ] as const).map(tab => (
               <button key={tab.key} type="button" onClick={() => setActiveTab(tab.key)} style={tabStyle(activeTab === tab.key)}>
                 {tab.label}
@@ -555,7 +557,11 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
                           fontFamily: ff, transition: '150ms',
                         }}
                       >
-                        {copiedIdx === i ? '✓ Copied' : 'Copy'}
+                        {copiedIdx === i ? (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                            <DsIcon icon={Check} size={16} />Copied
+                          </span>
+                        ) : 'Copy'}
                       </button>
                     </div>
                     <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: colors.textMuted, lineHeight: 1.5 }}>{clause.purpose}</p>
@@ -583,7 +589,6 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
           border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg,
           background: colors.surface,
         }}>
-          <div style={{ marginBottom: spacing.sm, fontSize: '1.5rem' }}>📋</div>
           <strong style={{ color: colors.text, display: 'block', marginBottom: spacing.xs }}>
             Protect your export proceeds before you sign
           </strong>
