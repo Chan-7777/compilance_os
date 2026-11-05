@@ -5,12 +5,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 
-const { results } = vi.hoisted(() => ({
+const { results, tablesRead } = vi.hoisted(() => ({
   results: {} as Record<string, { data: unknown; error: unknown }>,
+  // Every table a view asked for, so a test can show that no read happened.
+  tablesRead: [] as string[],
 }))
 
 vi.mock('@/lib/supabase', () => {
   const builder = (table: string) => {
+    tablesRead.push(table)
     const b: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'in', 'not', 'order', 'limit', 'single']) b[m] = () => b
     b.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) =>
@@ -43,6 +46,7 @@ const failed = { data: null, error: { message: 'permission denied' } }
 
 beforeEach(() => {
   for (const k of Object.keys(results)) delete results[k]
+  tablesRead.length = 0
 })
 
 describe('IGSTTracker', () => {
@@ -75,12 +79,18 @@ describe('BRCFIRCTracker', () => {
     expect(screen.queryByText(/no brc \/ firc records yet/i)).toBeNull()
     expect(screen.queryByText(/loading records/i)).toBeNull()
     expect(screen.queryByText(/total invoiced/i)).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    // The database's own words stay in the console.
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/permission denied/i)
+    expect(screen.getByRole('button', { name: 'Retry loading' })).toBeInTheDocument()
   })
 
-  it('asks for a company profile instead of spinning when there is no company', async () => {
+  it('asks for a company profile instead of spinning, and reads nothing, when there is no company', async () => {
     render(<BRCFIRCTracker companyId={null} />)
     expect(await screen.findByText(/complete your company profile/i)).toBeInTheDocument()
     expect(screen.queryByText(/loading records/i)).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(tablesRead).toEqual([])
   })
 
   it('still shows the empty state when the load succeeds with no rows', async () => {

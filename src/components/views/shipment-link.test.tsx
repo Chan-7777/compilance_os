@@ -4,6 +4,7 @@
 // fields from it where the shipment holds the same fact.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 const { results, writes, filters } = vi.hoisted(() => ({
   results: {} as Record<string, { data: unknown; error: unknown }>,
@@ -57,12 +58,12 @@ const brcRow = {
   id: 'r1', shipment_id: null, document_type: 'brc', document_no: null, invoice_no: 'INV-222',
   invoice_date: '2026-08-01', invoice_amount: 5000, invoice_currency: 'USD', realized_amount: null,
   realized_currency: 'INR', realization_date: null, bank_name: null, ad_code: null, status: 'pending',
-  notes: null, created_at: '2026-08-01',
+  notes: null, ad_extended_due_date: null, ad_confirmed_due_date: null, created_at: '2026-08-01',
 }
 
 const picker = () => screen.getByLabelText(/linked shipment/i) as HTMLSelectElement
 const field = (placeholder: string) => screen.getByPlaceholderText(placeholder) as HTMLInputElement
-const submit = () => screen.getByRole('button', { name: /^(add claim|add record)$/i })
+const submit = () => screen.getByRole('button', { name: /^(add claim|save record)$/i })
 const lastWrite = (key: string) => [...writes].reverse().find(w => w.key === key)?.payload
 
 beforeEach(() => {
@@ -150,39 +151,53 @@ describe('IGST claim form: linked shipment', () => {
 })
 
 describe('BRC/FIRC form: linked shipment', () => {
-  it('prefills invoice amount and currency together and saves the id', async () => {
+  const addRecord = async (user: ReturnType<typeof userEvent.setup>) =>
+    user.click((await screen.findAllByRole('button', { name: 'Add BRC / FIRC record' }))[0])
+  const amount = () => screen.getByLabelText('Invoice amount') as HTMLInputElement
+  const currency = () => screen.getByLabelText('Invoice currency') as HTMLSelectElement
+
+  it("lists the company's shipments, prefills invoice amount and currency together, and saves the id", async () => {
+    const user = userEvent.setup()
     results.shipments = ok([usdShipment])
     render(<BRCFIRCTracker companyId="co-1" />)
-    fireEvent.click(await screen.findByRole('button', { name: /add record/i }))
+    await addRecord(user)
     await waitFor(() => expect(picker().options.length).toBe(2))
+    expect(filters).toContainEqual({ table: 'shipments', col: 'company_id', val: 'co-1' })
+    expect(picker().options[0].textContent).toMatch(/no shipment/i)
+    expect(picker().options[1].textContent).toBe('Steel coils to Rotterdam · 10 Aug 2026 · SB SB-9001')
     fireEvent.change(picker(), { target: { value: 's-usd' } })
-    expect(screen.getAllByPlaceholderText('0.00')[0]).toHaveValue(42000)
-    fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2026-08-10' } })
-    fireEvent.click(submit())
+    expect(amount()).toHaveValue(42000)
+    expect(currency().value).toBe('USD')
+    await user.type(screen.getByLabelText('Invoice date'), '10/08/2026')
+    await user.click(submit())
     await waitFor(() => expect(lastWrite('brc_firc_records:insert')).toBeDefined())
     expect(lastWrite('brc_firc_records:insert')).toMatchObject({
-      shipment_id: 's-usd', invoice_amount: 42000, invoice_currency: 'USD',
+      company_id: 'co-1', shipment_id: 's-usd', invoice_amount: 42000, invoice_currency: 'USD',
     })
   })
 
   it('a rupee shipment sets the currency to INR, which the list then offers', async () => {
+    const user = userEvent.setup()
     results.shipments = ok([inrShipment])
     render(<BRCFIRCTracker companyId="co-1" />)
-    fireEvent.click(await screen.findByRole('button', { name: /add record/i }))
+    await addRecord(user)
     await waitFor(() => expect(picker().options.length).toBe(2))
     fireEvent.change(picker(), { target: { value: 's-inr' } })
-    const currency = screen.getByDisplayValue('INR', { exact: true }) as HTMLSelectElement
-    expect(currency.tagName).toBe('SELECT')
+    expect(currency().value).toBe('INR')
+    expect(Array.from(currency().options).map(o => o.value)).toContain('INR')
+    expect(amount()).toHaveValue(850000)
   })
 
   it('does not change amount or currency once an amount is typed', async () => {
+    const user = userEvent.setup()
     results.shipments = ok([inrShipment])
     render(<BRCFIRCTracker companyId="co-1" />)
-    fireEvent.click(await screen.findByRole('button', { name: /add record/i }))
+    await addRecord(user)
     await waitFor(() => expect(picker().options.length).toBe(2))
-    fireEvent.change(screen.getAllByPlaceholderText('0.00')[0], { target: { value: '999' } })
+    fireEvent.change(amount(), { target: { value: '999' } })
     fireEvent.change(picker(), { target: { value: 's-inr' } })
-    expect(screen.getAllByPlaceholderText('0.00')[0]).toHaveValue(999)
+    expect(amount()).toHaveValue(999)
+    expect(currency().value).toBe('USD')
   })
 
   it('edit keeps an unlinked record unlinked unless a shipment is chosen', async () => {
@@ -190,13 +205,39 @@ describe('BRC/FIRC form: linked shipment', () => {
     results.shipments = ok([usdShipment])
     render(<BRCFIRCTracker companyId="co-1" />)
     await screen.findByText('INV-222')
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit INV-222' }))
     await waitFor(() => expect(picker().options.length).toBe(2))
     expect(picker().value).toBe('')
     fireEvent.change(picker(), { target: { value: 's-usd' } })
-    expect(screen.getAllByPlaceholderText('0.00')[0]).toHaveValue(5000)
-    fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+    expect(amount()).toHaveValue(5000)
+    fireEvent.click(submit())
     await waitFor(() => expect(lastWrite('brc_firc_records:update')).toBeDefined())
     expect(lastWrite('brc_firc_records:update')).toMatchObject({ shipment_id: 's-usd', invoice_amount: 5000 })
+  })
+
+  it('edit preselects the linked shipment; "No shipment" saves null', async () => {
+    results.brc_firc_records = ok([{ ...brcRow, shipment_id: 's-usd' }])
+    results.shipments = ok([usdShipment])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await screen.findByText('INV-222')
+    fireEvent.click(screen.getByRole('button', { name: 'Edit INV-222' }))
+    await waitFor(() => expect(picker().value).toBe('s-usd'))
+    fireEvent.change(picker(), { target: { value: '' } })
+    fireEvent.click(submit())
+    await waitFor(() => expect(lastWrite('brc_firc_records:update')).toBeDefined())
+    expect(lastWrite('brc_firc_records:update')).toMatchObject({ shipment_id: null })
+  })
+
+  it('a failed shipments load says so and the record still saves unlinked', async () => {
+    const user = userEvent.setup()
+    results.shipments = { data: null, error: { message: 'permission denied' } }
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await addRecord(user)
+    expect(await screen.findByText(/could not load your shipments/i)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Invoice date'), '12/08/2026')
+    await user.type(amount(), '100')
+    await user.click(submit())
+    await waitFor(() => expect(lastWrite('brc_firc_records:insert')).toBeDefined())
+    expect(lastWrite('brc_firc_records:insert')).toMatchObject({ shipment_id: null })
   })
 })

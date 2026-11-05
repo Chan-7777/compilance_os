@@ -4,8 +4,9 @@
 // role="alert" error and keeps the form open or the row in place.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
-const { results, writes, held, reads } = vi.hoisted(() => ({
+const { results, writes, held, reads, payloads, eqs } = vi.hoisted(() => ({
   // Keyed "table" for reads and "table:insert|update|delete" for writes.
   results: {} as Record<string, { data: unknown; error: unknown }>,
   writes: [] as string[],
@@ -14,6 +15,9 @@ const { results, writes, held, reads } = vi.hoisted(() => ({
   held: {} as Record<string, Promise<void>>,
   // One entry per read of a table (not per write), to count loads and Retries.
   reads: [] as string[],
+  // What each write was given, and the id filters chained after a write.
+  payloads: [] as { key: string; payload: Record<string, unknown> }[],
+  eqs: [] as { key: string; col: string; val: unknown }[],
 }))
 
 vi.mock('@/lib/supabase', () => {
@@ -21,10 +25,16 @@ vi.mock('@/lib/supabase', () => {
     let key = table
     let returning = false
     const b: Record<string, unknown> = {}
-    for (const m of ['eq', 'in', 'not', 'order', 'limit', 'single']) b[m] = () => b
+    for (const m of ['in', 'not', 'order', 'limit', 'single']) b[m] = () => b
+    b.eq = (col: string, val: unknown) => { eqs.push({ key, col, val }); return b }
     b.select = () => { if (key !== table) returning = true; return b }
     for (const op of ['insert', 'update', 'delete']) {
-      b[op] = () => { key = `${table}:${op}`; writes.push(key); return b }
+      b[op] = (payload?: Record<string, unknown>) => {
+        key = `${table}:${op}`
+        writes.push(key)
+        payloads.push({ key, payload: payload ?? {} })
+        return b
+      }
     }
     // Like PostgREST: a write returns rows only when .select() is chained;
     // by default that is the one row it touched.
@@ -61,9 +71,10 @@ const igstRow = {
   refund_status: 'filed', refund_amount: null, credited_date: null, notes: null, created_at: '2026-08-01',
 }
 const brcRow = {
-  id: 'r1', document_type: 'BRC', document_no: 'BRC-222', invoice_no: 'INV-222', invoice_date: '2026-08-01',
-  invoice_amount: 5000, invoice_currency: 'USD', realized_amount: null, realized_currency: 'INR',
-  realization_date: null, bank_name: null, ad_code: null, status: 'pending', notes: null, created_at: '2026-08-01',
+  id: 'r1', shipment_id: null, document_type: 'brc', document_no: 'BRC-222', invoice_no: 'INV-222',
+  invoice_date: '2026-08-01', invoice_amount: 5000, invoice_currency: 'USD', realized_amount: null,
+  realized_currency: 'INR', realization_date: null, bank_name: null, ad_code: null, status: 'pending',
+  notes: null, ad_extended_due_date: null, ad_confirmed_due_date: null, created_at: '2026-08-01',
 }
 const aaRow = {
   id: 'a1', license_no: 'AA-333', issue_date: '2026-01-01', validity_date: '2027-01-01', hs_codes: null,
@@ -80,6 +91,8 @@ beforeEach(() => {
   for (const k of Object.keys(results)) delete results[k]
   writes.length = 0
   reads.length = 0
+  payloads.length = 0
+  eqs.length = 0
   for (const k of Object.keys(held)) delete held[k]
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
@@ -94,6 +107,34 @@ async function editAndSave(rowText: string, saveLabel: RegExp) {
 async function deleteRow(rowText: string) {
   await screen.findByText(rowText)
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+}
+
+// BRC / FIRC runs on the ds view: its row actions carry the record's name, the
+// form saves with "Save record", and a delete asks first in a dialog.
+async function editBrcAndSave(rowText: string) {
+  await screen.findByText(rowText)
+  fireEvent.click(screen.getByRole('button', { name: `Edit ${rowText}` }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save record' }))
+}
+
+async function askToDeleteBrc(rowText: string) {
+  await screen.findByText(rowText)
+  fireEvent.click(screen.getByRole('button', { name: `Delete ${rowText}` }))
+  return screen.findByRole('dialog', { name: 'Delete this record?' })
+}
+
+async function deleteBrcRow(rowText: string) {
+  await askToDeleteBrc(rowText)
+  fireEvent.click(screen.getByRole('button', { name: 'Delete record' }))
+}
+
+// "Today" is fixed so no deadline badge depends on the day the suite runs.
+function fixedDay() {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-10-09T09:00:00Z'))
+  })
+  afterEach(() => { vi.useRealTimers() })
 }
 
 describe('IGSTTracker writes', () => {
@@ -126,21 +167,99 @@ describe('IGSTTracker writes', () => {
 })
 
 describe('BRCFIRCTracker writes', () => {
-  it('a failed save shows an error and keeps the form open', async () => {
+  fixedDay()
+
+  it('a new record inserts the typed values plus company_id, closes the form and reloads the list', async () => {
+    const user = userEvent.setup()
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await user.click((await screen.findAllByRole('button', { name: 'Add BRC / FIRC record' }))[0])
+    await user.type(screen.getByLabelText('Invoice date'), '01/08/2026')
+    await user.type(screen.getByLabelText('Invoice amount'), '5000')
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    await waitFor(() => expect(writes).toContain('brc_firc_records:insert'))
+    expect(payloads.find(w => w.key === 'brc_firc_records:insert')!.payload).toEqual({
+      company_id: 'co-1', shipment_id: null, document_type: 'brc', document_no: null, invoice_no: null,
+      invoice_date: '2026-08-01', invoice_amount: 5000, invoice_currency: 'USD', realized_amount: null,
+      realized_currency: 'INR', realization_date: null, bank_name: null, ad_code: null, status: 'pending',
+      notes: null, ad_extended_due_date: null, ad_confirmed_due_date: null,
+    })
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Add BRC / FIRC record' })).toBeNull())
+    await waitFor(() => expect(readsOf('brc_firc_records')).toBe(2))
+  })
+
+  it('an edit updates that record by id, closes the form and reloads the list', async () => {
+    results.brc_firc_records = ok([brcRow])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await editBrcAndSave('INV-222')
+    await waitFor(() => expect(readsOf('brc_firc_records')).toBe(2))
+    expect(eqs).toContainEqual({ key: 'brc_firc_records:update', col: 'id', val: 'r1' })
+    expect(payloads.find(w => w.key === 'brc_firc_records:update')!.payload).toMatchObject({
+      company_id: 'co-1', invoice_no: 'INV-222', invoice_date: '2026-08-01', invoice_amount: 5000,
+    })
+    expect(screen.queryByRole('heading', { level: 2, name: 'Edit BRC / FIRC record' })).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('a failed save keeps the form open with every typed value and offers Retry saving', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.brc_firc_records = ok([brcRow])
     results['brc_firc_records:update'] = failed
     render(<BRCFIRCTracker companyId="co-1" />)
-    await editAndSave('INV-222', /save changes/i)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
-    expect(screen.getByText('Edit Record')).toBeInTheDocument()
+    await editBrcAndSave('INV-222')
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Edit BRC / FIRC record' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Invoice amount')).toHaveValue(5000)
+    expect(screen.getByLabelText('Invoice no')).toHaveValue('INV-222')
+    // The database's own words stay in the console (T-02.1-21).
+    expect(document.body.textContent).not.toMatch(/permission denied/)
   })
 
-  it('a failed delete shows an error and keeps the row', async () => {
+  it('Retry saving repeats the write and, once it works, closes the form', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    results.brc_firc_records = ok([brcRow])
+    results['brc_firc_records:update'] = failed
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await editBrcAndSave('INV-222')
+    await screen.findByRole('alert')
+    delete results['brc_firc_records:update']
+    fireEvent.click(screen.getByRole('button', { name: 'Retry saving' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Edit BRC / FIRC record' })).toBeNull())
+    expect(writes.filter(w => w === 'brc_firc_records:update')).toHaveLength(2)
+    expect(readsOf('brc_firc_records')).toBe(2)
+  })
+
+  it('a failed delete shows the fixed message and keeps the row', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.brc_firc_records = ok([brcRow])
     results['brc_firc_records:delete'] = failed
     render(<BRCFIRCTracker companyId="co-1" />)
-    await deleteRow('INV-222')
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not delete/i)
+    await deleteBrcRow('INV-222')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete this record. It is still saved; try again.')
+    expect(screen.getByText('INV-222')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/permission denied/)
+  })
+
+  it('a delete asks first in the ds dialog, deletes by id, and reloads; window.confirm is never used', async () => {
+    results.brc_firc_records = ok([brcRow])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    const dialog = await askToDeleteBrc('INV-222')
+    expect(dialog).toHaveTextContent("This removes INV-222 from your BRC / FIRC list. It can't be undone.")
+    expect(writes).not.toContain('brc_firc_records:delete')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete record' }))
+    await waitFor(() => expect(readsOf('brc_firc_records')).toBe(2))
+    expect(eqs).toContainEqual({ key: 'brc_firc_records:delete', col: 'id', val: 'r1' })
+    expect(window.confirm).not.toHaveBeenCalled()
+  })
+
+  it('Keep record writes nothing', async () => {
+    results.brc_firc_records = ok([brcRow])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    const dialog = await askToDeleteBrc('INV-222')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep record' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(writes).toHaveLength(0)
+    expect(window.confirm).not.toHaveBeenCalled()
     expect(screen.getByText('INV-222')).toBeInTheDocument()
   })
 })
@@ -209,21 +328,30 @@ describe('writes that touch no row', () => {
     expect(screen.getByText('SB-111')).toBeInTheDocument()
   })
 
-  it('BRC: a 0-row update keeps the form open with an error', async () => {
-    results.brc_firc_records = ok([brcRow])
-    results['brc_firc_records:update'] = none
-    render(<BRCFIRCTracker companyId="co-1" />)
-    await editAndSave('INV-222', /save changes/i)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
-    expect(screen.getByText('Edit Record')).toBeInTheDocument()
-  })
+  describe('BRC', () => {
+    fixedDay()
 
-  it('BRC: a 0-row delete shows an error and keeps the row', async () => {
-    results.brc_firc_records = ok([brcRow])
-    results['brc_firc_records:delete'] = none
-    render(<BRCFIRCTracker companyId="co-1" />)
-    await deleteRow('INV-222')
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not delete/i)
+    it('a 0-row update keeps the form open and filled, with Retry saving', async () => {
+      results.brc_firc_records = ok([brcRow])
+      results['brc_firc_records:update'] = none
+      render(<BRCFIRCTracker companyId="co-1" />)
+      await editBrcAndSave('INV-222')
+      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+      expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 2, name: 'Edit BRC / FIRC record' })).toBeInTheDocument()
+      expect(screen.getByLabelText('Invoice amount')).toHaveValue(5000)
+      expect(readsOf('brc_firc_records')).toBe(1)
+    })
+
+    it('a 0-row delete shows the fixed message and keeps the row', async () => {
+      results.brc_firc_records = ok([brcRow])
+      results['brc_firc_records:delete'] = none
+      render(<BRCFIRCTracker companyId="co-1" />)
+      await deleteBrcRow('INV-222')
+      expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete this record. It is still saved; try again.')
+      expect(screen.getByText('INV-222')).toBeInTheDocument()
+      expect(readsOf('brc_firc_records')).toBe(1)
+    })
   })
 
   it('AA: a 0-row update and a 0-row delete both show an error', async () => {
@@ -259,10 +387,20 @@ describe('writes that touch no row', () => {
 })
 
 // The top bar owns the page's only h1 (FIX-05). A tracker names itself with an
-// h2 so a page never carries two level-1 headings.
+// h2 so a page never carries two level-1 headings. BRC / FIRC is the exception
+// (D-21): its page header is the h1 and the top bar leaves its title out.
+describe('BRC / FIRC heading: the page header is the one h1 (D-21)', () => {
+  it.each([['with a company', 'co-1'], ['without a company', null]])('%s has one h1 named "BRC / FIRC" and no "BRC / FIRC Tracker" h2', async (_n, id) => {
+    render(<BRCFIRCTracker companyId={id} />)
+    const h1s = await screen.findAllByRole('heading', { level: 1 })
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0]).toHaveTextContent(/^BRC \/ FIRC$/)
+    expect(screen.queryByRole('heading', { level: 2, name: /BRC \/ FIRC Tracker/ })).toBeNull()
+  })
+})
+
 describe('tracker headings: one h1 per page', () => {
   const pages: Array<[string, (id: string | null) => React.ReactElement, RegExp]> = [
-    ['BRCFIRCTracker', id => <BRCFIRCTracker companyId={id} />, /BRC \/ FIRC Tracker/],
     ['IGSTTracker', id => <IGSTTracker companyId={id} />, /IGST Refund Tracker/],
     ['LicenseTracker', id => <LicenseTracker companyId={id} />, /License Tracker/],
   ]
@@ -342,121 +480,146 @@ describe('IGSTTracker loading and failed states', () => {
   })
 })
 
+// The BRC / FIRC stat strip is the ds one: each cell is a label plus value lines
+// and a sub-line. A cell that waits shows the en dash and no sub-line.
+const statCell = (label: string) => {
+  const cell = Array.from(document.querySelectorAll<HTMLElement>('.ds-stats__cell')).find(
+    c => c.firstElementChild?.textContent === label,
+  )
+  expect(cell, `stat cell ${label}`).toBeDefined()
+  return cell as HTMLElement
+}
+const statValue = (label: string) => statCell(label).querySelector('[data-part="value"]')!.textContent
+const statSub = (label: string) => statCell(label).querySelector('[data-part="sub"]')!.textContent
+
 describe('BRCFIRCTracker loading and failed states', () => {
-  it('shows no "₹0" and no "none overdue" while records load', async () => {
+  fixedDay()
+
+  it('shows the en dash in all four stat cells, never "₹0" or "none overdue", while records load', async () => {
     results.brc_firc_records = ok([brcRow])
     const release = hold('brc_firc_records')
     render(<BRCFIRCTracker companyId="co-1" />)
-    await screen.findByText('Total Invoiced')
+    await screen.findByText('Total invoiced')
+    for (const label of ['Total invoiced', 'Fully realised', 'Pending / partial', 'Past realisation deadline']) {
+      expect(statValue(label), label).toBe('–')
+      expect(statSub(label), label).toBe('')
+    }
     expect(screen.queryByText(/₹0/)).toBeNull()
     expect(screen.queryByText(/none overdue/)).toBeNull()
-    expect(screen.getAllByText('–')).toHaveLength(4)
     release()
     await screen.findByText('INV-222')
+    expect(statValue('Total invoiced')).toBe('USD 5,000')
+    expect(statValue('Pending / partial')).toBe('1')
+    expect(statSub('Past realisation deadline')).toBe('none overdue')
+    expect(document.querySelectorAll('.ds-stats__cell [data-part="value"]')).toHaveLength(4)
     expect(screen.queryByText('–')).toBeNull()
-    expect(screen.getByText(/none overdue/)).toBeInTheDocument()
   })
 
-  it('the overdue card waits for the shipments, the other cards do not', async () => {
+  it('the deadline card waits for the shipments, the other cards do not', async () => {
     results.brc_firc_records = ok([brcRow])
     const release = hold('shipments')
     render(<BRCFIRCTracker companyId="co-1" />)
     await screen.findByText('INV-222')
     expect(screen.queryByText(/none overdue/)).toBeNull()
-    expect(screen.getAllByText('–')).toHaveLength(1)
-    expect(screen.getByText('Past realisation deadline').parentElement).toHaveTextContent('–')
-    expect(screen.getByText('Total Invoiced').parentElement).toHaveTextContent('USD 5,000.00')
+    expect(statValue('Past realisation deadline')).toBe('–')
+    expect(statSub('Past realisation deadline')).toBe('')
+    expect(statValue('Total invoiced')).toBe('USD 5,000')
+    expect(statValue('Pending / partial')).toBe('1')
     release()
-    expect(await screen.findByText(/none overdue/)).toBeInTheDocument()
+    await waitFor(() => expect(statSub('Past realisation deadline')).toBe('none overdue'))
   })
 
-  it('a failed load shows an alert with Retry that reads again', async () => {
+  it('a failed load shows only the error with Retry loading, logs the database error, and Retry reads again', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     results.brc_firc_records = failed
     render(<BRCFIRCTracker companyId="co-1" />)
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your BRC / FIRC records.")
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("Couldn't load your BRC / FIRC records.")
+    expect(alert).not.toHaveTextContent(/permission denied/)
+    expect(logged).toHaveBeenCalledWith('brc_firc_records load failed', failed.error)
     expect(screen.queryByText(/reload the page/i)).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(document.querySelector('.ds-stats__cell')).toBeNull()
+    expect(screen.queryByText(/no brc \/ firc records yet/i)).toBeNull()
     results.brc_firc_records = ok([brcRow])
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
     await screen.findByText('INV-222')
     expect(readsOf('brc_firc_records')).toBe(2)
     expect(screen.getAllByText('INV-222')).toHaveLength(1)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('the stats row uses the shared stats-4 class and the row actions the tap-44 class', async () => {
-    results.brc_firc_records = ok([brcRow])
-    render(<BRCFIRCTracker companyId="co-1" />)
-    await screen.findByText('INV-222')
-    expect(statsOf('Total Invoiced')).toHaveClass('stats-4')
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('tap-44')
-    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('tap-44')
+  it('ignores a response from an older load when a newer one has already answered', async () => {
+    const older = { ...brcRow, id: 'old', invoice_no: 'INV-OLD' }
+    const newer = { ...brcRow, id: 'new', invoice_no: 'INV-NEW' }
+    // The first load (company co-1) is held; the second (co-2) answers at once.
+    results.brc_firc_records = ok([older])
+    const release = hold('brc_firc_records')
+    const view = render(<BRCFIRCTracker companyId="co-1" />)
+    await waitFor(() => expect(readsOf('brc_firc_records')).toBe(1))
+    delete held.brc_firc_records
+    results.brc_firc_records = ok([newer])
+    view.rerender(<BRCFIRCTracker companyId="co-2" />)
+    await screen.findByText('INV-NEW')
+    // The older response arrives late, carrying the older rows.
+    results.brc_firc_records = ok([older])
+    release()
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.getByText('INV-NEW')).toBeInTheDocument()
+    expect(screen.queryByText('INV-OLD')).toBeNull()
+  })
+
+  it('without a company it shows the sign-in note and reads nothing', () => {
+    render(<BRCFIRCTracker companyId={null} />)
+    expect(screen.getByText('Sign in and complete your company profile to track bank realisation.')).toBeInTheDocument()
+    expect(reads).toHaveLength(0)
   })
 })
 
-describe('BRCFIRCTracker table columns', () => {
+// The container hands the database rows to the ds view as they are, so the
+// ledger shows what each column shows. The view's own tests cover layout.
+describe('BRCFIRCTracker ledger', () => {
+  fixedDay()
+
   const cellOf = (rowText: string, header: string) => {
-    const table = screen.getByRole('table')
+    const table = screen.getByRole('table', { name: 'BRC / FIRC records' })
     const col = within(table).getAllByRole('columnheader').findIndex(h => h.textContent === header)
     expect(col).toBeGreaterThanOrEqual(0)
-    const row = screen.getByText(rowText).closest('tr')!
+    const row = within(table).getByText(rowText).closest('tr')!
     return within(row).getAllByRole('cell')[col]
   }
-  const bankCell = async (row: Record<string, unknown>) => {
+  const show = async (row: Record<string, unknown>) => {
     results.brc_firc_records = ok([row])
-    const view = render(<BRCFIRCTracker companyId="co-1" />)
-    await screen.findByText('INV-222')
-    const cell = cellOf('INV-222', 'Bank / AD code')
-    return { cell, view }
-  }
-  const realizedCell = async (row: Record<string, unknown>) => {
-    results.brc_firc_records = ok([row])
-    const view = render(<BRCFIRCTracker companyId="co-1" />)
-    await screen.findByText('INV-222')
-    return { cell: cellOf('INV-222', 'Realized Amt'), view }
-  }
-
-  it('has 9 columns in the old order, with Bank and AD code merged and Realized date folded in', async () => {
-    results.brc_firc_records = ok([brcRow])
     render(<BRCFIRCTracker companyId="co-1" />)
     await screen.findByText('INV-222')
+  }
+
+  it('has the nine columns, with Bank and AD code together and the realised date under the amount', async () => {
+    await show(brcRow)
     expect(within(screen.getByRole('table')).getAllByRole('columnheader').map(h => h.textContent)).toEqual([
-      'Type', 'Invoice No', 'Invoice Date', 'Invoice Amt', 'Realise by',
-      'Bank / AD code', 'Realized Amt', 'Status', 'Actions',
+      'Type', 'Invoice no', 'Invoice date', 'Invoice amount', 'Realise by',
+      'Bank / AD code', 'Realised amount', 'Status', 'Actions',
     ])
   })
 
-  it('shows the bank on one line and the AD code on the next, in one cell', async () => {
-    const { cell } = await bankCell({ ...brcRow, bank_name: 'HDFC', ad_code: '0510005' })
+  it('shows the bank and the AD code in one cell', async () => {
+    await show({ ...brcRow, bank_name: 'HDFC', ad_code: '0510005' })
+    const cell = cellOf('INV-222', 'Bank / AD code')
     expect(within(cell).getByText('HDFC')).toBeInTheDocument()
     expect(within(cell).getByText('0510005')).toBeInTheDocument()
-    expect(cell.querySelectorAll('div')).toHaveLength(2)
   })
 
-  it('shows only the bank when there is no AD code, with no stray separator', async () => {
-    const { cell } = await bankCell({ ...brcRow, bank_name: 'HDFC', ad_code: null })
-    expect(cell.textContent).toBe('HDFC')
-    expect(cell.querySelectorAll('div')).toHaveLength(1)
-  })
-
-  it('shows only the AD code when there is no bank', async () => {
-    const { cell } = await bankCell({ ...brcRow, bank_name: null, ad_code: '0510005' })
-    expect(cell.textContent).toBe('0510005')
-  })
-
-  it('shows a dash when there is neither bank nor AD code', async () => {
-    const { cell } = await bankCell({ ...brcRow, bank_name: null, ad_code: null })
-    expect(cell.textContent).toBe('—')
-  })
-
-  it('puts the realized date under the realized amount', async () => {
-    const { cell } = await realizedCell({ ...brcRow, status: 'realized', realized_amount: 4000, realization_date: '2026-09-01' })
-    expect(cell.querySelectorAll('div')).toHaveLength(2)
+  it('puts the realised date under the realised amount', async () => {
+    await show({ ...brcRow, status: 'realized', realized_amount: 4000, realization_date: '2026-09-01' })
+    const cell = cellOf('INV-222', 'Realised amount')
     expect(cell).toHaveTextContent('₹4,000')
-    expect(cell).toHaveTextContent(/01 Sep.* 2026/)
+    expect(cell).toHaveTextContent('1 Sep 2026')
+    expect(cellOf('INV-222', 'Status')).toHaveTextContent('Realised')
   })
 
-  it('shows only the amount, with no empty second line, when there is no realized date', async () => {
-    const { cell } = await realizedCell({ ...brcRow, status: 'realized', realized_amount: 4000, realization_date: null })
-    expect(cell.querySelectorAll('div')).toHaveLength(1)
-    expect(cell.textContent).toBe('₹4,000')
+  it('shows a record saved as "overdue" as Pending (overdue is computed, never typed)', async () => {
+    await show({ ...brcRow, status: 'overdue' })
+    expect(cellOf('INV-222', 'Status')).toHaveTextContent('Pending')
+    expect(statValue('Pending / partial')).toBe('1')
   })
 })
