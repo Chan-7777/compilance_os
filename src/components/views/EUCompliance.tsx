@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { Card, CardContent } from '@/components/Card'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
+import { CountryChip } from '@/components/ds/Chip'
 import { Tabs, TabList, Tab, TabPanels, TabPanel } from '@/components/Tabs'
 import { colors, spacing, borderRadius } from '@theme/index'
 import {
@@ -1175,7 +1176,7 @@ export function EUCompliance({
             color: colors.textMuted,
           }}
         >
-          <div style={{ fontSize: '2.5rem', marginBottom: spacing.sm }}>🇪🇺</div>
+          <div style={{ marginBottom: spacing.sm }}><CountryChip code="EU" /></div>
           <h3 style={{ margin: 0, marginBottom: spacing.xs, color: colors.text, fontSize: '1.125rem', fontWeight: 600 }}>
             EU Compliance
           </h3>
@@ -1200,7 +1201,7 @@ export function EUCompliance({
             color: colors.text,
           }}
         >
-          🇪🇺 EU Compliance
+          <CountryChip code="EU" /> EU Compliance
         </h2>
         <p
           style={{

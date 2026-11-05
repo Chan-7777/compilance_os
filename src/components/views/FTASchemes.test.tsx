@@ -140,14 +140,14 @@ describe('FTASchemes', () => {
     })
   })
 
-  describe('Country Flags', () => {
-    it('displays country flags', async () => {
-      render(<FTASchemes {...defaultProps} />)
+  describe('Country chips', () => {
+    it('shows each market as a grey country chip, never a flag (DS-04, D-12)', async () => {
+      const { container } = render(<FTASchemes {...defaultProps} />)
       await waitFor(() => {
-        expect(screen.getByText('🇪🇺')).toBeInTheDocument()
-        expect(screen.getByText('🇦🇪')).toBeInTheDocument()
-        expect(screen.getByText('🇦🇺')).toBeInTheDocument()
+        const chips = Array.from(container.querySelectorAll('.ds-chip')).map(c => c.textContent)
+        expect(chips).toEqual(expect.arrayContaining(['EU', 'AE', 'AU']))
       })
+      expect(container.textContent ?? '').not.toMatch(/[🇦-🇿]/u)
     })
   })
 

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useMobile } from '@/hooks/useMobile'
 import { Badge } from '@/components/Badge'
 import { Spinner } from '@/components/Spinner'
+import { CountryChip } from '@/components/ds/Chip'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { getFTAMeta, ftaAgeDays, FTA_STALE_AFTER_DAYS, type FTASourceMeta } from '@/data/fta'
 import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCountries, fetchIndiaMFNRate, fetchRodtepRateDetailed } from '@/lib/api'
@@ -185,7 +186,6 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
     display: 'flex', gap: spacing.md, padding: spacing.md,
     backgroundColor: colors.white, border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg,
   }
-  const flagStyle: React.CSSProperties = { fontSize: '2rem' }
   const ftaContentStyle: React.CSSProperties = { flex: 1 }
   const ftaNameStyle: React.CSSProperties = {
     fontWeight: 600, marginBottom: spacing.xs, display: 'flex', alignItems: 'center', gap: spacing.sm,
@@ -370,7 +370,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
               border: `1px solid ${colors.status.pending}44`,
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: '1.125rem' }}>🇮🇳</span>
+                <CountryChip code="IN" name="India" />
                 <div>
                   <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.surfaces.amberText }}>India (origin) import duty</div>
                   <div style={{ fontSize: '0.625rem', color: colors.surfaces.amberText }}>
@@ -407,7 +407,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
                   padding: '10px 14px', backgroundColor: colors.white, borderRadius: borderRadius.md,
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <span style={{ fontSize: '1.125rem' }}>{countries[s.country]?.flag}</span>
+                    <CountryChip code={s.country} name={countries[s.country]?.name} />
                     <div>
                       <div style={{ fontSize: '0.8125rem', fontWeight: 600 }}>
                         {inForce ? (s.agreement || fta?.name) : (countries[s.country]?.name ?? s.country)}
@@ -575,7 +575,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
 
             return (
               <div key={countryCode} style={ftaCardStyle}>
-                <span style={flagStyle}>{country?.flag}</span>
+                <CountryChip code={countryCode} name={country?.name} />
                 <div style={ftaContentStyle}>
                   <div style={ftaNameStyle}>
                     {fta.name}

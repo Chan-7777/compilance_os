@@ -7,6 +7,7 @@ import { useMobile } from '@/hooks/useMobile'
 import { Card, CardContent } from '@/components/Card'
 import { Badge } from '@/components/Badge'
 import { Button } from '@/components/Button'
+import { CountryChip } from '@/components/ds/Chip'
 import { RiskGauge } from '@/components/RiskGauge'
 import { RiskScoreLegend } from '@/components/RiskScoreLegend'
 import { CBAMReadiness } from './CBAMReadiness'
@@ -111,10 +112,6 @@ export function RiskAnalysis({ selectedProduct, riskResults, companyProfile, hsC
     display: 'flex',
     alignItems: 'center',
     gap: spacing.sm,
-  }
-
-  const flagStyle: React.CSSProperties = {
-    fontSize: '1.5rem',
   }
 
   const factorListStyle: React.CSSProperties = {
@@ -251,7 +248,7 @@ export function RiskAnalysis({ selectedProduct, riskResults, companyProfile, hsC
               <CardContent>
                 <div style={countryHeaderStyle}>
                   <div style={countryNameStyle}>
-                    <span style={flagStyle}>{country?.flag}</span>
+                    <CountryChip code={result.country} name={country?.name} />
                     <div>
                       <div style={{ fontWeight: 600 }}>{country?.name}</div>
                       <Badge variant={`risk-${result.level}` as const} size="sm">
