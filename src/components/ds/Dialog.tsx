@@ -6,7 +6,8 @@ import { Button } from './Button'
 // Escape to close and focus returned to the opener. The live Modal has no focus
 // management (RESEARCH Pitfall 13) and is not imported. Width, padding and the
 // phone full-height sheet with a sticky footer live in ds.css (.ds-dialog), so
-// no inline width is set here: an inline width would beat the phone rule.
+// no inline width, radius or shadow is set here: an inline value would beat the
+// phone sheet rule (square corners, no shadow, IN-04).
 
 const FOCUSABLE = [
   'a[href]',
@@ -123,8 +124,6 @@ export function Dialog({ open, title, children, footer, onClose, closeDisabled }
         tabIndex={-1}
         className="ds-dialog"
         style={{
-          borderRadius: ds.radius.overlay,
-          boxShadow: ds.shadow.overlay,
           fontFamily: ds.fontFamily.ui,
           color: ds.colors.text,
           outline: 'none',

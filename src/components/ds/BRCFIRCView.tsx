@@ -3,14 +3,14 @@ import { CircleAlert, CircleCheck, Plus } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { BASIS_SOURCE_LABEL, type RealisationDue } from '@/lib/brc'
 import { formatDate } from '@/lib/date'
-import { NO_VALUE, PENDING } from '@/lib/glyphs'
+import { NBSP, NO_VALUE, PENDING } from '@/lib/glyphs'
 import { useMobile } from '@/hooks/useMobile'
 import { Badge } from './Badge'
 import { Banner, type SaveState } from './Banner'
 import { Button } from './Button'
 import { DataChip } from './Chip'
 import { DataTable, type CardSpec, type DataColumn } from './DataTable'
-import { ConfirmDialog } from './Dialog'
+import { ConfirmDialog, Dialog } from './Dialog'
 import { DateInput } from './DateInput'
 import { EmptyState } from './EmptyState'
 import { SelectField, TextField } from './Field'
@@ -113,7 +113,7 @@ function subNode(sub: StatSub | undefined): ReactNode {
 function RealiseByDates({ due }: { due: RealisationDue }) {
   const twoDates = due.needsAdConfirmation && due.dueSource === 'computed' && due.alternateDue
   if (!twoDates || !due.alternateDue) return <DateText value={due.dueDate} />
-  const noBreak = (iso: string) => formatDate(iso).replace(/ /g, ' ')
+  const noBreak = (iso: string) => formatDate(iso).replace(/ /g, NBSP)
   return (
     <span style={{ fontFamily: ds.fontFamily.num, fontVariantNumeric: 'tabular-nums' }}>
       {`${noBreak(due.alternateDue)} or ${noBreak(due.computedDue)}`}
@@ -188,6 +188,11 @@ function typeChip(r: BRCRecord): ReactNode {
 
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'JPY', 'AUD', 'SGD']
 
+// The date fields of the form, in form order. The key is also the suffix of the field's id.
+type DateKey = 'invoice_date' | 'realization_date' | 'ad_extended' | 'ad_confirmed'
+const DATE_ORDER: DateKey[] = ['invoice_date', 'realization_date', 'ad_extended', 'ad_confirmed']
+const DATE_FORMAT_ERROR = 'Enter a date as dd/mm/yyyy.'
+
 interface FormPanelProps {
   title: string
   form: BRCForm
@@ -202,10 +207,11 @@ interface FormPanelProps {
 }
 
 /**
- * The Add / Edit panel (UI-SPEC E3): an inline bordered panel above the table,
- * a full-height sheet at 640px and under (the sheet look lives in ds.css under
- * .ds-form-panel, so no width or padding is set inline). Mounted with a new key
- * each time it opens, so every field starts from the values it was opened with.
+ * The Add / Edit form (UI-SPEC E3): an inline bordered panel above the table,
+ * and at 640px and under the same fields and footer inside the ds Dialog, a
+ * full-height sheet (its look lives in ds.css under .ds-dialog, so no width or
+ * padding is set inline). Mounted with a new key each time it opens, so every
+ * field starts from the values it was opened with.
  */
 function FormPanel({
   title, form, errors, shipments, shipmentsStatus, saveState, onChange, onClearError, onSave, onDiscard,
@@ -216,6 +222,39 @@ function FormPanel({
   const phone = useMobile(641)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const saving = saveState === 'saving'
+
+  // Date fields that hold text which is not a date, reported by each DateInput.
+  // A DateInput only ever hands over an ISO date or '', so a half-typed or
+  // impossible date would otherwise be dropped silently on save (WR-04, T-02.1-16).
+  // The ref is read at save time; `flagged` is what shows the error under a field.
+  const unparsedRef = useRef(new Set<DateKey>())
+  const [flagged, setFlagged] = useState<ReadonlySet<DateKey>>(() => new Set())
+  const dateValidity = (key: DateKey) => (hasUnparsedText: boolean) => {
+    if (hasUnparsedText) {
+      unparsedRef.current.add(key)
+      return
+    }
+    unparsedRef.current.delete(key)
+    setFlagged(prev => {
+      if (!prev.has(key)) return prev
+      const next = new Set(prev)
+      next.delete(key)
+      return next
+    })
+  }
+  const dateError = (key: DateKey) => (flagged.has(key) ? DATE_FORMAT_ERROR : undefined)
+
+  // Save is refused while any date field holds unparsed text: every such field
+  // shows its error and focus moves to the first one in form order. Nothing is written.
+  const trySave = () => {
+    const bad = DATE_ORDER.filter(key => unparsedRef.current.has(key))
+    if (bad.length > 0) {
+      setFlagged(new Set(bad))
+      document.getElementById(id(bad[0]))?.focus()
+      return
+    }
+    onSave()
+  }
 
   // Move focus to the panel's heading when it opens, so a keyboard or screen
   // reader user lands on the form they asked for.
@@ -235,24 +274,7 @@ function FormPanel({
   const currencies = [...new Set([...CURRENCIES, form.invoice_currency])]
   const full: React.CSSProperties = { gridColumn: '1 / -1' }
 
-  return (
-    <section className="ds-form-panel" aria-labelledby={titleId}>
-      <h2
-        id={titleId}
-        ref={titleRef}
-        tabIndex={-1}
-        style={{
-          margin: `0 0 ${ds.spacing.md}`,
-          fontFamily: ds.fontFamily.ui,
-          fontSize: ds.fontSize.heading,
-          fontWeight: ds.fontWeight.strong,
-          lineHeight: ds.lineHeight.tight,
-          color: ds.colors.text,
-          outline: 'none',
-        }}
-      >
-        {title}
-      </h2>
+  const fields = (
       <fieldset disabled={saving} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
         <div
           data-part="fields"
@@ -298,7 +320,8 @@ function FormPanel({
             label="Invoice date"
             required
             value={form.invoice_date}
-            error={errors.invoice_date}
+            error={errors.invoice_date ?? dateError('invoice_date')}
+            onValidityChange={dateValidity('invoice_date')}
             onChange={iso => {
               set('invoice_date', iso)
               onClearError('invoice_date')
@@ -344,6 +367,8 @@ function FormPanel({
             id={id('realization_date')}
             label="Realisation date"
             value={form.realization_date}
+            error={dateError('realization_date')}
+            onValidityChange={dateValidity('realization_date')}
             onChange={iso => set('realization_date', iso)}
           />
           <SelectField
@@ -362,28 +387,67 @@ function FormPanel({
             id={id('ad_extended')}
             label="AD bank extension: new due date"
             value={form.ad_extended_due_date}
+            error={dateError('ad_extended')}
+            onValidityChange={dateValidity('ad_extended')}
             onChange={iso => set('ad_extended_due_date', iso)}
           />
           <DateInput
             id={id('ad_confirmed')}
             label="Due date confirmed by AD bank"
             value={form.ad_confirmed_due_date}
+            error={dateError('ad_confirmed')}
+            onValidityChange={dateValidity('ad_confirmed')}
             onChange={iso => set('ad_confirmed_due_date', iso)}
           />
           <TextField id={id('notes')} label="Notes" placeholder="Optional notes…" {...text('notes')} />
         </div>
       </fieldset>
-      <div className="ds-form-panel__footer">
-        <span style={{ marginRight: 'auto' }}>
-          <SaveStatus state={saveState} onRetry={onSave} />
-        </span>
-        <Button variant="ghost" disabled={saving} onClick={onDiscard}>
-          Discard changes
-        </Button>
-        <Button variant="primary" write loading={saving} onClick={onSave}>
-          Save record
-        </Button>
-      </div>
+  )
+
+  const footer = (
+    <>
+      <span style={{ marginRight: 'auto' }}>
+        <SaveStatus state={saveState} onRetry={trySave} />
+      </span>
+      <Button variant="ghost" disabled={saving} onClick={onDiscard}>
+        Discard changes
+      </Button>
+      <Button variant="primary" write loading={saving} onClick={trySave}>
+        Save record
+      </Button>
+    </>
+  )
+
+  // At 640px and under the form is a modal sheet: a real dialog with a focus trap,
+  // Escape to close and a sticky footer, so the page behind is not tabbable (WR-12).
+  if (phone) {
+    return (
+      <Dialog open title={title} onClose={onDiscard} closeDisabled={saving} footer={footer}>
+        {fields}
+      </Dialog>
+    )
+  }
+
+  return (
+    <section className="ds-form-panel" aria-labelledby={titleId}>
+      <h2
+        id={titleId}
+        ref={titleRef}
+        tabIndex={-1}
+        style={{
+          margin: `0 0 ${ds.spacing.md}`,
+          fontFamily: ds.fontFamily.ui,
+          fontSize: ds.fontSize.heading,
+          fontWeight: ds.fontWeight.strong,
+          lineHeight: ds.lineHeight.tight,
+          color: ds.colors.text,
+          outline: 'none',
+        }}
+      >
+        {title}
+      </h2>
+      {fields}
+      <div className="ds-form-panel__footer">{footer}</div>
     </section>
   )
 }
@@ -427,6 +491,11 @@ export function BRCFIRCView({
   const [saveState, setSaveState] = useState<SaveState>('idle')
   // One save in flight (EP-18): a ref, so a second click in the same tick is ignored too.
   const savingRef = useRef(false)
+  // The control that opened the form, so closing it gives focus back (WR-09); the
+  // wrapper around the header Add button is the fallback when that control is gone.
+  const openerRef = useRef<HTMLElement | null>(null)
+  const addRef = useRef<HTMLSpanElement>(null)
+  const wasOpenRef = useRef(false)
 
   // Delete state (UI-SPEC E9). One delete in flight, same reason.
   const [pendingDelete, setPendingDelete] = useState<BRCRecord | null>(null)
@@ -434,8 +503,10 @@ export function BRCFIRCView({
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const deletingRef = useRef(false)
 
-  const openForm = (next: BRCForm, id: string | null) => {
+  const openForm = (next: BRCForm, id: string | null, trigger: HTMLElement | null = null) => {
     if (savingRef.current) return
+    const active = document.activeElement
+    openerRef.current = trigger ?? (active instanceof HTMLElement && active !== document.body ? active : null)
     setForm(next)
     setEditId(id)
     setErrors({})
@@ -443,8 +514,20 @@ export function BRCFIRCView({
     setFormKey(k => k + 1)
     setOpen(true)
   }
-  const openAdd = () => openForm(BLANK_FORM, null)
-  const openEdit = (r: BRCRecord) => openForm(formFromRecord(r), r.id)
+  const openAdd = (trigger: HTMLElement | null = null) => openForm(BLANK_FORM, null, trigger)
+  const openEdit = (r: BRCRecord, trigger: HTMLElement | null = null) => openForm(formFromRecord(r), r.id, trigger)
+
+  // When the form closes (saved, discarded, Escape, or its record deleted) focus
+  // goes back to the control that opened it, or to Add when that control is gone.
+  useEffect(() => {
+    if (wasOpenRef.current && !open) {
+      const opener = openerRef.current
+      const target = opener && opener.isConnected ? opener : addRef.current?.querySelector('button')
+      target?.focus()
+      openerRef.current = null
+    }
+    wasOpenRef.current = open
+  }, [open])
   const discard = () => {
     if (savingRef.current) return
     setOpen(false)
@@ -464,7 +547,8 @@ export function BRCFIRCView({
     let ok = false
     try {
       ok = await onSave(toRecordInput(form), editId)
-    } catch {
+    } catch (error) {
+      console.error('Saving the BRC / FIRC record failed:', error)
       ok = false
     }
     savingRef.current = false
@@ -487,13 +571,27 @@ export function BRCFIRCView({
     let ok = false
     try {
       ok = await onDelete(pendingDelete.id)
-    } catch {
+    } catch (error) {
+      console.error('Deleting the BRC / FIRC record failed:', error)
       ok = false
     }
     deletingRef.current = false
     setDeleting(false)
     setPendingDelete(null)
-    if (!ok) setDeleteError(DELETE_FAILED)
+    if (!ok) {
+      setDeleteError(DELETE_FAILED)
+      return
+    }
+    // The record open in the form is gone: close the form (IN-11), and send focus
+    // to Add, since the control that opened it no longer exists (WR-09).
+    if (editId !== null && editId === pendingDelete.id) {
+      openerRef.current = null
+      setOpen(false)
+      setForm(BLANK_FORM)
+      setEditId(null)
+      setErrors({})
+      setSaveState('idle')
+    }
   }
 
   const loading = status === 'loading'
@@ -508,10 +606,22 @@ export function BRCFIRCView({
 
   const rowActions = (r: BRCRecord): ReactNode => (
     <>
-      <Button variant="ghost" size="sm" write onClick={() => openEdit(r)}>
+      <Button
+        variant="ghost"
+        size="sm"
+        write
+        aria-label={`Edit ${recordLabel(r) ?? 'record'}`}
+        onClick={e => openEdit(r, e.currentTarget)}
+      >
         Edit
       </Button>
-      <Button variant="ghost" size="sm" write onClick={() => setPendingDelete(r)}>
+      <Button
+        variant="ghost"
+        size="sm"
+        write
+        aria-label={`Delete ${recordLabel(r) ?? 'record'}`}
+        onClick={() => setPendingDelete(r)}
+      >
         Delete
       </Button>
     </>
@@ -568,9 +678,11 @@ export function BRCFIRCView({
   }
 
   const addAction = (
-    <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={openAdd}>
-      {ADD_LABEL}
-    </Button>
+    <span ref={addRef} style={{ display: 'contents' }}>
+      <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={e => openAdd(e.currentTarget)}>
+        {ADD_LABEL}
+      </Button>
+    </span>
   )
 
   const formPanel = open && (
@@ -634,7 +746,7 @@ export function BRCFIRCView({
           actionLabel={ADD_LABEL}
           actionVariant="secondary"
           actionWrite
-          onAction={openAdd}
+          onAction={() => openAdd()}
         />
       ) : (
         <>

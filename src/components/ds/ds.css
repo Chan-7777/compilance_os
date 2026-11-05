@@ -309,6 +309,8 @@
 .ds-dialog__footer,
 .ds-form-panel__footer {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
 }
@@ -362,6 +364,7 @@
     height: 100dvh;
     overflow-y: auto;
     border-radius: 0;
+    box-shadow: none;
   }
 
   /* The sheet owns its edges; the sticky footer carries the bottom padding. */
