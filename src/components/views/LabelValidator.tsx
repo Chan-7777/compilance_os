@@ -5,6 +5,7 @@
 import { useState, useMemo } from 'react'
 import { Badge } from '@/components/Badge'
 import { Button } from '@/components/Button'
+import { CountryChip } from '@/components/ds/Chip'
 import { colors, spacing, borderRadius, transition } from '@/theme/index'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { PRODUCT_CATEGORIES } from '@/data/products'
@@ -225,7 +226,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                         }}
                     >
                         {PRODUCT_CATEGORIES.map(p => (
-                            <option key={p.id} value={p.id}>{p.icon} {p.label}</option>
+                            <option key={p.id} value={p.id}>{p.label}</option>
                         ))}
                     </select>
                 </div>
@@ -261,7 +262,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                                     transition: `all ${transition.fast}`,
                                 }}
                             >
-                                {REGULATORY_DB[code].flag} {code}
+                                <CountryChip code={code} name={REGULATORY_DB[code].name} />
                             </button>
                         ))}
                     </div>
@@ -454,7 +455,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                         <span>{statusLabel}</span>
                     </div>
                     <div style={{ marginTop: spacing.md, fontSize: '0.8rem', color: colors.textMuted }}>
-                        {countryData?.flag} {countryData?.name} — {PRODUCT_CATEGORIES.find(p => p.id === activeProduct)?.label}
+                        <CountryChip code={activeCountry} name={countryData?.name} /> {countryData?.name} — {PRODUCT_CATEGORIES.find(p => p.id === activeProduct)?.label}
                     </div>
                 </div>
 

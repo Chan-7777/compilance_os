@@ -5,15 +5,15 @@
 import type { ProductCategory } from '@/types'
 
 export const PRODUCT_CATEGORIES: ProductCategory[] = [
-  { id: 'food', label: 'Food & Agriculture', icon: '🌾', hsPrefix: ['01-24'] },
-  { id: 'textiles', label: 'Textiles & Apparel', icon: '🧵', hsPrefix: ['50-63'] },
-  { id: 'chemicals', label: 'Chemicals & Fertilizers', icon: '⚗️', hsPrefix: ['28-38'] },
-  { id: 'electronics', label: 'Electronics & Electricals', icon: '⚡', hsPrefix: ['84-85'] },
-  { id: 'steel', label: 'Steel & Iron Products', icon: '🔩', hsPrefix: ['72-73'] },
-  { id: 'pharma', label: 'Pharmaceuticals', icon: '💊', hsPrefix: ['30'] },
-  { id: 'automotive', label: 'Automotive & Parts', icon: '🚗', hsPrefix: ['87'] },
-  { id: 'machinery', label: 'Machinery & Equipment', icon: '⚙️', hsPrefix: ['84'] },
-  { id: 'general', label: 'Other / General', icon: '📦', hsPrefix: [] },
+  { id: 'food', label: 'Food & Agriculture', hsPrefix: ['01-24'] },
+  { id: 'textiles', label: 'Textiles & Apparel', hsPrefix: ['50-63'] },
+  { id: 'chemicals', label: 'Chemicals & Fertilizers', hsPrefix: ['28-38'] },
+  { id: 'electronics', label: 'Electronics & Electricals', hsPrefix: ['84-85'] },
+  { id: 'steel', label: 'Steel & Iron Products', hsPrefix: ['72-73'] },
+  { id: 'pharma', label: 'Pharmaceuticals', hsPrefix: ['30'] },
+  { id: 'automotive', label: 'Automotive & Parts', hsPrefix: ['87'] },
+  { id: 'machinery', label: 'Machinery & Equipment', hsPrefix: ['84'] },
+  { id: 'general', label: 'Other / General', hsPrefix: [] },
 ]
 
 /**

@@ -57,7 +57,6 @@ export interface CountryRegulation {
 export interface ProductCategory {
   id: string
   label: string
-  icon: string
   hsPrefix: string[]
 }
 

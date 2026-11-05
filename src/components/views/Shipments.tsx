@@ -8,7 +8,8 @@ import { Badge } from '@/components/Badge'
 import { Button } from '@/components/Button'
 import { Banner } from '@/components/Banner'
 import type { BannerMessage } from '@/components/Banner'
-import { colors, spacing, borderRadius } from '@theme/index'
+import { colors, spacing, borderRadius, fontFamily } from '@theme/index'
+import { CountryChip } from '@/components/ds/Chip'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { PRODUCT_CATEGORIES } from '@/data/products'
 import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
@@ -984,7 +985,7 @@ export function Shipments({
                 <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: spacing.xs }}>Bank Letter of Credit</div>
                 <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginBottom: spacing.md }}>Generate a pre-filled LC application template for your bank. Includes all required document clauses.</div>
                 <button onClick={handleDownloadLCTemplate} disabled={lcDownloading}
-                  style={{ padding: '8px 16px', backgroundColor: colors.primary, color: 'white', border: 'none', borderRadius: borderRadius.md, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, fontFamily: 'inherit' }}>
+                  style={{ padding: '8px 16px', backgroundColor: colors.accent, color: 'white', border: 'none', borderRadius: borderRadius.md, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, fontFamily: 'inherit' }}>
                   {lcDownloading ? 'Opening…' : 'Download LC Template'}
                 </button>
                 <div style={{ fontSize: '0.7rem', color: colors.textMuted, marginTop: spacing.xs }}>Template opens in a new tab ready to print. Submit to your bank's trade finance desk.</div>
@@ -998,7 +999,7 @@ export function Shipments({
                 <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: spacing.xs }}>ECGC Export Cover</div>
                 <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginBottom: spacing.md }}>ECGC cover protects a share of your invoice if the buyer defaults. Premium depends on buyer country risk, policy type, buyer credit rating and payment tenor — we do not estimate it, because a wrong premium prices your deal wrongly.</div>
                 <a href="https://www.ecgc.in" target="_blank" rel="noopener noreferrer"
-                  style={{ fontSize: '0.8rem', fontWeight: 600, color: colors.primary }}>
+                  style={{ fontSize: '0.8rem', fontWeight: 600, color: colors.accent }}>
                   Get a quote from ECGC →
                 </a>
               </div>
@@ -1087,7 +1088,7 @@ export function Shipments({
                 <option value="">Select destination</option>
                 {selectedCountries.map(c => (
                   <option key={c} value={c}>
-                    {REGULATORY_DB[c]?.flag} {REGULATORY_DB[c]?.name}
+                    {REGULATORY_DB[c]?.name}
                   </option>
                 ))}
               </select>
@@ -1272,7 +1273,7 @@ export function Shipments({
                   }}
                   aria-expanded={isExpanded}
                 >
-                  <span style={{ fontSize: '1.5rem', display: 'inline-flex', alignItems: 'center' }}>{country?.flag || <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.textSubtle }}><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><polygon points="12 22.08 12 12 3 6.92 3 17.08 12 22.08"/><polygon points="12 22.08 21 17.08 21 6.92 12 12 12 22.08"/><polygon points="12 12 21 6.92 12 1.84 3 6.92 12 12"/></svg>}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center' }}><CountryChip code={shipment.country} name={country?.name} /></span>
                   <div style={shipmentContentStyle}>
                     <div style={shipmentNameStyle}>{shipment.name}</div>
                     {isPhone && (
@@ -1358,11 +1359,11 @@ export function Shipments({
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md, marginBottom: spacing.md }}>
                       <div>
                         <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Product</div>
-                        <div style={{ fontWeight: 500 }}>{product?.icon} {product?.label || shipment.product}</div>
+                        <div style={{ fontWeight: 500 }}>{product?.label || shipment.product}</div>
                       </div>
                       <div>
                         <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Destination</div>
-                        <div style={{ fontWeight: 500 }}>{country?.flag} {country?.name || shipment.country}</div>
+                        <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: spacing.xs }}><CountryChip code={shipment.country} name={country?.name} /> {country?.name || shipment.country}</div>
                       </div>
                       <div>
                         <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Ship Date</div>
@@ -1633,9 +1634,9 @@ export function Shipments({
                           onClick={() => handleFileToCustoms(shipment)}
                           disabled={filingLoading[shipment.id]}
                           style={{
-                            backgroundColor: colors.primary,
+                            backgroundColor: colors.accent,
                             color: 'white',
-                            borderColor: colors.primary,
+                            borderColor: colors.accent,
                           }}
                         >
                           {filingLoading[shipment.id] ? 'Generating Payload...' : (
@@ -1677,9 +1678,10 @@ export function Shipments({
                           <pre style={{
                             margin: 0,
                             padding: spacing.sm,
-                            backgroundColor: colors.primary,
+                            backgroundColor: colors.surfaces.neutralBg,
                             borderRadius: borderRadius.sm,
-                            color: colors.accent,
+                            color: colors.text,
+                            fontFamily: fontFamily.code,
                             fontSize: '0.8rem',
                             maxHeight: '200px',
                             overflowY: 'auto',
