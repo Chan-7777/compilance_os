@@ -108,6 +108,64 @@ describe('ds SelectField and TextAreaField', () => {
   })
 })
 
+// Review WR-06: the fields merge what the caller passes with their own look and
+// wiring instead of overwriting it.
+describe('ds fields keep the caller attributes (WR-06)', () => {
+  it('TextField merges className, style and aria-describedby', () => {
+    render(
+      <TextField
+        id="f1"
+        label="Bank name"
+        className="x"
+        style={{ width: 120 }}
+        aria-describedby="note"
+        error="Enter the bank."
+      />,
+    )
+    const input = screen.getByLabelText('Bank name')
+    expect(input).toHaveClass('ds-control')
+    expect(input).toHaveClass('x')
+    expect(input).toHaveStyle({ width: '120px', border: '1px solid #7B8798' })
+    const ids = (input.getAttribute('aria-describedby') ?? '').split(' ')
+    expect(ids).toContain('note')
+    expect(ids).toContain(screen.getByText('Enter the bank.').id)
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('TextField with only the caller aria-describedby keeps it and nothing else', () => {
+    render(<TextField id="f1" label="Bank name" aria-describedby="note" />)
+    expect(screen.getByLabelText('Bank name')).toHaveAttribute('aria-describedby', 'note')
+  })
+
+  it('SelectField merges className, style and aria-describedby', () => {
+    render(
+      <SelectField id="cur" label="Currency" className="x" style={{ width: 120 }} aria-describedby="note" error="Choose.">
+        <option value="USD">USD</option>
+      </SelectField>,
+    )
+    const select = screen.getByLabelText('Currency')
+    expect(select).toHaveClass('ds-control')
+    expect(select).toHaveClass('x')
+    expect(select).toHaveStyle({ width: '120px', border: '1px solid #7B8798' })
+    const ids = (select.getAttribute('aria-describedby') ?? '').split(' ')
+    expect(ids).toContain('note')
+    expect(ids).toContain(screen.getByText('Choose.').id)
+  })
+
+  it('TextAreaField merges className, style and aria-describedby and keeps its own padding', () => {
+    render(
+      <TextAreaField id="notes" label="Notes" className="x" style={{ width: 120 }} aria-describedby="note" error="Too long." />,
+    )
+    const area = screen.getByLabelText('Notes')
+    expect(area).toHaveClass('ds-control')
+    expect(area).toHaveClass('x')
+    expect(area).toHaveStyle({ width: '120px', border: '1px solid #7B8798', padding: '8px 12px' })
+    const ids = (area.getAttribute('aria-describedby') ?? '').split(' ')
+    expect(ids).toContain('note')
+    expect(ids).toContain(screen.getByText('Too long.').id)
+  })
+})
+
 describe('ds OptionCard (D-23)', () => {
   it('selected: 2px solid #1E293B border, one Check icon, aria-pressed true', () => {
     render(<OptionCard selected onSelect={() => {}} title="Export" description="I ship goods" />)

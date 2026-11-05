@@ -240,3 +240,106 @@ describe('ds DateInput', () => {
     expect(input.getAttribute('aria-describedby')).toBe(hint.id)
   })
 })
+
+// Review WR-04: a form must be able to tell that the field holds text that is
+// not a date, because the field itself only ever emits an ISO date or ''.
+describe('ds DateInput onValidityChange (WR-04)', () => {
+  function withValidity(value = '') {
+    const onChange = vi.fn()
+    const onValidityChange = vi.fn()
+    render(
+      <DateInput id="inv" label="Invoice date" value={value} onChange={onChange} onValidityChange={onValidityChange} />,
+    )
+    const input = screen.getByLabelText('Invoice date') as HTMLInputElement
+    return { input, onChange, onValidityChange }
+  }
+
+  it('an impossible full date reports true once', async () => {
+    const user = userEvent.setup()
+    const { input, onValidityChange } = withValidity()
+    await user.type(input, '31022026')
+    expect(onValidityChange).toHaveBeenLastCalledWith(true)
+    expect(onValidityChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('a partial entry reports true once the field is left', async () => {
+    const user = userEvent.setup()
+    const { input, onValidityChange } = withValidity()
+    await user.type(input, '120520')
+    await user.tab()
+    expect(onValidityChange).toHaveBeenLastCalledWith(true)
+  })
+
+  it('clearing the text reports false', async () => {
+    const user = userEvent.setup()
+    const { input, onValidityChange } = withValidity()
+    await user.type(input, '31022026')
+    onValidityChange.mockClear()
+    await user.clear(input)
+    expect(onValidityChange).toHaveBeenCalledTimes(1)
+    expect(onValidityChange).toHaveBeenCalledWith(false)
+  })
+
+  it('correcting to a valid date reports false', async () => {
+    const user = userEvent.setup()
+    const { input, onValidityChange } = withValidity()
+    await user.type(input, '31022026')
+    onValidityChange.mockClear()
+    await user.clear(input)
+    onValidityChange.mockClear()
+    await user.type(input, '28022026')
+    expect(onValidityChange).not.toHaveBeenCalled()
+    // And from an unparsed state straight to a valid date:
+    await user.clear(input)
+    await user.type(input, '31022026')
+    onValidityChange.mockClear()
+    fireEvent.change(input, { target: { value: '28/02/2026' } })
+    expect(onValidityChange).toHaveBeenCalledTimes(1)
+    expect(onValidityChange).toHaveBeenCalledWith(false)
+  })
+
+  it('does not report again while the state does not change', async () => {
+    const user = userEvent.setup()
+    const { input, onValidityChange } = withValidity()
+    await user.type(input, '2')
+    await user.tab()
+    const calls = onValidityChange.mock.calls.length
+    await user.type(input, '5')
+    await user.tab()
+    expect(onValidityChange).toHaveBeenCalledTimes(calls)
+    expect(onValidityChange).toHaveBeenCalledTimes(1)
+  })
+
+  it('a valid date or an empty field never reports true', async () => {
+    const user = userEvent.setup()
+    const { input, onValidityChange } = withValidity()
+    await user.tab()
+    await user.type(input, '15072026')
+    await user.tab()
+    expect(onValidityChange).not.toHaveBeenCalledWith(true)
+  })
+
+  it('an external value change that replaces unparsed text reports false', () => {
+    const onChange = vi.fn()
+    const onValidityChange = vi.fn()
+    const { rerender } = render(
+      <DateInput id="inv" label="Invoice date" value="" onChange={onChange} onValidityChange={onValidityChange} />,
+    )
+    const input = screen.getByLabelText('Invoice date') as HTMLInputElement
+    fireEvent.change(input, { target: { value: '31/02/2026' } })
+    expect(onValidityChange).toHaveBeenLastCalledWith(true)
+    rerender(
+      <DateInput id="inv" label="Invoice date" value="2026-07-15" onChange={onChange} onValidityChange={onValidityChange} />,
+    )
+    expect(input.value).toBe('15/07/2026')
+    expect(onValidityChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('without the prop typing an impossible date behaves as before', async () => {
+    const user = userEvent.setup()
+    const { input, onChange } = setup()
+    await user.type(input, '31022026')
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByText('Enter a date as dd/mm/yyyy.')).toBeInTheDocument()
+  })
+})
