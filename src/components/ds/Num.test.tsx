@@ -50,6 +50,24 @@ describe('Money', () => {
     }
   })
 
+  it('prints the em dash, never NaN, for a non-finite amount (WR-01)', () => {
+    for (const compact of [true, false]) {
+      for (const amount of [NaN, Infinity, -Infinity]) {
+        const { container, unmount } = render(<Money amount={amount} currency="INR" compact={compact} />)
+        const span = container.firstElementChild as HTMLElement
+        expect(span).toHaveClass('ds-num')
+        expect(span.textContent).toBe(NO_VALUE)
+        expect(span.textContent).not.toContain('NaN')
+        unmount()
+      }
+    }
+  })
+
+  it('prints a negative rupee amount with the sign before the rupee sign (WR-01)', () => {
+    render(<Money amount={-99999} currency="INR" />)
+    expect(screen.getByText('-₹99,999')).toHaveClass('ds-num')
+  })
+
   it('keeps a foreign currency in its own currency (compact passes through)', () => {
     render(<Money amount={27650} currency="EUR" compact />)
     expect(screen.getByText(/EUR/).textContent).toContain('27,650')

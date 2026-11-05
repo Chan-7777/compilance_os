@@ -26,6 +26,32 @@ describe('formatMoney', () => {
     expect(formatMoney(48500, null)).toBe('48,500 (currency not recorded)')
     expect(formatMoney(48500, '')).toBe('48,500 (currency not recorded)')
   })
+
+  // Review WR-01: the minus sign goes before the rupee sign, a zero-rounding
+  // amount has no sign, and a number that is not finite prints the dash.
+  describe('sign and non-finite input (WR-01)', () => {
+    it('puts the minus sign before the rupee sign', () => {
+      expect(formatMoney(-99999, 'INR')).toBe('-₹99,999')
+      expect(formatMoney(500000, 'INR')).toBe('₹5,00,000')
+    })
+
+    it('prints no sign for an amount that rounds to zero', () => {
+      expect(formatMoney(-0.001, 'INR')).toBe('₹0')
+      expect(formatMoney(-0, 'INR')).toBe('₹0')
+    })
+
+    it('prints the em dash for NaN and Infinity, never a rupee sign with NaN', () => {
+      expect(formatMoney(NaN, 'INR')).toBe('—')
+      expect(formatMoney(Infinity, 'USD')).toBe('—')
+      expect(formatMoney(-Infinity, 'INR')).toBe('—')
+      expect(formatMoney(NaN, null)).toBe('—')
+    })
+
+    it('keeps the code first for other currencies', () => {
+      expect(formatMoney(-500, 'USD')).toBe('USD -500')
+      expect(formatMoney(48500, 'USD')).toBe('USD 48,500')
+    })
+  })
 })
 
 // Lakh and crore on one line (DS-02). The rupee sign is U+20B9 and the gap
@@ -48,6 +74,11 @@ describe('formatMoneyCompact', () => {
       [-2_50_000, `-${R}2.5${SP}L`],
     ])('%s prints %s', (amount, expected) => {
       expect(formatMoneyCompact(amount, 'INR')).toBe(expected)
+    })
+
+    it('puts the minus sign before the rupee sign below one lakh too (WR-01)', () => {
+      expect(formatMoneyCompact(-99_999, 'INR')).toBe(`-${R}99,999`)
+      expect(formatMoneyCompact(-2_50_000, 'INR')).toBe(`-${R}2.5${SP}L`)
     })
 
     it('a value that rounds to 100 L prints in crore', () => {
