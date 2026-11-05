@@ -18,9 +18,16 @@ export function formatMoney(
   currency: string | null | undefined,
   opts: Intl.NumberFormatOptions = {},
 ): string {
+  // A number that is not finite has no amount to print: the dash, never `₹NaN` (WR-01).
+  if (!Number.isFinite(amount)) return NO_VALUE
   const code = normalise(currency)
   const numOpts: Intl.NumberFormatOptions = { maximumFractionDigits: 2, ...opts }
-  if (code === 'INR') return `₹${amount.toLocaleString('en-IN', numOpts)}`
+  if (code === 'INR') {
+    // The minus sign comes before the rupee sign (-₹99,999), and an amount that
+    // rounds to zero prints no sign at all (WR-01).
+    const neg = amount < 0 && Math.abs(amount) >= 0.005
+    return `${neg ? '-' : ''}₹${Math.abs(amount).toLocaleString('en-IN', numOpts)}`
+  }
   const n = amount.toLocaleString('en-US', numOpts)
   return code ? `${code} ${n}` : `${n} (currency not recorded)`
 }

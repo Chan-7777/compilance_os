@@ -33,7 +33,7 @@ interface MoneyProps {
 
 /** One amount in the currency it was recorded in; never converted or summed. */
 export function Money({ amount, currency, compact = false }: MoneyProps) {
-  if (amount === null || amount === undefined) return <Num>{NO_VALUE}</Num>
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) return <Num>{NO_VALUE}</Num>
   return <Num>{compact ? formatMoneyCompact(amount, currency) : formatMoney(amount, currency)}</Num>
 }
 
