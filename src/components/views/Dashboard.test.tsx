@@ -161,6 +161,13 @@ describe('Dashboard', () => {
       render(<Dashboard {...defaultProps} />)
       expect(screen.getAllByText(/CBAM deadline/i).length).toBeGreaterThan(0)
     })
+
+    it('shows each alert country as a chip, never a flag emoji (D-17, D-12)', () => {
+      render(<Dashboard {...defaultProps} />)
+      expect(screen.getAllByTitle('European Union').length).toBeGreaterThan(0)
+      expect(screen.queryByText('🇪🇺')).not.toBeInTheDocument()
+      expect(screen.queryByText('🇬🇧')).not.toBeInTheDocument()
+    })
   })
 
   describe('Empty States', () => {

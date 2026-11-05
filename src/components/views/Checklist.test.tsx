@@ -59,6 +59,12 @@ describe('Checklist', () => {
       expect(screen.getByText(/commercial invoice/i)).toBeInTheDocument()
       expect(screen.getByText(/packing list/i)).toBeInTheDocument()
     })
+
+    it('shows the selected country as a chip, never a flag emoji (D-17, D-12)', () => {
+      render(<Checklist {...defaultProps} />)
+      expect(screen.getAllByTitle('European Union').length).toBeGreaterThan(0)
+      expect(screen.queryByText(/\u{1F1EA}\u{1F1FA}/u)).not.toBeInTheDocument()
+    })
   })
 
   describe('Categories', () => {

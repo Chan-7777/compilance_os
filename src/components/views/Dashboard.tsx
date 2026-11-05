@@ -6,6 +6,7 @@ import { Badge } from '@/components/Badge'
 import { Banner } from '@/components/Banner'
 import { Button } from '@/components/Button'
 import { EmptyState } from '@/components/EmptyState'
+import { CountryChip } from '@/components/ds/Chip'
 import { J } from '@/components/JargonTip'
 import { colors, spacing, borderRadius, shadow, fontFamily } from '@theme/index'
 import { PRODUCT_CATEGORIES } from '@/data/products'
@@ -163,15 +164,6 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
     textTransform: 'uppercase' as const, letterSpacing: '0.5px',
   }
 
-  const tileEnter = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.currentTarget.style.boxShadow = shadow.lg
-    e.currentTarget.style.transform = 'translateY(-3px)'
-  }
-  const tileLeave = (e: React.MouseEvent<HTMLDivElement>) => {
-    e.currentTarget.style.boxShadow = shadow.sm
-    e.currentTarget.style.transform = 'translateY(0)'
-  }
-
   return (
     <div style={{ padding: spacing.lg, maxWidth: 800 }}>
       {/* Header */}
@@ -234,8 +226,8 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                   fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
                   transition: 'opacity 0.15s ease, transform 0.15s ease',
                 }}
-                onMouseEnter={e => { e.currentTarget.style.opacity = '0.88'; e.currentTarget.style.transform = 'translateY(-1px)' }}
-                onMouseLeave={e => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.transform = 'translateY(0)' }}
+                onMouseEnter={e => { e.currentTarget.style.opacity = '0.88' }}
+                onMouseLeave={e => { e.currentTarget.style.opacity = '1' }}
               >
                 {priorityAction.cta}
               </button>
@@ -267,7 +259,7 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                 boxShadow: shadow.sm,
                 transition: 'box-shadow 0.2s ease, transform 0.2s ease',
               }}
-              onMouseEnter={tileEnter} onMouseLeave={tileLeave}
+             
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
                 <span style={tileLabelStyle}>RoDTEP refund est.</span>
@@ -308,7 +300,7 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                 boxShadow: shadow.sm,
                 transition: 'box-shadow 0.2s ease, transform 0.2s ease',
               }}
-              onMouseEnter={tileEnter} onMouseLeave={tileLeave}
+             
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
                 <span style={tileLabelStyle}><J term="FTA">Trade deals</J> available</span>
@@ -332,7 +324,7 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                 boxShadow: shadow.sm,
                 transition: 'box-shadow 0.2s ease, transform 0.2s ease',
               }}
-              onMouseEnter={tileEnter} onMouseLeave={tileLeave}
+             
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
                 <span style={tileLabelStyle}>Compliance risk</span>
@@ -362,7 +354,7 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                 boxShadow: shadow.sm,
                 transition: 'box-shadow 0.2s ease, transform 0.2s ease',
               }}
-              onMouseEnter={tileEnter} onMouseLeave={tileLeave}
+             
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
                 <span style={tileLabelStyle}>Active shipments</span>
@@ -413,10 +405,10 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                     onClick={() => onNavigate('alerts')}
                     role="button" tabIndex={0}
                     onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') onNavigate('alerts') }}
-                    onMouseEnter={e => { e.currentTarget.style.boxShadow = shadow.md; e.currentTarget.style.backgroundColor = colors.surfaceHover }}
-                    onMouseLeave={e => { e.currentTarget.style.boxShadow = shadow.sm; e.currentTarget.style.backgroundColor = colors.white }}
+                    onMouseEnter={e => { e.currentTarget.style.backgroundColor = colors.surfaceHover }}
+                    onMouseLeave={e => { e.currentTarget.style.backgroundColor = colors.white }}
                   >
-                    <span style={{ fontSize: '1.1rem', flexShrink: 0 }}>{alert.flag}</span>
+                    <span style={{ flexShrink: 0 }}><CountryChip code={alert.country} name={alert.countryName} /></span>
                     <Badge
                       variant={alert.severity === 'critical' ? 'danger-soft' : alert.severity === 'warning' ? 'warning-soft' : 'info-soft'}
                       size="sm"

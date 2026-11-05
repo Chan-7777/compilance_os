@@ -8,12 +8,12 @@ import { Badge } from '@/components/Badge'
 import { Button } from '@/components/Button'
 import { Tabs, TabList, Tab, TabPanels, TabPanel } from '@/components/Tabs'
 import { EmptyState } from '@/components/EmptyState'
+import { CountryChip } from '@/components/ds/Chip'
 import { Toast } from '@/components/Toast'
 import { Spinner } from '@/components/Spinner'
 import { useToast } from '@/hooks/useToast'
 import { useComplianceAI } from '@/hooks/useComplianceAI'
 import { colors, spacing, borderRadius, shadow } from '@/theme/index'
-import { REGULATORY_DB } from '@/data/regulatory-db'
 import { searchHSProducts } from '@/data/hs-product-db'
 import { fetchHSLookup, generateChecklistPDF } from '@/lib/api'
 import type { HSLookupResult } from '@/lib/api'
@@ -226,7 +226,7 @@ export function Checklist({
   const checkboxStyle: React.CSSProperties = {
     width: 18,
     height: 18,
-    accentColor: colors.primary,
+    accentColor: colors.accent,
     cursor: 'pointer',
   }
 
@@ -386,9 +386,7 @@ export function Checklist({
                         return (
                           <div
                             key={item.id}
-                            style={{ transition: 'transform 0.2s ease, box-shadow 0.2s ease', borderRadius: borderRadius.md }}
-                            onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = shadow.md }}
-                            onMouseLeave={e => { e.currentTarget.style.transform = 'translateY(0)'; e.currentTarget.style.boxShadow = 'none' }}
+                            style={{ borderRadius: borderRadius.md }}
                           >
                             <label
                               style={{
@@ -516,7 +514,7 @@ export function Checklist({
                 borderRadius: borderRadius.full, padding: '3px 10px',
                 fontSize: '0.8rem', color: colors.textMuted,
               }}>
-                {REGULATORY_DB[c]?.flag} {c}
+                <CountryChip code={c} /> {c}
               </span>
             ))}
           </div>
@@ -627,7 +625,7 @@ export function Checklist({
           <TabList>
             {selectedCountries.map(country => (
               <Tab key={country}>
-                {REGULATORY_DB[country]?.flag} {country}
+                <CountryChip code={country} /> {country}
               </Tab>
             ))}
           </TabList>

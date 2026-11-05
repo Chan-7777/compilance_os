@@ -7,6 +7,7 @@ import { useMobile } from '@/hooks/useMobile'
 import { Badge } from '@/components/Badge'
 import { Button } from '@/components/Button'
 import { EmptyState } from '@/components/EmptyState'
+import { CountryChip } from '@/components/ds/Chip'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { fetchNotificationSettings, sendWhatsAppAlert } from '@/lib/api'
 import type { NotificationSettings } from '@/lib/api'
@@ -340,7 +341,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
         aria-expanded={isExpanded}
       >
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: spacing.md, width: '100%', minWidth: 0 }}>
-          <span style={alertIconStyle}>{alert.flag}</span>
+          <span style={alertIconStyle}><CountryChip code={alert.country} name={alert.countryName} /></span>
           <div style={alertContentStyle}>
             <div style={alertHeaderStyle}>
               <span style={{ fontWeight: 600 }}>{alert.countryName}</span>
@@ -595,7 +596,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
                     border: 'none',
                     cursor: 'pointer',
                     fontSize: '0.8rem',
-                    color: colors.primary,
+                    color: colors.accent,
                     padding: 0,
                     textDecoration: 'underline',
                   }}

@@ -91,10 +91,11 @@ describe('Alerts', () => {
   })
 
   describe('Alert Display', () => {
-    it('displays country flag and name', () => {
+    it('displays the country as a chip (no flag emoji) and the name', () => {
       render(<Alerts {...defaultProps} />)
-      // Multiple EU alerts, so use getAllByText
-      expect(screen.getAllByText('🇪🇺').length).toBeGreaterThan(0)
+      // Multiple EU alerts, so use getAllByText. The chip prints the code, never the flag (D-17, D-12).
+      expect(screen.getAllByText('EU').length).toBeGreaterThan(0)
+      expect(screen.queryByText('🇪🇺')).not.toBeInTheDocument()
       expect(screen.getAllByText(/european union/i).length).toBeGreaterThan(0)
     })
 
