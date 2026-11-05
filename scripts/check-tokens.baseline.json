@@ -1,0 +1,150 @@
+{
+  "note": "Token ratchet baseline. Counts may only go down. Written by: npm run check:tokens -- --update-baseline",
+  "categories": [
+    "hex",
+    "emoji",
+    "gradient",
+    "blur",
+    "shadow",
+    "radius",
+    "fontSize",
+    "fontWeight"
+  ],
+  "files": {
+    "src/App.tsx": {
+      "fontSize": 1
+    },
+    "src/components/ErrorBoundary.tsx": {
+      "fontSize": 3,
+      "fontWeight": 1
+    },
+    "src/components/GateStamp.tsx": {
+      "fontSize": 1
+    },
+    "src/components/JargonTip.tsx": {
+      "fontSize": 2,
+      "fontWeight": 2
+    },
+    "src/components/LandingPage.tsx": {
+      "hex": 9,
+      "shadow": 1,
+      "radius": 3,
+      "fontSize": 55,
+      "fontWeight": 27
+    },
+    "src/components/Onboarding.tsx": {
+      "shadow": 2,
+      "radius": 1,
+      "fontSize": 24,
+      "fontWeight": 3
+    },
+    "src/components/ProblemSelector.tsx": {
+      "shadow": 1,
+      "fontSize": 6,
+      "fontWeight": 2
+    },
+    "src/components/RiskScoreLegend.tsx": {
+      "fontSize": 7
+    },
+    "src/components/views/AccountantAccess.tsx": {
+      "fontSize": 9
+    },
+    "src/components/views/Alerts.tsx": {
+      "hex": 5,
+      "fontSize": 13,
+      "fontWeight": 3
+    },
+    "src/components/views/CADashboard.tsx": {
+      "fontSize": 26,
+      "fontWeight": 6
+    },
+    "src/components/views/CBAMReadiness.tsx": {
+      "fontSize": 18,
+      "fontWeight": 1
+    },
+    "src/components/views/Checklist.tsx": {
+      "shadow": 1,
+      "fontSize": 15,
+      "fontWeight": 4
+    },
+    "src/components/views/ContractReview.tsx": {
+      "hex": 2,
+      "radius": 3,
+      "fontSize": 49,
+      "fontWeight": 9
+    },
+    "src/components/views/Dashboard.tsx": {
+      "fontSize": 21,
+      "fontWeight": 3
+    },
+    "src/components/views/DocumentReview.tsx": {
+      "fontSize": 17,
+      "fontWeight": 3
+    },
+    "src/components/views/EUCompliance.tsx": {
+      "fontSize": 22,
+      "fontWeight": 9
+    },
+    "src/components/views/FTASchemes.tsx": {
+      "fontSize": 38,
+      "fontWeight": 5
+    },
+    "src/components/views/IGSTTracker.tsx": {
+      "hex": 2
+    },
+    "src/components/views/Invoices.tsx": {
+      "hex": 3,
+      "fontSize": 13,
+      "fontWeight": 1
+    },
+    "src/components/views/LabelValidator.tsx": {
+      "shadow": 3,
+      "radius": 1,
+      "fontSize": 32,
+      "fontWeight": 8
+    },
+    "src/components/views/Masters.tsx": {
+      "hex": 6,
+      "fontSize": 6
+    },
+    "src/components/views/PublicCBAMChecker.tsx": {
+      "shadow": 2,
+      "radius": 2,
+      "fontSize": 30,
+      "fontWeight": 15
+    },
+    "src/components/views/RiskAnalysis.tsx": {
+      "radius": 2,
+      "fontSize": 20,
+      "fontWeight": 3
+    },
+    "src/components/views/RoDTEPCalculator.tsx": {
+      "fontSize": 35,
+      "fontWeight": 10
+    },
+    "src/components/views/Settings.tsx": {
+      "shadow": 1,
+      "radius": 1,
+      "fontSize": 25,
+      "fontWeight": 13
+    },
+    "src/components/views/Shipments.tsx": {
+      "radius": 3,
+      "fontSize": 95,
+      "fontWeight": 20
+    },
+    "src/components/views/Upgrade.tsx": {
+      "fontSize": 11,
+      "fontWeight": 4
+    },
+    "src/data/regulatory-db.ts": {
+      "emoji": 6
+    },
+    "src/index.css": {
+      "fontSize": 2
+    },
+    "src/theme/index.ts": {
+      "hex": 8
+    }
+  }
+}

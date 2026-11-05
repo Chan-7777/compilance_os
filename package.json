@@ -15,7 +15,8 @@
     "test:coverage": "vitest run --coverage",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:all": "vitest run && vitest run --config vitest.integration.config.ts",
-    "live-state": "node scripts/live-state.mjs"
+    "live-state": "node scripts/live-state.mjs",
+    "check:tokens": "node scripts/check-tokens.cjs"
   },
   "dependencies": {
     "@sentry/react": "^10.45.0",
