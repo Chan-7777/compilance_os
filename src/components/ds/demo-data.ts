@@ -25,7 +25,7 @@ export const MERIDIAN = Object.freeze({
   brc: Object.freeze({
     asOf: '2026-10-30',
     records: Object.freeze([
-      // On track, far out: shipped 8 Oct 2026, 9 months, EUR. A bank and AD code.
+      // On track, far out: shipped 8 Oct 2026, 9 months, due 8 Jul 2027, EUR. A bank and AD code.
       {
         id: 'brc-01', shipment_id: 'shp-03', document_type: 'brc', document_no: null,
         invoice_no: 'MTA/26-27/0041', invoice_date: '2026-10-08', invoice_amount: 27650, invoice_currency: 'EUR',

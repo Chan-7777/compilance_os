@@ -1543,8 +1543,8 @@ describe('BRCFIRCView realisation rule, stat label, shipment dates and amount ch
     setViewport(1280)
     render(<BRCFIRCView {...makeProps()} />)
     const cell = rowFor('MTA/26-27/0041').cells[4]
-    expect(cell.textContent).toContain(nb('8 Jul 2027'))
-    expect(cell.textContent).not.toContain(nb('8 Oct 2027'))
+    expect(cell.textContent).toContain('8 Jul 2027')
+    expect(cell.textContent).not.toContain('8 Oct 2027')
   })
 
   it('labels the second stat Fully realised and has no stat called Realised', () => {

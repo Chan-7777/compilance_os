@@ -11,6 +11,7 @@ import {
   type RealisationDue,
   type RealisationState,
 } from '@/lib/brc'
+import { formatDate } from '@/lib/date'
 import { formatMoneyCompact, totalsByCurrency } from '@/lib/money'
 import { NO_VALUE } from '@/lib/glyphs'
 
@@ -97,7 +98,14 @@ export function deadlineFor(
   const due = realisationDue({
     invoiceDate: record.invoice_date,
     invoiceCurrency: record.invoice_currency,
-    settlementCurrency: record.realized_currency,
+    // CR-01, owner decision cr01-a (2026-11-05): the invoice currency alone
+    // decides between the 9 and 12 month period. record.realized_currency is
+    // 'INR' on every saved row (form and database default; the form has no
+    // settlement-currency field), so passing it on would read every USD or EUR
+    // invoice dated on or after 1 Oct 2026 as "settled in rupees" and give it
+    // 12 months instead of 9. Pass the settlement currency here once a real
+    // "settled in INR" field exists. The rule itself stays in src/lib/brc.ts.
+    settlementCurrency: null,
     shipmentDate: shipment?.date ?? null,
     shipmentDateSource: shipment?.date_source ?? null,
     adExtendedDueDate: record.ad_extended_due_date,
@@ -173,15 +181,18 @@ export function brcStats(
   wait: { loading: boolean; shipmentsLoading: boolean },
   asOf: string | Date = localToday(),
 ): BRCStat[] {
-  const invoiced = totalsByCurrency(records, r => r.invoice_amount, r => r.invoice_currency)
-  const realisedRows = records.filter(r => r.status === 'realized')
+  // A row saved as 'overdue' is pending (overdue is computed, never typed), so a
+  // caller that passes the raw rows cannot make one drop out of every count (IN-12).
+  const rows = records.map(r => (r.status === 'overdue' ? { ...r, status: normaliseStatus(r.status) } : r))
+  const invoiced = totalsByCurrency(rows, r => r.invoice_amount, r => r.invoice_currency)
+  const realisedRows = rows.filter(r => r.status === 'realized')
   // A realised row with no amount is counted, not filled in from the
   // (foreign-currency) invoice amount.
   const realised = totalsByCurrency(realisedRows, r => r.realized_amount, r => r.realized_currency ?? 'INR')
-  const pending = records.filter(r => r.status === 'pending' || r.status === 'partial').length
+  const pending = rows.filter(r => r.status === 'pending' || r.status === 'partial').length
 
   const stateOf = (r: BRCRecord) => deadlineFor(r, shipments, asOf).state.status
-  const states = records.map(stateOf)
+  const states = rows.map(stateOf)
   const overdue = states.filter(s => s === 'overdue' || s === 'advance_or_lc_only').length
   const confirm = states.filter(s => s === 'confirm_with_ad').length
 
@@ -190,9 +201,11 @@ export function brcStats(
 
   return [
     make('Total invoiced', wait.loading, lines(invoiced.totals), {
-      text: plural(records.length, 'invoice', 'invoices'),
+      text: plural(rows.length, 'invoice', 'invoices'),
     }),
-    make('Realised', wait.loading, lines(realised.totals), {
+    // IN-05, owner decision in05-a (2026-11-05): the figure adds only rows marked
+    // fully realised, so the label says so. A part-realised amount is not in it.
+    make('Fully realised', wait.loading, lines(realised.totals), {
       text: `${realisedRows.length} realised${realised.missingAmount > 0 ? ` · ${realised.missingAmount} with no amount recorded` : ''}`,
     }),
     make('Pending / partial', wait.loading, [String(pending)], { text: 'awaiting realisation' }),
@@ -208,8 +221,14 @@ export function brcStats(
 
 // ---- Linked shipment --------------------------------------------------------
 
+/** The calendar day of a date or timestamp string, as YYYY-MM-DD. */
+function calendarDay(value: string): string {
+  return value.slice(0, 10)
+}
+
+/** Name, ship date in the house format ("8 Oct 2026", DS-03) and shipping bill. */
 export function shipmentOptionLabel(s: BRCShipment): string {
-  return [s.name, s.date?.slice(0, 10), s.shipping_bill_no ? `SB ${s.shipping_bill_no}` : null]
+  return [s.name, s.date ? formatDate(calendarDay(s.date)) : null, s.shipping_bill_no ? `SB ${s.shipping_bill_no}` : null]
     .filter(Boolean)
     .join(' · ')
 }
@@ -330,7 +349,9 @@ export interface FormErrors {
 export function validateForm(f: BRCForm): FormErrors {
   const errors: FormErrors = {}
   if (!f.invoice_date) errors.invoice_date = 'Enter a date as dd/mm/yyyy.'
-  if (!f.invoice_amount.trim() || !Number.isFinite(parseFloat(f.invoice_amount))) {
+  const amount = parseFloat(f.invoice_amount)
+  // An invoice amount of zero or less is not an invoice (IN-12).
+  if (!f.invoice_amount.trim() || !Number.isFinite(amount) || amount <= 0) {
     errors.invoice_amount = 'Enter the invoice amount.'
   }
   return errors
