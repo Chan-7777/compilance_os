@@ -100,3 +100,34 @@ describe('LandingPage theme (D-20, D-01, D-17)', () => {
     expect(footer.style.background).toBe(normalise(colors.primary))
   })
 })
+
+// D-20 / HR-10: Release B-2 changed the landing page theme and emoji only. The
+// headline, section headings, button labels and tier names stay as they were.
+describe('LandingPage wording and structure (D-20)', () => {
+  it('keeps the headline and the four section headings in order', () => {
+    const { container } = renderPage()
+    const h1s = Array.from(container.querySelectorAll('h1'))
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0].textContent).toBe('Your refund is stuck.We tell you exactly why.')
+    expect(Array.from(container.querySelectorAll('h2')).map(h => h.textContent)).toEqual([
+      'The errors that nobody tells you about',
+      'Everything in one place',
+      'Pay when it pays for itself',
+      'Stop chasing. Start knowing.',
+    ])
+  })
+
+  it('keeps every call-to-action label in page order', () => {
+    const { container } = renderPage()
+    expect(Array.from(container.querySelectorAll('button')).map(b => b.textContent)).toEqual([
+      'Pricing', 'Sign In', 'Start Free', 'Start Free', 'View pricing',
+      "Start diagnosing — it's free", 'Start Free', 'Sign up', 'Contact Us', 'Create Free Account',
+    ])
+  })
+
+  it('shows every tier name from the plans file inside the pricing section', () => {
+    const { container } = renderPage()
+    const pricing = container.querySelector('#lp-pricing') as HTMLElement
+    for (const t of LANDING_TIERS) expect(pricing.textContent).toContain(t.name)
+  })
+})
