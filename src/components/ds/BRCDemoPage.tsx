@@ -101,9 +101,19 @@ export function BRCDemoPage() {
           >
             <legend style={{ padding: `0 ${ds.spacing.xs}`, fontWeight: ds.fontWeight.strong }}>Preview state</legend>
             {MODES.map(m => (
-              <label key={m.value} style={{ display: 'inline-flex', alignItems: 'center', gap: ds.spacing.xs }}>
+              <label
+                key={m.value}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: ds.spacing.xs,
+                  minHeight: '44px',
+                  fontSize: ds.fontSize.body,
+                }}
+              >
                 <input
                   type="radio"
+                  style={{ width: '16px', height: '16px', margin: 0 }}
                   name={groupId}
                   value={m.value}
                   checked={mode === m.value}

@@ -33,6 +33,42 @@ describe('vercel.json', () => {
   })
 })
 
+// Known limitation (f): the ?demo section 12 frame embeds ?demo=brc from the same
+// origin. A header that forbids all framing (X-Frame-Options DENY, or a
+// frame-ancestors 'none' policy) would blank that frame. SAMEORIGIN and 'self'
+// still let a future anti-clickjacking header be added without breaking ?demo.
+interface HeaderRule {
+  source?: string
+  headers?: { key: string; value: string }[]
+}
+
+function framingBlockers(cfg: { headers?: HeaderRule[] }): string[] {
+  const found: string[] = []
+  for (const rule of cfg.headers ?? []) {
+    for (const h of rule.headers ?? []) {
+      const key = h.key.toLowerCase()
+      if (key === 'x-frame-options' && /^\s*deny\s*$/i.test(h.value)) found.push(`${rule.source}: X-Frame-Options ${h.value}`)
+      if (key === 'content-security-policy' && /frame-ancestors[^;]*'none'/i.test(h.value)) found.push(`${rule.source}: ${h.value}`)
+    }
+  }
+  return found
+}
+
+describe('vercel.json framing (known limitation f)', () => {
+  it("sets no X-Frame-Options DENY and no frame-ancestors 'none': the ?demo section 12 frame needs same-origin framing", () => {
+    expect(framingBlockers(config as { headers?: HeaderRule[] })).toEqual([])
+  })
+
+  it('the guard catches a blocking header and allows SAMEORIGIN and self (fixture)', () => {
+    const rule = (key: string, value: string) => ({ headers: [{ source: '/(.*)', headers: [{ key, value }] }] })
+    expect(framingBlockers(rule('X-Frame-Options', 'DENY'))).toHaveLength(1)
+    expect(framingBlockers(rule('x-frame-options', 'deny'))).toHaveLength(1)
+    expect(framingBlockers(rule('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'"))).toHaveLength(1)
+    expect(framingBlockers(rule('X-Frame-Options', 'SAMEORIGIN'))).toEqual([])
+    expect(framingBlockers(rule('Content-Security-Policy', "frame-ancestors 'self'"))).toEqual([])
+  })
+})
+
 // D-13: the only links to a ?demo page are inside the preview itself. A link from
 // the app, the landing page, the sitemap or the manifest would invite crawlers and
 // customers to a page that holds fictional data.

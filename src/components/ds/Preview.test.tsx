@@ -3,6 +3,8 @@ import { render, screen, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Preview } from './Preview'
 import { contrastRatio } from './contrast'
+import { BRCDemoPage } from './BRCDemoPage'
+import { ds } from '@theme/ds'
 
 // Tracer for Release B-1 (plan 02-01): the ?demo page renders on first render,
 // carries noindex while mounted, and prints Meridian money through the ds
@@ -603,5 +605,37 @@ describe('section 12 BRC / FIRC pilot', () => {
     expect(frame.getAttribute('title')).toBe('BRC / FIRC at 390px wide')
     const link = within(s).getByRole('link', { name: 'Open BRC / FIRC full page' })
     expect(link.getAttribute('href')).toBe('?demo=brc')
+  })
+})
+
+// Known limitation (d), closed in plan 02.1-11: the demo radios used 13px
+// controls and 12px text. Each radio now sits in a 44px-high label at Body size
+// with a 16px control. The inline style is what is checked, because the phone
+// rule in ds.css only applies below 640px.
+describe('demo radios are 44px targets (limitation d)', () => {
+  function expectTappable(radios: HTMLElement[], expectedCount: number) {
+    expect(radios).toHaveLength(expectedCount)
+    for (const radio of radios) {
+      const label = radio.closest('label') as HTMLLabelElement
+      expect(label, `label for ${radio.getAttribute('value')}`).not.toBeNull()
+      expect(label.style.minHeight).toBe('44px')
+      expect(label.style.display).toBe('inline-flex')
+      expect(label.style.alignItems).toBe('center')
+      expect(label.style.fontSize).toBe(ds.fontSize.body)
+      expect(radio.style.width).toBe('16px')
+      expect(radio.style.height).toBe('16px')
+    }
+  }
+
+  it('Role example radios in preview section 9', () => {
+    render(<Preview />)
+    const box = within(section('Plan and role')).getByRole('group', { name: 'Role example' })
+    expectTappable(within(box).getAllByRole('radio'), 3)
+  })
+
+  it('Preview state radios on ?demo=brc', () => {
+    render(<BRCDemoPage />)
+    const group = screen.getByRole('radiogroup', { name: 'Preview state' })
+    expectTappable(within(group).getAllByRole('radio'), 8)
   })
 })

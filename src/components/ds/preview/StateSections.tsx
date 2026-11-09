@@ -217,9 +217,19 @@ export function PlanRoleSection() {
         <ul style={{ ...BARE_LIST, ...ROW, gap: ds.spacing.lg, marginBottom: ds.spacing.md }}>
           {ROLES.map(item => (
             <li key={item.value}>
-              <label className="ds-tap" style={{ display: 'inline-flex', alignItems: 'center', gap: ds.spacing.xs }}>
+              <label
+                className="ds-tap"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: ds.spacing.xs,
+                  minHeight: '44px',
+                  fontSize: ds.fontSize.body,
+                }}
+              >
                 <input
                   type="radio"
+                  style={{ width: '16px', height: '16px', margin: 0 }}
                   name="preview-role"
                   value={item.value}
                   checked={role === item.value}
