@@ -2993,7 +2993,7 @@ OWNER REVIEW (3 Nov 2026): APPROVED. The gate for Release B-2 is open.
   Nothing changes for users: B-1 is still invisible (the ?demo page is unlinked and noindex). Release B-2 may
   now be planned.
 
-## Release B-2 (9 Nov 2026): design system live on every screen, emoji removed, light sidebar, BRC / FIRC on the new view - COMMITTED, awaiting owner go
+## Release B-2 (9 Nov 2026): design system live on every screen, emoji removed, light sidebar, BRC / FIRC on the new view - LIVE (9 Nov 2026) as index-DDOd7a1P.js; owner live review pending
 Phase 02.1 plans 02.1-01 to 02.1-11 and 02.1-13 to 02.1-15 (.planning/phases/02.1-b-2-design-system-goes-live),
 DS-01, DS-04, DS-05 and DS-07 live. Decisions that apply to B-2: D-17 (the design system on every screen), D-18
 (Dashboard and CA Dashboard change only in colours, fonts and emoji), D-20 (landing page theme only), D-21 (one
@@ -3109,6 +3109,59 @@ NOT DONE / LATER:
   - The "settled in INR" field for BRC due dates (needs the lawyer's view).
   - Generated documents in src/lib stay untouched (D-22). No legal or claim wording was written (HR-10); the FEMA
     note and the landing claims keep their existing words.
+OWNER DECISION (9 Nov 2026, the go-live question, asked through the orchestrator):
+  Owner's reply, verbatim: "go"
+  Option taken: go (deploy now, no preview step). Rollback stays one command (see OWNER STEPS).
+LIVE (9 Nov 2026, deployed by the executor after the owner's "go"):
+  FRONTEND ONLY: deployed to Vercel production with `vercel --prod` from the clean `git archive HEAD` export in
+  %TEMP%\cos-b2 (export HEAD 013336e; src/ identical to 42e95e6, the gated HEAD: `git diff --name-only 42e95e6
+  013336e` lists HANDOFF.md only; every one of the export's 519 files equals its HEAD blob once line endings are
+  ignored, so none of the uncommitted supabase/functions edits or untracked files is in it). Deployment
+  https://compilance-hkpg1jrhl-chandans-projects-8e0b4ca0.vercel.app (inspect
+  https://vercel.com/chandans-projects-8e0b4ca0/compilance-os/DVCxfbDq6i3XuX2SjkSeViCpCcxW), aliased to
+  https://www.complianceos.co.in. No edge function deployed; no migration; no secret or env var changed; nothing
+  pushed. The B-1 deployment compilance-ltt1q2h7r is the rollback target.
+  Live bundle (HR-6): www.complianceos.co.in and complianceos.co.in (curl -L) both reference
+  assets/index-DDOd7a1P.js and assets/index-DwX5rJQU.css (HTTP 200).
+  `cmp` against the repo reference build (dist/assets of HEAD 42e95e6 src, built with .env.local), HTTP 200 on
+  every fetch: 18 of 18 compares identical (9 assets on each of two hosts). The export's own env-less build has
+  different JS names (Supabase tree-shaken), which is why the repo build is the reference.
+    index-DDOd7a1P.js          www IDENTICAL   apex IDENTICAL   (main bundle)
+    index-DwX5rJQU.css         www IDENTICAL   apex IDENTICAL   (main CSS, now with the ds styles)
+    BRCDemoPage-DxNU_td-.js    www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    Preview-CzYQqdr5.js        www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    Settings-ClwLHULT.js       www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    html2canvas.esm-DXEQVQnt.js  www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    index.es-C3qci9LN.js       www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    jspdf.es.min-B4Z6DpDx.js   www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    purify.es-BPuvlvQ_.js      www IDENTICAL   apex IDENTICAL   (lazy chunk)
+  Headers (curl -sI on www): /?demo 200 with X-Robots-Tag: noindex, nofollow; /?demo=brc 200 with X-Robots-Tag:
+  noindex, nofollow; / 200 with no X-Robots-Tag; /cbam-check 200. The apex /?demo answers 307 to the www URL,
+  which then shows the same noindex header.
+  `npm run live-state` run after the deploy (read-only): frontend built 9 Nov 2026, 7:58 pm, deployment
+  compilance-hkpg1jrhl, source files changed since 0; functions 0 unknown / 6 stale (the owner's six edited,
+  undeployed functions, expected); 8 uncommitted source files (the six function edits plus untracked
+  scripts/projections-model.mjs and supabase/.branches/, none part of B-2). LIVE_STATE.md is the generated output
+  of that run, not hand-edited.
+  NOT RUN, owner to check (no browser tool was connected in this session, and the executor never signs in or reads
+  the login file, HR-7 and HR-8). These are NOT recorded as passed; they are "owner to check, not independently
+  probed", to be confirmed in the review below:
+    - signed-out: the landing page has no gradient and no blur; /?demo shows 12 sections with meta robots
+      "noindex, nofollow"; /?demo=brc renders at 1280 and 390 with content on first load and no sideways
+      scroll at 390;
+    - signed-in live look (the owner's own session): body font begins "IBM Plex Sans"; the nav background is
+      rgb(241, 245, 249); BRC / FIRC has exactly one h1 "BRC / FIRC" and the top bar holds no title there;
+      Dashboard keeps its top-bar h1 "Compliance Dashboard"; no emoji, flag or dingbat on Dashboard, Settings,
+      Regulatory Updates, BRC / FIRC or the landing page;
+    - browser backstops left by 02.1-08 and 02.1-10: Delete reachable at a 1280px window with the sidebar (no
+      sideways scroll); Realise by visible at 930px; long bank names, remarks and sidebar labels at 390px wrap or
+      truncate cleanly; a keyboard pass over the phone dialog (Tab around the sheet, Escape, focus back on Add);
+      the look of the sidebar and the top bar.
+    Supporting evidence only, not a pass: the main CSS and the index JS are byte-identical to the reference build,
+    and the gated tests cover these rules in jsdom.
+OWNER LIVE REVIEW: pending. Reply "ok" to keep B-2 live, or "roll back" with what you saw. On "roll back" the
+  B-1 deployment is promoted back (vercel promote
+  https://compilance-ltt1q2h7r-chandans-projects-8e0b4ca0.vercel.app) and the B-1 file names are re-checked.
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
