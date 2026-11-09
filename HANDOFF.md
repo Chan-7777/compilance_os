@@ -2993,6 +2993,123 @@ OWNER REVIEW (3 Nov 2026): APPROVED. The gate for Release B-2 is open.
   Nothing changes for users: B-1 is still invisible (the ?demo page is unlinked and noindex). Release B-2 may
   now be planned.
 
+## Release B-2 (9 Nov 2026): design system live on every screen, emoji removed, light sidebar, BRC / FIRC on the new view - COMMITTED, awaiting owner go
+Phase 02.1 plans 02.1-01 to 02.1-11 and 02.1-13 to 02.1-15 (.planning/phases/02.1-b-2-design-system-goes-live),
+DS-01, DS-04, DS-05 and DS-07 live. Decisions that apply to B-2: D-17 (the design system on every screen), D-18
+(Dashboard and CA Dashboard change only in colours, fonts and emoji), D-20 (landing page theme only), D-21 (one
+page title per screen), D-22 (generated documents untouched), D-23 (selected cards use a dark border). Release
+plan: 02.1-12. The 02.1 UI safety gate points at Phase 02's 02-UI-SPEC.md through a local 02.1-UI-SPEC.md pointer
+(the owner's choice at the wave-1 UI gate); no separate 02.1 design contract was written.
+FRONTEND ONLY: no edge function, no migration, no secret or env var, no database write, no git push, no new
+dependency (package-lock.json is unchanged since 95fd274; package.json gained one script line, check:tokens). The
+six uncommitted supabase/functions edits and the untracked files are not part of it.
+CODE COMMITTED (not pushed), RED then GREEN per task where a RED commit exists (phase base 95fd274, gated HEAD
+42e95e6, 47 commits):
+  02.1-01 theme goes live (legacy token map, index.css, font link, manifest): ba3f136, 4be55af (one commit per task)
+  02.1-02 shared Button, Banner, Badge, Card, PageHeader, EmptyState: 665f530, 61e91dd, c23baf3 (one per task)
+  02.1-03 skeleton, spinner, toast, fields, tabs, modal: 0c36a3c / 19fc470, 849cf93 / e438f9f
+  02.1-04 light sidebar, TopBar title flag (D-21): e09c884 / 8ae1d70, 9ed30af / 8081a66
+  02.1-05 shared ds review fixes (money sign, Button submit guard, focus trap, field merge, date validity):
+          28e5b01 / a897885, cfb9238 / 4aa7ce7, a019abc / bf7e990
+  02.1-06 emoji-free setup, pipeline and checks screens: 51c2b97 / 6a93e68, 644c2ee / 237e374, e406113
+  02.1-07 emoji-free updates, home, CA, tracker and review screens: 8aa53e5 / cfdeb27, bb0ed1a / 40b2b4e
+  02.1-08 BRC view made safe to replace the live tracker: 5c7fd18 / 163d30e, 02796e8 / bd2023c
+  02.1-09 BRC realisation rules and a local "today": 24e0ea6 / 30f3639, 89916f9 / e88da02
+  02.1-10 live BRC / FIRC screen is the approved view: 6e56cdc / b133bd9, 3b7b1d9 (App-level one-h1 proof)
+  02.1-11 repo-wide token ratchet, demo limitations: 9dfe9f9, 42e95e6 (one per task)
+  02.1-13 landing page and shared chrome: ce4ff3d, a62b6de (one per task)
+  02.1-14 design system bootstrap and crash fallback: 859328b, 36f5ef5 (one per task)
+  02.1-15 dead files removed, UI-PATTERNS.md rewritten: 2c8f1b0, c1721b2
+WHAT CHANGED, in plain words: every screen now uses the approved look. Text is IBM Plex Sans and numbers are
+  Space Grotesk. Buttons, links and the active sidebar item are teal; the old navy and orange are gone, and so are
+  gradients, blurs and hover lifts. The sidebar is light grey with one line icon per item (18 distinct icons) and a
+  thin teal bar on the active item. No emoji, flag or dingbat is drawn on any screen: countries are grey two-letter
+  chips, the setup role cards, the problem tiles and the review screens use line icons or plain words, and the
+  crash fallback has a line icon and a teal "Refresh page" button. Loading placeholders are visible grey bars,
+  toasts are white notices with a coloured border, fields are 36px (44px and 16px text on phones), tabs have a
+  teal underline. BRC / FIRC is now the new layout: one page title "BRC / FIRC" (the top bar shows none there),
+  totals per currency, a pinned Actions column so Delete is reachable, a phone form that is a full-screen dialog,
+  and a "Delete this record?" box. Dashboard, CA Dashboard and the landing page change only in colours, fonts and
+  emoji; their layout, wording and money format are as before.
+DECISIONS TO LOOK AT:
+  - CR-01 (owner, 5 Nov 2026, reply verbatim: "cr01-a: 9 months (Recommended)"): a USD or EUR invoice dated on or
+    after 1 Oct 2026 is due 9 months after its basis date; 12 months only when the invoice itself is in INR. This
+    takes effect for exporters when B-2 goes live: the live tracker used 12 months for those records, so due
+    dates on USD and EUR invoices from 1 Oct 2026 move three months earlier. An exporter who really settles in
+    rupees sees the stricter date until a "settled in INR" field exists (that field needs the lawyer's view and
+    is not built). src/lib/brc.ts is unchanged (HR-9).
+  - IN-05 (owner, 5 Nov 2026, reply verbatim: "in05-a: relabel (Recommended)"): the second BRC stat is labelled
+    "Fully realised"; the figure (rows marked fully realised only) and its "N realised" line are unchanged.
+  - Every BRC deadline, badge and stat now uses the local calendar day (India), not the UTC day; at 01:30 IST on
+    a due date the badge reads "Due today".
+  - The legacy colours.primary is the neutral dark #1E293B, not teal, so about 45 older heading and
+    selected-border sites turn neutral dark; colours.cta and ctaHover are the teal pair, so the Upgrade button
+    turns teal with no edit.
+  - The dash pair is kept from the B-1 review: en dash while loading, em dash for no value. The usage meter keeps
+    "- of -" with the en dash while loading (B-1 limitation e).
+  - "Retry" stays on screens not yet restyled; restyled screens say "Retry loading" / "Retry saving".
+  - ESLint is a ratchet, not zero, on pre-existing files (App.tsx 16, Shipments.tsx 11, api.ts 10, FTASchemes.tsx
+    2, LandingPage.tsx 2, Input.tsx 2, and 1 each on Tabs, JargonTip, BRCFIRCTracker, CADashboard, IGSTTracker,
+    LicenseTracker, RiskAnalysis); no file went up. Input and Textarea still do not forward onFocus / onBlur
+    (pre-existing, no live caller passes them).
+  - The GateStamp now draws its number text in Space Grotesk, because the legacy mono token maps to the numbers
+    font; its "05 JUL 26" stays as artwork.
+  - Shipments destination picker: a native option cannot hold a chip, so it prints the country name only (the
+    flag is gone). The setup problem tiles keep their own coloured line icons.
+  - The EmptyState icon prop is accepted but no longer drawn; callers still pass one until their later batches.
+  - Delete confirmation uses the new "Delete this record?" dialog on BRC / FIRC only; the other trackers keep
+    window.confirm until their Phase 2.2 batch.
+  - The FEMA note on BRC / FIRC keeps its exact wording; it is now a grey box, and its over-one-year sentence
+    appears only once shipments have loaded (no figure is shown as fact before its data).
+VISIBLE TO USERS: every screen. Fonts, colours, sidebar, buttons, country chips and the absence of emoji change
+  everywhere at once; BRC / FIRC changes layout; USD and EUR BRC due dates move as described under CR-01. The
+  ?demo preview stays unlinked and noindex.
+GATES (on HEAD 42e95e6, 9 Nov 2026): npx tsc -b clean (exit 0, no "error TS"); npx vitest run --maxWorkers=4 118
+  files / 2773 tests passed (0 failed); VITE_ALLOW_NO_SUPABASE=true npm run build clean; npm run check:tokens
+  exit 0 (hex 35, emoji 6, gradient 0, blur 0, shadow 11, radius 16, fontSize 596, fontWeight 152; the 6 emoji
+  are flag data in src/data/regulatory-db.ts, not drawn); ESLint on all 103 src .ts / .tsx files added or changed
+  since 95fd274: 50 problems in total, 13 files at their 95fd274 count and none above; D-22 diff clean
+  (git diff 95fd274 on src/lib/__snapshots__, cbam-report.ts, eu-documents.ts, invoice-documents.ts and
+  rodtep-report.ts is empty; deal-pack.ts and lc-template.ts differ by their one import line each); src/lib/brc.ts
+  and package-lock.json unchanged since 95fd274. Repo build (with .env.local, the byte-comparison reference):
+  index-DDOd7a1P.js, index-DwX5rJQU.css (the main CSS now carries the ds styles), BRCDemoPage-DxNU_td-.js,
+  Preview-CzYQqdr5.js, Settings-ClwLHULT.js, html2canvas.esm-DXEQVQnt.js, index.es-C3qci9LN.js,
+  jspdf.es.min-B4Z6DpDx.js, purify.es-BPuvlvQ_.js; the separate Preview-*.css of B-1 is gone because ds.css now
+  ships in the main CSS. Clean export of HEAD built and tested in %TEMP%\cos-b2 (results in the LIVE block and
+  the SUMMARY).
+OWNER STEPS:
+  1. Reply to the go-live question: "go" (deploy now), "preview" (a Vercel preview URL first, then ask again) or
+     "hold" (nothing changes; the export stays ready).
+  2. After a "go", Claude deploys from the export, checks the live files byte for byte and the signed-in screens
+     read-only in your browser session, then asks you to look at the live app and reply "ok" or "roll back".
+  Rollback (one command, about a minute): promote the B-1 deployment
+  https://compilance-ltt1q2h7r-chandans-projects-8e0b4ca0.vercel.app back to production (vercel promote, or
+  Instant Rollback in the Vercel dashboard). Live before B-2: index-DhqI_iJQ.js and index-DOXyQZ4Z.css.
+KNOWN LIMITATIONS:
+  - Decorative teal, pill shapes, off-scale font sizes and raw hex remain on screens not yet restyled; they are
+    counted by npm run check:tokens (baseline only goes down) and lowered by Phase 2.2.
+  - Dashboard and CA Dashboard keep their own icons and money format until Phases 5 and 6 (D-18).
+  - The ds Button hover colour does not show, because its inline fill outranks the ds.css hover rule. Cosmetic,
+    Phase 2.2. A sticky Actions cell on BRC / FIRC also does not take the row hover tint. Cosmetic.
+  - Browser checks that jsdom cannot make are still open and are made live (see the LIVE block): the ?demo=brc
+    frame shows content on first load; at a 1280px window with the sidebar the BRC ledger reaches Delete without
+    sideways scroll and at 930px Realise by is visible; long bank names and sidebar labels at 390px wrap or
+    truncate cleanly; a keyboard pass over the phone dialog; a missing-chunk fallback after a real deploy.
+  - B-1 limitations a to f, dispositions: a (ledger width clips Delete) and c (phone "Realise by" wrap) fixed in
+    02.1-08; b (banner icon alignment) fixed in 02.1-02; d (small demo radios) and f (frame policy, now enforced
+    by a test) closed in 02.1-11; e (usage-meter loading dash) settled in 02.1-15 as the en dash, following the
+    B-1 item 5 answer.
+  - B-1 assumption E11 (rupee glyph): settled by the owner at the B-1 review, item 2: the rupee sign is shown,
+    no INR fallback.
+NOT DONE / LATER:
+  - Phase 2.2 screen batches (D-19) for the remaining decorative colour, shapes, font sizes and hex; window.confirm
+    on the other trackers.
+  - Code-review findings deferred with reasons: IN-01 (demo-only import), IN-07 and IN-08 (UsageMeter and
+    ReadOnlyScope are not live until Phase 7), IN-09 (unused CSS cleanup goes with Phase 2.2 batch 1).
+  - The "settled in INR" field for BRC due dates (needs the lawyer's view).
+  - Generated documents in src/lib stay untouched (D-22). No legal or claim wording was written (HR-10); the FEMA
+    note and the landing claims keep their existing words.
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
