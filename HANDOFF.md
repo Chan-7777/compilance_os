@@ -2993,7 +2993,7 @@ OWNER REVIEW (3 Nov 2026): APPROVED. The gate for Release B-2 is open.
   Nothing changes for users: B-1 is still invisible (the ?demo page is unlinked and noindex). Release B-2 may
   now be planned.
 
-## Release B-2 (9 Nov 2026): design system live on every screen, emoji removed, light sidebar, BRC / FIRC on the new view - LIVE (9 Nov 2026) as index-DDOd7a1P.js; owner live review pending
+## Release B-2 (9 Nov 2026): design system live on every screen, emoji removed, light sidebar, BRC / FIRC on the new view - LIVE (9 Nov 2026) as index-DDOd7a1P.js; owner APPROVED the live look (9 Nov 2026), gate for Phase 2.2 is open
 Phase 02.1 plans 02.1-01 to 02.1-11 and 02.1-13 to 02.1-15 (.planning/phases/02.1-b-2-design-system-goes-live),
 DS-01, DS-04, DS-05 and DS-07 live. Decisions that apply to B-2: D-17 (the design system on every screen), D-18
 (Dashboard and CA Dashboard change only in colours, fonts and emoji), D-20 (landing page theme only), D-21 (one
@@ -3159,9 +3159,40 @@ LIVE (9 Nov 2026, deployed by the executor after the owner's "go"):
       the look of the sidebar and the top bar.
     Supporting evidence only, not a pass: the main CSS and the index JS are byte-identical to the reference build,
     and the gated tests cover these rules in jsdom.
-OWNER LIVE REVIEW: pending. Reply "ok" to keep B-2 live, or "roll back" with what you saw. On "roll back" the
-  B-1 deployment is promoted back (vercel promote
-  https://compilance-ltt1q2h7r-chandans-projects-8e0b4ca0.vercel.app) and the B-1 file names are re-checked.
+ORCHESTRATOR-VERIFIED VIA DEVTOOLS (9 Nov 2026, Chrome DevTools on the live site after the deploy; this replaces
+  the "owner to check" status of the browser items above. The owner signed in by hand; navigation was read-only,
+  no Add, Edit or Delete was clicked, and the executor never signed in or read the login file):
+  Signed out:
+    - Landing: body font IBM Plex Sans; --ds-accent #0F766E on html; #root has class ds-root; 0 gradients, 0 blur,
+      0 emoji; no horizontal scroll.
+    - /?demo: meta robots "noindex, nofollow"; 12 h2 sections; 0 emoji.
+    - /?demo=brc: one h1 "BRC / FIRC"; "Fully realised" stat; the EUR invoice dated 8 Oct 2026 shows Realise by
+      8 Jul 2027 (cr01-a); all 7 Delete buttons visible and Realise by in view at 1280, 1052, 930 and 702px with
+      no page horizontal scroll (the table scrolls inside its box with the Actions column sticky); at 390px the
+      cards layout shows, the longest invoice number fits, no text runs past the edge, 0 tap targets under 44px.
+    - Phone dialog keyboard pass: a full-screen aria-modal dialog; focus starts inside; Tab from the last control
+      wraps to the first; Shift+Tab wraps to the last; Escape closes it and focus returns to "Add BRC / FIRC
+      record".
+    - Console: no errors or warnings.
+  Signed in (the owner's own session):
+    - Dashboard: nav background rgb(241, 245, 249); 20 nav items, each with an svg icon; active item teal; the top
+      bar h1 "Compliance Dashboard" is the only h1; 0 emoji.
+    - BRC / FIRC: the owner's 5 real records; one h1 "BRC / FIRC" and no top-bar h1; stats Total invoiced / Fully
+      realised / Pending / partial / Past realisation deadline; all 5 Delete buttons visible at 1280px with the
+      sidebar; Realise by in view.
+    - Regulatory Updates, Settings, CA Dashboard, Shipments: one h1 each, 0 emoji, 0 gradients, no horizontal
+      scroll; Settings shows 6 country chips.
+    - Console: no errors.
+    - Note: none of the owner's records is dated on or after 1 Oct 2026, so cr01-a moved none of their current
+      due dates.
+  Still not independently probed: long bank names and remarks at 390px on the signed-in BRC screen, and the
+  sidebar drawer open and close on a real phone; the owner's review covers them.
+OWNER LIVE REVIEW (9 Nov 2026): APPROVED. B-2 stays live. The gate for Phase 2.2 is open.
+  Owner's reply, verbatim: "ok"
+  The owner gave no change requests, so the six review items (fonts and colours, sidebar and top bar, no emoji or
+  flags, BRC / FIRC including the cr01-a due dates, Dashboard and CA Dashboard, landing page) are each recorded as
+  OK as shown. No rollback; the B-1 deployment compilance-ltt1q2h7r stays available for promotion if ever needed.
+  Known limitations carried to Phase 2.2: see KNOWN LIMITATIONS and NOT DONE / LATER above.
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
