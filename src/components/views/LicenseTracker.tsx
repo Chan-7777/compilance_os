@@ -3,25 +3,28 @@
 // Tracks import/export obligation fulfilment and expiry deadlines
 //
 // The screen is built from the design-system components (PageShell, PageHeader,
-// Tabs, StatStrip, DataTable with phone cards, ProgressBar, ConfirmDialog). The
-// queries, the payloads and the 0-row checks are unchanged from the screen this
-// replaced, and so is the validity rule in licenceValidityLabel.
+// Tabs, StatStrip, DataTable with phone cards, ProgressBar, FormPanel,
+// ConfirmDialog). The queries, the payloads and the 0-row checks are unchanged
+// from the screen this replaced, and so is the validity rule in
+// licenceValidityLabel.
 // ============================================================================
 
-import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
+import { useState, useEffect, useCallback, useRef, type ReactNode, type RefObject } from 'react'
 import { Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { formatMoneyCompact } from '@/lib/money'
 import { PAGE_TITLES } from '@/components/page-titles'
-import { colors, spacing, borderRadius, shadow, fontSize, fontWeight } from '@theme/index'
 import { ds } from '@theme/ds'
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@/components/Tabs'
 import { Badge } from '@/components/ds/Badge'
-import { Banner } from '@/components/ds/Banner'
+import { Banner, type SaveState } from '@/components/ds/Banner'
 import { Button } from '@/components/ds/Button'
 import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
+import { DateInput } from '@/components/ds/DateInput'
 import { ConfirmDialog } from '@/components/ds/Dialog'
 import { EmptyState } from '@/components/ds/EmptyState'
+import { SelectField, TextField } from '@/components/ds/Field'
+import { FormPanel } from '@/components/ds/FormPanel'
 import { DsIcon } from '@/components/ds/icons'
 import { DateText, Money } from '@/components/ds/Num'
 import { PageHeader } from '@/components/ds/PageHeader'
@@ -72,8 +75,9 @@ const DESCRIPTION = 'Track each AA and EPCG licence, its obligations and its val
 const NO_COMPANY = 'Sign in and complete your company profile to track your licences.'
 const AA_LOAD_FAILED = "Couldn't load your AA licences."
 const EPCG_LOAD_FAILED = "Couldn't load your EPCG licences."
-const SAVE_FAILED = 'Could not save this licence. Nothing was changed; try again.'
 const DELETE_FAILED = 'Could not delete this licence. It is still saved; try again.'
+const AA_REQUIRED = 'Licence no, issue date and validity date are required.'
+const EPCG_REQUIRED = 'Licence no, issue date and duty saved are required.'
 const ADD_AA = 'Add AA licence'
 const ADD_EPCG = 'Add EPCG licence'
 // The two notes are regulatory wording: only the look of each changed (HR-9, HR-10).
@@ -90,6 +94,14 @@ const compact = (n: number) => formatMoneyCompact(n, 'INR', { maximumFractionDig
 const daysUntil = (date: string) => Math.ceil((new Date(date).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
 
 const pct = (done: number, total: number | null) => total ? Math.min(100, Math.round((done / total) * 100)) : 0
+
+// Adds whole years to a YYYY-MM-DD date by its parts, so no time zone can shift the day.
+function addYears(iso: string, years: number): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  const t = new Date(Date.UTC(y + years, m - 1, d))
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${String(t.getUTCFullYear()).padStart(4, '0')}-${two(t.getUTCMonth() + 1)}-${two(t.getUTCDate())}`
+}
 
 const AA_STATUS_LABEL: Record<AAStatus, string> = {
   active: 'Active', fulfilled: 'Fulfilled', expired: 'Expired', surrendered: 'Surrendered',
@@ -154,34 +166,253 @@ const BLANK_AA = {
   import_fulfilled: '', export_fulfilled: '',
   status: 'active' as AAStatus, notes: '',
 }
+type AAForm = typeof BLANK_AA
 
 const BLANK_EPCG = {
   license_no: '', issue_date: '', validity_date: '',
   duty_saved: '', export_obligation: '', export_fulfilled: '',
   obligation_period_years: '6', status: 'active' as EPCGStatus, notes: '',
 }
+type EPCGForm = typeof BLANK_EPCG
+
+// The date fields of each form, in form order. The key is also the suffix of the field's id.
+type DateKey = 'issue_date' | 'validity_date'
+const DATE_ORDER: DateKey[] = ['issue_date', 'validity_date']
+
+const FULL_ROW: React.CSSProperties = { gridColumn: '1 / -1' }
+
+interface FormPanelProps<F> {
+  title: string
+  form: F
+  formError: string | null
+  saveState: SaveState
+  onChange: (next: F | ((f: F) => F)) => void
+  onClearError: () => void
+  onSave: () => void
+  onDiscard: () => void
+}
+
+/**
+ * The AA Add / Edit form: the fields of a licence inside the generic ds FormPanel, which
+ * owns the inline panel, the phone sheet, the footer and the half-typed-date guard.
+ * Mounted with a new key each time it opens, so every field starts from the values it
+ * was opened with.
+ */
+function AAFormPanel({ title, form, formError, saveState, onChange, onClearError, onSave, onDiscard }: FormPanelProps<AAForm>) {
+  const set = <K extends keyof AAForm>(key: K, value: AAForm[K]) => onChange(f => ({ ...f, [key]: value }))
+  const text = (key: 'license_no' | 'hs_codes' | 'import_obligation' | 'export_obligation' | 'import_fulfilled' | 'export_fulfilled' | 'notes') => ({
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      set(key, e.target.value)
+      if (key === 'license_no') onClearError()
+    },
+  })
+
+  return (
+    <FormPanel
+      title={title}
+      dateKeys={DATE_ORDER}
+      saveLabel="Save licence"
+      saveState={saveState}
+      onSave={onSave}
+      onDiscard={onDiscard}
+    >
+      {({ id, dateValidity, dateError }) => (
+        <>
+          {formError && (
+            <div style={FULL_ROW}>
+              <Banner kind="error" text={formError} />
+            </div>
+          )}
+          <TextField id={id('license_no')} label="Licence no" required placeholder="AA/XXXXXXXXXX/XXXXXX" {...text('license_no')} />
+          <DateInput
+            id={id('issue_date')}
+            label="Issue date"
+            required
+            value={form.issue_date}
+            error={dateError('issue_date')}
+            onValidityChange={dateValidity('issue_date')}
+            onChange={iso => {
+              set('issue_date', iso)
+              onClearError()
+            }}
+          />
+          <DateInput
+            id={id('validity_date')}
+            label="Validity date"
+            required
+            value={form.validity_date}
+            error={dateError('validity_date')}
+            onValidityChange={dateValidity('validity_date')}
+            onChange={iso => {
+              set('validity_date', iso)
+              onClearError()
+            }}
+          />
+          <TextField id={id('hs_codes')} label="HS codes (comma-separated)" placeholder="72081000, 72082000" {...text('hs_codes')} />
+          <TextField id={id('import_obligation')} label="Import obligation (₹ CIF)" type="number" step="0.01" placeholder="0.00" {...text('import_obligation')} />
+          <TextField id={id('export_obligation')} label="Export obligation (₹ FOB)" type="number" step="0.01" placeholder="0.00" {...text('export_obligation')} />
+          <TextField id={id('import_fulfilled')} label="Import fulfilled (₹)" type="number" step="0.01" placeholder="0.00" {...text('import_fulfilled')} />
+          <TextField id={id('export_fulfilled')} label="Export fulfilled (₹)" type="number" step="0.01" placeholder="0.00" {...text('export_fulfilled')} />
+          <SelectField
+            id={id('status')}
+            label="Status"
+            value={form.status}
+            onChange={e => set('status', e.target.value as AAStatus)}
+          >
+            <option value="active">Active</option>
+            <option value="fulfilled">Fulfilled</option>
+            <option value="expired">Expired</option>
+            <option value="surrendered">Surrendered</option>
+          </SelectField>
+          <TextField id={id('notes')} label="Notes" placeholder="Optional notes…" {...text('notes')} />
+        </>
+      )}
+    </FormPanel>
+  )
+}
+
+/** The EPCG Add / Edit form, in the same panel as the AA one. */
+function EPCGFormPanel({ title, form, formError, saveState, onChange, onClearError, onSave, onDiscard }: FormPanelProps<EPCGForm>) {
+  const set = <K extends keyof EPCGForm>(key: K, value: EPCGForm[K]) => onChange(f => ({ ...f, [key]: value }))
+  const text = (key: 'license_no' | 'duty_saved' | 'export_obligation' | 'export_fulfilled' | 'notes') => ({
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      set(key, e.target.value)
+      if (key === 'license_no' || key === 'duty_saved') onClearError()
+    },
+  })
+  const duty = parseFloat(form.duty_saved)
+
+  return (
+    <FormPanel
+      title={title}
+      dateKeys={DATE_ORDER}
+      saveLabel="Save licence"
+      saveState={saveState}
+      onSave={onSave}
+      onDiscard={onDiscard}
+    >
+      {({ id, dateValidity, dateError }) => (
+        <>
+          {formError && (
+            <div style={FULL_ROW}>
+              <Banner kind="error" text={formError} />
+            </div>
+          )}
+          <TextField id={id('license_no')} label="Licence no" required placeholder="EPCG/XXXXXXXXXX" {...text('license_no')} />
+          <DateInput
+            id={id('issue_date')}
+            label="Issue date"
+            required
+            value={form.issue_date}
+            error={dateError('issue_date')}
+            onValidityChange={dateValidity('issue_date')}
+            onChange={iso => {
+              set('issue_date', iso)
+              onClearError()
+            }}
+          />
+          <DateInput
+            id={id('validity_date')}
+            label="Validity / obligation end date"
+            value={form.validity_date}
+            error={dateError('validity_date')}
+            onValidityChange={dateValidity('validity_date')}
+            onChange={iso => set('validity_date', iso)}
+          />
+          <TextField id={id('duty_saved')} label="Duty saved (₹)" type="number" step="0.01" required placeholder="0.00" {...text('duty_saved')} />
+          <TextField
+            id={id('export_obligation')}
+            label="Export obligation (₹)"
+            type="number"
+            step="0.01"
+            placeholder={`Auto-calculated as 6× duty saved: ${Number.isFinite(duty) ? compact(duty * 6) : '—'}`}
+            {...text('export_obligation')}
+          />
+          <TextField id={id('export_fulfilled')} label="Export fulfilled to date (₹)" type="number" step="0.01" placeholder="0.00" {...text('export_fulfilled')} />
+          <SelectField
+            id={id('obligation_period_years')}
+            label="Obligation period (years)"
+            value={form.obligation_period_years}
+            onChange={e => set('obligation_period_years', e.target.value)}
+          >
+            <option value="6">6 years (standard)</option>
+            <option value="12">12 years (extended for technology)</option>
+          </SelectField>
+          <SelectField
+            id={id('status')}
+            label="Status"
+            value={form.status}
+            onChange={e => set('status', e.target.value as EPCGStatus)}
+          >
+            <option value="active">Active</option>
+            <option value="fulfilled">Fulfilled</option>
+            <option value="defaulted">Defaulted</option>
+            <option value="extended">Extended</option>
+          </SelectField>
+          <TextField id={id('notes')} label="Notes" placeholder="Optional notes…" {...text('notes')} />
+        </>
+      )}
+    </FormPanel>
+  )
+}
+
+/**
+ * Keeps track of the control that opened a form, so closing the form gives focus back to
+ * it, or to the header Add button when that control is gone (its row deleted, say).
+ */
+function useFocusReturn(open: boolean, addRef: RefObject<HTMLSpanElement | null>) {
+  const openerRef = useRef<HTMLElement | null>(null)
+  const wasOpenRef = useRef(false)
+
+  useEffect(() => {
+    if (wasOpenRef.current && !open) {
+      const opener = openerRef.current
+      const target = opener && opener.isConnected ? opener : addRef.current?.querySelector('button')
+      target?.focus()
+      openerRef.current = null
+    }
+    wasOpenRef.current = open
+  }, [open, addRef])
+
+  const remember = (trigger: HTMLElement | null) => {
+    const active = document.activeElement
+    openerRef.current = trigger ?? (active instanceof HTMLElement && active !== document.body ? active : null)
+  }
+  const forget = () => { openerRef.current = null }
+  return { remember, forget }
+}
 
 // ── Main component ─────────────────────────────────────────────────────────────
 export function LicenseTracker({ companyId }: { companyId: string | null }) {
   const [tab, setTab]             = useState<'aa' | 'epcg'>('aa')
+  // The header Add button's wrapper: the fallback target when a form closes.
+  const addRef = useRef<HTMLSpanElement>(null)
+  // One save in flight: a ref, so a second click in the same tick is ignored too.
+  const savingRef = useRef(false)
 
-  // AA state
+  // AA state. `aaFormKey` changes on every open so the panel starts fresh.
   const [aaLicenses, setAALicenses] = useState<AALicense[]>([])
   const [aaLoading, setAALoading]   = useState(true)
   const [showAAForm, setShowAAForm] = useState(false)
-  const [aaForm, setAAForm]         = useState(BLANK_AA)
+  const [aaFormKey, setAAFormKey]   = useState(0)
+  const [aaForm, setAAForm]         = useState<AAForm>(BLANK_AA)
   const [aaEditId, setAAEditId]     = useState<string | null>(null)
-  const [aaSaving, setAASaving]     = useState(false)
-  const [aaError, setAAError]       = useState<string | null>(null)
+  const [aaFormError, setAAFormError] = useState<string | null>(null)
+  const [aaSaveState, setAASaveState] = useState<SaveState>('idle')
+  const aaFocus = useFocusReturn(showAAForm, addRef)
 
   // EPCG state
   const [epcgLicenses, setEPCGLicenses] = useState<EPCGLicense[]>([])
   const [epcgLoading, setEPCGLoading]   = useState(true)
   const [showEPCGForm, setShowEPCGForm] = useState(false)
-  const [epcgForm, setEPCGForm]         = useState(BLANK_EPCG)
+  const [epcgFormKey, setEPCGFormKey]   = useState(0)
+  const [epcgForm, setEPCGForm]         = useState<EPCGForm>(BLANK_EPCG)
   const [epcgEditId, setEPCGEditId]     = useState<string | null>(null)
-  const [epcgSaving, setEPCGSaving]     = useState(false)
-  const [epcgError, setEPCGError]       = useState<string | null>(null)
+  const [epcgFormError, setEPCGFormError] = useState<string | null>(null)
+  const [epcgSaveState, setEPCGSaveState] = useState<SaveState>('idle')
+  const epcgFocus = useFocusReturn(showEPCGForm, addRef)
 
   // Load failures, one per tab. The company comes from App's profile; a failed
   // load shows an error, never "No AA/EPCG licences yet" and zero counts.
@@ -238,15 +469,36 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
   }, [companyId, loadAA, loadEPCG])
 
   // ── AA handlers ──────────────────────────────────────────────────────────────
-  const openAA = () => { setShowAAForm(true); setAAEditId(null); setAAForm(BLANK_AA); setAAError(null) }
+  const openAAForm = (next: AAForm, id: string | null, trigger: HTMLElement | null = null) => {
+    if (savingRef.current) return
+    aaFocus.remember(trigger)
+    setAAForm(next)
+    setAAEditId(id)
+    setAAFormError(null)
+    setAASaveState('idle')
+    setAAFormKey(k => k + 1)
+    setShowAAForm(true)
+  }
+
+  const closeAAForm = () => {
+    setShowAAForm(false)
+    setAAForm(BLANK_AA)
+    setAAEditId(null)
+    setAAFormError(null)
+    setAASaveState('idle')
+  }
 
   const handleSaveAA = async () => {
-    if (!companyId) return
-    if (!aaForm.license_no || !aaForm.issue_date || !aaForm.validity_date) {
-      setAAError('License No, Issue Date, and Validity Date are required.')
+    if (!companyId || savingRef.current) return
+    if (!aaForm.license_no.trim() || !aaForm.issue_date || !aaForm.validity_date) {
+      setAAFormError(AA_REQUIRED)
+      setAASaveState('idle')
       return
     }
-    setAASaving(true); setAAError(null)
+    savingRef.current = true
+    setAAFormError(null)
+    setAADeleteError(null)
+    setAASaveState('saving')
     const payload = {
       company_id: companyId,
       license_no: aaForm.license_no.trim(),
@@ -262,21 +514,31 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     }
     // A failed write keeps the form open with what was typed.
     // RLS filters an update/delete instead of refusing it: no error, 0 rows.
-    const { data: written, error: writeError } = aaEditId
-      ? await supabase.from('aa_licenses').update(payload).eq('id', aaEditId).select('id')
-      : await supabase.from('aa_licenses').insert(payload)
-    setAASaving(false)
-    if (writeError || (aaEditId && !written?.length)) {
-      console.error('aa_licenses save failed', writeError)
-      setAAError(SAVE_FAILED)
+    let failed = false
+    try {
+      const { data: written, error: writeError } = aaEditId
+        ? await supabase.from('aa_licenses').update(payload).eq('id', aaEditId).select('id')
+        : await supabase.from('aa_licenses').insert(payload)
+      if (writeError || (aaEditId && !written?.length)) {
+        console.error('aa_licenses save failed', writeError)
+        failed = true
+      }
+    } catch (error) {
+      console.error('aa_licenses save failed', error)
+      failed = true
+    }
+    savingRef.current = false
+    if (failed) {
+      // The form stays open with every typed value; Retry saving repeats the same input.
+      setAASaveState('failed')
       return
     }
-    setShowAAForm(false); setAAEditId(null); setAAForm(BLANK_AA)
+    closeAAForm()
     loadAA(companyId)
   }
 
-  const handleEditAA = (l: AALicense) => {
-    setAAForm({
+  const handleEditAA = (l: AALicense, trigger: HTMLElement | null) =>
+    openAAForm({
       license_no: l.license_no,
       issue_date: l.issue_date.slice(0, 10),
       validity_date: l.validity_date.slice(0, 10),
@@ -287,9 +549,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       export_fulfilled: l.export_fulfilled?.toString() ?? '0',
       status: l.status,
       notes: l.notes ?? '',
-    })
-    setAAEditId(l.id); setShowAAForm(true); setAAError(null)
-  }
+    }, l.id, trigger)
 
   // Delete asks first in the ds dialog. RLS filters a delete instead of refusing it,
   // so the write selects 'id' and a result with no rows counts as a failure.
@@ -308,52 +568,88 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       setAADeleteError(DELETE_FAILED)
       return
     }
-    // The licence open in the form is gone: close the form.
-    if (aaEditId === id) { setShowAAForm(false); setAAEditId(null); setAAForm(BLANK_AA); setAAError(null) }
+    // The licence open in the form is gone: close the form, and send focus to Add,
+    // since the control that opened it no longer exists.
+    if (aaEditId === id) {
+      aaFocus.forget()
+      closeAAForm()
+    }
     loadAA(companyId)
   }
 
   // ── EPCG handlers ─────────────────────────────────────────────────────────────
-  const openEPCG = () => { setShowEPCGForm(true); setEPCGEditId(null); setEPCGForm(BLANK_EPCG); setEPCGError(null) }
+  const openEPCGForm = (next: EPCGForm, id: string | null, trigger: HTMLElement | null = null) => {
+    if (savingRef.current) return
+    epcgFocus.remember(trigger)
+    setEPCGForm(next)
+    setEPCGEditId(id)
+    setEPCGFormError(null)
+    setEPCGSaveState('idle')
+    setEPCGFormKey(k => k + 1)
+    setShowEPCGForm(true)
+  }
+
+  const closeEPCGForm = () => {
+    setShowEPCGForm(false)
+    setEPCGForm(BLANK_EPCG)
+    setEPCGEditId(null)
+    setEPCGFormError(null)
+    setEPCGSaveState('idle')
+  }
 
   const handleSaveEPCG = async () => {
-    if (!companyId) return
-    if (!epcgForm.license_no || !epcgForm.issue_date || !epcgForm.duty_saved) {
-      setEPCGError('License No, Issue Date, and Duty Saved are required.')
+    if (!companyId || savingRef.current) return
+    if (!epcgForm.license_no.trim() || !epcgForm.issue_date || !epcgForm.duty_saved) {
+      setEPCGFormError(EPCG_REQUIRED)
+      setEPCGSaveState('idle')
       return
     }
-    setEPCGSaving(true); setEPCGError(null)
+    savingRef.current = true
+    setEPCGFormError(null)
+    setEPCGDeleteError(null)
+    setEPCGSaveState('saving')
     const dutySaved = parseFloat(epcgForm.duty_saved)
     const exportObl = epcgForm.export_obligation ? parseFloat(epcgForm.export_obligation) : dutySaved * 6
+    const periodYears = parseInt(epcgForm.obligation_period_years) || 6
     const payload = {
       company_id: companyId,
       license_no: epcgForm.license_no.trim(),
       issue_date: epcgForm.issue_date,
-      validity_date: epcgForm.validity_date || new Date(new Date(epcgForm.issue_date).setFullYear(new Date(epcgForm.issue_date).getFullYear() + parseInt(epcgForm.obligation_period_years))).toISOString().slice(0, 10),
+      // No end date typed: the issue date plus the obligation period.
+      validity_date: epcgForm.validity_date || addYears(epcgForm.issue_date, periodYears),
       duty_saved: dutySaved,
       export_obligation: exportObl,
       export_fulfilled: parseFloat(epcgForm.export_fulfilled) || 0,
-      obligation_period_years: parseInt(epcgForm.obligation_period_years) || 6,
+      obligation_period_years: periodYears,
       status: epcgForm.status,
       notes: epcgForm.notes.trim() || null,
     }
     // A failed write keeps the form open with what was typed.
     // RLS filters an update/delete instead of refusing it: no error, 0 rows.
-    const { data: written, error: writeError } = epcgEditId
-      ? await supabase.from('epcg_licenses').update(payload).eq('id', epcgEditId).select('id')
-      : await supabase.from('epcg_licenses').insert(payload)
-    setEPCGSaving(false)
-    if (writeError || (epcgEditId && !written?.length)) {
-      console.error('epcg_licenses save failed', writeError)
-      setEPCGError(SAVE_FAILED)
+    let failed = false
+    try {
+      const { data: written, error: writeError } = epcgEditId
+        ? await supabase.from('epcg_licenses').update(payload).eq('id', epcgEditId).select('id')
+        : await supabase.from('epcg_licenses').insert(payload)
+      if (writeError || (epcgEditId && !written?.length)) {
+        console.error('epcg_licenses save failed', writeError)
+        failed = true
+      }
+    } catch (error) {
+      console.error('epcg_licenses save failed', error)
+      failed = true
+    }
+    savingRef.current = false
+    if (failed) {
+      setEPCGSaveState('failed')
       return
     }
-    setShowEPCGForm(false); setEPCGEditId(null); setEPCGForm(BLANK_EPCG)
+    closeEPCGForm()
     loadEPCG(companyId)
   }
 
-  const handleEditEPCG = (l: EPCGLicense) => {
-    setEPCGForm({
+  const handleEditEPCG = (l: EPCGLicense, trigger: HTMLElement | null) =>
+    openEPCGForm({
       license_no: l.license_no,
       issue_date: l.issue_date.slice(0, 10),
       validity_date: l.validity_date.slice(0, 10),
@@ -363,9 +659,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       obligation_period_years: l.obligation_period_years?.toString() ?? '6',
       status: l.status,
       notes: l.notes ?? '',
-    })
-    setEPCGEditId(l.id); setShowEPCGForm(true); setEPCGError(null)
-  }
+    }, l.id, trigger)
 
   const confirmDeleteEPCG = async () => {
     if (!companyId || !pendingEPCG || deletingRef.current) return
@@ -382,7 +676,10 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       setEPCGDeleteError(DELETE_FAILED)
       return
     }
-    if (epcgEditId === id) { setShowEPCGForm(false); setEPCGEditId(null); setEPCGForm(BLANK_EPCG); setEPCGError(null) }
+    if (epcgEditId === id) {
+      epcgFocus.forget()
+      closeEPCGForm()
+    }
     loadEPCG(companyId)
   }
 
@@ -414,7 +711,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
   // ── Ledgers ───────────────────────────────────────────────────────────────────
   const aaRowActions = (l: AALicense): ReactNode => (
     <>
-      <Button variant="ghost" size="sm" write aria-label={`Edit ${l.license_no}`} onClick={() => handleEditAA(l)}>
+      <Button variant="ghost" size="sm" write aria-label={`Edit ${l.license_no}`} onClick={e => handleEditAA(l, e.currentTarget)}>
         Edit
       </Button>
       <Button variant="ghost" size="sm" write aria-label={`Delete ${l.license_no}`} onClick={() => setPendingAA(l)}>
@@ -423,7 +720,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     </>
   )
 
-  const aaProgress = (label: string, what: string) => (l: AALicense): ReactNode => {
+  const aaProgress = (label: string, what: 'import' | 'export') => (l: AALicense): ReactNode => {
     const done = what === 'import' ? l.import_fulfilled : l.export_fulfilled
     const total = what === 'import' ? l.import_obligation : l.export_obligation
     const p = pct(done, total)
@@ -464,7 +761,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
 
   const epcgRowActions = (l: EPCGLicense): ReactNode => (
     <>
-      <Button variant="ghost" size="sm" write aria-label={`Edit ${l.license_no}`} onClick={() => handleEditEPCG(l)}>
+      <Button variant="ghost" size="sm" write aria-label={`Edit ${l.license_no}`} onClick={e => handleEditEPCG(l, e.currentTarget)}>
         Edit
       </Button>
       <Button variant="ghost" size="sm" write aria-label={`Delete ${l.license_no}`} onClick={() => setPendingEPCG(l)}>
@@ -511,21 +808,6 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     actions: epcgRowActions,
   }
 
-  // ── Old form styles (replaced by the ds FormPanel in the next task) ───────────
-  const card: React.CSSProperties = {
-    backgroundColor: colors.surface, borderRadius: borderRadius.lg,
-    padding: spacing.lg, boxShadow: shadow.sm, border: `1px solid ${colors.border}`,
-  }
-  const inputStyle: React.CSSProperties = {
-    width: '100%', padding: '8px 10px', border: `1px solid ${colors.border}`,
-    borderRadius: borderRadius.md, fontSize: fontSize.sm, color: colors.text,
-    fontFamily: 'inherit', backgroundColor: colors.surface, outline: 'none', boxSizing: 'border-box',
-  }
-  const labelStyle: React.CSSProperties = {
-    display: 'block', fontSize: fontSize.xs, fontWeight: fontWeight.medium,
-    color: colors.textMuted, marginBottom: '4px',
-  }
-
   if (!companyId) {
     return (
       <PageShell>
@@ -535,17 +817,34 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     )
   }
 
-  const addButton = (label: string, onClick: () => void) => (
-    <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={onClick}>
-      {label}
-    </Button>
-  )
-
   // The one primary action follows the open tab. A tab that failed to load carries none,
   // as on the other money screens: the error and Retry loading come first.
+  const addAA = (
+    <span ref={addRef} style={{ display: 'contents' }}>
+      <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={e => openAAForm(BLANK_AA, null, e.currentTarget)}>
+        {ADD_AA}
+      </Button>
+    </span>
+  )
+  const addEPCG = (
+    <span ref={addRef} style={{ display: 'contents' }}>
+      <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={e => openEPCGForm(BLANK_EPCG, null, e.currentTarget)}>
+        {ADD_EPCG}
+      </Button>
+    </span>
+  )
   const headerAction = tab === 'aa'
-    ? (aaLoadError ? undefined : addButton(ADD_AA, openAA))
-    : (epcgLoadError ? undefined : addButton(ADD_EPCG, openEPCG))
+    ? (aaLoadError ? undefined : addAA)
+    : (epcgLoadError ? undefined : addEPCG)
+
+  const discardAA = () => {
+    if (savingRef.current) return
+    closeAAForm()
+  }
+  const discardEPCG = () => {
+    if (savingRef.current) return
+    closeEPCGForm()
+  }
 
   const aaPanel = aaLoadError ? (
     <Banner kind="error" text={aaLoadError} onRetry={() => loadAA(companyId)} retryLabel="Retry loading" />
@@ -557,33 +856,17 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       </div>
 
       {showAAForm && (
-        <div style={{ ...card, marginBottom: spacing.lg }}>
-          <h3 style={{ fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.text, margin: `0 0 ${spacing.md}` }}>
-            {aaEditId ? 'Edit AA License' : 'Add Advance Authorization License'}
-          </h3>
-          {aaError && <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{aaError}</div>}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md }}>
-            <div><label style={labelStyle}>License No *</label><input style={inputStyle} placeholder="AA/XXXXXXXXXX/XXXXXX" value={aaForm.license_no} onChange={e => setAAForm(f => ({ ...f, license_no: e.target.value }))} /></div>
-            <div><label style={labelStyle}>Issue Date *</label><input type="date" style={inputStyle} value={aaForm.issue_date} onChange={e => setAAForm(f => ({ ...f, issue_date: e.target.value }))} /></div>
-            <div><label style={labelStyle}>Validity Date *</label><input type="date" style={inputStyle} value={aaForm.validity_date} onChange={e => setAAForm(f => ({ ...f, validity_date: e.target.value }))} /></div>
-            <div><label style={labelStyle}>HS Codes (comma-separated)</label><input style={inputStyle} placeholder="72081000, 72082000" value={aaForm.hs_codes} onChange={e => setAAForm(f => ({ ...f, hs_codes: e.target.value }))} /></div>
-            <div><label style={labelStyle}>Import Obligation (₹ CIF)</label><input type="number" style={inputStyle} placeholder="0.00" value={aaForm.import_obligation} onChange={e => setAAForm(f => ({ ...f, import_obligation: e.target.value }))} /></div>
-            <div><label style={labelStyle}>Export Obligation (₹ FOB)</label><input type="number" style={inputStyle} placeholder="0.00" value={aaForm.export_obligation} onChange={e => setAAForm(f => ({ ...f, export_obligation: e.target.value }))} /></div>
-            <div><label style={labelStyle}>Import Fulfilled (₹)</label><input type="number" style={inputStyle} placeholder="0.00" value={aaForm.import_fulfilled} onChange={e => setAAForm(f => ({ ...f, import_fulfilled: e.target.value }))} /></div>
-            <div><label style={labelStyle}>Export Fulfilled (₹)</label><input type="number" style={inputStyle} placeholder="0.00" value={aaForm.export_fulfilled} onChange={e => setAAForm(f => ({ ...f, export_fulfilled: e.target.value }))} /></div>
-            <div>
-              <label style={labelStyle}>Status</label>
-              <select style={inputStyle} value={aaForm.status} onChange={e => setAAForm(f => ({ ...f, status: e.target.value as AAStatus }))}>
-                <option value="active">Active</option><option value="fulfilled">Fulfilled</option><option value="expired">Expired</option><option value="surrendered">Surrendered</option>
-              </select>
-            </div>
-            <div style={{ gridColumn: 'span 3' }}><label style={labelStyle}>Notes</label><input style={inputStyle} placeholder="Optional notes…" value={aaForm.notes} onChange={e => setAAForm(f => ({ ...f, notes: e.target.value }))} /></div>
-          </div>
-          <div style={{ display: 'flex', gap: spacing.sm, marginTop: spacing.md, justifyContent: 'flex-end' }}>
-            <button onClick={() => { setShowAAForm(false); setAAEditId(null); setAAError(null) }} style={{ padding: '8px 16px', border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, backgroundColor: 'transparent', color: colors.textMuted, fontSize: fontSize.sm, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
-            <button onClick={handleSaveAA} disabled={aaSaving} style={{ padding: '8px 16px', backgroundColor: colors.accent, color: colors.white, border: 'none', borderRadius: borderRadius.md, fontSize: fontSize.sm, fontWeight: fontWeight.semibold, cursor: aaSaving ? 'not-allowed' : 'pointer', opacity: aaSaving ? 0.7 : 1, fontFamily: 'inherit' }}>{aaSaving ? 'Saving…' : aaEditId ? 'Save Changes' : 'Add License'}</button>
-          </div>
-        </div>
+        <AAFormPanel
+          key={aaFormKey}
+          title={aaEditId ? 'Edit AA licence' : ADD_AA}
+          form={aaForm}
+          formError={aaFormError}
+          saveState={aaSaveState}
+          onChange={setAAForm}
+          onClearError={() => setAAFormError(null)}
+          onSave={handleSaveAA}
+          onDiscard={discardAA}
+        />
       )}
 
       {aaLoading ? (
@@ -595,7 +878,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
           actionLabel={ADD_AA}
           actionVariant="secondary"
           actionWrite
-          onAction={openAA}
+          onAction={() => openAAForm(BLANK_AA, null)}
         />
       ) : (
         <DataTable label="AA licences" columns={aaColumns} rows={aaLicenses} rowKey={l => l.id} card={aaCard} />
@@ -617,42 +900,17 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       </div>
 
       {showEPCGForm && (
-        <div style={{ ...card, marginBottom: spacing.lg }}>
-          <h3 style={{ fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.text, margin: `0 0 ${spacing.md}` }}>
-            {epcgEditId ? 'Edit EPCG License' : 'Add EPCG License'}
-          </h3>
-          {epcgError && <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{epcgError}</div>}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md }}>
-            <div><label style={labelStyle}>License No *</label><input style={inputStyle} placeholder="EPCG/XXXXXXXXXX" value={epcgForm.license_no} onChange={e => setEPCGForm(f => ({ ...f, license_no: e.target.value }))} /></div>
-            <div><label style={labelStyle}>Issue Date *</label><input type="date" style={inputStyle} value={epcgForm.issue_date} onChange={e => setEPCGForm(f => ({ ...f, issue_date: e.target.value }))} /></div>
-            <div><label style={labelStyle}>Validity / Obligation End Date</label><input type="date" style={inputStyle} value={epcgForm.validity_date} onChange={e => setEPCGForm(f => ({ ...f, validity_date: e.target.value }))} /></div>
-            <div><label style={labelStyle}>Duty Saved (₹) *</label><input type="number" style={inputStyle} placeholder="0.00" value={epcgForm.duty_saved} onChange={e => setEPCGForm(f => ({ ...f, duty_saved: e.target.value }))} /></div>
-            <div>
-              <label style={labelStyle}>Export Obligation (₹)</label>
-              <input type="number" style={inputStyle} placeholder={`Auto-calculated as 6× duty saved: ${epcgForm.duty_saved ? compact(parseFloat(epcgForm.duty_saved) * 6) : '—'}`}
-                value={epcgForm.export_obligation} onChange={e => setEPCGForm(f => ({ ...f, export_obligation: e.target.value }))} />
-            </div>
-            <div><label style={labelStyle}>Export Fulfilled to Date (₹)</label><input type="number" style={inputStyle} placeholder="0.00" value={epcgForm.export_fulfilled} onChange={e => setEPCGForm(f => ({ ...f, export_fulfilled: e.target.value }))} /></div>
-            <div>
-              <label style={labelStyle}>Obligation Period (years)</label>
-              <select style={inputStyle} value={epcgForm.obligation_period_years} onChange={e => setEPCGForm(f => ({ ...f, obligation_period_years: e.target.value }))}>
-                <option value="6">6 years (standard)</option>
-                <option value="12">12 years (extended for technology)</option>
-              </select>
-            </div>
-            <div>
-              <label style={labelStyle}>Status</label>
-              <select style={inputStyle} value={epcgForm.status} onChange={e => setEPCGForm(f => ({ ...f, status: e.target.value as EPCGStatus }))}>
-                <option value="active">Active</option><option value="fulfilled">Fulfilled</option><option value="defaulted">Defaulted</option><option value="extended">Extended</option>
-              </select>
-            </div>
-            <div><label style={labelStyle}>Notes</label><input style={inputStyle} placeholder="Optional notes…" value={epcgForm.notes} onChange={e => setEPCGForm(f => ({ ...f, notes: e.target.value }))} /></div>
-          </div>
-          <div style={{ display: 'flex', gap: spacing.sm, marginTop: spacing.md, justifyContent: 'flex-end' }}>
-            <button onClick={() => { setShowEPCGForm(false); setEPCGEditId(null); setEPCGError(null) }} style={{ padding: '8px 16px', border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, backgroundColor: 'transparent', color: colors.textMuted, fontSize: fontSize.sm, cursor: 'pointer', fontFamily: 'inherit' }}>Cancel</button>
-            <button onClick={handleSaveEPCG} disabled={epcgSaving} style={{ padding: '8px 16px', backgroundColor: colors.accent, color: colors.white, border: 'none', borderRadius: borderRadius.md, fontSize: fontSize.sm, fontWeight: fontWeight.semibold, cursor: epcgSaving ? 'not-allowed' : 'pointer', opacity: epcgSaving ? 0.7 : 1, fontFamily: 'inherit' }}>{epcgSaving ? 'Saving…' : epcgEditId ? 'Save Changes' : 'Add License'}</button>
-          </div>
-        </div>
+        <EPCGFormPanel
+          key={epcgFormKey}
+          title={epcgEditId ? 'Edit EPCG licence' : ADD_EPCG}
+          form={epcgForm}
+          formError={epcgFormError}
+          saveState={epcgSaveState}
+          onChange={setEPCGForm}
+          onClearError={() => setEPCGFormError(null)}
+          onSave={handleSaveEPCG}
+          onDiscard={discardEPCG}
+        />
       )}
 
       {epcgLoading ? (
@@ -664,7 +922,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
           actionLabel={ADD_EPCG}
           actionVariant="secondary"
           actionWrite
-          onAction={openEPCG}
+          onAction={() => openEPCGForm(BLANK_EPCG, null)}
         />
       ) : (
         <DataTable label="EPCG licences" columns={epcgColumns} rows={epcgLicenses} rowKey={l => l.id} card={epcgCard} />

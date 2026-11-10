@@ -112,8 +112,8 @@ afterEach(() => {
 })
 
 // AA & EPCG runs on the ds screen: its row actions carry the licence number, and a
-// delete asks first in a dialog. The two forms are still the old ones until Task 2.
-const SAVE_LICENCE = 'Save Changes'
+// delete asks first in a dialog, and both forms are the ds FormPanel saving with 'Save licence'.
+const SAVE_LICENCE = 'Save licence'
 const openEpcgTab = () => fireEvent.click(screen.getByRole('tab', { name: 'EPCG licences' }))
 
 async function editLicenceAndSave(licenseNo: string) {
@@ -517,17 +517,50 @@ describe('BRCFIRCTracker writes', () => {
 })
 
 describe('LicenseTracker writes', () => {
-  const SAVE_FAILED = 'Could not save this licence. Nothing was changed; try again.'
   const DELETE_FAILED = 'Could not delete this licence. It is still saved; try again.'
 
-  it('a failed AA save shows an error and keeps the form open', async () => {
+  it('a failed AA save keeps the form open with every typed value and offers Retry saving', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     results.aa_licenses = ok([aaRow])
     results['aa_licenses:update'] = failed
     render(<LicenseTracker companyId="co-1" />)
     await editLicenceAndSave('AA-333')
-    expect(await screen.findByRole('alert')).toHaveTextContent(SAVE_FAILED)
-    expect(screen.getByRole('button', { name: SAVE_LICENCE })).toBeEnabled()
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Edit AA licence' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Licence no')).toHaveValue('AA-333')
+    expect(screen.getByLabelText('Issue date')).toHaveValue('01/01/2026')
+    expect(screen.getByLabelText('Validity date')).toHaveValue('01/01/2027')
+    // The database's own words stay in the console (T-02.2-11).
+    expect(document.body.textContent).not.toMatch(/permission denied/)
+  })
+
+  it('Retry saving repeats the AA write and, once it works, closes the form and reloads', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    results.aa_licenses = ok([aaRow])
+    results['aa_licenses:update'] = failed
+    render(<LicenseTracker companyId="co-1" />)
+    await editLicenceAndSave('AA-333')
+    await screen.findByRole('alert')
+    delete results['aa_licenses:update']
+    fireEvent.click(screen.getByRole('button', { name: 'Retry saving' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Edit AA licence' })).toBeNull())
+    expect(writes.filter(w => w === 'aa_licenses:update')).toHaveLength(2)
+    expect(readsOf('aa_licenses')).toBe(2)
+  })
+
+  it('a successful AA edit updates that licence by id with its payload, closes the form and reloads', async () => {
+    results.aa_licenses = ok([aaRow])
+    render(<LicenseTracker companyId="co-1" />)
+    await editLicenceAndSave('AA-333')
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Edit AA licence' })).toBeNull())
+    await waitFor(() => expect(readsOf('aa_licenses')).toBe(2))
+    expect(eqs).toContainEqual({ key: 'aa_licenses:update', col: 'id', val: 'a1' })
+    expect(payloads.find(w => w.key === 'aa_licenses:update')!.payload).toEqual({
+      company_id: 'co-1', license_no: 'AA-333', issue_date: '2026-01-01', validity_date: '2027-01-01', hs_codes: null,
+      import_obligation: null, export_obligation: null, import_fulfilled: 0, export_fulfilled: 0, status: 'active', notes: null,
+    })
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('a failed AA delete shows the fixed message and keeps the row', async () => {
@@ -542,15 +575,34 @@ describe('LicenseTracker writes', () => {
     expect(document.body.textContent).not.toMatch(/permission denied/)
   })
 
-  it('a failed EPCG save shows an error and keeps the form open', async () => {
+  it('a failed EPCG save keeps the form open with every typed value and offers Retry saving', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     results.epcg_licenses = ok([epcgRow])
     results['epcg_licenses:update'] = failed
     render(<LicenseTracker companyId="co-1" />)
     openEpcgTab()
     await editLicenceAndSave('EPCG-444')
-    expect(await screen.findByRole('alert')).toHaveTextContent(SAVE_FAILED)
-    expect(screen.getByRole('button', { name: SAVE_LICENCE })).toBeEnabled()
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Edit EPCG licence' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Licence no')).toHaveValue('EPCG-444')
+    expect(screen.getByLabelText('Duty saved (₹)')).toHaveValue(10000)
+    expect(screen.getByLabelText('Validity / obligation end date')).toHaveValue('01/01/2032')
+    expect(document.body.textContent).not.toMatch(/permission denied/)
+  })
+
+  it('a successful EPCG edit updates that licence by id with its payload, closes the form and reloads', async () => {
+    results.epcg_licenses = ok([epcgRow])
+    render(<LicenseTracker companyId="co-1" />)
+    openEpcgTab()
+    await editLicenceAndSave('EPCG-444')
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Edit EPCG licence' })).toBeNull())
+    await waitFor(() => expect(readsOf('epcg_licenses')).toBe(2))
+    expect(eqs).toContainEqual({ key: 'epcg_licenses:update', col: 'id', val: 'e1' })
+    expect(payloads.find(w => w.key === 'epcg_licenses:update')!.payload).toEqual({
+      company_id: 'co-1', license_no: 'EPCG-444', issue_date: '2026-01-01', validity_date: '2032-01-01', duty_saved: 10000,
+      export_obligation: 60000, export_fulfilled: 0, obligation_period_years: 6, status: 'active', notes: null,
+    })
   })
 
   it('a failed EPCG delete shows the fixed message and keeps the row', async () => {
@@ -618,6 +670,216 @@ describe('LicenseTracker writes', () => {
   })
 })
 
+// The AA and EPCG add / edit forms are the ds FormPanel: dd/mm/yyyy date fields, sentence-case
+// labels, 'Save licence' / 'Discard changes', and a failed save that keeps what was typed.
+describe('AA licence form', () => {
+  // Opens the form once the licences have loaded, so no read answers after the test has ended.
+  const addLicence = async (user: ReturnType<typeof userEvent.setup>) => {
+    await waitFor(() => expect(statValue('Active licences')).not.toBe('–'))
+    await user.click(screen.getAllByRole('button', { name: 'Add AA licence' })[0])
+  }
+  const panelHeading = (name: string) => screen.getByRole('heading', { level: 2, name })
+
+  it('a new licence inserts the typed values, dates as ISO, plus company_id, closes the form and reloads', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.type(screen.getByLabelText('Licence no'), 'AA/123')
+    await user.type(screen.getByLabelText('Issue date'), '01/04/2026')
+    await user.type(screen.getByLabelText('Validity date'), '31/03/2027')
+    await user.type(screen.getByLabelText('HS codes (comma-separated)'), '72081000, 72082000')
+    await user.type(screen.getByLabelText('Import obligation (₹ CIF)'), '250000')
+    await user.type(screen.getByLabelText('Export obligation (₹ FOB)'), '400000')
+    await user.type(screen.getByLabelText('Import fulfilled (₹)'), '1000')
+    await user.type(screen.getByLabelText('Export fulfilled (₹)'), '2000')
+    await user.selectOptions(screen.getByLabelText('Status'), 'fulfilled')
+    await user.type(screen.getByLabelText('Notes'), 'checked')
+    await user.click(screen.getByRole('button', { name: 'Save licence' }))
+    await waitFor(() => expect(writes).toContain('aa_licenses:insert'))
+    expect(payloads.find(w => w.key === 'aa_licenses:insert')!.payload).toEqual({
+      company_id: 'co-1', license_no: 'AA/123', issue_date: '2026-04-01', validity_date: '2027-03-31',
+      hs_codes: ['72081000', '72082000'], import_obligation: 250000, export_obligation: 400000,
+      import_fulfilled: 1000, export_fulfilled: 2000, status: 'fulfilled', notes: 'checked',
+    })
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Add AA licence' })).toBeNull())
+    await waitFor(() => expect(readsOf('aa_licenses')).toBe(2))
+  })
+
+  it('a half-typed date blocks Save, shows the format error and writes nothing', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.type(screen.getByLabelText('Licence no'), 'AA/123')
+    await user.type(screen.getByLabelText('Validity date'), '31/03/2027')
+    await user.type(screen.getByLabelText('Issue date'), '01/04/20')
+    await user.click(screen.getByRole('button', { name: 'Save licence' }))
+    expect(await screen.findByText('Enter a date as dd/mm/yyyy.')).toBeInTheDocument()
+    expect(writes).toHaveLength(0)
+    expect(screen.getByLabelText('Issue date')).toHaveFocus()
+  })
+
+  it('missing required values show the fixed message in the form and write nothing', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.click(screen.getByRole('button', { name: 'Save licence' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Licence no, issue date and validity date are required.')
+    expect(writes).toHaveLength(0)
+    expect(panelHeading('Add AA licence')).toBeInTheDocument()
+  })
+
+  it('Discard changes closes the panel without a write', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.type(screen.getByLabelText('Licence no'), 'AA/123')
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(screen.queryByRole('heading', { level: 2, name: 'Add AA licence' })).toBeNull()
+    expect(writes).toHaveLength(0)
+  })
+
+  it('a double click on Save licence writes once', async () => {
+    const user = userEvent.setup()
+    const release = hold('aa_licenses:insert')
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.type(screen.getByLabelText('Licence no'), 'AA/123')
+    await user.type(screen.getByLabelText('Issue date'), '01/04/2026')
+    await user.type(screen.getByLabelText('Validity date'), '31/03/2027')
+    const save = screen.getByRole('button', { name: 'Save licence' })
+    fireEvent.click(save)
+    fireEvent.click(save)
+    release()
+    await waitFor(() => expect(readsOf('aa_licenses')).toBe(2))
+    expect(writes.filter(w => w === 'aa_licenses:insert')).toHaveLength(1)
+  })
+
+  it('deleting the licence that is open in the form closes the form', async () => {
+    results.aa_licenses = ok([aaRow])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-333')
+    fireEvent.click(screen.getByRole('button', { name: 'Edit AA-333' }))
+    expect(panelHeading('Edit AA licence')).toBeInTheDocument()
+    await deleteLicenceRow('AA-333', 'AA')
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Edit AA licence' })).toBeNull())
+    await waitFor(() => expect(readsOf('aa_licenses')).toBe(2))
+  })
+})
+
+describe('EPCG licence form', () => {
+  const addLicence = async (user: ReturnType<typeof userEvent.setup>) => {
+    openEpcgTab()
+    await waitFor(() => expect(statValue('Active licences')).not.toBe('–'))
+    await user.click(screen.getAllByRole('button', { name: 'Add EPCG licence' })[0])
+  }
+  const panelHeading = (name: string) => screen.getByRole('heading', { level: 2, name })
+
+  it('a new licence inserts the typed values, the end date worked out from the issue date and the obligation period', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.type(screen.getByLabelText('Licence no'), 'EPCG/1')
+    await user.type(screen.getByLabelText('Issue date'), '01/04/2026')
+    await user.type(screen.getByLabelText('Duty saved (₹)'), '100000')
+    await user.click(screen.getByRole('button', { name: 'Save licence' }))
+    await waitFor(() => expect(writes).toContain('epcg_licenses:insert'))
+    expect(payloads.find(w => w.key === 'epcg_licenses:insert')!.payload).toEqual({
+      company_id: 'co-1', license_no: 'EPCG/1', issue_date: '2026-04-01', validity_date: '2032-04-01',
+      duty_saved: 100000, export_obligation: 600000, export_fulfilled: 0, obligation_period_years: 6,
+      status: 'active', notes: null,
+    })
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Add EPCG licence' })).toBeNull())
+    await waitFor(() => expect(readsOf('epcg_licenses')).toBe(2))
+  })
+
+  it('a typed end date, export obligation, fulfilled amount, 12-year period and status are saved as typed', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.type(screen.getByLabelText('Licence no'), 'EPCG/2')
+    await user.type(screen.getByLabelText('Issue date'), '01/04/2026')
+    await user.type(screen.getByLabelText('Validity / obligation end date'), '31/03/2030')
+    await user.type(screen.getByLabelText('Duty saved (₹)'), '100000')
+    await user.type(screen.getByLabelText('Export obligation (₹)'), '550000')
+    await user.type(screen.getByLabelText('Export fulfilled to date (₹)'), '25000')
+    await user.selectOptions(screen.getByLabelText('Obligation period (years)'), '12')
+    await user.selectOptions(screen.getByLabelText('Status'), 'extended')
+    await user.type(screen.getByLabelText('Notes'), 'checked')
+    await user.click(screen.getByRole('button', { name: 'Save licence' }))
+    await waitFor(() => expect(writes).toContain('epcg_licenses:insert'))
+    expect(payloads.find(w => w.key === 'epcg_licenses:insert')!.payload).toEqual({
+      company_id: 'co-1', license_no: 'EPCG/2', issue_date: '2026-04-01', validity_date: '2030-03-31',
+      duty_saved: 100000, export_obligation: 550000, export_fulfilled: 25000, obligation_period_years: 12,
+      status: 'extended', notes: 'checked',
+    })
+  })
+
+  it('a 12-year period with no typed end date works the end date out from 12 years', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.type(screen.getByLabelText('Licence no'), 'EPCG/3')
+    await user.type(screen.getByLabelText('Issue date'), '01/04/2026')
+    await user.type(screen.getByLabelText('Duty saved (₹)'), '100000')
+    await user.selectOptions(screen.getByLabelText('Obligation period (years)'), '12')
+    await user.click(screen.getByRole('button', { name: 'Save licence' }))
+    await waitFor(() => expect(writes).toContain('epcg_licenses:insert'))
+    expect(payloads.find(w => w.key === 'epcg_licenses:insert')!.payload).toMatchObject({
+      validity_date: '2038-04-01', obligation_period_years: 12,
+    })
+  })
+
+  it('a half-typed end date blocks Save, shows the format error and writes nothing', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.type(screen.getByLabelText('Licence no'), 'EPCG/1')
+    await user.type(screen.getByLabelText('Issue date'), '01/04/2026')
+    await user.type(screen.getByLabelText('Duty saved (₹)'), '100000')
+    await user.type(screen.getByLabelText('Validity / obligation end date'), '31/03/20')
+    await user.click(screen.getByRole('button', { name: 'Save licence' }))
+    expect(await screen.findByText('Enter a date as dd/mm/yyyy.')).toBeInTheDocument()
+    expect(writes).toHaveLength(0)
+    expect(screen.getByLabelText('Validity / obligation end date')).toHaveFocus()
+  })
+
+  it('missing required values show the fixed message in the form and write nothing', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.click(screen.getByRole('button', { name: 'Save licence' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Licence no, issue date and duty saved are required.')
+    expect(writes).toHaveLength(0)
+    expect(panelHeading('Add EPCG licence')).toBeInTheDocument()
+  })
+
+  it('a double click on Save licence writes once', async () => {
+    const user = userEvent.setup()
+    const release = hold('epcg_licenses:insert')
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.type(screen.getByLabelText('Licence no'), 'EPCG/1')
+    await user.type(screen.getByLabelText('Issue date'), '01/04/2026')
+    await user.type(screen.getByLabelText('Duty saved (₹)'), '100000')
+    const save = screen.getByRole('button', { name: 'Save licence' })
+    fireEvent.click(save)
+    fireEvent.click(save)
+    release()
+    await waitFor(() => expect(readsOf('epcg_licenses')).toBe(2))
+    expect(writes.filter(w => w === 'epcg_licenses:insert')).toHaveLength(1)
+  })
+
+  it('Discard changes closes the panel without a write', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await addLicence(user)
+    await user.type(screen.getByLabelText('Licence no'), 'EPCG/1')
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(screen.queryByRole('heading', { level: 2, name: 'Add EPCG licence' })).toBeNull()
+    expect(writes).toHaveLength(0)
+  })
+})
+
 // An update or delete that RLS filters out is not an error: PostgREST
 // answers 200 with no rows. Each write chains .select() and treats 0 rows
 // as a failure.
@@ -680,8 +942,10 @@ describe('writes that touch no row', () => {
     results['aa_licenses:delete'] = none
     render(<LicenseTracker companyId="co-1" />)
     await editLicenceAndSave('AA-333')
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save this licence. Nothing was changed; try again.')
-    expect(screen.getByRole('button', { name: SAVE_LICENCE })).toBeEnabled()
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Edit AA licence' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Licence no')).toHaveValue('AA-333')
     await deleteLicenceRow('AA-333', 'AA')
     expect(await screen.findByText('Could not delete this licence. It is still saved; try again.')).toBeInTheDocument()
     expect(screen.getByText('AA-333')).toBeInTheDocument()
@@ -696,8 +960,10 @@ describe('writes that touch no row', () => {
     render(<LicenseTracker companyId="co-1" />)
     openEpcgTab()
     await editLicenceAndSave('EPCG-444')
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save this licence. Nothing was changed; try again.')
-    expect(screen.getByRole('button', { name: SAVE_LICENCE })).toBeEnabled()
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Edit EPCG licence' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Duty saved (₹)')).toHaveValue(10000)
     await deleteLicenceRow('EPCG-444', 'EPCG')
     expect(await screen.findByText('Could not delete this licence. It is still saved; try again.')).toBeInTheDocument()
     expect(screen.getByText('EPCG-444')).toBeInTheDocument()

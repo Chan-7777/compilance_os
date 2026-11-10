@@ -5,7 +5,8 @@
 // system (02.2-07): one h1 from the page header, the shared Tabs, a stat strip and
 // a ledger per tab, and a card per licence on a phone.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { setViewport, resetViewport } from '@/test/viewport'
 
 const { results, held, reads } = vi.hoisted(() => ({
@@ -491,5 +492,124 @@ describe('AA & EPCG at 390px (DS-08)', () => {
     expect(screen.queryByRole('table')).toBeNull()
     expect(within(screen.getByRole('list', { name: 'EPCG licences' })).getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByRole('button', { name: 'Delete EPCG-2' })).toBeInTheDocument()
+  })
+})
+
+// The two Add / Edit forms are the generic ds FormPanel: dd/mm/yyyy date fields, sentence-case
+// labels and 'Save licence' / 'Discard changes'. The writes are covered in tracker-writes.test.tsx.
+describe('AA & EPCG forms (DS-03, DS-07)', () => {
+  const panelHeading = (name: string) => screen.getByRole('heading', { level: 2, name })
+  // Opens the form once the tab's licences have loaded, so no read answers after the test has ended.
+  const openAdd = async (user: ReturnType<typeof userEvent.setup>, label: string) => {
+    await waitFor(() => expect(statValue('Active licences')).not.toBe('–'))
+    // An empty list repeats the action in its empty state; the first one is the header's.
+    await user.click(screen.getAllByRole('button', { name: label })[0])
+  }
+
+  it('Add AA licence opens the panel with focus on its heading and all ten fields', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await openAdd(user, 'Add AA licence')
+    expect(panelHeading('Add AA licence')).toHaveFocus()
+    for (const label of [
+      'Licence no', 'Issue date', 'Validity date', 'HS codes (comma-separated)', 'Import obligation (₹ CIF)',
+      'Export obligation (₹ FOB)', 'Import fulfilled (₹)', 'Export fulfilled (₹)', 'Status', 'Notes',
+    ]) {
+      expect(screen.getByLabelText(label), label).toBeInTheDocument()
+    }
+    const status = screen.getByLabelText('Status') as HTMLSelectElement
+    expect(Array.from(status.options).map(o => o.value)).toEqual(['active', 'fulfilled', 'expired', 'surrendered'])
+    expect(status.value).toBe('active')
+    expect(screen.getByLabelText('Issue date')).toHaveAttribute('inputmode', 'numeric')
+    expect(document.querySelector('input[type="date"]')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Save licence' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Discard changes' })).toBeInTheDocument()
+  })
+
+  it('Edit opens the panel titled Edit AA licence, filled with that licence', async () => {
+    results.aa_licenses = ok([{
+      ...aa('AA-1', 'surrendered', 120), issue_date: '2026-07-15', validity_date: '2027-07-14', hs_codes: ['7208', '7209'],
+      import_obligation: 250000, export_obligation: 400000, import_fulfilled: 125000, export_fulfilled: 1000, notes: 'n',
+    }])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Edit AA-1' }))
+    expect(panelHeading('Edit AA licence')).toHaveFocus()
+    expect(screen.getByLabelText('Licence no')).toHaveValue('AA-1')
+    expect(screen.getByLabelText('Issue date')).toHaveValue('15/07/2026')
+    expect(screen.getByLabelText('Validity date')).toHaveValue('14/07/2027')
+    expect(screen.getByLabelText('HS codes (comma-separated)')).toHaveValue('7208, 7209')
+    expect(screen.getByLabelText('Import obligation (₹ CIF)')).toHaveValue(250000)
+    expect(screen.getByLabelText('Export obligation (₹ FOB)')).toHaveValue(400000)
+    expect(screen.getByLabelText('Import fulfilled (₹)')).toHaveValue(125000)
+    expect(screen.getByLabelText('Export fulfilled (₹)')).toHaveValue(1000)
+    expect(screen.getByLabelText('Status')).toHaveValue('surrendered')
+    expect(screen.getByLabelText('Notes')).toHaveValue('n')
+  })
+
+  it('Add EPCG licence opens the panel with all nine fields, the export obligation placeholder following the duty saved', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    openEpcg()
+    await openAdd(user, 'Add EPCG licence')
+    expect(panelHeading('Add EPCG licence')).toHaveFocus()
+    for (const label of [
+      'Licence no', 'Issue date', 'Validity / obligation end date', 'Duty saved (₹)', 'Export obligation (₹)',
+      'Export fulfilled to date (₹)', 'Obligation period (years)', 'Status', 'Notes',
+    ]) {
+      expect(screen.getByLabelText(label), label).toBeInTheDocument()
+    }
+    expect(screen.getByLabelText('Export obligation (₹)')).toHaveAttribute('placeholder', 'Auto-calculated as 6× duty saved: —')
+    await user.type(screen.getByLabelText('Duty saved (₹)'), '10000')
+    expect(screen.getByLabelText('Export obligation (₹)')).toHaveAttribute('placeholder', 'Auto-calculated as 6× duty saved: ₹60,000')
+    const period = screen.getByLabelText('Obligation period (years)') as HTMLSelectElement
+    expect(Array.from(period.options).map(o => o.value)).toEqual(['6', '12'])
+    const status = screen.getByLabelText('Status') as HTMLSelectElement
+    expect(Array.from(status.options).map(o => o.value)).toEqual(['active', 'fulfilled', 'defaulted', 'extended'])
+    expect(document.querySelectorAll('input[type="date"]')).toHaveLength(0)
+  })
+
+  it('Edit opens the panel titled Edit EPCG licence, filled with that licence', async () => {
+    results.epcg_licenses = ok([{ ...epcg('EPCG-1', 'extended', 800), issue_date: '2026-07-15', validity_date: '2032-07-14', notes: 'n' }])
+    render(<LicenseTracker companyId="co-1" />)
+    openEpcg()
+    await screen.findByText('EPCG-1')
+    fireEvent.click(screen.getByRole('button', { name: 'Edit EPCG-1' }))
+    expect(panelHeading('Edit EPCG licence')).toHaveFocus()
+    expect(screen.getByLabelText('Licence no')).toHaveValue('EPCG-1')
+    expect(screen.getByLabelText('Issue date')).toHaveValue('15/07/2026')
+    expect(screen.getByLabelText('Validity / obligation end date')).toHaveValue('14/07/2032')
+    expect(screen.getByLabelText('Duty saved (₹)')).toHaveValue(10000)
+    expect(screen.getByLabelText('Export obligation (₹)')).toHaveValue(60000)
+    expect(screen.getByLabelText('Export fulfilled to date (₹)')).toHaveValue(0)
+    expect(screen.getByLabelText('Obligation period (years)')).toHaveValue('6')
+    expect(screen.getByLabelText('Status')).toHaveValue('extended')
+    expect(screen.getByLabelText('Notes')).toHaveValue('n')
+  })
+
+  it('a form left open on one tab is still there, with its values, when that tab is opened again', async () => {
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await openAdd(user, 'Add AA licence')
+    await user.type(screen.getByLabelText('Licence no'), 'AA-KEEP')
+    openEpcg()
+    expect(screen.queryByRole('heading', { level: 2, name: 'Add AA licence' })).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Advance Authorization (AA)' }))
+    expect(panelHeading('Add AA licence')).toBeInTheDocument()
+    expect(screen.getByLabelText('Licence no')).toHaveValue('AA-KEEP')
+  })
+
+  it('at 390px each form is a dialog named by its title', async () => {
+    setViewport(390)
+    const user = userEvent.setup()
+    render(<LicenseTracker companyId="co-1" />)
+    await openAdd(user, 'Add AA licence')
+    expect(await screen.findByRole('dialog', { name: 'Add AA licence' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Licence no')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }))
+    openEpcg()
+    await waitFor(() => expect(statValue('Total duty saved')).not.toBe('–'))
+    await user.click(screen.getAllByRole('button', { name: 'Add EPCG licence' })[0])
+    expect(await screen.findByRole('dialog', { name: 'Add EPCG licence' })).toBeInTheDocument()
   })
 })
