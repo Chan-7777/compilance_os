@@ -329,7 +329,9 @@ describe('App Component', () => {
         vi.mocked(fetchRodtepRateDetailed).mockResolvedValue({ rate: 0.9, matchType: 'prefix', matchedHs: '72081000' })
         render(<App />)
         const line = await screen.findByText(/indicative/i)
-        expect(line).toHaveTextContent('₹15.0 Cr')
+        // D-25: one money formatter; the gap before Cr is U+00A0, one decimal is gone.
+        expect(line.textContent).toContain('₹15 Cr')
+        expect(line.textContent).not.toContain('15.0')
         expect(line).toHaveTextContent('0.9% RoDTEP')
         expect(line).toHaveTextContent(/HS from your product category/i)
       })
