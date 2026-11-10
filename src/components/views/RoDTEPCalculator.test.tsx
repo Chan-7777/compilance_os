@@ -652,6 +652,40 @@ describe('RoDTEP Recovery: status writes', () => {
     finish(CLEAR)
     await waitFor(() => noRow('SB-1001'))
   })
+
+  describe('a status write that fails (behaviour fix, 02.2-08)', () => {
+    it('shows an error banner naming the shipping bill, logs it, keeps the old status and re-enables the buttons', async () => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+      h.api.updateRodtepClaimStatus.mockRejectedValue(new Error('rls denied'))
+      const { user } = await renderScreen()
+      await mark(user, 'SB-1001', 'credited')
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent("Couldn't save the claim status for SB SB-1001. Nothing was changed; try again.")
+      expect(alert).not.toHaveTextContent('rls denied')
+      expect(log).toHaveBeenCalled()
+      const a = within(rowOf('SB-1001'))
+      expect(a.getByText('Unclaimed')).toBeInTheDocument()
+      await waitFor(() => expect(a.getByRole('button', { name: 'Mark SB SB-1001 as credited' })).toBeEnabled())
+      expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500')
+      expect(statCell('Credited to date')).toHaveTextContent('₹10,000')
+    })
+
+    it('keeps the typed rejection reason when saving it fails, and the next status action clears the banner', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      h.api.updateRodtepClaimStatus.mockRejectedValueOnce(new Error('down'))
+      const { user } = await renderScreen()
+      await mark(user, 'SB-1001', 'rejected')
+      await user.type(screen.getByLabelText('Rejection reason'), 'Query raised')
+      await user.click(screen.getByRole('button', { name: 'Save reason' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('SB-1001')
+      expect(screen.getByLabelText('Rejection reason')).toHaveValue('Query raised')
+      expect(within(rowOf('SB-1001')).queryByText(/Rejection:/)).toBeNull()
+
+      await mark(user, 'SB-1002', 'credited')
+      await waitFor(() => noRow('SB-1002'))
+      expect(screen.queryByRole('alert')).toBeNull()
+    })
+  })
 })
 
 // ── Single-shipment calculator ──────────────────────────────────────────────

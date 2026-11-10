@@ -167,6 +167,8 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
   const [noteFor, setNoteFor] = useState<string | null>(null)
   const [noteText, setNoteText] = useState('')
   const [showAll, setShowAll] = useState(false)
+  // Set when a status write fails; cleared by the next status action.
+  const [statusError, setStatusError] = useState<string | null>(null)
   const { confirm, dialog: confirmDialog } = useConfirm()
 
   // Import state
@@ -289,12 +291,19 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
       if (!proceed) return
     }
     setBusyId(shipmentId)
+    setStatusError(null)
     try {
       await updateRodtepClaimStatus(shipmentId, status, note)
       setShipments(prev => prev.map(s => s.id === shipmentId
         ? { ...s, rodtep_claim_status: status, rodtep_claimed: status === 'filed' || status === 'credited', rodtep_claim_note: note ?? null }
         : s))
       setNoteFor(null); setNoteText('')
+    } catch (error) {
+      // The row keeps its old status (the update above is skipped) and any typed reason stays.
+      // The database error goes to the console only; the screen shows a fixed sentence.
+      console.error('rodtep claim status write failed', error)
+      const sb = shipments.find(s => s.id === shipmentId)?.shipping_bill_no ?? ''
+      setStatusError(`Couldn't save the claim status for SB ${sb}. Nothing was changed; try again.`)
     } finally {
       setBusyId(null)
     }
@@ -579,6 +588,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
           />
         ) : (
           <>
+            {statusError && <Banner kind="error" text={statusError} />}
             {unclaimed.length > 0 && (
               <>
                 <DataTable label="RoDTEP claims" columns={columns} rows={visibleRows} rowKey={s => s.id} card={card} />
