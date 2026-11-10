@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import { useState } from 'react'
-import { render, screen } from '@testing-library/react'
+import { useState, type ReactNode } from 'react'
+import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Dialog, ConfirmDialog } from './Dialog'
 import { ReadOnlyContext, READ_ONLY_TEXT } from './read-only-context'
@@ -295,5 +295,49 @@ describe('ds ConfirmDialog', () => {
     renderConfirm({ body: long })
     const para = screen.getByText(long)
     expect(para).toHaveStyle({ overflowWrap: 'anywhere' })
+  })
+})
+
+describe('ds ConfirmDialog variants and body (plan 02.2-02)', () => {
+  function renderWith(extra: { confirmVariant?: 'danger' | 'primary'; body?: ReactNode }) {
+    render(
+      <ConfirmDialog
+        open
+        title="Send this?"
+        body={extra.body ?? 'plain'}
+        confirmLabel="Send it"
+        keepLabel="Not yet"
+        confirmVariant={extra.confirmVariant}
+        onConfirm={() => {}}
+        onKeep={() => {}}
+      />,
+    )
+  }
+
+  it('defaults the confirm button to danger and takes primary when asked; keep stays secondary and focused', () => {
+    renderWith({})
+    expect(screen.getByRole('button', { name: 'Send it' })).toHaveAttribute('data-variant', 'danger')
+    cleanup()
+    renderWith({ confirmVariant: 'primary' })
+    expect(screen.getByRole('button', { name: 'Send it' })).toHaveAttribute('data-variant', 'primary')
+    const keep = screen.getByRole('button', { name: 'Not yet' })
+    expect(keep).toHaveAttribute('data-variant', 'secondary')
+    expect(keep).toHaveFocus()
+  })
+
+  it('a string body is a paragraph that keeps its line breaks', () => {
+    renderWith({ body: 'line one\n\nline two' })
+    const para = screen.getByText(/line one/)
+    expect(para.tagName).toBe('P')
+    expect(para).toHaveStyle({ whiteSpace: 'pre-line' })
+    expect(para.textContent).toBe('line one\n\nline two')
+  })
+
+  it('a ReactNode body renders inside a div, not a paragraph', () => {
+    renderWith({ body: <span>rich <b>body</b></span> })
+    const bold = screen.getByText('body')
+    expect(bold.closest('p')).toBeNull()
+    expect(bold.parentElement?.parentElement?.tagName).toBe('DIV')
+    expect(bold.parentElement?.parentElement).toHaveStyle({ overflowWrap: 'anywhere' })
   })
 })
