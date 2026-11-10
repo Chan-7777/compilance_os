@@ -3194,6 +3194,150 @@ OWNER LIVE REVIEW (9 Nov 2026): APPROVED. B-2 stays live. The gate for Phase 2.2
   OK as shown. No rollback; the B-1 deployment compilance-ltt1q2h7r stays available for promotion if ever needed.
   Known limitations carried to Phase 2.2: see KNOWN LIMITATIONS and NOT DONE / LATER above.
 
+## Release B-3.1 (10 Nov 2026): IGST Refunds, RoDTEP Recovery and AA & EPCG on the design system, shared groundwork - COMMITTED, awaiting owner go
+Phase 02.2 plans 02.2-01 to 02.2-09 (.planning/phases/02.2-b-3-screen-batches-on-the-design-system), DS-01, DS-02,
+DS-03, DS-05, DS-06, DS-07 and DS-08. Decisions that apply to B-3.1: D-24 (B-3.1 ships as its own release, with the
+owner's go before the deploy and the owner's ok after the live check), D-25 (one money format on Dashboard and CA
+Dashboard), D-27 (one page title and one description per restyled screen). D-26 (the Shipments list restyle) is NOT
+in this release: it is release B-3.3, and src/components/views/Shipments.tsx is unchanged since 4e41aff. Release
+plan: 02.2-10.
+FRONTEND ONLY: no edge function, no migration, no secret or env var, no database write, no git push, no new
+dependency (package.json and package-lock.json are unchanged since 4e41aff). The six uncommitted supabase/functions
+edits and the untracked files (including scripts/projections-model.mjs) are not part of it.
+CODE COMMITTED (not pushed), RED then GREEN per task where a RED commit exists (phase base 4e41aff, gated HEAD
+4d0d671, 29 commits):
+  02.2-01 one title list, one-h1 test, screen contract, ESLint ratchet script, crash fallback title: edc4f1d,
+          48c117a, ecb1400 (one per task)
+  02.2-02 dialog variants, promise confirm, typed-reason dialog, status tones: c23a150 / aa5e568, 3fe1506 / e663978
+  02.2-03 one money formatter, local "today": 457376f / a733c99, c9d7305 / 49f0bf5, ada6399 (App test follows the
+          new text)
+  02.2-04 RoDTEP Recovery characterization (58 cases, green on the unchanged screen, no RED by design): f755a5d,
+          0a3c78b
+  02.2-05 shared form panel (WR-01 fixed) and progress bar: 670b28f, 1c2326b (one per task)
+  02.2-06 IGST Refunds: 5716df6, ed8eef9 (one per task)
+  02.2-07 AA & EPCG: 2c583bd, abdc9f6 (one per task)
+  02.2-08 RoDTEP Recovery: 2a6eae9 (page and totals), 554eef3 (Retry loading), 477b44a (rows, HS-mismatch dialog),
+          783ee29 (failed status write shown), c9af066 (calculator), 582f91a (rename, no behaviour change),
+          c96568d (local day)
+  02.2-09 token ratchet lock-in and pattern guide: a995f11, 4d0d671
+WHAT CHANGED, in plain words: IGST Refunds, RoDTEP Recovery and AA & EPCG now have what BRC / FIRC got in B-2: one
+  page title, a one-line description, one main button, a totals strip across the top, a ledger table that turns
+  into cards on a phone, dates typed as dd/mm/yyyy, and the shared "are you sure" boxes instead of the browser's
+  own. BRC / FIRC's form now uses the same shared form panel as IGST and AA & EPCG, which also fixes the form
+  getting stuck after turning a phone (WR-01). Dashboard and CA Dashboard keep their layout and print rupee
+  amounts of a lakh or more in the same shared format as the rest of the app. A screen that crashes now shows its
+  title and still shows the error message.
+DECISIONS TO LOOK AT:
+  - D-25 money text on Dashboard and CA Dashboard (the only visible change there, layout and wording untouched).
+    Amounts of one lakh or more print with up to two decimals and trailing zeros dropped, and a non-breaking space
+    before L and Cr so a figure never wraps away from its unit:
+      Dashboard indicative line, turnover midpoint:   '₹15.0 Cr' now '₹15 Cr'
+      Dashboard indicative line, 11,25,000:           '₹11.3 L' now '₹11.25 L'
+      any whole figure:                               '₹2.0 L' now '₹2 L'; '₹2.5 L' and '₹1.03 L' print as shown
+      just under one crore (99,99,999):               '₹100.0 L' now '₹1 Cr' (rounds up into crore)
+      CA Dashboard figure below one lakh:             up to 3 decimals now whole rupees, rounded
+    Below one lakh the Dashboard still prints whole rupees. CA Dashboard still shows the dash for a zero total.
+  - D-27 descriptions under the page titles (the words are mine, not legal or price wording; read them):
+      IGST Refunds:      "Track each IGST refund from filing on the GST portal to credit in your bank."
+      AA & EPCG:         "Track each AA and EPCG licence, its obligations and its validity date."
+      RoDTEP Recovery:   "See the RoDTEP you have not claimed on your shipping bills and record each claim."
+  - Status colours (one table, src/components/ds/status-tone.ts). Green only when money is received or the
+    obligation is discharged; amber when you must act; red for a default or a rejection; waiting stays grey. A
+    sanctioned IGST refund is deliberately NOT green, because the money has not arrived.
+      IGST refund:        filed grey, under processing grey, sanctioned grey, credited green, deficiency memo amber
+      Advance Authorisation: active grey, fulfilled green, expired red, surrendered grey
+      EPCG:               active grey, fulfilled green, defaulted red, extended grey
+      RoDTEP claim:       unclaimed amber, filed grey, credited green, rejected red
+    Owner to confirm the amber and grey choices read right (for example "unclaimed" in amber, "sanctioned" in grey).
+  - Spelling and labels: the new screens say "licence" (was "license"), labels are in sentence case ("Shipping bill
+    no", "IGST paid (₹)", "Licence no", "Export value (FOB, ₹)"), buttons read "Add IGST claim", "Save claim",
+    "Discard changes", "Add AA licence", "Add EPCG licence", "Save licence", "Mark filed", "Mark credited",
+    "Mark rejected", "Save reason", "Calculate entitlement", "Download report", "Reset calculator". The two
+    licence notes keep the word "licenses" inside their fixed sentences. Tabs read "Advance Authorization (AA)" and
+    "EPCG licences". Dates read like 15 Jul 2026.
+  - Money in table cells now shows the full amount (₹1,25,000); the totals strip above shows the compact form in
+    whole rupees (₹2.5 L). Status cells are small coloured labels instead of the old multicolour chips.
+  - RoDTEP Recovery has three behaviour changes (each its own commit):
+      554eef3  a failed load of your shipping bills now shows "Couldn't load your shipping bills." with a Retry
+               loading button that reads again (was: "Reload the page to try again.", no button)
+      783ee29  a failed claim status write is now shown: "Couldn't save the claim status for SB <no>. Nothing was
+               changed; try again." The row keeps its old status and any typed rejection reason (was: silent)
+      c96568d  "today" for the rate-window check and the claim register file name is the local (India) day
+               (was: the UTC day, a day behind between 00:00 and 05:30 IST)
+    Also: the register download in the page header shows its count only once the bills have loaded; the totals
+    strip is not shown when there is no company or the load failed (zeros there would look like facts); the
+    HS-mismatch warning before filing is now a dialog titled "HS code may not match the goods description" with
+    buttons "Mark as filed" and "Check HS code first" (was the browser's OK / Cancel); declining, Escape or leaving
+    writes nothing. Filed and Credited claims still leave the open list while the totals move, as before.
+  - WR-01 (review finding from B-2) is fixed live on BRC / FIRC: a half-typed date followed by turning the phone or
+    resizing across 641px no longer leaves Save refusing a field that now holds a valid date.
+  - A crashed screen now shows its title as the page's one h1 and still shows the error message (T-02.2-01,
+    accepted: the message text was already shown before). The error box is not reset when you move to another
+    screen (pre-existing); a crash persists until "Try again".
+  - A screen whose load failed shows only its title and the error with Retry loading, with no Add button (IGST, and
+    each AA / EPCG tab on its own). BRC / FIRC keeps its Add button there.
+  - Failed saves keep the form open with everything typed and say "Couldn't save - Retry saving"; failed deletes say
+    the claim or licence is still saved. Database error text goes to the console, never on screen.
+  - Delete on IGST and AA & EPCG asks "Delete this claim?" / "Delete this AA licence?" / "Delete this EPCG licence?"
+    in the shared dialog (Delete claim / Keep claim, Delete licence / Keep licence). Nothing is written on Keep or
+    Escape. Screens not yet restyled still use the browser's own box.
+  - The token ratchet baseline only went down (ErrorBoundary, IGST Refunds and RoDTEP Recovery entries are gone);
+    a B-3.1 zero guard over nine files keeps them at zero. The unused four-card stats rule is deleted from
+    index.css (IN-09). UI-PATTERNS.md now documents every B-3.1 tool.
+  - For the owner's eye (jsdom cannot judge these): the tab content on AA & EPCG sits slightly inside the page
+    header's edge (the shared tab panel has its own padding); the 10- and 11-column ledgers with the pinned Actions
+    column at desktop width; progress bars inside table cells; the form panel and phone sheet layout; RoDTEP's
+    8-column ledger with the rate badge in the Rate cell, the rejection-reason box inside the Actions cell, the
+    480px calculator card and the rejected-rows list under the import message; how the crash fallback looks
+    inside the page.
+  - Flagged assumptions (planner): the DS-03, DS-06 and DS-08 edge rows were unclassified. Read as: impossible and
+    half-typed dates, rotation between panel and sheet and the IST midnight day for DS-03; page header, section
+    toolbar, form footer and dialog footer as the "areas" with the tab-dependent AA & EPCG action counting as one
+    primary for DS-06; the 640 / 641px switch as the only structural edge for DS-08. Confirm no other edge was meant.
+VISIBLE TO USERS: IGST Refunds, AA & EPCG and RoDTEP Recovery change layout, labels and dialogs as described;
+  BRC / FIRC changes only in that its form is no longer stuck after a rotation; Dashboard and CA Dashboard change
+  only in the money text of crore and lakh figures; every other screen is unchanged. The ?demo preview stays
+  unlinked and noindex.
+GATES (on HEAD 4d0d671, 10 Nov 2026): npx tsc -b clean (exit 0, no "error TS"); npx vitest run --maxWorkers=4 126
+  files / 3047 tests passed (0 failed); VITE_ALLOW_NO_SUPABASE=true npm run build clean; npm run check:tokens exit 0
+  (hex 33, emoji 6, gradient 0, blur 0, shadow 11, radius 16, fontSize 558, fontWeight 141; the 6 emoji are flag
+  data in src/data/regulatory-db.ts, not drawn); node scripts/eslint-ratchet.mjs 4e41aff exit 0 (40 changed src
+  files, 24 problems against 24 at 4e41aff, none above its base; IGST Refunds, AA & EPCG, RoDTEP Recovery and
+  ShipmentPicker each keep the one ESLint error they had at 4e41aff); D-22 diff clean
+  (git diff 4e41aff on src/lib/__snapshots__, cbam-report.ts, eu-documents.ts, invoice-documents.ts,
+  rodtep-report.ts, deal-pack.ts, lc-template.ts, brc.ts, src/components/views/Shipments.tsx, package.json and
+  package-lock.json is empty). Repo build (with .env.local, the byte-comparison reference): index-BdJyCETE.js,
+  index-BWrmIJYg.css (carries ds-root), BRCDemoPage-saa3HOlT.js, Preview-CXPELvLS.js, Settings-BLvqoamd.js,
+  html2canvas.esm-DXEQVQnt.js, index.es-BqDntdaw.js, jspdf.es.min-CZZhnwjw.js, purify.es-BPuvlvQ_.js. A clean
+  export of HEAD is built and tested in %TEMP%\cos-b3-1 (results in the LIVE block and the SUMMARY).
+  Test-run note: with the default worker count on this machine, typing-heavy form tests time out at 5000ms under
+  load; with --maxWorkers=4 the suite passes (126 files / 3047 tests, about 150 s). No vite or vitest config or
+  timeout was changed.
+OWNER STEPS:
+  1. Reply to the go-live question: "go" (deploy now), "preview" (a Vercel preview URL first, then ask again) or
+     "hold" (nothing changes; the export stays ready).
+  2. After a "go", Claude deploys from the export, checks the live files byte for byte and the signed-in screens
+     read-only in your browser session, then asks you to look at the live app and reply "ok" or "roll back".
+  Rollback (one command, about a minute): promote the B-2 deployment
+  https://compilance-hkpg1jrhl-chandans-projects-8e0b4ca0.vercel.app back to production (vercel promote, or
+  Instant Rollback in the Vercel dashboard). Live before B-3.1: index-DDOd7a1P.js and index-DwX5rJQU.css.
+KNOWN LIMITATIONS:
+  - AA & EPCG day counts (days left, expiring in 90 days) still parse dates as UTC, so between 00:00 and 05:30 IST
+    they can be a day behind. Also still the UTC day: the claim date that updateRodtepClaimStatus writes
+    (src/lib/api.ts), the generated date on the first line of the RoDTEP claim register (buildRodtepClaimCSV), and
+    the filing-deadline text in src/lib/rodtep-claims.ts (deadlineLabel). All outside this release's files.
+  - The ds Button hover colour still does not show (its inline fill outranks the ds.css hover rule). Cosmetic.
+  - Screens not yet restyled keep "Retry" and their old layout until B-3.2 to B-3.6.
+  - Pre-existing ESLint errors stay at their 4e41aff counts (ratchet, not zero); the plan 02.2-08 note that the
+    shared DataTable has no expanded-row slot is why RoDTEP's rejection-reason box sits in the Actions cell.
+  - The pending signed-in and layout checks that jsdom cannot make are made live (see the LIVE block).
+NOT DONE / LATER:
+  - B-3.2 Invoices and Masters, B-3.3 Shipments list (D-26), B-3.4, B-3.5 and B-3.6 (the remaining screens in
+    their own releases).
+  - No legal, price or claim wording was written (HR-10); the three page descriptions above are plain product
+    wording for the owner to read.
+  - Generated documents in src/lib stay untouched (D-22).
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
