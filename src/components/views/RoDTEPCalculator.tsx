@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
-import { colors, spacing, borderRadius } from '@theme/index'
 import { ds } from '@theme/ds'
-import { formatMoneyCompact } from '@/lib/money'
+import { formatMoney, formatMoneyCompact } from '@/lib/money'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { Badge } from '@/components/ds/Badge'
 import { Banner } from '@/components/ds/Banner'
@@ -51,12 +50,6 @@ interface ShipmentRow {
 
 type ShipmentRodtep = ClaimRow<ShipmentRow>
 
-function formatINR(v: number): string {
-  if (v >= 1_00_00_000) return `₹${(v / 1_00_00_000).toFixed(2)} Cr`
-  if (v >= 1_00_000) return `₹${(v / 1_00_000).toFixed(2)} L`
-  return `₹${v.toLocaleString('en-IN')}`
-}
-
 const DESCRIPTION = 'See the RoDTEP you have not claimed on your shipping bills and record each claim.'
 const IMPORT_LABEL = 'Import shipping bills (CSV)'
 const NO_COMPANY = 'Sign in and complete your company profile to see your shipping bills.'
@@ -104,12 +97,7 @@ function importSummary(r: BulkImportResult): string {
 }
 
 
-const PRESETS = [
-  { label: '₹5L',  value: 500_000 },
-  { label: '₹10L', value: 1_000_000 },
-  { label: '₹50L', value: 5_000_000 },
-  { label: '₹1Cr', value: 10_000_000 },
-]
+const PRESET_VALUES = [500_000, 1_000_000, 5_000_000, 10_000_000]
 
 // iec, gstin, invoice_no and invoice_date are optional. With them, a bill whose
 // invoice was made in ComplianceOS updates that invoice's shipment.
@@ -179,9 +167,6 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
 
   const chapter = parseInt(hsCode.replace(/\D/g, '').slice(0, 2), 10)
   const notif60 = !isNaN(chapter) && chapter >= 25
-
-  // A line with no rate (NIL, per-unit, outside its window) is not shown in success green.
-  const resultFg = result?.view.tone === 'success' ? colors.surfaces.successText : colors.text
 
   async function handleCalculate() {
     const digits = hsCode.replace(/\D/g, '')
@@ -374,30 +359,6 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
   ].filter(Boolean)
 
   const openFilePicker = () => { if (!importing) fileRef.current?.click() }
-
-  const inputStyle: React.CSSProperties = {
-    width: '100%', padding: '10px 14px',
-    backgroundColor: colors.white, border: `1px solid ${colors.border}`,
-    borderRadius: borderRadius.md, color: colors.text,
-    fontSize: '0.875rem', fontFamily: "'JetBrains Mono', monospace",
-    outline: 'none', boxSizing: 'border-box' as const,
-  }
-
-  const labelStyle: React.CSSProperties = {
-    fontSize: '0.625rem', fontWeight: 600, color: colors.textMuted,
-    textTransform: 'uppercase' as const, letterSpacing: 1,
-    display: 'block', marginBottom: spacing.xs,
-  }
-
-  const primaryBtn: React.CSSProperties = {
-    padding: '8px 18px', backgroundColor: colors.accent, color: colors.white,
-    border: 'none', borderRadius: borderRadius.md, fontSize: '0.8rem',
-    fontWeight: 700, cursor: 'pointer', fontFamily: 'inherit',
-  }
-  const ghostBtn: React.CSSProperties = {
-    ...primaryBtn, backgroundColor: 'transparent', color: colors.textMuted,
-    border: `1px solid ${colors.border}`, fontWeight: 500,
-  }
 
   // ── The claim ledger: the same fields as the rows it replaces, one column each ──
   const hsCell = (s: ShipmentRodtep): ReactNode => (s.hs_code ? <Num>{s.hs_code}</Num> : null)
@@ -606,100 +567,110 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
       </section>
 
       {/* ── Single-shipment calculator ── */}
-      <div style={{ marginBottom: spacing.xl }}>
-        <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: 0, marginBottom: spacing.xs, color: colors.text }}>
-          RoDTEP Recovery Calculator
-        </h2>
-        <p style={{ color: colors.textMuted, fontSize: '0.875rem', margin: 0 }}>
+      <section aria-labelledby="rodtep-calc-heading">
+        <SectionHeading id="rodtep-calc-heading">RoDTEP Recovery Calculator</SectionHeading>
+        <p style={{ margin: `0 0 ${ds.spacing.md}`, fontSize: ds.fontSize.body, lineHeight: ds.lineHeight.body, color: ds.colors.textMuted }}>
           Enter your HS code and FOB export value to estimate entitlement for a single shipment.
         </p>
-      </div>
 
-      <div style={{ backgroundColor: colors.surface, borderRadius: borderRadius.lg, border: `1px solid ${colors.border}`, padding: spacing.lg, marginBottom: spacing.lg }}>
-        <div style={{ marginBottom: spacing.md }}>
-          <label style={labelStyle}>HS Code (4–8 digits)</label>
-          <input
-            type="text" placeholder="e.g. 72081000" value={hsCode}
+        <div
+          style={{
+            display: 'flex', flexDirection: 'column', gap: ds.spacing.md,
+            maxWidth: '480px', marginBottom: ds.spacing.lg, padding: ds.spacing.lg,
+            border: `1px solid ${ds.colors.divider}`, borderRadius: ds.radius.base, backgroundColor: ds.colors.surface,
+          }}
+        >
+          <TextField
+            id="rodtep-calc-hs"
+            label="HS code (4–8 digits)"
+            placeholder="e.g. 72081000"
+            maxLength={10}
+            value={hsCode}
             onChange={e => { setHsCode(e.target.value); setResult(null); setError(null) }}
-            maxLength={10} style={inputStyle}
+            hint={notif60 ? `Chapter ${chapter}: half this rate for let-export dates 23 Feb – 22 Mar 2026 (Notification 60/2025-26)` : undefined}
           />
-          {notif60 && (
-            <div style={{ fontSize: '0.7rem', color: colors.status.pending, marginTop: 4 }}>
-              Chapter {chapter}: half this rate for let-export dates 23 Feb – 22 Mar 2026 (Notification 60/2025-26)
+
+          <div>
+            <TextField
+              id="rodtep-calc-value"
+              label="Export value (FOB, ₹)"
+              type="number"
+              value={exportValue}
+              onChange={e => { setExportValue(Number(e.target.value) || 0); setResult(null) }}
+            />
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.sm, marginTop: ds.spacing.sm }}>
+              {PRESET_VALUES.map(value => (
+                <Button
+                  key={value}
+                  variant="secondary"
+                  size="sm"
+                  aria-pressed={exportValue === value}
+                  style={exportValue === value ? { backgroundColor: ds.colors.surfaceMuted, borderColor: ds.colors.selected } : undefined}
+                  onClick={() => { setExportValue(value); setResult(null) }}
+                >
+                  {formatMoneyCompact(value, 'INR')}
+                </Button>
+              ))}
             </div>
-          )}
+          </div>
+
+          {error && <Banner kind="error" text={error} />}
+
+          <div>
+            <Button variant="primary" disabled={loading} onClick={handleCalculate}>
+              {loading ? 'Fetching rate…' : 'Calculate entitlement'}
+            </Button>
+          </div>
         </div>
 
-        <div style={{ marginBottom: spacing.md }}>
-          <label style={labelStyle}>Export Value — FOB (₹)</label>
-          <input type="number" value={exportValue} onChange={e => { setExportValue(Number(e.target.value) || 0); setResult(null) }} style={{ ...inputStyle, maxWidth: 240 }} />
-          <div style={{ display: 'flex', gap: spacing.xs, marginTop: spacing.xs, flexWrap: 'wrap' as const }}>
-            {PRESETS.map(p => (
-              <button key={p.value} onClick={() => { setExportValue(p.value); setResult(null) }} style={{
-                padding: '4px 10px', borderRadius: borderRadius.sm, fontSize: '0.625rem', fontWeight: 600,
-                border: `1px solid ${exportValue === p.value ? colors.accent : colors.border}`,
-                backgroundColor: exportValue === p.value ? colors.accentSurface : 'transparent',
-                color: exportValue === p.value ? colors.surfaces.infoText : colors.textMuted,
-                cursor: 'pointer', fontFamily: "'JetBrains Mono', monospace",
-              }}>
-                {p.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {error && <div style={{ fontSize: '0.8rem', color: colors.status.error, marginBottom: spacing.sm }}>{error}</div>}
-
-        <button onClick={handleCalculate} disabled={loading} style={{ ...primaryBtn, padding: '10px 24px', fontSize: '0.875rem', opacity: loading ? 0.7 : 1, cursor: loading ? 'not-allowed' : 'pointer' }}>
-          {loading ? 'Fetching rate…' : 'Calculate Entitlement'}
-        </button>
-      </div>
-
-      {result && (
-        <div style={{ backgroundColor: result.view.tone === 'success' ? colors.surfaces.successBg : colors.surface, borderRadius: borderRadius.lg, border: `2px solid ${result.view.tone === 'success' ? `${colors.status.success}66` : colors.border}`, padding: spacing.lg }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md }}>
-            <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.5px', color: resultFg }}>
-              Estimated Entitlement
+        {result && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: ds.spacing.sm, fontSize: ds.fontSize.body, color: ds.colors.textMuted }}>
+              <span>Rate match</span>
+              <MatchBadge type={result.matchType} view={result.view} />
             </div>
-            <MatchBadge type={result.matchType} view={result.view} />
-          </div>
-          <div style={{ display: 'flex', gap: spacing.xl, flexWrap: 'wrap' as const, marginBottom: spacing.md }}>
-            <div>
-              <div style={{ fontSize: '2.25rem', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: resultFg, lineHeight: 1.1 }}>
-                {formatINR(result.entitlement)}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: resultFg, marginTop: 2 }}>
-                Unclaimed RoDTEP on {formatINR(exportValue)} export value
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: '2.25rem', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: colors.text, lineHeight: 1.1 }}>
-                {result.view.rateText}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: 2 }}>
-                RoDTEP rate · Appendix 4R{result.matchedHs ? ` · row ${result.matchedHs}` : ''}
-              </div>
+
+            <StatStrip
+              label="RoDTEP estimate"
+              stats={[
+                {
+                  label: 'Estimated entitlement',
+                  values: [formatMoney(result.entitlement, 'INR')],
+                  sub: `Unclaimed RoDTEP on ${compact(exportValue)} export value`,
+                },
+                {
+                  label: 'RoDTEP rate',
+                  values: [result.view.rateText],
+                  sub: `Appendix 4R${result.matchedHs ? ` · row ${result.matchedHs}` : ''}`,
+                },
+              ]}
+            />
+
+            {/* How this number was produced: the audit trail */}
+            <Banner kind="info" text={`How we got this: ${result.noRate ?? MATCH_META[result.matchType].hint}`} />
+            {result.view.showCalculation && (
+              <p style={{ margin: 0, fontSize: ds.fontSize.body, color: ds.colors.text }}>
+                Calculation: {compact(exportValue)} × {result.rate}% = {formatMoney(result.entitlement, 'INR')}.
+              </p>
+            )}
+            {notif60 && result.view.showCalculation && <Banner kind="info" text={NOTIF60_NOTE} />}
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.sm }}>
+              <Button
+                variant="secondary"
+                onClick={() => generateRoDTEPReport(hsCode, exportValue, result.rate, companyProfile.name || 'Exporter', result.matchType, result.matchedHs,
+                  result.view.showCalculation ? undefined : { rateText: result.view.rateText, reason: result.noRate ?? result.view.badge })}
+              >
+                Download report
+              </Button>
+              <Button variant="ghost" onClick={() => { setHsCode(''); setExportValue(1_000_000); setResult(null) }}>
+                Reset calculator
+              </Button>
             </div>
           </div>
+        )}
+      </section>
 
-          {/* How this number was produced — the audit trail */}
-          <div style={{ padding: '8px 12px', backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}`, fontSize: '0.75rem', color: colors.text, marginBottom: spacing.md, lineHeight: 1.6 }}>
-            <strong>How we got this:</strong> {result.noRate ?? MATCH_META[result.matchType].hint}
-            {result.view.showCalculation && <>{' '}Calculation: {formatINR(exportValue)} × {result.rate}% = {formatINR(result.entitlement)}.</>}
-            {notif60 && result.view.showCalculation && <> {NOTIF60_NOTE}</>}
-          </div>
-
-          <div style={{ display: 'flex', gap: spacing.sm }}>
-            <button onClick={() => generateRoDTEPReport(hsCode, exportValue, result.rate, companyProfile.name || 'Exporter', result.matchType, result.matchedHs,
-              result.view.showCalculation ? undefined : { rateText: result.view.rateText, reason: result.noRate ?? result.view.badge })} style={primaryBtn}>
-              Download Report
-            </button>
-            <button onClick={() => { setHsCode(''); setExportValue(1_000_000); setResult(null) }} style={ghostBtn}>
-              Reset
-            </button>
-          </div>
-        </div>
-      )}
       {confirmDialog}
     </PageShell>
   )

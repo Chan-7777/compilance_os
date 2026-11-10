@@ -111,10 +111,6 @@
       "fontSize": 20,
       "fontWeight": 3
     },
-    "src/components/views/RoDTEPCalculator.tsx": {
-      "fontSize": 35,
-      "fontWeight": 10
-    },
     "src/components/views/Settings.tsx": {
       "shadow": 1,
       "radius": 1,
