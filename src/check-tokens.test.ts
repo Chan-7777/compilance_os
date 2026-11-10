@@ -323,4 +323,26 @@ describe('the real tree', () => {
     expect(real.counts['src/index.css']?.hex ?? 0).toBe(0)
     expect(real.counts['src/theme/index.ts']?.hex).toBe(8)
   })
+
+  // Release B-3.1 (02.2-09): the files retrofitted onto the design system stay at zero.
+  const B31_FILES = [
+    'src/components/views/IGSTTracker.tsx',
+    'src/components/views/LicenseTracker.tsx',
+    'src/components/views/RoDTEPCalculator.tsx',
+    'src/components/views/ShipmentPicker.tsx',
+    'src/components/ErrorBoundary.tsx',
+    'src/components/page-titles.ts',
+    'src/components/ds/FormPanel.tsx',
+    'src/components/ds/ProgressBar.tsx',
+    'src/components/ds/use-confirm.tsx',
+  ]
+
+  it('B-3.1 zero guard: the retrofitted files exist, have zero counts in every category and no baseline entry', () => {
+    const missing = B31_FILES.filter(f => !existsSync(join(ROOT, f)))
+    expect(missing).toEqual([])
+    const nonZero = B31_FILES.filter(f => real.counts[f] !== undefined).map(f => `${f} ${JSON.stringify(real.counts[f])}`)
+    expect(nonZero).toEqual([])
+    const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
+    expect(B31_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
+  })
 })
