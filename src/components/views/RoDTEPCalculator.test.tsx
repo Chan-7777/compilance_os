@@ -288,14 +288,36 @@ describe('RoDTEP Recovery: the claim summary', () => {
     expect(screen.getAllByRole('button', { name: 'Filed' })).toHaveLength(6)
   })
 
-  it('shows the error banner for a failed read and never the empty-history sentence (Retry comes in the next commit)', async () => {
+  it('shows the error banner for a failed read with Retry loading, and never the empty-history sentence', async () => {
     h.shipments = { data: null, error: { message: 'permission denied' } }
+    const user = userEvent.setup()
     render(<RoDTEPCalculator companyProfile={profile} companyId="co-1" />)
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Could not load your shipping bills. Reload the page to try again.')
+    expect(alert).toHaveTextContent("Couldn't load your shipping bills.")
+    expect(alert).not.toHaveTextContent('permission denied')
     expect(screen.queryByText(/No shipping bills on file yet/)).toBeNull()
     expect(screen.queryByText('No shipping bills yet')).toBeNull()
     expect(screen.queryByRole('group', { name: 'RoDTEP claim totals' })).toBeNull()
+    expect(screen.queryByText(/Reload the page/)).toBeNull()
+    expect(h.reads).toHaveLength(1)
+
+    // Behaviour change (02.2-08): Retry loading reads again, and the rows come back.
+    showRows(FIXTURE)
+    await user.click(within(alert).getByRole('button', { name: 'Retry loading' }))
+    await waitFor(() => expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500'))
+    expect(h.reads).toHaveLength(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(h.api.backfillRodtepRates).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the error banner when Retry loading fails again', async () => {
+    h.shipments = { data: null, error: { message: 'down' } }
+    const user = userEvent.setup()
+    render(<RoDTEPCalculator companyProfile={profile} companyId="co-1" />)
+    await user.click(await screen.findByRole('button', { name: 'Retry loading' }))
+    await waitFor(() => expect(h.reads).toHaveLength(2))
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your shipping bills.")
+    expect(screen.queryByText('No shipping bills yet')).toBeNull()
   })
 
   it('keeps the rows when only the line-figures read fails', async () => {

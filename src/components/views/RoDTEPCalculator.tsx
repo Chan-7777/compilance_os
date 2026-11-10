@@ -54,7 +54,7 @@ function formatINR(v: number): string {
 const DESCRIPTION = 'See the RoDTEP you have not claimed on your shipping bills and record each claim.'
 const IMPORT_LABEL = 'Import shipping bills (CSV)'
 const NO_COMPANY = 'Sign in and complete your company profile to see your shipping bills.'
-const LOAD_FAILED = 'Could not load your shipping bills. Reload the page to try again.'
+const LOAD_FAILED = "Couldn't load your shipping bills."
 const EMPTY_BODY =
   'No shipping bills on file yet. Import a CSV of your last 12–24 months of shipping bills (from ICEGATE, your CHA, or Tally) to see everything you have not claimed — in one pass.'
 
@@ -408,7 +408,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
         {!companyId ? (
           <Banner kind="info" text={NO_COMPANY} />
         ) : loadError ? (
-          <Banner kind="error" text={loadError} />
+          <Banner kind="error" text={loadError} onRetry={() => loadShipments(companyId)} retryLabel="Retry loading" />
         ) : (
           <>
             <div style={{ marginBottom: ds.spacing.md }}>
