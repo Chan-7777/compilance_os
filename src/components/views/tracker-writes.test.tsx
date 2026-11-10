@@ -105,6 +105,8 @@ afterEach(() => {
   resetViewport()
 })
 
+// The Licence screen still runs on its old layout (until 02.2-07): bare Edit / Delete
+// buttons and the native confirm.
 async function editAndSave(rowText: string, saveLabel: RegExp) {
   await screen.findByText(rowText)
   fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
@@ -114,6 +116,25 @@ async function editAndSave(rowText: string, saveLabel: RegExp) {
 async function deleteRow(rowText: string) {
   await screen.findByText(rowText)
   fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+}
+
+// IGST Refunds runs on the ds screen: its row actions carry the bill's name, and a
+// delete asks first in a dialog.
+async function editIgstAndSave(billNo: string, saveLabel: RegExp) {
+  await screen.findByText(billNo)
+  fireEvent.click(screen.getByRole('button', { name: `Edit SB ${billNo}` }))
+  fireEvent.click(screen.getByRole('button', { name: saveLabel }))
+}
+
+async function askToDeleteIgst(billNo: string) {
+  await screen.findByText(billNo)
+  fireEvent.click(screen.getByRole('button', { name: `Delete SB ${billNo}` }))
+  return screen.findByRole('dialog', { name: 'Delete this claim?' })
+}
+
+async function deleteIgstRow(billNo: string) {
+  const dialog = await askToDeleteIgst(billNo)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete claim' }))
 }
 
 // BRC / FIRC runs on the ds view: its row actions carry the record's name, the
@@ -149,7 +170,7 @@ describe('IGSTTracker writes', () => {
     results.igst_claims = ok([igstRow])
     results['igst_claims:update'] = failed
     render(<IGSTTracker companyId="co-1" />)
-    await editAndSave('SB-111', /save changes/i)
+    await editIgstAndSave('SB-111', /save changes/i)
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
     expect(screen.getByText('Edit Claim')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /save changes/i })).toBeEnabled()
@@ -158,18 +179,56 @@ describe('IGSTTracker writes', () => {
   it('a successful save still closes the form', async () => {
     results.igst_claims = ok([igstRow])
     render(<IGSTTracker companyId="co-1" />)
-    await editAndSave('SB-111', /save changes/i)
+    await editIgstAndSave('SB-111', /save changes/i)
     await waitFor(() => expect(screen.queryByText('Edit Claim')).toBeNull())
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('a failed delete shows an error and keeps the row', async () => {
+  it('a failed delete shows the fixed message and keeps the row', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.igst_claims = ok([igstRow])
     results['igst_claims:delete'] = failed
     render(<IGSTTracker companyId="co-1" />)
-    await deleteRow('SB-111')
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not delete/i)
+    await deleteIgstRow('SB-111')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete this claim. It is still saved; try again.')
     expect(screen.getByText('SB-111')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/permission denied/)
+  })
+
+  it('a delete asks first in the ds dialog, deletes by id, and reloads; window.confirm is never used', async () => {
+    results.igst_claims = ok([igstRow])
+    render(<IGSTTracker companyId="co-1" />)
+    const dialog = await askToDeleteIgst('SB-111')
+    expect(dialog).toHaveTextContent("This removes SB SB-111 from your IGST list. It can't be undone.")
+    expect(writes).not.toContain('igst_claims:delete')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete claim' }))
+    await waitFor(() => expect(readsOf('igst_claims')).toBe(2))
+    expect(eqs).toContainEqual({ key: 'igst_claims:delete', col: 'id', val: 'c1' })
+    expect(window.confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('Keep claim writes nothing', async () => {
+    results.igst_claims = ok([igstRow])
+    render(<IGSTTracker companyId="co-1" />)
+    const dialog = await askToDeleteIgst('SB-111')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep claim' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(writes).toHaveLength(0)
+    expect(window.confirm).not.toHaveBeenCalled()
+    expect(screen.getByText('SB-111')).toBeInTheDocument()
+  })
+
+  it('a double click on Delete claim deletes once', async () => {
+    results.igst_claims = ok([igstRow])
+    render(<IGSTTracker companyId="co-1" />)
+    const dialog = await askToDeleteIgst('SB-111')
+    const confirm = within(dialog).getByRole('button', { name: 'Delete claim' })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    await waitFor(() => expect(readsOf('igst_claims')).toBe(2))
+    expect(writes.filter(w => w === 'igst_claims:delete')).toHaveLength(1)
   })
 })
 
@@ -321,18 +380,19 @@ describe('writes that touch no row', () => {
     results.igst_claims = ok([igstRow])
     results['igst_claims:update'] = none
     render(<IGSTTracker companyId="co-1" />)
-    await editAndSave('SB-111', /save changes/i)
+    await editIgstAndSave('SB-111', /save changes/i)
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
     expect(screen.getByText('Edit Claim')).toBeInTheDocument()
   })
 
-  it('IGST: a 0-row delete shows an error and keeps the row', async () => {
+  it('IGST: a 0-row delete shows the fixed message and keeps the row', async () => {
     results.igst_claims = ok([igstRow])
     results['igst_claims:delete'] = none
     render(<IGSTTracker companyId="co-1" />)
-    await deleteRow('SB-111')
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not delete/i)
+    await deleteIgstRow('SB-111')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not delete this claim. It is still saved; try again.')
     expect(screen.getByText('SB-111')).toBeInTheDocument()
+    expect(readsOf('igst_claims')).toBe(1)
   })
 
   describe('BRC', () => {
@@ -387,28 +447,62 @@ describe('writes that touch no row', () => {
   it('a delete that removes its row still succeeds without an error', async () => {
     results.igst_claims = ok([igstRow])
     render(<IGSTTracker companyId="co-1" />)
-    await deleteRow('SB-111')
+    await deleteIgstRow('SB-111')
     await waitFor(() => expect(writes).toContain('igst_claims:delete'))
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })
 
 // The top bar owns the page's only h1 (FIX-05). A tracker names itself with an
-// h2 so a page never carries two level-1 headings. BRC / FIRC is the exception
-// (D-21): its page header is the h1 and the top bar leaves its title out.
-describe('BRC / FIRC heading: the page header is the one h1 (D-21)', () => {
-  it.each([['with a company', 'co-1'], ['without a company', null]])('%s has one h1 named "BRC / FIRC" and no "BRC / FIRC Tracker" h2', async (_n, id) => {
-    render(<BRCFIRCTracker companyId={id} />)
+// h2 so a page never carries two level-1 headings. BRC / FIRC and IGST Refunds are the
+// exceptions (D-21): their page header is the h1 and the top bar leaves its title out.
+describe.each([
+  ['BRC / FIRC', 'BRC \\/ FIRC', /BRC \/ FIRC Tracker/, (id: string | null) => <BRCFIRCTracker companyId={id} />],
+  ['IGST Refunds', 'IGST Refunds', /IGST Refund Tracker/, (id: string | null) => <IGSTTracker companyId={id} />],
+])('%s heading: the page header is the one h1 (D-21)', (title, pattern, oldTitle, make) => {
+  it.each([['with a company', 'co-1'], ['without a company', null]])(`%s has one h1 named "${title}" and no old h2`, async (_n, id) => {
+    render(make(id))
     const h1s = await screen.findAllByRole('heading', { level: 1 })
     expect(h1s).toHaveLength(1)
-    expect(h1s[0]).toHaveTextContent(/^BRC \/ FIRC$/)
-    expect(screen.queryByRole('heading', { level: 2, name: /BRC \/ FIRC Tracker/ })).toBeNull()
+    expect(h1s[0]).toHaveTextContent(new RegExp(`^${pattern}$`))
+    expect(screen.queryByRole('heading', { level: 2, name: oldTitle })).toBeNull()
+    // Let the load finish so no read answers after the test has ended.
+    if (id) await screen.findByText(/^No (IGST claims|BRC \/ FIRC records) yet$/)
+  })
+})
+
+describe('IGST Refunds header (D-21, DS-05)', () => {
+  const DESCRIPTION = 'Track each IGST refund from filing on the GST portal to credit in your bank.'
+
+  it('shows the one-line description (90 characters or fewer) and one primary action, with a company', async () => {
+    results.igst_claims = ok([igstRow])
+    render(<IGSTTracker companyId="co-1" />)
+    // Wait for the claims to load, so no read finishes after the test has ended.
+    await screen.findByText('SB-111')
+    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
+    expect(DESCRIPTION.length).toBeLessThanOrEqual(90)
+    expect(screen.getAllByRole('button', { name: 'Add IGST claim' })).toHaveLength(1)
+  })
+
+  it('without a company shows the header and the sign-in note, and no action', () => {
+    render(<IGSTTracker companyId={null} />)
+    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
+    expect(screen.getByText('Sign in and complete your company profile to track IGST refunds.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add IGST claim' })).toBeNull()
+    expect(reads).toHaveLength(0)
+  })
+
+  it('an empty list repeats the action as a secondary button next to the header one', async () => {
+    results.igst_claims = ok([])
+    render(<IGSTTracker companyId="co-1" />)
+    expect(await screen.findByText('No IGST claims yet')).toBeInTheDocument()
+    expect(screen.getByText('Add your shipping bills to track IGST refunds from the GST portal.')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Add IGST claim' })).toHaveLength(2)
   })
 })
 
 describe('tracker headings: one h1 per page', () => {
   const pages: Array<[string, (id: string | null) => React.ReactElement, RegExp]> = [
-    ['IGSTTracker', id => <IGSTTracker companyId={id} />, /IGST Refund Tracker/],
     ['LicenseTracker', id => <LicenseTracker companyId={id} />, /License Tracker/],
   ]
 
@@ -434,28 +528,69 @@ function hold(key: string) {
   return release
 }
 const readsOf = (table: string) => reads.filter(t => t === table).length
-const statsOf = (firstLabel: string) => screen.getByText(firstLabel).parentElement!.parentElement!
+
+const IGST_STATS = ['Total IGST paid', 'Pending refund', 'Sanctioned', 'Credited to bank']
 
 describe('IGSTTracker loading and failed states', () => {
-  it('shows "–" in all four stat cards while claims load, then the totals', async () => {
+  it('shows the en dash in all four stats and the skeleton while claims load, never "₹0", then the totals', async () => {
     results.igst_claims = ok([igstRow])
     const release = hold('igst_claims')
     render(<IGSTTracker companyId="co-1" />)
-    await screen.findByText('Total IGST Paid')
+    await screen.findByText('Total IGST paid')
+    for (const label of IGST_STATS) {
+      expect(statValue(label), label).toBe('–')
+      expect(statSub(label), label).toBe('')
+    }
     expect(screen.queryByText(/₹0/)).toBeNull()
-    expect(screen.getAllByText('–')).toHaveLength(4)
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText('No IGST claims yet')).toBeNull()
     release()
-    expect((await screen.findAllByText('₹18,000')).length).toBeGreaterThan(0)
+    await screen.findByText('SB-111')
+    expect(statValue('Total IGST paid')).toBe('₹18,000')
+    expect(statSub('Total IGST paid')).toBe('1 bills')
+    expect(statValue('Pending refund')).toBe('₹18,000')
+    expect(statSub('Pending refund')).toBe('1 pending')
+    expect(statValue('Sanctioned')).toBe('₹0')
+    expect(statSub('Sanctioned')).toBe('0 orders')
+    expect(statValue('Credited to bank')).toBe('₹0')
+    expect(statSub('Credited to bank')).toBe('0 claims')
+    expect(document.querySelectorAll('.ds-stats__cell [data-part="value"]')).toHaveLength(4)
     expect(screen.queryByText('–')).toBeNull()
   })
 
-  it('a failed load shows an alert with Retry, and Retry reads again and renders the rows once', async () => {
+  it('shows the totals in lakh and crore form, in neutral colour, and the full amount in the table', async () => {
+    results.igst_claims = ok([
+      { ...igstRow, id: 'a', shipping_bill_no: 'SB-A', igst_paid: 250000 },
+      { ...igstRow, id: 'b', shipping_bill_no: 'SB-B', igst_paid: 12500000, refund_status: 'credited' },
+      { ...igstRow, id: 'c', shipping_bill_no: 'SB-C', igst_paid: 40000, refund_status: 'sanctioned', refund_amount: 38000 },
+    ])
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('SB-A')
+    expect(statValue('Total IGST paid')).toBe('₹1.28 Cr')
+    expect(statValue('Pending refund')).toBe('₹2.9 L')
+    expect(statValue('Sanctioned')).toBe('₹38,000')
+    expect(statValue('Credited to bank')).toBe('₹1.25 Cr')
+    // Value text is neutral: every figure carries the one text colour, whatever it counts.
+    const colours = IGST_STATS.map(label => (statCell(label).querySelector('[data-part="value"]') as HTMLElement).style.color)
+    expect(new Set(colours).size).toBe(1)
+    expect(within(screen.getByRole('table')).getByText('₹2,50,000')).toBeInTheDocument()
+  })
+
+  it('a failed load shows only the header and the error with Retry loading, logs the database error, and Retry reads again', async () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     results.igst_claims = failed
     render(<IGSTTracker companyId="co-1" />)
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your IGST claims.")
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("Couldn't load your IGST claims.")
+    expect(alert).not.toHaveTextContent(/permission denied/)
+    expect(logged).toHaveBeenCalledWith('igst_claims load failed', failed.error)
+    expect(screen.getByRole('heading', { level: 1, name: 'IGST Refunds' })).toBeInTheDocument()
     expect(screen.queryByText(/reload the page/i)).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(document.querySelector('.ds-stats__cell')).toBeNull()
+    expect(screen.queryByText('No IGST claims yet')).toBeNull()
     results.igst_claims = ok([igstRow])
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
     await screen.findByText('SB-111')
     expect(readsOf('igst_claims')).toBe(2)
     expect(screen.getAllByText('SB-111')).toHaveLength(1)
@@ -463,27 +598,133 @@ describe('IGSTTracker loading and failed states', () => {
   })
 
   it('Retry pressed again after a second failure reads again each time and ends as one clean load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.igst_claims = failed
     render(<IGSTTracker companyId="co-1" />)
     await screen.findByRole('alert')
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
     await waitFor(() => expect(readsOf('igst_claims')).toBe(2))
     await screen.findByRole('alert')
     results.igst_claims = ok([igstRow])
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
     await screen.findByText('SB-111')
     expect(readsOf('igst_claims')).toBe(3)
     expect(screen.getAllByText('SB-111')).toHaveLength(1)
-    expect(screen.getAllByText('₹18,000').length).toBeGreaterThan(0)
+    expect(statValue('Total IGST paid')).toBe('₹18,000')
   })
 
-  it('the stats row uses the shared stats-4 class and the row actions the tap-44 class', async () => {
+  it('ignores a response from an older load when a newer one has already answered', async () => {
+    const older = { ...igstRow, id: 'old', shipping_bill_no: 'SB-OLD' }
+    const newer = { ...igstRow, id: 'new', shipping_bill_no: 'SB-NEW' }
+    results.igst_claims = ok([older])
+    const release = hold('igst_claims')
+    const view = render(<IGSTTracker companyId="co-1" />)
+    await waitFor(() => expect(readsOf('igst_claims')).toBe(1))
+    delete held.igst_claims
+    results.igst_claims = ok([newer])
+    view.rerender(<IGSTTracker companyId="co-2" />)
+    await screen.findByText('SB-NEW')
+    results.igst_claims = ok([older])
+    release()
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.getByText('SB-NEW')).toBeInTheDocument()
+    expect(screen.queryByText('SB-OLD')).toBeNull()
+  })
+
+  it('is the ds stat strip on a desktop, with ds row actions and no old stats-4 or tap-44 class', async () => {
     results.igst_claims = ok([igstRow])
     render(<IGSTTracker companyId="co-1" />)
     await screen.findByText('SB-111')
-    expect(statsOf('Total IGST Paid')).toHaveClass('stats-4')
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('tap-44')
-    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('tap-44')
+    expect(document.querySelector('.ds-stats')).not.toBeNull()
+    expect(document.querySelector('.stats-4')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Edit SB SB-111' })).not.toHaveClass('tap-44')
+    expect(screen.getByRole('button', { name: 'Delete SB SB-111' })).toBeInTheDocument()
+  })
+
+  it('at 390px shows one card per claim and no table, with the 2x2 ds stat strip and ds buttons', async () => {
+    setViewport(390)
+    results.igst_claims = ok([igstRow, { ...igstRow, id: 'c2', shipping_bill_no: 'SB-222' }])
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('SB-111')
+    expect(screen.queryByRole('table')).toBeNull()
+    const list = screen.getByRole('list', { name: 'IGST claims' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    expect(within(list).getByText('SB-222')).toBeInTheDocument()
+    expect(document.querySelector('.ds-stats')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Edit SB SB-222' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete SB SB-222' })).toBeInTheDocument()
+  })
+})
+
+// The container hands the database rows to the ledger as they are, so each column shows
+// what it shows. Rows keep the query order: the restyle adds no client-side sort.
+describe('IGSTTracker ledger', () => {
+  const cellOf = (rowText: string, header: string) => {
+    const table = screen.getByRole('table', { name: 'IGST claims' })
+    const col = within(table).getAllByRole('columnheader').findIndex(h => h.textContent === header)
+    expect(col, header).toBeGreaterThanOrEqual(0)
+    const row = within(table).getByText(rowText).closest('tr')!
+    return within(row).getAllByRole('cell')[col]
+  }
+  const show = async (...rows: Record<string, unknown>[]) => {
+    results.igst_claims = ok(rows)
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText(String(rows[0].shipping_bill_no))
+  }
+
+  it('has the ten columns in order', async () => {
+    await show(igstRow)
+    expect(within(screen.getByRole('table')).getAllByRole('columnheader').map(h => h.textContent)).toEqual([
+      'SB no', 'SB date', 'Port', 'HS code', 'Invoice value', 'IGST paid', 'ARN no', 'Status', 'Refund amount', 'Actions',
+    ])
+  })
+
+  it('reads dates like 1 Aug 2026 and money like ₹1,00,000, with the full amount in table cells', async () => {
+    await show({ ...igstRow, arn_no: 'AA0000000000001' })
+    expect(cellOf('SB-111', 'SB date')).toHaveTextContent('1 Aug 2026')
+    expect(cellOf('SB-111', 'Port')).toHaveTextContent('INNSA1')
+    expect(cellOf('SB-111', 'HS code')).toHaveTextContent('72081000')
+    expect(cellOf('SB-111', 'Invoice value')).toHaveTextContent('₹1,00,000')
+    expect(cellOf('SB-111', 'IGST paid')).toHaveTextContent('₹18,000')
+    expect(cellOf('SB-111', 'ARN no')).toHaveTextContent('AA0000000000001')
+  })
+
+  it('shows a dash for a missing port, HS code and ARN', async () => {
+    await show({ ...igstRow, port_code: null, hs_code: null, arn_no: null })
+    for (const h of ['Port', 'HS code', 'ARN no']) expect(cellOf('SB-111', h)).toHaveTextContent('—')
+  })
+
+  it.each([
+    ['filed', 'Filed', null, '—'],
+    ['under_processing', 'Processing', null, '—'],
+    ['sanctioned', 'Sanctioned', null, '—'],
+    ['deficiency_memo', 'Deficiency', null, '—'],
+    ['credited', 'Credited', null, '₹18,000'],
+    ['credited', 'Credited', 17500, '₹17,500'],
+    ['filed', 'Filed', 17000, '₹17,000'],
+  ])('status %s shows the badge %s and the refund cell for refund_amount %s reads %s', async (refund_status, label, refund_amount, refund) => {
+    await show({ ...igstRow, refund_status, refund_amount })
+    expect(cellOf('SB-111', 'Status')).toHaveTextContent(label)
+    expect(cellOf('SB-111', 'Refund amount')).toHaveTextContent(refund)
+  })
+
+  it('keeps the order the query returned, newest or not', async () => {
+    const rows = [
+      { ...igstRow, id: 'a', shipping_bill_no: 'SB-A', shipping_bill_date: '2026-07-01' },
+      { ...igstRow, id: 'b', shipping_bill_no: 'SB-B', shipping_bill_date: '2026-09-01' },
+      { ...igstRow, id: 'c', shipping_bill_no: 'SB-C', shipping_bill_date: '2026-08-01' },
+    ]
+    await show(...rows)
+    const body = within(screen.getByRole('table')).getAllByRole('row').slice(1)
+    expect(body.map(r => within(r).getAllByRole('cell')[0].textContent)).toEqual(['SB-A', 'SB-B', 'SB-C'])
+  })
+
+  it('shows the tip as an info note with the 60 and 90 day sentence unchanged', async () => {
+    await show(igstRow)
+    const tip = screen.getByText(/Log your ARN number from the GST portal after filing\./)
+    expect(tip).toHaveTextContent(
+      'Log your ARN number from the GST portal after filing. Refunds typically credit within 60 days of the shipping bill date. If a Deficiency Memo is issued, correct and re-file within 90 days to avoid lapsing.',
+    )
   })
 })
 

@@ -50,24 +50,34 @@ beforeEach(() => {
 })
 
 describe('IGSTTracker', () => {
-  it('shows an error, not "No IGST claims yet", when the claims load fails', async () => {
+  it('shows an error, not "No IGST claims yet" or zero totals, when the claims load fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.igst_claims = failed
     render(<IGSTTracker companyId="co-1" />)
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't load/i)
     expect(screen.queryByText(/no igst claims yet/i)).toBeNull()
     expect(screen.queryByText(/loading claims/i)).toBeNull()
     expect(screen.queryByText(/total igst paid/i)).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(document.querySelector('.ds-stats__cell')).toBeNull()
+    // The database's own words stay in the console.
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/permission denied/i)
+    expect(screen.getByRole('button', { name: 'Retry loading' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'IGST Refunds' })).toBeInTheDocument()
   })
 
-  it('asks for a company profile instead of spinning when there is no company', async () => {
+  it('asks for a company profile instead of spinning, and reads nothing, when there is no company', async () => {
     render(<IGSTTracker companyId={null} />)
     expect(await screen.findByText(/complete your company profile/i)).toBeInTheDocument()
     expect(screen.queryByText(/loading claims/i)).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(tablesRead).toEqual([])
   })
 
   it('still shows the empty state when the load succeeds with no rows', async () => {
     render(<IGSTTracker companyId="co-1" />)
     expect(await screen.findByText(/no igst claims yet/i)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Add IGST claim' }).length).toBeGreaterThan(0)
   })
 })
 

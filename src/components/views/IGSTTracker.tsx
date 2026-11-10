@@ -1,12 +1,32 @@
 // ============================================================================
-// IGST Refund Tracker — track shipping bills, refund status, and credited amounts
+// IGST Refunds — track shipping bills, refund status, and credited amounts
+//
+// The screen is built from the design-system components (PageShell, PageHeader,
+// StatStrip, DataTable with phone cards, ConfirmDialog). The queries, the payload
+// and the 0-row checks are unchanged from the screen this replaced.
 // ============================================================================
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
+import { Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
+import { formatMoneyCompact } from '@/lib/money'
+import { PAGE_TITLES } from '@/components/page-titles'
 import { ShipmentPicker, useCompanyShipments, type ShipmentOption } from './ShipmentPicker'
-import { Banner } from '@/components/Banner'
-import { colors, spacing, borderRadius, shadow, fontSize, fontWeight, transition } from '@theme/index'
+import { ds } from '@theme/ds'
+import { Badge } from '@/components/ds/Badge'
+import { Banner } from '@/components/ds/Banner'
+import { Button } from '@/components/ds/Button'
+import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
+import { ConfirmDialog } from '@/components/ds/Dialog'
+import { EmptyState } from '@/components/ds/EmptyState'
+import { DsIcon } from '@/components/ds/icons'
+import { DateText, Money, Num } from '@/components/ds/Num'
+import { PageHeader } from '@/components/ds/PageHeader'
+import { PageShell } from '@/components/ds/PageShell'
+import { StateLoading } from '@/components/ds/Skeleton'
+import { StatStrip, type StatItem } from '@/components/ds/StatStrip'
+import { statusTone } from '@/components/ds/status-tone'
+import { colors, spacing, borderRadius, shadow, fontSize, fontWeight } from '@theme/index'
 
 type RefundStatus = 'filed' | 'under_processing' | 'sanctioned' | 'credited' | 'deficiency_memo'
 
@@ -35,25 +55,20 @@ const STATUS_LABELS: Record<RefundStatus, string> = {
   deficiency_memo: 'Deficiency',
 }
 
-const STATUS_STYLE: Record<RefundStatus, React.CSSProperties> = {
-  filed:            { backgroundColor: colors.surfaces.warningBg,  color: colors.surfaces.warningText },
-  under_processing: { backgroundColor: colors.surfaces.infoBg,     color: colors.surfaces.infoText },
-  sanctioned:       { backgroundColor: colors.surfaces.successBg,  color: colors.surfaces.successText },
-  credited:         { backgroundColor: '#A7F3D0',                   color: '#064E3B' },
-  deficiency_memo:  { backgroundColor: colors.surfaces.dangerBg,   color: colors.surfaces.dangerText },
-}
+const TITLE = PAGE_TITLES['igst-tracker']
+const DESCRIPTION = 'Track each IGST refund from filing on the GST portal to credit in your bank.'
+const ADD_LABEL = 'Add IGST claim'
+const NO_COMPANY = 'Sign in and complete your company profile to track IGST refunds.'
+const LOAD_FAILED = "Couldn't load your IGST claims."
+const DELETE_FAILED = 'Could not delete this claim. It is still saved; try again.'
+const EMPTY_TITLE = 'No IGST claims yet'
+const EMPTY_BODY = 'Add your shipping bills to track IGST refunds from the GST portal.'
+// The refund timelines are regulatory wording: only the look of this note changed (HR-9, HR-10).
+const TIP =
+  'Tip: Log your ARN number from the GST portal after filing. Refunds typically credit within 60 days of the shipping bill date. If a Deficiency Memo is issued, correct and re-file within 90 days to avoid lapsing.'
 
-const fmtInr = (n: number | null | undefined) => {
-  if (n == null) return '—'
-  if (n >= 10_000_000) return `₹${(n / 10_000_000).toFixed(2)} Cr`
-  if (n >= 100_000)    return `₹${(n / 100_000).toFixed(2)} L`
-  return `₹${Math.round(n).toLocaleString('en-IN')}`
-}
-
-const fmtDate = (d: string | null) => {
-  if (!d) return '—'
-  return new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })
-}
+// Stat figures are whole rupees in lakh / crore form; the table shows the full amount.
+const compact = (n: number) => formatMoneyCompact(n, 'INR', { maximumFractionDigits: 0 })
 
 const BLANK_FORM = {
   shipment_id: '',
@@ -70,6 +85,26 @@ const BLANK_FORM = {
   notes: '',
 }
 
+// The refund cell: the recorded refund, else the amount paid once credited, else nothing.
+function refundCell(c: IGSTClaim): ReactNode {
+  if (c.refund_amount) return <Money amount={c.refund_amount} currency="INR" />
+  if (c.refund_status === 'credited') return <Money amount={c.igst_paid} currency="INR" />
+  return null
+}
+
+const statusBadge = (c: IGSTClaim): ReactNode => (
+  <Badge variant={statusTone(c.refund_status)}>{STATUS_LABELS[c.refund_status]}</Badge>
+)
+
+const idCell = (value: string | null): ReactNode =>
+  value ? (
+    <span className="ds-id" title={value} style={{ maxWidth: '120px' }}>
+      {value}
+    </span>
+  ) : null
+
+const hsCell = (c: IGSTClaim): ReactNode => (c.hs_code ? <Num>{c.hs_code}</Num> : null)
+
 export function IGSTTracker({ companyId }: { companyId: string | null }) {
   const [claims, setClaims]       = useState<IGSTClaim[]>([])
   const [loading, setLoading]     = useState(true)
@@ -80,6 +115,10 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
   const [error, setError]         = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<IGSTClaim | null>(null)
+  const [deleting, setDeleting]   = useState(false)
+  // One delete in flight: a ref, so a second click in the same tick is ignored too.
+  const deletingRef = useRef(false)
   const { shipments, loadFailed: shipmentsFailed } = useCompanyShipments(companyId)
 
   // Only the newest load may write state: a response that arrives after the
@@ -102,7 +141,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
     if (seq !== loadSeq.current) return
     if (error || !data) {
       console.error('igst_claims load failed', error)
-      setLoadError("Couldn't load your IGST claims.")
+      setLoadError(LOAD_FAILED)
     } else setClaims(data as IGSTClaim[])
     setLoading(false)
   }, [])
@@ -184,14 +223,29 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
       || (s?.value_currency === 'INR' && s.shipment_value != null ? String(s.shipment_value) : ''),
   }))
 
-  const handleDelete = async (id: string) => {
-    if (!companyId) return
-    if (!window.confirm('Delete this claim?')) return
+  // Delete asks first in the ds dialog. RLS filters a delete instead of refusing
+  // it, so the write selects 'id' and a result with no rows counts as a failure.
+  const confirmDelete = async () => {
+    if (!companyId || !pendingDelete || deletingRef.current) return
+    deletingRef.current = true
+    setDeleting(true)
     setDeleteError(null)
+    const id = pendingDelete.id
     const { data: deleted, error: writeError } = await supabase.from('igst_claims').delete().eq('id', id).select('id')
+    deletingRef.current = false
+    setDeleting(false)
+    setPendingDelete(null)
     if (writeError || !deleted?.length) {
-      setDeleteError('Could not delete this claim. It is still saved; try again.')
+      console.error('igst_claims delete failed', writeError)
+      setDeleteError(DELETE_FAILED)
       return
+    }
+    // The claim open in the form is gone: close the form rather than leave it editing a ghost.
+    if (editId === id) {
+      setShowForm(false)
+      setEditId(null)
+      setForm(BLANK_FORM)
+      setError(null)
     }
     loadClaims(companyId)
   }
@@ -202,13 +256,65 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
   const totalSanctioned= claims.filter(c => c.refund_status === 'sanctioned').reduce((s, c) => s + Number(c.refund_amount ?? c.igst_paid), 0)
   const totalCredited  = claims.filter(c => c.refund_status === 'credited').reduce((s, c) => s + Number(c.refund_amount ?? c.igst_paid), 0)
 
-  const card: React.CSSProperties = {
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    boxShadow: shadow.sm,
-    border: `1px solid ${colors.border}`,
+  // While claims load every stat waits: the strip prints the en dash, never ₹0.
+  const stats: StatItem[] = [
+    { label: 'Total IGST paid', values: [compact(totalPaid)], sub: `${claims.length} bills` },
+    { label: 'Pending refund', values: [compact(totalPending)], sub: `${claims.filter(c => c.refund_status !== 'credited').length} pending` },
+    { label: 'Sanctioned', values: [compact(totalSanctioned)], sub: `${claims.filter(c => c.refund_status === 'sanctioned').length} orders` },
+    { label: 'Credited to bank', values: [compact(totalCredited)], sub: `${claims.filter(c => c.refund_status === 'credited').length} claims` },
+  ].map(s => ({ ...s, waiting: loading }))
+
+  const rowActions = (c: IGSTClaim): ReactNode => (
+    <>
+      <Button variant="ghost" size="sm" write aria-label={`Edit SB ${c.shipping_bill_no}`} onClick={() => handleEdit(c)}>
+        Edit
+      </Button>
+      <Button variant="ghost" size="sm" write aria-label={`Delete SB ${c.shipping_bill_no}`} onClick={() => setPendingDelete(c)}>
+        Delete
+      </Button>
+    </>
+  )
+
+  // Ledger columns in the order of the old table; rows keep the query order.
+  const columns: DataColumn<IGSTClaim>[] = [
+    { key: 'sb_no', header: 'SB no', nowrap: true, render: c => idCell(c.shipping_bill_no) },
+    { key: 'sb_date', header: 'SB date', nowrap: true, render: c => <DateText value={c.shipping_bill_date} /> },
+    { key: 'port', header: 'Port', nowrap: true, render: c => c.port_code },
+    { key: 'hs_code', header: 'HS code', nowrap: true, render: hsCell },
+    { key: 'invoice_value', header: 'Invoice value', align: 'right', nowrap: true, render: c => <Money amount={c.invoice_value} currency="INR" /> },
+    { key: 'igst_paid', header: 'IGST paid', align: 'right', nowrap: true, render: c => <Money amount={c.igst_paid} currency="INR" /> },
+    { key: 'arn_no', header: 'ARN no', nowrap: true, render: c => idCell(c.arn_no) },
+    { key: 'status', header: 'Status', nowrap: true, render: statusBadge },
+    { key: 'refund', header: 'Refund amount', align: 'right', nowrap: true, render: refundCell },
+    { key: 'actions', header: 'Actions', nowrap: true, stickyEnd: true, render: rowActions },
+  ]
+
+  const card: CardSpec<IGSTClaim> = {
+    title: c => c.shipping_bill_no,
+    titleText: c => c.shipping_bill_no,
+    status: statusBadge,
+    lines: [
+      { label: 'SB date', render: c => <DateText value={c.shipping_bill_date} /> },
+      { label: 'Port', render: c => c.port_code },
+      { label: 'HS code', render: hsCell },
+      { label: 'Invoice value', render: c => <Money amount={c.invoice_value} currency="INR" /> },
+      { label: 'IGST paid', render: c => <Money amount={c.igst_paid} currency="INR" /> },
+      { label: 'ARN no', render: c => idCell(c.arn_no) },
+      { label: 'Refund amount', render: refundCell },
+    ],
+    actions: rowActions,
   }
+
+  const addAction = (
+    <Button
+      variant="primary"
+      write
+      leftIcon={<DsIcon icon={Plus} size={16} />}
+      onClick={() => { setShowForm(true); setEditId(null); setForm(BLANK_FORM); setError(null) }}
+    >
+      {ADD_LABEL}
+    </Button>
+  )
 
   const inputStyle: React.CSSProperties = {
     width: '100%', padding: '8px 10px',
@@ -222,65 +328,40 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
     color: colors.textMuted, marginBottom: '4px',
   }
 
-  if (!companyId || loadError) {
+  // No company: nothing to load, so only the header and the sign-in note.
+  if (!companyId) {
     return (
-      <div style={{ padding: spacing.lg, maxWidth: '1100px', margin: '0 auto' }}>
-        <h2 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: `0 0 ${spacing.lg}` }}>
-          IGST Refund Tracker
-        </h2>
-        {loadError
-          ? <Banner kind="error" text={loadError} onRetry={() => { if (companyId) loadClaims(companyId) }} />
-          : <div style={{ ...card, color: colors.textMuted, fontSize: fontSize.sm }}>Sign in and complete your company profile to track IGST refunds.</div>}
-      </div>
+      <PageShell>
+        <PageHeader title={TITLE} subtitle={DESCRIPTION} />
+        <Banner kind="info" text={NO_COMPANY} />
+      </PageShell>
+    )
+  }
+
+  // A failed load shows the error and Retry, never an empty state or zeros.
+  if (loadError) {
+    return (
+      <PageShell>
+        <PageHeader title={TITLE} subtitle={DESCRIPTION} />
+        <Banner kind="error" text={loadError} onRetry={() => loadClaims(companyId)} retryLabel="Retry loading" />
+      </PageShell>
     )
   }
 
   return (
-    <div style={{ padding: spacing.lg, maxWidth: '1100px', margin: '0 auto' }}>
-      {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.lg }}>
-        <div>
-          <h2 style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: colors.text, margin: 0 }}>
-            IGST Refund Tracker
-          </h2>
-          <p style={{ fontSize: fontSize.sm, color: colors.textMuted, margin: '4px 0 0' }}>
-            Track your IGST refunds from the GST portal — from filing to bank credit.
-          </p>
-        </div>
-        <button
-          onClick={() => { setShowForm(true); setEditId(null); setForm(BLANK_FORM); setError(null) }}
-          style={{
-            backgroundColor: colors.accent, color: colors.white,
-            border: 'none', borderRadius: borderRadius.md, padding: '9px 16px',
-            fontSize: fontSize.sm, fontWeight: fontWeight.semibold, cursor: 'pointer',
-            transition: `background ${transition.fast}`,
-          }}
-          onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.accentHover }}
-          onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.accent }}
-        >
-          + Add Claim
-        </button>
-      </div>
-
-      {/* Stats row */}
-      <div className="stats-4">
-        {[
-          { label: 'Total IGST Paid', value: fmtInr(totalPaid),       sub: `${claims.length} bills`,                    accent: colors.text },
-          { label: 'Pending Refund',  value: fmtInr(totalPending),    sub: `${claims.filter(c => c.refund_status !== 'credited').length} pending`,  accent: colors.status.pending },
-          { label: 'Sanctioned',      value: fmtInr(totalSanctioned), sub: `${claims.filter(c => c.refund_status === 'sanctioned').length} orders`,  accent: colors.surfaces.infoText },
-          { label: 'Credited to Bank',value: fmtInr(totalCredited),   sub: `${claims.filter(c => c.refund_status === 'credited').length} claims`,   accent: colors.status.success },
-        ].map(s => (
-          <div key={s.label} style={card}>
-            <div style={{ fontSize: fontSize.xs, color: colors.textMuted, fontWeight: fontWeight.medium, marginBottom: '6px' }}>{s.label}</div>
-            <div style={{ fontSize: fontSize['2xl'], fontWeight: fontWeight.bold, color: loading ? colors.textMuted : s.accent }}>{loading ? '–' : s.value}</div>
-            <div style={{ fontSize: fontSize.xs, color: colors.textSubtle, marginTop: '2px', minHeight: '1em' }}>{loading ? '' : s.sub}</div>
-          </div>
-        ))}
+    <PageShell>
+      <PageHeader title={TITLE} subtitle={DESCRIPTION} action={addAction} />
+      {deleteError && <Banner kind="error" text={deleteError} />}
+      <div style={{ marginBottom: ds.spacing.lg }}>
+        <StatStrip stats={stats} label="IGST totals" />
       </div>
 
       {/* Add / Edit Form */}
       {showForm && (
-        <div style={{ ...card, marginBottom: spacing.lg }}>
+        <div style={{
+          backgroundColor: colors.surface, borderRadius: borderRadius.lg, padding: spacing.lg,
+          boxShadow: shadow.sm, border: `1px solid ${colors.border}`, marginBottom: spacing.lg,
+        }}>
           <h3 style={{ fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.text, margin: `0 0 ${spacing.md}` }}>
             {editId ? 'Edit Claim' : 'Add IGST Claim'}
           </h3>
@@ -378,60 +459,34 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
         </div>
       )}
 
-      {/* Table */}
-      {deleteError && <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>{deleteError}</div>}
-      <div style={{ ...card, overflow: 'hidden' }}>
-        {loading ? (
-          <div style={{ padding: spacing.xl, textAlign: 'center', color: colors.textMuted, fontSize: fontSize.sm }}>Loading claims…</div>
-        ) : claims.length === 0 ? (
-          <div style={{ padding: `${spacing.xl} ${spacing.lg}`, textAlign: 'center' }}>
-            <div style={{ fontWeight: fontWeight.semibold, color: colors.text, marginBottom: '4px' }}>No IGST claims yet</div>
-            <div style={{ fontSize: fontSize.sm, color: colors.textMuted }}>Add your shipping bills to track IGST refunds from the GST portal.</div>
-          </div>
-        ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fontSize.sm }}>
-              <thead>
-                <tr style={{ borderBottom: `2px solid ${colors.border}` }}>
-                  {['SB No', 'Date', 'Port', 'HS Code', 'Invoice Value', 'IGST Paid', 'ARN No', 'Status', 'Refund Amt', 'Actions'].map(h => (
-                    <th key={h} style={{ padding: '10px 12px', textAlign: 'left', fontWeight: fontWeight.semibold, color: colors.textMuted, fontSize: fontSize.xs, whiteSpace: 'nowrap' }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {claims.map((c, i) => (
-                  <tr key={c.id} style={{ borderBottom: `1px solid ${colors.border}`, backgroundColor: i % 2 === 1 ? colors.background : 'transparent' }}>
-                    <td style={{ padding: '10px 12px', fontWeight: fontWeight.semibold, color: colors.text, whiteSpace: 'nowrap' }}>{c.shipping_bill_no}</td>
-                    <td style={{ padding: '10px 12px', color: colors.textMuted, whiteSpace: 'nowrap' }}>{fmtDate(c.shipping_bill_date)}</td>
-                    <td style={{ padding: '10px 12px', color: colors.textMuted }}>{c.port_code || '—'}</td>
-                    <td style={{ padding: '10px 12px', color: colors.textMuted, fontFamily: 'monospace', fontSize: fontSize.xs }}>{c.hs_code || '—'}</td>
-                    <td style={{ padding: '10px 12px', color: colors.text, whiteSpace: 'nowrap' }}>{fmtInr(c.invoice_value)}</td>
-                    <td style={{ padding: '10px 12px', fontWeight: fontWeight.semibold, color: colors.text, whiteSpace: 'nowrap' }}>{fmtInr(c.igst_paid)}</td>
-                    <td style={{ padding: '10px 12px', color: colors.textMuted, fontSize: fontSize.xs, fontFamily: 'monospace' }}>{c.arn_no || '—'}</td>
-                    <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                      <span style={{ ...STATUS_STYLE[c.refund_status], padding: '2px 8px', borderRadius: borderRadius.full, fontSize: fontSize.xs, fontWeight: fontWeight.semibold }}>
-                        {STATUS_LABELS[c.refund_status]}
-                      </span>
-                    </td>
-                    <td style={{ padding: '10px 12px', color: c.refund_status === 'credited' ? colors.status.success : colors.textMuted, fontWeight: c.refund_status === 'credited' ? fontWeight.semibold : fontWeight.normal, whiteSpace: 'nowrap' }}>
-                      {c.refund_amount ? fmtInr(c.refund_amount) : (c.refund_status === 'credited' ? fmtInr(c.igst_paid) : '—')}
-                    </td>
-                    <td style={{ padding: '10px 12px', whiteSpace: 'nowrap' }}>
-                      <button className="tap-44" onClick={() => handleEdit(c)} style={{ marginRight: '8px', background: 'none', border: 'none', color: colors.accent, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Edit</button>
-                      <button className="tap-44" onClick={() => handleDelete(c.id)} style={{ background: 'none', border: 'none', color: colors.risk.high, fontSize: fontSize.xs, cursor: 'pointer', fontWeight: fontWeight.medium, padding: 0, fontFamily: 'inherit' }}>Delete</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      {loading ? (
+        <StateLoading />
+      ) : claims.length === 0 ? (
+        <EmptyState
+          title={EMPTY_TITLE}
+          description={EMPTY_BODY}
+          actionLabel={ADD_LABEL}
+          actionVariant="secondary"
+          actionWrite
+          onAction={() => { setShowForm(true); setEditId(null); setForm(BLANK_FORM); setError(null) }}
+        />
+      ) : (
+        <DataTable label="IGST claims" columns={columns} rows={claims} rowKey={c => c.id} card={card} />
+      )}
 
-      {/* Tip */}
-      <div style={{ marginTop: spacing.md, padding: '10px 14px', backgroundColor: colors.surfaces.infoBg, borderRadius: borderRadius.md, fontSize: fontSize.xs, color: colors.surfaces.infoText, border: `1px solid ${colors.accentSurface}` }}>
-        <strong>Tip:</strong> Log your ARN number from the GST portal after filing. Refunds typically credit within 60 days of the shipping bill date. If a Deficiency Memo is issued, correct and re-file within 90 days to avoid lapsing.
+      <div style={{ marginTop: ds.spacing.md }}>
+        <Banner kind="info" text={TIP} />
       </div>
-    </div>
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete this claim?"
+        body={`This removes SB ${pendingDelete?.shipping_bill_no ?? ''} from your IGST list. It can't be undone.`}
+        confirmLabel="Delete claim"
+        keepLabel="Keep claim"
+        pending={deleting}
+        onConfirm={confirmDelete}
+        onKeep={() => setPendingDelete(null)}
+      />
+    </PageShell>
   )
 }
