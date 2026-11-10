@@ -5,7 +5,8 @@
 
 import { useState, useEffect } from 'react'
 import { supabase } from '@/lib/supabase'
-import { colors, fontSize } from '@theme/index'
+import { formatDate } from '@/lib/date'
+import { SelectField } from '@/components/ds/Field'
 
 export interface ShipmentOption {
   id: string
@@ -48,35 +49,33 @@ export function useCompanyShipments(companyId: string | null) {
   return { shipments, loadFailed, loading: companyId != null && loadedFor !== companyId }
 }
 
+// The ship date prints in the house format (15 Jul 2026), like the BRC / FIRC picker.
 const optionLabel = (s: ShipmentOption) =>
-  [s.name, s.date?.slice(0, 10), s.shipping_bill_no ? `SB ${s.shipping_bill_no}` : null].filter(Boolean).join(' · ')
+  [s.name, s.date ? formatDate(s.date.slice(0, 10)) : null, s.shipping_bill_no ? `SB ${s.shipping_bill_no}` : null]
+    .filter(Boolean)
+    .join(' · ')
 
-export function ShipmentPicker({ id, value, shipments, loadFailed, onChange, labelStyle, inputStyle }: {
+export function ShipmentPicker({ id, value, shipments, loadFailed, onChange }: {
   id: string
   value: string
   shipments: ShipmentOption[]
   loadFailed: boolean
   onChange: (shipment: ShipmentOption | null) => void
-  labelStyle: React.CSSProperties
-  inputStyle: React.CSSProperties
 }) {
   // A linked shipment missing from the list (deleted, or the load failed)
   // stays selected rather than silently becoming "No shipment".
   const missing = value && !shipments.some(s => s.id === value)
   return (
-    <div>
-      <label htmlFor={id} style={labelStyle}>Linked shipment</label>
-      <select id={id} style={inputStyle} value={value}
-        onChange={e => onChange(shipments.find(s => s.id === e.target.value) ?? null)}>
-        <option value="">No shipment</option>
-        {missing && <option value={value}>Linked shipment (not in list)</option>}
-        {shipments.map(s => <option key={s.id} value={s.id}>{optionLabel(s)}</option>)}
-      </select>
-      {loadFailed && (
-        <div style={{ color: colors.status.error, fontSize: fontSize.xs, marginTop: 4 }}>
-          Could not load your shipments. You can still save without a link.
-        </div>
-      )}
-    </div>
+    <SelectField
+      id={id}
+      label="Linked shipment"
+      value={value}
+      hint={loadFailed ? 'Could not load your shipments. You can still save without a link.' : undefined}
+      onChange={e => onChange(shipments.find(s => s.id === e.target.value) ?? null)}
+    >
+      <option value="">No shipment</option>
+      {missing && <option value={value}>Linked shipment (not in list)</option>}
+      {shipments.map(s => <option key={s.id} value={s.id}>{optionLabel(s)}</option>)}
+    </SelectField>
   )
 }

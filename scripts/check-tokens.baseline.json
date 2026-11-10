@@ -85,9 +85,6 @@
       "fontSize": 38,
       "fontWeight": 5
     },
-    "src/components/views/IGSTTracker.tsx": {
-      "hex": 2
-    },
     "src/components/views/Invoices.tsx": {
       "hex": 3,
       "fontSize": 13,

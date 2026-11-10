@@ -120,10 +120,10 @@ async function deleteRow(rowText: string) {
 
 // IGST Refunds runs on the ds screen: its row actions carry the bill's name, and a
 // delete asks first in a dialog.
-async function editIgstAndSave(billNo: string, saveLabel: RegExp) {
+async function editIgstAndSave(billNo: string) {
   await screen.findByText(billNo)
   fireEvent.click(screen.getByRole('button', { name: `Edit SB ${billNo}` }))
-  fireEvent.click(screen.getByRole('button', { name: saveLabel }))
+  fireEvent.click(screen.getByRole('button', { name: 'Save claim' }))
 }
 
 async function askToDeleteIgst(billNo: string) {
@@ -166,21 +166,48 @@ function fixedDay() {
 }
 
 describe('IGSTTracker writes', () => {
-  it('a failed save shows an error and keeps the form open', async () => {
+  it('a failed save keeps the form open with every typed value and offers Retry saving', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.igst_claims = ok([igstRow])
     results['igst_claims:update'] = failed
     render(<IGSTTracker companyId="co-1" />)
-    await editIgstAndSave('SB-111', /save changes/i)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
-    expect(screen.getByText('Edit Claim')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /save changes/i })).toBeEnabled()
+    await editIgstAndSave('SB-111')
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Edit IGST claim' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Shipping bill no')).toHaveValue('SB-111')
+    expect(screen.getByLabelText('IGST paid (₹)')).toHaveValue(18000)
+    expect(screen.getByLabelText('Shipping bill date')).toHaveValue('01/08/2026')
+    // The database's own words stay in the console (T-02.2-11).
+    expect(document.body.textContent).not.toMatch(/permission denied/)
   })
 
-  it('a successful save still closes the form', async () => {
+  it('Retry saving repeats the write and, once it works, closes the form and reloads', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    results.igst_claims = ok([igstRow])
+    results['igst_claims:update'] = failed
+    render(<IGSTTracker companyId="co-1" />)
+    await editIgstAndSave('SB-111')
+    await screen.findByRole('alert')
+    delete results['igst_claims:update']
+    fireEvent.click(screen.getByRole('button', { name: 'Retry saving' }))
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Edit IGST claim' })).toBeNull())
+    expect(writes.filter(w => w === 'igst_claims:update')).toHaveLength(2)
+    expect(readsOf('igst_claims')).toBe(2)
+  })
+
+  it('a successful edit updates that claim by id, closes the form and reloads the list', async () => {
     results.igst_claims = ok([igstRow])
     render(<IGSTTracker companyId="co-1" />)
-    await editIgstAndSave('SB-111', /save changes/i)
-    await waitFor(() => expect(screen.queryByText('Edit Claim')).toBeNull())
+    await editIgstAndSave('SB-111')
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Edit IGST claim' })).toBeNull())
+    await waitFor(() => expect(readsOf('igst_claims')).toBe(2))
+    expect(eqs).toContainEqual({ key: 'igst_claims:update', col: 'id', val: 'c1' })
+    expect(payloads.find(w => w.key === 'igst_claims:update')!.payload).toMatchObject({
+      company_id: 'co-1', shipment_id: null, shipping_bill_no: 'SB-111', shipping_bill_date: '2026-08-01',
+      port_code: 'INNSA1', hs_code: '72081000', invoice_value: 100000, igst_paid: 18000, arn_no: null,
+      refund_status: 'filed', refund_amount: null, credited_date: null, notes: null,
+    })
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -229,6 +256,150 @@ describe('IGSTTracker writes', () => {
     fireEvent.click(confirm)
     await waitFor(() => expect(readsOf('igst_claims')).toBe(2))
     expect(writes.filter(w => w === 'igst_claims:delete')).toHaveLength(1)
+  })
+})
+
+// The IGST add / edit form is the ds FormPanel: dd/mm/yyyy date fields, sentence-case
+// labels, 'Save claim' / 'Discard changes', and a failed save that keeps what was typed.
+describe('IGST claim form', () => {
+  // Opens the form once the claims have loaded, so no read answers after the test has ended.
+  const addClaim = async (user: ReturnType<typeof userEvent.setup>) => {
+    await waitFor(() => expect(statValue('Total IGST paid')).not.toBe('–'))
+    await user.click(screen.getAllByRole('button', { name: 'Add IGST claim' })[0])
+  }
+  const panelHeading = (name: string) => screen.getByRole('heading', { level: 2, name })
+
+  it('Add IGST claim opens the panel with focus on its heading and all twelve fields', async () => {
+    const user = userEvent.setup()
+    render(<IGSTTracker companyId="co-1" />)
+    await addClaim(user)
+    expect(panelHeading('Add IGST claim')).toHaveFocus()
+    for (const label of [
+      'Linked shipment', 'Shipping bill no', 'Shipping bill date', 'Port code', 'HS code', 'Invoice value (₹)',
+      'IGST paid (₹)', 'ARN no (GST portal)', 'Status', 'Refund amount (₹)', 'Credited date', 'Notes',
+    ]) {
+      expect(screen.getByLabelText(label), label).toBeInTheDocument()
+    }
+    const status = screen.getByLabelText('Status') as HTMLSelectElement
+    expect(Array.from(status.options).map(o => o.value)).toEqual([
+      'filed', 'under_processing', 'sanctioned', 'credited', 'deficiency_memo',
+    ])
+    expect(status.value).toBe('filed')
+  })
+
+  it('a new claim inserts the typed values, dates as ISO, plus company_id, closes the form and reloads', async () => {
+    const user = userEvent.setup()
+    render(<IGSTTracker companyId="co-1" />)
+    await addClaim(user)
+    await user.type(screen.getByLabelText('Shipping bill no'), '1234567')
+    await user.type(screen.getByLabelText('Shipping bill date'), '10/08/2026')
+    await user.type(screen.getByLabelText('Port code'), 'INMUN1')
+    await user.type(screen.getByLabelText('HS code'), '72081000')
+    await user.type(screen.getByLabelText('Invoice value (₹)'), '100000')
+    await user.type(screen.getByLabelText('IGST paid (₹)'), '18000')
+    await user.type(screen.getByLabelText('ARN no (GST portal)'), 'AA0000000000001')
+    await user.selectOptions(screen.getByLabelText('Status'), 'credited')
+    await user.type(screen.getByLabelText('Refund amount (₹)'), '17500')
+    await user.type(screen.getByLabelText('Credited date'), '20/09/2026')
+    await user.type(screen.getByLabelText('Notes'), 'checked')
+    await user.click(screen.getByRole('button', { name: 'Save claim' }))
+    await waitFor(() => expect(writes).toContain('igst_claims:insert'))
+    expect(payloads.find(w => w.key === 'igst_claims:insert')!.payload).toEqual({
+      company_id: 'co-1', shipment_id: null, shipping_bill_no: '1234567', shipping_bill_date: '2026-08-10',
+      port_code: 'INMUN1', hs_code: '72081000', invoice_value: 100000, igst_paid: 18000, arn_no: 'AA0000000000001',
+      refund_status: 'credited', refund_amount: 17500, credited_date: '2026-09-20', notes: 'checked',
+      updated_at: expect.any(String),
+    })
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Add IGST claim' })).toBeNull())
+    await waitFor(() => expect(readsOf('igst_claims')).toBe(2))
+  })
+
+  it('Edit SB opens the panel titled Edit IGST claim, filled with that claim, with focus on the heading', async () => {
+    results.igst_claims = ok([{ ...igstRow, arn_no: 'AA1', refund_status: 'credited', refund_amount: 17500, credited_date: '2026-09-20', notes: 'n' }])
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('SB-111')
+    fireEvent.click(screen.getByRole('button', { name: 'Edit SB SB-111' }))
+    expect(panelHeading('Edit IGST claim')).toHaveFocus()
+    expect(screen.getByLabelText('Shipping bill no')).toHaveValue('SB-111')
+    expect(screen.getByLabelText('Shipping bill date')).toHaveValue('01/08/2026')
+    expect(screen.getByLabelText('Port code')).toHaveValue('INNSA1')
+    expect(screen.getByLabelText('HS code')).toHaveValue('72081000')
+    expect(screen.getByLabelText('Invoice value (₹)')).toHaveValue(100000)
+    expect(screen.getByLabelText('IGST paid (₹)')).toHaveValue(18000)
+    expect(screen.getByLabelText('ARN no (GST portal)')).toHaveValue('AA1')
+    expect(screen.getByLabelText('Status')).toHaveValue('credited')
+    expect(screen.getByLabelText('Refund amount (₹)')).toHaveValue(17500)
+    expect(screen.getByLabelText('Credited date')).toHaveValue('20/09/2026')
+    expect(screen.getByLabelText('Notes')).toHaveValue('n')
+  })
+
+  it('a half-typed date blocks Save, shows the format error and writes nothing', async () => {
+    const user = userEvent.setup()
+    render(<IGSTTracker companyId="co-1" />)
+    await addClaim(user)
+    await user.type(screen.getByLabelText('Shipping bill no'), '1234567')
+    await user.type(screen.getByLabelText('IGST paid (₹)'), '18000')
+    await user.type(screen.getByLabelText('Shipping bill date'), '10/08/20')
+    await user.click(screen.getByRole('button', { name: 'Save claim' }))
+    expect(await screen.findByText('Enter a date as dd/mm/yyyy.')).toBeInTheDocument()
+    expect(writes).toHaveLength(0)
+    expect(screen.getByLabelText('Shipping bill date')).toHaveFocus()
+  })
+
+  it('missing required values show the fixed message in the form and write nothing', async () => {
+    const user = userEvent.setup()
+    render(<IGSTTracker companyId="co-1" />)
+    await addClaim(user)
+    await user.click(screen.getByRole('button', { name: 'Save claim' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Shipping bill no, date and IGST paid are required.')
+    expect(writes).toHaveLength(0)
+    expect(panelHeading('Add IGST claim')).toBeInTheDocument()
+  })
+
+  it('Discard changes closes the panel without a write', async () => {
+    const user = userEvent.setup()
+    render(<IGSTTracker companyId="co-1" />)
+    await addClaim(user)
+    await user.type(screen.getByLabelText('Shipping bill no'), '1234567')
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(screen.queryByRole('heading', { level: 2, name: 'Add IGST claim' })).toBeNull()
+    expect(writes).toHaveLength(0)
+  })
+
+  it('a double click on Save claim writes once', async () => {
+    const user = userEvent.setup()
+    const release = hold('igst_claims:insert')
+    render(<IGSTTracker companyId="co-1" />)
+    await addClaim(user)
+    await user.type(screen.getByLabelText('Shipping bill no'), '1234567')
+    await user.type(screen.getByLabelText('Shipping bill date'), '10/08/2026')
+    await user.type(screen.getByLabelText('IGST paid (₹)'), '18000')
+    const save = screen.getByRole('button', { name: 'Save claim' })
+    fireEvent.click(save)
+    fireEvent.click(save)
+    release()
+    await waitFor(() => expect(readsOf('igst_claims')).toBe(2))
+    expect(writes.filter(w => w === 'igst_claims:insert')).toHaveLength(1)
+  })
+
+  it('deleting the claim that is open in the form closes the form', async () => {
+    results.igst_claims = ok([igstRow])
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('SB-111')
+    fireEvent.click(screen.getByRole('button', { name: 'Edit SB SB-111' }))
+    expect(panelHeading('Edit IGST claim')).toBeInTheDocument()
+    await deleteIgstRow('SB-111')
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Edit IGST claim' })).toBeNull())
+    await waitFor(() => expect(readsOf('igst_claims')).toBe(2))
+  })
+
+  it('at 390px the form is a dialog named Add IGST claim', async () => {
+    setViewport(390)
+    const user = userEvent.setup()
+    render(<IGSTTracker companyId="co-1" />)
+    await addClaim(user)
+    expect(await screen.findByRole('dialog', { name: 'Add IGST claim' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Shipping bill no')).toBeInTheDocument()
   })
 })
 
@@ -376,13 +547,17 @@ describe('LicenseTracker writes', () => {
 describe('writes that touch no row', () => {
   const none = ok([])
 
-  it('IGST: a 0-row update keeps the form open with an error', async () => {
+  it('IGST: a 0-row update keeps the form open and filled, with Retry saving', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.igst_claims = ok([igstRow])
     results['igst_claims:update'] = none
     render(<IGSTTracker companyId="co-1" />)
-    await editIgstAndSave('SB-111', /save changes/i)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
-    expect(screen.getByText('Edit Claim')).toBeInTheDocument()
+    await editIgstAndSave('SB-111')
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Edit IGST claim' })).toBeInTheDocument()
+    expect(screen.getByLabelText('IGST paid (₹)')).toHaveValue(18000)
+    expect(readsOf('igst_claims')).toBe(1)
   })
 
   it('IGST: a 0-row delete shows the fixed message and keeps the row', async () => {

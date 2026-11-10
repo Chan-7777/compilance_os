@@ -62,8 +62,8 @@ const brcRow = {
 }
 
 const picker = () => screen.getByLabelText(/linked shipment/i) as HTMLSelectElement
-const field = (placeholder: string) => screen.getByPlaceholderText(placeholder) as HTMLInputElement
-const submit = () => screen.getByRole('button', { name: /^(add claim|save record)$/i })
+const input = (label: string) => screen.getByLabelText(label) as HTMLInputElement
+const submit = () => screen.getByRole('button', { name: /^(save claim|save record)$/i })
 const lastWrite = (key: string) => [...writes].reverse().find(w => w.key === key)?.payload
 
 beforeEach(() => {
@@ -73,53 +73,66 @@ beforeEach(() => {
 })
 
 describe('IGST claim form: linked shipment', () => {
-  it("lists the company's shipments and saves the chosen one's id", async () => {
+  const addClaim = async (user: ReturnType<typeof userEvent.setup>) => {
+    // Wait for the claims to load (the stat strip stops waiting), then open the form.
+    await waitFor(() => expect(document.querySelector('.ds-stats__cell [data-part="value"]')?.textContent).not.toBe('–'))
+    await user.click(screen.getAllByRole('button', { name: 'Add IGST claim' })[0])
+  }
+
+  it("lists the company's shipments with their dates and saves the chosen one's id", async () => {
+    const user = userEvent.setup()
     results.shipments = ok([usdShipment, inrShipment])
     render(<IGSTTracker companyId="co-1" />)
-    fireEvent.click(await screen.findByRole('button', { name: /add claim/i }))
+    await addClaim(user)
     await waitFor(() => expect(picker().options.length).toBe(3))
     expect(filters).toContainEqual({ table: 'shipments', col: 'company_id', val: 'co-1' })
     expect(picker().options[0].textContent).toMatch(/no shipment/i)
-    expect(picker().options[1].textContent).toMatch(/Steel coils to Rotterdam/)
+    expect(picker().options[1].textContent).toBe('Steel coils to Rotterdam · 10 Aug 2026 · SB SB-9001')
+    expect(picker().options[2].textContent).toBe('Pipes to Nepal · 2 Jul 2026')
 
     fireEvent.change(picker(), { target: { value: 's-usd' } })
-    fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2026-08-12' } })
-    fireEvent.change(screen.getAllByPlaceholderText('0.00')[1], { target: { value: '7560' } })
-    fireEvent.click(submit())
+    await user.type(input('Shipping bill date'), '12/08/2026')
+    await user.type(input('IGST paid (₹)'), '7560')
+    await user.click(submit())
 
     await waitFor(() => expect(lastWrite('igst_claims:insert')).toBeDefined())
-    expect(lastWrite('igst_claims:insert')).toMatchObject({ shipment_id: 's-usd', shipping_bill_no: 'SB-9001' })
+    expect(lastWrite('igst_claims:insert')).toMatchObject({
+      shipment_id: 's-usd', shipping_bill_no: 'SB-9001', shipping_bill_date: '2026-08-12', igst_paid: 7560,
+    })
   })
 
   it('prefills bill no and HS code, but not a foreign-currency value into the rupee field', async () => {
+    const user = userEvent.setup()
     results.shipments = ok([usdShipment])
     render(<IGSTTracker companyId="co-1" />)
-    fireEvent.click(await screen.findByRole('button', { name: /add claim/i }))
+    await addClaim(user)
     await waitFor(() => expect(picker().options.length).toBe(2))
     fireEvent.change(picker(), { target: { value: 's-usd' } })
-    expect(field('e.g. 1234567').value).toBe('SB-9001')
-    expect(field('e.g. 72081000').value).toBe('72081000')
-    expect(screen.getAllByPlaceholderText('0.00')[0]).toHaveValue(null)
+    expect(input('Shipping bill no').value).toBe('SB-9001')
+    expect(input('HS code').value).toBe('72081000')
+    expect(input('Invoice value (₹)')).toHaveValue(null)
   })
 
   it('prefills the invoice value from a rupee shipment', async () => {
+    const user = userEvent.setup()
     results.shipments = ok([inrShipment])
     render(<IGSTTracker companyId="co-1" />)
-    fireEvent.click(await screen.findByRole('button', { name: /add claim/i }))
+    await addClaim(user)
     await waitFor(() => expect(picker().options.length).toBe(2))
     fireEvent.change(picker(), { target: { value: 's-inr' } })
-    expect(screen.getAllByPlaceholderText('0.00')[0]).toHaveValue(850000)
+    expect(input('Invoice value (₹)')).toHaveValue(850000)
   })
 
   it('never overwrites a field already typed', async () => {
+    const user = userEvent.setup()
     results.shipments = ok([usdShipment])
     render(<IGSTTracker companyId="co-1" />)
-    fireEvent.click(await screen.findByRole('button', { name: /add claim/i }))
+    await addClaim(user)
     await waitFor(() => expect(picker().options.length).toBe(2))
-    fireEvent.change(field('e.g. 1234567'), { target: { value: 'TYPED-1' } })
+    fireEvent.change(input('Shipping bill no'), { target: { value: 'TYPED-1' } })
     fireEvent.change(picker(), { target: { value: 's-usd' } })
-    expect(field('e.g. 1234567').value).toBe('TYPED-1')
-    expect(field('e.g. 72081000').value).toBe('72081000')
+    expect(input('Shipping bill no').value).toBe('TYPED-1')
+    expect(input('HS code').value).toBe('72081000')
   })
 
   it('edit preselects the linked shipment; "No shipment" saves null', async () => {
@@ -127,24 +140,39 @@ describe('IGST claim form: linked shipment', () => {
     results.shipments = ok([usdShipment])
     render(<IGSTTracker companyId="co-1" />)
     await screen.findByText('SB-111')
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit SB SB-111' }))
     await waitFor(() => expect(picker().value).toBe('s-usd'))
-    expect(field('e.g. 1234567').value).toBe('SB-111')
+    expect(input('Shipping bill no').value).toBe('SB-111')
     fireEvent.change(picker(), { target: { value: '' } })
-    fireEvent.click(screen.getByRole('button', { name: /save changes/i }))
+    fireEvent.click(submit())
     await waitFor(() => expect(lastWrite('igst_claims:update')).toBeDefined())
     expect(lastWrite('igst_claims:update')).toMatchObject({ shipment_id: null })
   })
 
+  it('a link missing from the list stays selected as "Linked shipment (not in list)"', async () => {
+    results.igst_claims = ok([{ ...igstRow, shipment_id: 's-gone' }])
+    results.shipments = ok([usdShipment])
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('SB-111')
+    fireEvent.click(screen.getByRole('button', { name: 'Edit SB SB-111' }))
+    await waitFor(() => expect(picker().options.length).toBe(3))
+    expect(picker().value).toBe('s-gone')
+    expect(picker().options[picker().selectedIndex].textContent).toBe('Linked shipment (not in list)')
+    fireEvent.click(submit())
+    await waitFor(() => expect(lastWrite('igst_claims:update')).toBeDefined())
+    expect(lastWrite('igst_claims:update')).toMatchObject({ shipment_id: 's-gone' })
+  })
+
   it('a failed shipments load says so and the claim still saves unlinked', async () => {
+    const user = userEvent.setup()
     results.shipments = { data: null, error: { message: 'permission denied' } }
     render(<IGSTTracker companyId="co-1" />)
-    fireEvent.click(await screen.findByRole('button', { name: /add claim/i }))
-    expect(await screen.findByText(/could not load your shipments/i)).toBeInTheDocument()
-    fireEvent.change(field('e.g. 1234567'), { target: { value: 'SB-5' } })
-    fireEvent.change(document.querySelector('input[type="date"]')!, { target: { value: '2026-08-12' } })
-    fireEvent.change(screen.getAllByPlaceholderText('0.00')[1], { target: { value: '100' } })
-    fireEvent.click(submit())
+    await addClaim(user)
+    expect(await screen.findByText('Could not load your shipments. You can still save without a link.')).toBeInTheDocument()
+    fireEvent.change(input('Shipping bill no'), { target: { value: 'SB-5' } })
+    await user.type(input('Shipping bill date'), '12/08/2026')
+    fireEvent.change(input('IGST paid (₹)'), { target: { value: '100' } })
+    await user.click(submit())
     await waitFor(() => expect(lastWrite('igst_claims:insert')).toBeDefined())
     expect(lastWrite('igst_claims:insert')).toMatchObject({ shipment_id: null })
   })

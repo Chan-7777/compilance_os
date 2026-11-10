@@ -2,8 +2,8 @@
 // IGST Refunds — track shipping bills, refund status, and credited amounts
 //
 // The screen is built from the design-system components (PageShell, PageHeader,
-// StatStrip, DataTable with phone cards, ConfirmDialog). The queries, the payload
-// and the 0-row checks are unchanged from the screen this replaced.
+// StatStrip, DataTable with phone cards, FormPanel, ConfirmDialog). The queries,
+// the payload and the 0-row checks are unchanged from the screen this replaced.
 // ============================================================================
 
 import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
@@ -14,11 +14,14 @@ import { PAGE_TITLES } from '@/components/page-titles'
 import { ShipmentPicker, useCompanyShipments, type ShipmentOption } from './ShipmentPicker'
 import { ds } from '@theme/ds'
 import { Badge } from '@/components/ds/Badge'
-import { Banner } from '@/components/ds/Banner'
+import { Banner, type SaveState } from '@/components/ds/Banner'
 import { Button } from '@/components/ds/Button'
 import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
+import { DateInput } from '@/components/ds/DateInput'
 import { ConfirmDialog } from '@/components/ds/Dialog'
 import { EmptyState } from '@/components/ds/EmptyState'
+import { SelectField, TextField } from '@/components/ds/Field'
+import { FormPanel } from '@/components/ds/FormPanel'
 import { DsIcon } from '@/components/ds/icons'
 import { DateText, Money, Num } from '@/components/ds/Num'
 import { PageHeader } from '@/components/ds/PageHeader'
@@ -26,7 +29,6 @@ import { PageShell } from '@/components/ds/PageShell'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { StatStrip, type StatItem } from '@/components/ds/StatStrip'
 import { statusTone } from '@/components/ds/status-tone'
-import { colors, spacing, borderRadius, shadow, fontSize, fontWeight } from '@theme/index'
 
 type RefundStatus = 'filed' | 'under_processing' | 'sanctioned' | 'credited' | 'deficiency_memo'
 
@@ -61,6 +63,7 @@ const ADD_LABEL = 'Add IGST claim'
 const NO_COMPANY = 'Sign in and complete your company profile to track IGST refunds.'
 const LOAD_FAILED = "Couldn't load your IGST claims."
 const DELETE_FAILED = 'Could not delete this claim. It is still saved; try again.'
+const REQUIRED = 'Shipping bill no, date and IGST paid are required.'
 const EMPTY_TITLE = 'No IGST claims yet'
 const EMPTY_BODY = 'Add your shipping bills to track IGST refunds from the GST portal.'
 // The refund timelines are regulatory wording: only the look of this note changed (HR-9, HR-10).
@@ -84,6 +87,35 @@ const BLANK_FORM = {
   credited_date: '',
   notes: '',
 }
+type IGSTForm = typeof BLANK_FORM
+
+function formFromClaim(c: IGSTClaim): IGSTForm {
+  return {
+    shipment_id: c.shipment_id ?? '',
+    shipping_bill_no: c.shipping_bill_no,
+    shipping_bill_date: c.shipping_bill_date.slice(0, 10),
+    port_code: c.port_code ?? '',
+    hs_code: c.hs_code ?? '',
+    invoice_value: c.invoice_value?.toString() ?? '',
+    igst_paid: c.igst_paid?.toString() ?? '',
+    arn_no: c.arn_no ?? '',
+    refund_status: c.refund_status,
+    refund_amount: c.refund_amount?.toString() ?? '',
+    credited_date: c.credited_date?.slice(0, 10) ?? '',
+    notes: c.notes ?? '',
+  }
+}
+
+// Choosing a shipment fills only empty fields. Invoice value is rupees, so a
+// foreign-currency shipment value is never copied into it.
+const withShipment = (f: IGSTForm, s: ShipmentOption | null): IGSTForm => ({
+  ...f,
+  shipment_id: s?.id ?? '',
+  shipping_bill_no: f.shipping_bill_no || s?.shipping_bill_no || '',
+  hs_code: f.hs_code || s?.hs_code || '',
+  invoice_value: f.invoice_value
+    || (s?.value_currency === 'INR' && s.shipment_value != null ? String(s.shipment_value) : ''),
+})
 
 // The refund cell: the recorded refund, else the amount paid once credited, else nothing.
 function refundCell(c: IGSTClaim): ReactNode {
@@ -105,21 +137,141 @@ const idCell = (value: string | null): ReactNode =>
 
 const hsCell = (c: IGSTClaim): ReactNode => (c.hs_code ? <Num>{c.hs_code}</Num> : null)
 
+// The date fields of the form, in form order. The key is also the suffix of the field's id.
+type DateKey = 'shipping_bill_date' | 'credited_date'
+const DATE_ORDER: DateKey[] = ['shipping_bill_date', 'credited_date']
+
+interface IGSTFormPanelProps {
+  title: string
+  form: IGSTForm
+  formError: string | null
+  shipments: ShipmentOption[]
+  shipmentsFailed: boolean
+  saveState: SaveState
+  onChange: (next: IGSTForm | ((f: IGSTForm) => IGSTForm)) => void
+  onClearError: () => void
+  onSave: () => void
+  onDiscard: () => void
+}
+
+/**
+ * The IGST Add / Edit form: the fields of a claim inside the generic ds FormPanel,
+ * which owns the inline panel, the phone sheet, the footer and the half-typed-date
+ * guard. Mounted with a new key each time it opens, so every field starts from the
+ * values it was opened with.
+ */
+function IGSTFormPanel({
+  title, form, formError, shipments, shipmentsFailed, saveState, onChange, onClearError, onSave, onDiscard,
+}: IGSTFormPanelProps) {
+  const set = <K extends keyof IGSTForm>(key: K, value: IGSTForm[K]) =>
+    onChange(f => ({ ...f, [key]: value }))
+
+  const text = (key: 'shipping_bill_no' | 'port_code' | 'hs_code' | 'arn_no' | 'notes' | 'invoice_value' | 'igst_paid' | 'refund_amount') => ({
+    value: form[key],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      set(key, e.target.value)
+      if (key === 'shipping_bill_no' || key === 'igst_paid') onClearError()
+    },
+  })
+  const full: React.CSSProperties = { gridColumn: '1 / -1' }
+
+  return (
+    <FormPanel
+      title={title}
+      dateKeys={DATE_ORDER}
+      saveLabel="Save claim"
+      saveState={saveState}
+      onSave={onSave}
+      onDiscard={onDiscard}
+    >
+      {({ id, dateValidity, dateError }) => (
+        <>
+          {formError && (
+            <div style={full}>
+              <Banner kind="error" text={formError} />
+            </div>
+          )}
+          <div style={full}>
+            <ShipmentPicker
+              id={id('shipment')}
+              value={form.shipment_id}
+              shipments={shipments}
+              loadFailed={shipmentsFailed}
+              onChange={s => onChange(f => withShipment(f, s))}
+            />
+          </div>
+          <TextField id={id('shipping_bill_no')} label="Shipping bill no" required placeholder="e.g. 1234567" {...text('shipping_bill_no')} />
+          <DateInput
+            id={id('shipping_bill_date')}
+            label="Shipping bill date"
+            required
+            value={form.shipping_bill_date}
+            error={dateError('shipping_bill_date')}
+            onValidityChange={dateValidity('shipping_bill_date')}
+            onChange={iso => {
+              set('shipping_bill_date', iso)
+              onClearError()
+            }}
+          />
+          <TextField id={id('port_code')} label="Port code" placeholder="e.g. INMUN1" {...text('port_code')} />
+          <TextField id={id('hs_code')} label="HS code" placeholder="e.g. 72081000" {...text('hs_code')} />
+          <TextField id={id('invoice_value')} label="Invoice value (₹)" type="number" step="0.01" placeholder="0.00" {...text('invoice_value')} />
+          <TextField id={id('igst_paid')} label="IGST paid (₹)" type="number" step="0.01" required placeholder="0.00" {...text('igst_paid')} />
+          <TextField id={id('arn_no')} label="ARN no (GST portal)" placeholder="AA0000000000000" {...text('arn_no')} />
+          <SelectField
+            id={id('refund_status')}
+            label="Status"
+            value={form.refund_status}
+            onChange={e => set('refund_status', e.target.value as RefundStatus)}
+          >
+            <option value="filed">Filed</option>
+            <option value="under_processing">Under processing</option>
+            <option value="sanctioned">Sanctioned</option>
+            <option value="credited">Credited to bank</option>
+            <option value="deficiency_memo">Deficiency memo</option>
+          </SelectField>
+          <TextField id={id('refund_amount')} label="Refund amount (₹)" type="number" step="0.01" placeholder="Actual refund if different" {...text('refund_amount')} />
+          <DateInput
+            id={id('credited_date')}
+            label="Credited date"
+            value={form.credited_date}
+            error={dateError('credited_date')}
+            onValidityChange={dateValidity('credited_date')}
+            onChange={iso => set('credited_date', iso)}
+          />
+          <TextField id={id('notes')} label="Notes" placeholder="Optional notes…" {...text('notes')} />
+        </>
+      )}
+    </FormPanel>
+  )
+}
+
 export function IGSTTracker({ companyId }: { companyId: string | null }) {
   const [claims, setClaims]       = useState<IGSTClaim[]>([])
   const [loading, setLoading]     = useState(true)
-  const [showForm, setShowForm]   = useState(false)
-  const [saving, setSaving]       = useState(false)
-  const [form, setForm]           = useState(BLANK_FORM)
-  const [editId, setEditId]       = useState<string | null>(null)
-  const [error, setError]         = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const { shipments, loadFailed: shipmentsFailed } = useCompanyShipments(companyId)
+
+  // Form state. `formKey` changes on every open so the panel starts fresh.
+  const [open, setOpen]           = useState(false)
+  const [formKey, setFormKey]     = useState(0)
+  const [form, setForm]           = useState<IGSTForm>(BLANK_FORM)
+  const [editId, setEditId]       = useState<string | null>(null)
+  const [formError, setFormError] = useState<string | null>(null)
+  const [saveState, setSaveState] = useState<SaveState>('idle')
+  // One save in flight: a ref, so a second click in the same tick is ignored too.
+  const savingRef = useRef(false)
+  // The control that opened the form, so closing it gives focus back; the wrapper
+  // around the header Add button is the fallback when that control is gone.
+  const openerRef = useRef<HTMLElement | null>(null)
+  const addRef = useRef<HTMLSpanElement>(null)
+  const wasOpenRef = useRef(false)
+
+  // Delete state. One delete in flight, same reason.
   const [pendingDelete, setPendingDelete] = useState<IGSTClaim | null>(null)
   const [deleting, setDeleting]   = useState(false)
-  // One delete in flight: a ref, so a second click in the same tick is ignored too.
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const deletingRef = useRef(false)
-  const { shipments, loadFailed: shipmentsFailed } = useCompanyShipments(companyId)
 
   // Only the newest load may write state: a response that arrives after the
   // company changed, the view unmounted or Retry was pressed again is ignored.
@@ -152,14 +304,55 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
     return () => { seq.current++ }
   }, [companyId, loadClaims])
 
+  const openForm = (next: IGSTForm, id: string | null, trigger: HTMLElement | null = null) => {
+    if (savingRef.current) return
+    const active = document.activeElement
+    openerRef.current = trigger ?? (active instanceof HTMLElement && active !== document.body ? active : null)
+    setForm(next)
+    setEditId(id)
+    setFormError(null)
+    setSaveState('idle')
+    setFormKey(k => k + 1)
+    setOpen(true)
+  }
+  const openAdd = (trigger: HTMLElement | null = null) => openForm(BLANK_FORM, null, trigger)
+  const openEdit = (c: IGSTClaim, trigger: HTMLElement | null = null) => openForm(formFromClaim(c), c.id, trigger)
+
+  // When the form closes (saved, discarded, Escape, or its claim deleted) focus goes
+  // back to the control that opened it, or to Add when that control is gone.
+  useEffect(() => {
+    if (wasOpenRef.current && !open) {
+      const opener = openerRef.current
+      const target = opener && opener.isConnected ? opener : addRef.current?.querySelector('button')
+      target?.focus()
+      openerRef.current = null
+    }
+    wasOpenRef.current = open
+  }, [open])
+
+  const closeForm = () => {
+    setOpen(false)
+    setForm(BLANK_FORM)
+    setEditId(null)
+    setFormError(null)
+    setSaveState('idle')
+  }
+  const discard = () => {
+    if (savingRef.current) return
+    closeForm()
+  }
+
   const handleSave = async () => {
-    if (!companyId) return
+    if (!companyId || savingRef.current) return
     if (!form.shipping_bill_no.trim() || !form.shipping_bill_date || !form.igst_paid) {
-      setError('Shipping Bill No, Date, and IGST Paid are required.')
+      setFormError(REQUIRED)
+      setSaveState('idle')
       return
     }
-    setSaving(true)
-    setError(null)
+    savingRef.current = true
+    setFormError(null)
+    setDeleteError(null)
+    setSaveState('saving')
     const payload = {
       company_id: companyId,
       shipment_id: form.shipment_id || null,
@@ -178,50 +371,28 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
     }
     // A failed write keeps the form open with what was typed.
     // RLS filters an update/delete instead of refusing it: no error, 0 rows.
-    const { data: written, error: writeError } = editId
-      ? await supabase.from('igst_claims').update(payload).eq('id', editId).select('id')
-      : await supabase.from('igst_claims').insert(payload)
-    setSaving(false)
-    if (writeError || (editId && !written?.length)) {
-      setError('Could not save this claim. Nothing was changed; try again.')
+    let failed = false
+    try {
+      const { data: written, error: writeError } = editId
+        ? await supabase.from('igst_claims').update(payload).eq('id', editId).select('id')
+        : await supabase.from('igst_claims').insert(payload)
+      if (writeError || (editId && !written?.length)) {
+        console.error('igst_claims save failed', writeError)
+        failed = true
+      }
+    } catch (error) {
+      console.error('igst_claims save failed', error)
+      failed = true
+    }
+    savingRef.current = false
+    if (failed) {
+      // The form stays open with every typed value; Retry saving repeats the same input.
+      setSaveState('failed')
       return
     }
-    setShowForm(false)
-    setEditId(null)
-    setForm(BLANK_FORM)
+    closeForm()
     loadClaims(companyId)
   }
-
-  const handleEdit = (c: IGSTClaim) => {
-    setForm({
-      shipment_id: c.shipment_id ?? '',
-      shipping_bill_no: c.shipping_bill_no,
-      shipping_bill_date: c.shipping_bill_date.slice(0, 10),
-      port_code: c.port_code ?? '',
-      hs_code: c.hs_code ?? '',
-      invoice_value: c.invoice_value?.toString() ?? '',
-      igst_paid: c.igst_paid?.toString() ?? '',
-      arn_no: c.arn_no ?? '',
-      refund_status: c.refund_status,
-      refund_amount: c.refund_amount?.toString() ?? '',
-      credited_date: c.credited_date?.slice(0, 10) ?? '',
-      notes: c.notes ?? '',
-    })
-    setEditId(c.id)
-    setShowForm(true)
-    setError(null)
-  }
-
-  // Choosing a shipment fills only empty fields. Invoice Value is rupees, so a
-  // foreign-currency shipment value is never copied into it.
-  const pickShipment = (s: ShipmentOption | null) => setForm(f => ({
-    ...f,
-    shipment_id: s?.id ?? '',
-    shipping_bill_no: f.shipping_bill_no || s?.shipping_bill_no || '',
-    hs_code: f.hs_code || s?.hs_code || '',
-    invoice_value: f.invoice_value
-      || (s?.value_currency === 'INR' && s.shipment_value != null ? String(s.shipment_value) : ''),
-  }))
 
   // Delete asks first in the ds dialog. RLS filters a delete instead of refusing
   // it, so the write selects 'id' and a result with no rows counts as a failure.
@@ -240,12 +411,11 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
       setDeleteError(DELETE_FAILED)
       return
     }
-    // The claim open in the form is gone: close the form rather than leave it editing a ghost.
+    // The claim open in the form is gone: close the form, and send focus to Add,
+    // since the control that opened it no longer exists.
     if (editId === id) {
-      setShowForm(false)
-      setEditId(null)
-      setForm(BLANK_FORM)
-      setError(null)
+      openerRef.current = null
+      closeForm()
     }
     loadClaims(companyId)
   }
@@ -266,7 +436,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
 
   const rowActions = (c: IGSTClaim): ReactNode => (
     <>
-      <Button variant="ghost" size="sm" write aria-label={`Edit SB ${c.shipping_bill_no}`} onClick={() => handleEdit(c)}>
+      <Button variant="ghost" size="sm" write aria-label={`Edit SB ${c.shipping_bill_no}`} onClick={e => openEdit(c, e.currentTarget)}>
         Edit
       </Button>
       <Button variant="ghost" size="sm" write aria-label={`Delete SB ${c.shipping_bill_no}`} onClick={() => setPendingDelete(c)}>
@@ -306,27 +476,12 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
   }
 
   const addAction = (
-    <Button
-      variant="primary"
-      write
-      leftIcon={<DsIcon icon={Plus} size={16} />}
-      onClick={() => { setShowForm(true); setEditId(null); setForm(BLANK_FORM); setError(null) }}
-    >
-      {ADD_LABEL}
-    </Button>
+    <span ref={addRef} style={{ display: 'contents' }}>
+      <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={e => openAdd(e.currentTarget)}>
+        {ADD_LABEL}
+      </Button>
+    </span>
   )
-
-  const inputStyle: React.CSSProperties = {
-    width: '100%', padding: '8px 10px',
-    border: `1px solid ${colors.border}`, borderRadius: borderRadius.md,
-    fontSize: fontSize.sm, color: colors.text, fontFamily: 'inherit',
-    backgroundColor: colors.surface, outline: 'none', boxSizing: 'border-box',
-  }
-
-  const labelStyle: React.CSSProperties = {
-    display: 'block', fontSize: fontSize.xs, fontWeight: fontWeight.medium,
-    color: colors.textMuted, marginBottom: '4px',
-  }
 
   // No company: nothing to load, so only the header and the sign-in note.
   if (!companyId) {
@@ -356,107 +511,20 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
         <StatStrip stats={stats} label="IGST totals" />
       </div>
 
-      {/* Add / Edit Form */}
-      {showForm && (
-        <div style={{
-          backgroundColor: colors.surface, borderRadius: borderRadius.lg, padding: spacing.lg,
-          boxShadow: shadow.sm, border: `1px solid ${colors.border}`, marginBottom: spacing.lg,
-        }}>
-          <h3 style={{ fontSize: fontSize.base, fontWeight: fontWeight.semibold, color: colors.text, margin: `0 0 ${spacing.md}` }}>
-            {editId ? 'Edit Claim' : 'Add IGST Claim'}
-          </h3>
-          {error && (
-            <div role="alert" style={{ backgroundColor: colors.surfaces.dangerBg, color: colors.surfaces.dangerText, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: fontSize.sm, marginBottom: spacing.md }}>
-              {error}
-            </div>
-          )}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md }}>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <ShipmentPicker id="igst-shipment" value={form.shipment_id} shipments={shipments}
-                loadFailed={shipmentsFailed} onChange={pickShipment} labelStyle={labelStyle} inputStyle={inputStyle} />
-            </div>
-            {/* Row 1 */}
-            <div>
-              <label style={labelStyle}>Shipping Bill No *</label>
-              <input style={inputStyle} placeholder="e.g. 1234567" value={form.shipping_bill_no}
-                onChange={e => setForm(f => ({ ...f, shipping_bill_no: e.target.value }))} />
-            </div>
-            <div>
-              <label style={labelStyle}>Shipping Bill Date *</label>
-              <input type="date" style={inputStyle} value={form.shipping_bill_date}
-                onChange={e => setForm(f => ({ ...f, shipping_bill_date: e.target.value }))} />
-            </div>
-            <div>
-              <label style={labelStyle}>Port Code</label>
-              <input style={inputStyle} placeholder="e.g. INMUN1" value={form.port_code}
-                onChange={e => setForm(f => ({ ...f, port_code: e.target.value }))} />
-            </div>
-            {/* Row 2 */}
-            <div>
-              <label style={labelStyle}>HS Code</label>
-              <input style={inputStyle} placeholder="e.g. 72081000" value={form.hs_code}
-                onChange={e => setForm(f => ({ ...f, hs_code: e.target.value }))} />
-            </div>
-            <div>
-              <label style={labelStyle}>Invoice Value (₹)</label>
-              <input type="number" style={inputStyle} placeholder="0.00" value={form.invoice_value}
-                onChange={e => setForm(f => ({ ...f, invoice_value: e.target.value }))} />
-            </div>
-            <div>
-              <label style={labelStyle}>IGST Paid (₹) *</label>
-              <input type="number" style={inputStyle} placeholder="0.00" value={form.igst_paid}
-                onChange={e => setForm(f => ({ ...f, igst_paid: e.target.value }))} />
-            </div>
-            {/* Row 3 */}
-            <div>
-              <label style={labelStyle}>ARN No (GST Portal)</label>
-              <input style={inputStyle} placeholder="AA0000000000000" value={form.arn_no}
-                onChange={e => setForm(f => ({ ...f, arn_no: e.target.value }))} />
-            </div>
-            <div>
-              <label style={labelStyle}>Status</label>
-              <select style={inputStyle} value={form.refund_status}
-                onChange={e => setForm(f => ({ ...f, refund_status: e.target.value as RefundStatus }))}>
-                <option value="filed">Filed</option>
-                <option value="under_processing">Under Processing</option>
-                <option value="sanctioned">Sanctioned</option>
-                <option value="credited">Credited to Bank</option>
-                <option value="deficiency_memo">Deficiency Memo</option>
-              </select>
-            </div>
-            <div>
-              <label style={labelStyle}>Refund Amount (₹)</label>
-              <input type="number" style={inputStyle} placeholder="Actual refund if different" value={form.refund_amount}
-                onChange={e => setForm(f => ({ ...f, refund_amount: e.target.value }))} />
-            </div>
-            {/* Row 4 */}
-            <div>
-              <label style={labelStyle}>Credited Date</label>
-              <input type="date" style={inputStyle} value={form.credited_date}
-                onChange={e => setForm(f => ({ ...f, credited_date: e.target.value }))} />
-            </div>
-            <div style={{ gridColumn: 'span 2' }}>
-              <label style={labelStyle}>Notes</label>
-              <input style={inputStyle} placeholder="Optional notes..." value={form.notes}
-                onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: spacing.sm, marginTop: spacing.md, justifyContent: 'flex-end' }}>
-            <button
-              onClick={() => { setShowForm(false); setEditId(null); setError(null) }}
-              style={{ padding: '8px 16px', border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, backgroundColor: 'transparent', color: colors.textMuted, fontSize: fontSize.sm, cursor: 'pointer', fontFamily: 'inherit' }}
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleSave}
-              disabled={saving}
-              style={{ padding: '8px 16px', backgroundColor: colors.accent, color: colors.white, border: 'none', borderRadius: borderRadius.md, fontSize: fontSize.sm, fontWeight: fontWeight.semibold, cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.7 : 1, fontFamily: 'inherit' }}
-            >
-              {saving ? 'Saving…' : editId ? 'Save Changes' : 'Add Claim'}
-            </button>
-          </div>
-        </div>
+      {open && (
+        <IGSTFormPanel
+          key={formKey}
+          title={editId ? 'Edit IGST claim' : 'Add IGST claim'}
+          form={form}
+          formError={formError}
+          shipments={shipments}
+          shipmentsFailed={shipmentsFailed}
+          saveState={saveState}
+          onChange={setForm}
+          onClearError={() => setFormError(null)}
+          onSave={handleSave}
+          onDiscard={discard}
+        />
       )}
 
       {loading ? (
@@ -468,7 +536,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
           actionLabel={ADD_LABEL}
           actionVariant="secondary"
           actionWrite
-          onAction={() => { setShowForm(true); setEditId(null); setForm(BLANK_FORM); setError(null) }}
+          onAction={() => openAdd()}
         />
       ) : (
         <DataTable label="IGST claims" columns={columns} rows={claims} rowKey={c => c.id} card={card} />
