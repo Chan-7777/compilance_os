@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
+import { useEffect } from 'react'
 import { render, screen, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useConfirm, type ConfirmOptions } from './use-confirm'
@@ -27,6 +28,15 @@ function Harness({ onAnswer, options = FIRST }: { onAnswer: (v: boolean) => void
 }
 
 type Confirm = ReturnType<typeof useConfirm>['confirm']
+
+// Hands confirm to the test body without a button, for the cases that ask twice or unmount.
+function Probe({ onReady }: { onReady: (c: Confirm) => void }) {
+  const { confirm, dialog } = useConfirm()
+  useEffect(() => {
+    onReady(confirm)
+  }, [onReady, confirm])
+  return <>{dialog}</>
+}
 
 describe('useConfirm', () => {
   it('renders no dialog until confirm is called', () => {
@@ -83,19 +93,15 @@ describe('useConfirm', () => {
   it('a second confirm while one is open resolves the first false and shows the second request', async () => {
     const first = vi.fn()
     const second = vi.fn()
-    let ask: Confirm | null = null
-    function Twice() {
-      const { confirm, dialog } = useConfirm()
-      ask = confirm
-      return <>{dialog}</>
-    }
-    render(<Twice />)
+    const handle: { ask: Confirm | null } = { ask: null }
+    render(<Probe onReady={c => { handle.ask = c }} />)
+    const ask = (o: ConfirmOptions) => handle.ask!(o)
     act(() => {
-      void ask!(FIRST).then(first)
+      void ask(FIRST).then(first)
     })
     expect(screen.getByRole('dialog', { name: 'Send the claim?' })).toBeInTheDocument()
     act(() => {
-      void ask!({ ...FIRST, title: 'Send the second?', confirmLabel: 'Send second' }).then(second)
+      void ask({ ...FIRST, title: 'Send the second?', confirmLabel: 'Send second' }).then(second)
     })
     await act(async () => {})
     expect(first).toHaveBeenCalledTimes(1)
@@ -112,15 +118,10 @@ describe('useConfirm', () => {
 
   it('unmounting while open resolves the pending promise false', async () => {
     const onAnswer = vi.fn()
-    let ask: Confirm | null = null
-    function Holder() {
-      const { confirm, dialog } = useConfirm()
-      ask = confirm
-      return <>{dialog}</>
-    }
-    const { unmount } = render(<Holder />)
+    const handle: { ask: Confirm | null } = { ask: null }
+    const { unmount } = render(<Probe onReady={c => { handle.ask = c }} />)
     act(() => {
-      void ask!(FIRST).then(onAnswer)
+      void handle.ask!(FIRST).then(onAnswer)
     })
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     unmount()

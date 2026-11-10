@@ -154,17 +154,30 @@ export function Dialog({ open, title, children, footer, onClose, closeDisabled }
 interface ConfirmDialogProps {
   open: boolean
   title: string
-  body: string
+  /** A string keeps its line breaks in a paragraph; any other node sits in a div. */
+  body: ReactNode
   confirmLabel: string
   keepLabel: string
+  /** 'danger' (default) for a delete; 'primary' for a confirmation that is not destructive. */
+  confirmVariant?: 'danger' | 'primary'
   onConfirm: () => void
   onKeep: () => void
   /** The delete is in flight: confirm shows loading and ignores clicks, keep and Escape do nothing. */
   pending?: boolean
 }
 
-/** Destructive confirmation (EP-17). The delete itself is the caller's. */
-export function ConfirmDialog({ open, title, body, confirmLabel, keepLabel, onConfirm, onKeep, pending = false }: ConfirmDialogProps) {
+/** Confirmation (EP-17), destructive by default. The action itself is the caller's. */
+export function ConfirmDialog({
+  open,
+  title,
+  body,
+  confirmLabel,
+  keepLabel,
+  confirmVariant = 'danger',
+  onConfirm,
+  onKeep,
+  pending = false,
+}: ConfirmDialogProps) {
   return (
     <Dialog
       open={open}
@@ -176,13 +189,17 @@ export function ConfirmDialog({ open, title, body, confirmLabel, keepLabel, onCo
           <Button variant="secondary" data-autofocus disabled={pending} onClick={onKeep}>
             {keepLabel}
           </Button>
-          <Button variant="danger" write loading={pending} onClick={onConfirm}>
+          <Button variant={confirmVariant} write loading={pending} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </>
       }
     >
-      <p style={{ margin: 0, fontSize: ds.fontSize.body, overflowWrap: 'anywhere' }}>{body}</p>
+      {typeof body === 'string' ? (
+        <p style={{ margin: 0, fontSize: ds.fontSize.body, overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>{body}</p>
+      ) : (
+        <div style={{ margin: 0, fontSize: ds.fontSize.body, overflowWrap: 'anywhere' }}>{body}</div>
+      )}
     </Dialog>
   )
 }
