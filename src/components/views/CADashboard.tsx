@@ -18,6 +18,8 @@ import { DsIcon } from '@/components/ds/icons'
 import { colors, spacing, borderRadius, shadow } from '@theme/index'
 import { supabase } from '@/lib/supabase'
 import { unclaimedRodtepInr } from '@/lib/rodtep-claims'
+import { formatMoneyCompact } from '@/lib/money'
+import { NO_VALUE } from '@/lib/glyphs'
 import { fetchShipmentLineFigures } from '@/lib/api'
 
 type LinkStatus = 'pending' | 'accepted' | 'rejected' | 'revoked'
@@ -177,13 +179,6 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
     setLinks(prev => prev.filter(l => l.id !== linkId))
   }
 
-  function formatINR(v: number): string {
-    if (v >= 1_00_00_000) return `₹${(v / 1_00_00_000).toFixed(1)} Cr`
-    if (v >= 1_00_000) return `₹${(v / 1_00_000).toFixed(1)} L`
-    if (v === 0) return '—'
-    return `₹${v.toLocaleString('en-IN')}`
-  }
-
   const active = links
     .map(l => (l.status === 'accepted' && l.client_company_id ? summaries.get(l.client_company_id) : undefined))
     .filter((s): s is ClientSummary => Boolean(s))
@@ -220,7 +215,7 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
         }}>
           {[
             { label: 'Clients', value: String(active.length), color: colors.accent },
-            { label: 'Total unclaimed RoDTEP', value: formatINR(totalUnclaimed), color: colors.status.success },
+            { label: 'Total unclaimed RoDTEP', value: totalUnclaimed === 0 ? NO_VALUE : formatMoneyCompact(totalUnclaimed, 'INR', { maximumFractionDigits: 0 }), color: colors.status.success },
             { label: 'Active shipments', value: String(active.reduce((s, c) => s + c.pendingShipments, 0)), color: colors.primary },
           ].map(stat => (
             <div key={stat.label} style={{
@@ -356,7 +351,7 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
                           color: client.unclaimedRodtep > 0 ? colors.status.success : colors.textMuted,
                           fontFamily: "'JetBrains Mono', monospace",
                         }}>
-                          {formatINR(client.unclaimedRodtep)}
+                          {client.unclaimedRodtep === 0 ? NO_VALUE : formatMoneyCompact(client.unclaimedRodtep, 'INR', { maximumFractionDigits: 0 })}
                         </div>
                         <div style={{ fontSize: '0.7rem', color: colors.textMuted, marginTop: 2 }}>unclaimed RoDTEP</div>
                       </div>

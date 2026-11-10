@@ -47,15 +47,21 @@ function hundredthsToText(h: number): string {
  * integer arithmetic on the rupee amount, and a value that rounds to 100 L
  * prints in crore. The rupee sign is U+20B9 and the gap before L or Cr is
  * U+00A0, so the figure cannot break from its unit.
+ *
+ * `opts` is number-format options, applied only where the full amount is
+ * printed (INR below one lakh, and any other currency): a screen that shows
+ * whole rupees passes `{ maximumFractionDigits: 0 }`. The L and Cr branches
+ * always print up to two decimals and ignore it.
  */
 export function formatMoneyCompact(
   amount: number | null | undefined,
   currency: string | null | undefined,
+  opts: Intl.NumberFormatOptions = {},
 ): string {
   if (amount == null || !Number.isFinite(amount)) return NO_VALUE
-  if (normalise(currency) !== 'INR') return formatMoney(amount, currency)
+  if (normalise(currency) !== 'INR') return formatMoney(amount, currency, opts)
   const abs = Math.abs(amount)
-  if (abs < 1_00_000) return formatMoney(amount, 'INR')
+  if (abs < 1_00_000) return formatMoney(amount, 'INR', opts)
   const sign = amount < 0 ? '-' : ''
   const lakhHundredths = Math.round(abs / 1000)
   if (lakhHundredths < 10000) {

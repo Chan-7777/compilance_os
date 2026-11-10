@@ -7,6 +7,7 @@ import { Banner } from '@/components/Banner'
 import { Button } from '@/components/Button'
 import { EmptyState } from '@/components/EmptyState'
 import { CountryChip } from '@/components/ds/Chip'
+import { formatMoneyCompact } from '@/lib/money'
 import { J } from '@/components/JargonTip'
 import { colors, spacing, borderRadius, shadow, fontFamily } from '@theme/index'
 import { PRODUCT_CATEGORIES } from '@/data/products'
@@ -50,12 +51,6 @@ export interface DashboardProps {
   onRetryInsights?: () => void
   /** Real unclaimed RoDTEP from shipping bills on file. */
   rodtepUnclaimed?: number | null
-}
-
-function formatINR(value: number): string {
-  if (value >= 1_00_00_000) return `₹${(value / 1_00_00_000).toFixed(1)} Cr`
-  if (value >= 1_00_000) return `₹${(value / 1_00_000).toFixed(1)} L`
-  return `₹${Math.round(value).toLocaleString('en-IN')}`
 }
 
 const CBAM_PRODUCTS = ['steel', 'chemicals', 'aluminium', 'cement', 'fertilizer', 'electricity']
@@ -271,7 +266,7 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                 </div>
               ) : (
                 <div style={{ ...bigNum, color: rodtepValue != null ? colors.status.success : colors.textMuted }}>
-                  {rodtepValue != null ? formatINR(rodtepValue) : '–'}
+                  {rodtepValue != null ? formatMoneyCompact(rodtepValue, 'INR', { maximumFractionDigits: 0 }) : '–'}
                 </div>
               )}
               {rodtepValue != null && (
@@ -281,7 +276,7 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
               )}
               {rodtepEstimate ? (
                 <div style={{ fontSize: '0.72rem', color: colors.textMuted, marginTop: spacing.sm, lineHeight: 1.4 }}>
-                  {`Indicative: ${formatINR(rodtepEstimate.amountInr)} if your whole turnover band midpoint (${formatINR(rodtepEstimate.turnoverMidpointInr)}) were exports at ${rodtepEstimate.ratePct}% RoDTEP for HS ${rodtepEstimate.hsCode}${rodtepEstimate.hsFromCategory ? ' (HS from your product category)' : ''}`}
+                  {`Indicative: ${formatMoneyCompact(rodtepEstimate.amountInr, 'INR', { maximumFractionDigits: 0 })} if your whole turnover band midpoint (${formatMoneyCompact(rodtepEstimate.turnoverMidpointInr, 'INR', { maximumFractionDigits: 0 })}) were exports at ${rodtepEstimate.ratePct}% RoDTEP for HS ${rodtepEstimate.hsCode}${rodtepEstimate.hsFromCategory ? ' (HS from your product category)' : ''}`}
                 </div>
               ) : rodtepEstimateNote ? (
                 <div style={{ fontSize: '0.72rem', color: colors.textMuted, marginTop: spacing.sm, lineHeight: 1.4 }}>
