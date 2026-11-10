@@ -12,6 +12,7 @@ import { Onboarding } from '@/components/Onboarding'
 import { ProblemSelector } from '@/components/ProblemSelector'
 import { TopBar } from '@/components/TopBar'
 import { PAGE_HEADER_VIEWS } from '@/components/page-header-views'
+import { pageTitle } from '@/components/page-titles'
 import { Banner, type SaveState } from '@/components/Banner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useMobile } from '@/hooks/useMobile'
@@ -979,6 +980,8 @@ function App() {
   // With the flag unset, all features and the CA Dashboard are open to everyone.
   const userPlan: string = auth.profile?.company?.plan ?? 'free'
   const isPaid = !PAYWALL_ENFORCED || userPlan !== 'free'
+  // True when the screen renders the ds PageHeader, which then owns the page's one h1 (D-21).
+  const pageOwnsTitle = isPaid && PAGE_HEADER_VIEWS.has(currentView)
 
   const gate = (feature: string) =>
     !isPaid ? (
@@ -1185,7 +1188,7 @@ function App() {
 
       <TopBar
         title={currentView}
-        titleVisible={!(isPaid && PAGE_HEADER_VIEWS.has(currentView))}
+        titleVisible={!pageOwnsTitle}
         isMobile={isMobile}
         onMenuToggle={() => setSidebarOpen(o => !o)}
         userName={auth.user?.email || companyProfile.name || 'User'}
@@ -1222,7 +1225,7 @@ function App() {
         data-testid="main-content"
       >
         <>
-          <ErrorBoundary label={currentView}>
+          <ErrorBoundary label={currentView} title={pageOwnsTitle ? pageTitle(currentView) : undefined}>
             {renderView()}
           </ErrorBoundary>
           <div style={{ padding: '12px 24px 0', fontSize: '0.65rem', color: colors.textMuted, borderTop: `1px solid ${colors.border}`, marginTop: '24px' }}>

@@ -14,10 +14,6 @@
     "src/App.tsx": {
       "fontSize": 1
     },
-    "src/components/ErrorBoundary.tsx": {
-      "fontSize": 3,
-      "fontWeight": 1
-    },
     "src/components/GateStamp.tsx": {
       "fontSize": 1
     },
