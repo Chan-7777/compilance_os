@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { formatMoney, formatMoneyCompact } from '@/lib/money'
+import { localToday } from '@/lib/date'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { Badge } from '@/components/ds/Badge'
 import { Banner } from '@/components/ds/Banner'
@@ -176,7 +177,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
     setLoading(true)
     try {
       const r = await fetchRodtepRateDetailed(hsCode)
-      const today = new Date().toISOString().slice(0, 10)
+      const today = localToday()
       const noRate = noRodtepRateReason(r, today)
       const view = rodtepResultView(r, today)
       const entitlement = view.showCalculation ? Math.round(exportValue * (r.rate / 100)) : 0
@@ -322,7 +323,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
     }))
     if (rows.length === 0) return
     const csv = buildRodtepClaimCSV(rows, companyProfile)
-    downloadTextFile(`rodtep-claim-register-${new Date().toISOString().slice(0, 10)}.csv`, csv)
+    downloadTextFile(`rodtep-claim-register-${localToday()}.csv`, csv)
   }
 
   // Open = unclaimed + rejected (money not yet received). Filing-ready leaves

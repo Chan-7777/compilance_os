@@ -7,7 +7,7 @@
 // It began as the 02.2-04 characterization of the screen as it was. Selectors moved
 // to the new markup RED-first; every rupee figure and every argument a write is given
 // is carried over unchanged.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest'
 import { render, screen, waitFor, within, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setViewport, resetViewport } from '@/test/viewport'
@@ -916,6 +916,44 @@ describe('RoDTEP Recovery: the single-shipment calculator', () => {
     await screen.findByRole('group', { name: 'RoDTEP estimate' })
     expect(screen.getByRole('button', { name: 'Download report' })).toHaveClass('ds-btn')
     expect(screen.getByRole('button', { name: 'Reset calculator' })).toHaveClass('ds-btn')
+  })
+})
+
+// "Today" is the user's calendar day. At 00:30 on 1 Jan 2027 in India the UTC day is still
+// 31 Dec 2026, which made the rate check and the register's file name a day behind.
+describe('RoDTEP Recovery: "today" is the local calendar day (02.2-08)', () => {
+  const original = process.env.TZ
+  beforeAll(() => { process.env.TZ = 'Asia/Kolkata' })
+  afterAll(() => {
+    if (original === undefined) delete process.env.TZ
+    else process.env.TZ = original
+  })
+  const JUST_AFTER_MIDNIGHT_IST = '2026-12-31T19:00:00Z'   // 00:30 IST on 1 Jan 2027
+
+  it('checks the rate window against the local day: a row valid until 31 Dec has already left the schedule', async () => {
+    vi.setSystemTime(new Date(JUST_AFTER_MIDNIGHT_IST))
+    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, validUntil: '2026-12-31' })
+    const { user } = await renderScreen([])
+    await calculate(user)
+    expect(await screen.findByText(/left Appendix 4R after 2026-12-31/)).toBeInTheDocument()
+    expect(resultCell('Estimated entitlement')).toHaveTextContent('₹0')
+    expect(screen.queryByText(/Calculation:/)).toBeNull()
+  })
+
+  it('still quotes the rate on 31 Dec itself', async () => {
+    vi.setSystemTime(new Date('2026-12-31T05:00:00Z'))   // 10:30 IST on 31 Dec
+    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, validUntil: '2026-12-31' })
+    const { user } = await renderScreen([])
+    await calculate(user)
+    expect(await screen.findByText(/Calculation:/)).toBeInTheDocument()
+    expect(screen.queryByText(/left Appendix 4R/)).toBeNull()
+  })
+
+  it('names the claim register file with the local day', async () => {
+    vi.setSystemTime(new Date(JUST_AFTER_MIDNIGHT_IST))
+    const { user } = await renderScreen()
+    await user.click(registerButton(3))
+    expect(h.api.downloadTextFile.mock.calls[0][0]).toBe('rodtep-claim-register-2027-01-01.csv')
   })
 })
 
