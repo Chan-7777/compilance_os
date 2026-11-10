@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 
 // jsdom cannot evaluate a media query cascade, so this checks the CSS text.
 // Button (src/components/Button.tsx) sets an inline min-height (36px for sm).
@@ -85,8 +85,28 @@ describe('index.css on design-system variables (B-2)', () => {
     expect(block('::selection')).toMatch(/var\(--ds-/)
   })
 
-  it('.stats-4 keeps four columns, two at 640px', () => {
-    expect(block('.stats-4')).toMatch(/repeat\(4,\s*1fr\)/)
-    expect(css).toMatch(/@media \(max-width: 640px\)\s*\{[^@]*?\.stats-4\s*\{[^}]*repeat\(2,\s*1fr\)/)
+  // 02.2-09 (review IN-09): every tracker moved to the ds StatStrip, so the old four-card
+  // stats rule is gone and nothing in src may name its class again.
+  it('the old four-card stats rule is gone and no src file names its class', () => {
+    const name = 'stats' + '-4'
+    expect(css).not.toContain(name)
+    const used: string[] = []
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name)
+        if (entry.isDirectory()) {
+          if (entry.name !== 'test' && entry.name !== '__snapshots__') walk(full)
+        } else if (/\.(ts|tsx|css)$/.test(entry.name) && !/\.test\./.test(entry.name)) {
+          if (readFileSync(full, 'utf8').includes(name)) used.push(full)
+        }
+      }
+    }
+    walk(__dirname)
+    expect(used).toEqual([])
+  })
+
+  it('keeps the .tap-44 and .table-wrap rules that other screens still use', () => {
+    expect(tap44Rule()).toMatch(/min-height:\s*44px/)
+    expect(block('.table-wrap')).toMatch(/overflow-x:\s*auto/)
   })
 })

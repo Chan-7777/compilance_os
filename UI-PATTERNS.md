@@ -2,7 +2,7 @@
 
 How to build screens in this codebase now that the design system (Release B-2) is live. Styling is inline React `CSSProperties` plus the class names in `src/components/ds/ds.css`. There is no CSS framework and no Tailwind.
 
-Decision numbers (D-01 to D-23) refer to `.planning/phases/02-b-design-system/02-CONTEXT.md`. The look itself is specified in `.planning/phases/02.1-b-2-design-system-goes-live/02.1-UI-SPEC.md`.
+Decision numbers (D-01 to D-23) refer to `.planning/phases/02-b-design-system/02-CONTEXT.md`. The look itself is specified in `.planning/phases/02.1-b-2-design-system-goes-live/02.1-UI-SPEC.md`. D-24 onward (Release B-3.1) are in `.planning/phases/02.2-b-3-screen-batches-on-the-design-system/02.2-CONTEXT.md`.
 
 ---
 
@@ -151,6 +151,26 @@ One primary button per area. Variants: `primary` (solid teal), `secondary`, `out
 
 Badges are for status only, using the four status tones. No decorative pills (D-05).
 
+Which tone a status value gets is decided in one place, `statusTone()` in `src/components/ds/status-tone.ts`. A value that is not listed is neutral, never a status colour. The rule: green only when money is received or the obligation is discharged, amber when the exporter must act, red for a default or a rejection, and waiting states stay neutral (a sanctioned refund is not shown green as if it had been received). Release B-3.1 added these:
+
+| Screen | Status value | Tone |
+|---|---|---|
+| IGST refund | `filed`, `under_processing`, `sanctioned` | neutral |
+| IGST refund | `credited` | success |
+| IGST refund | `deficiency_memo` | warning |
+| Advance Authorisation | `active`, `surrendered` | neutral |
+| Advance Authorisation | `fulfilled` | success |
+| Advance Authorisation | `expired` | danger (already listed) |
+| EPCG | `active`, `extended` | neutral |
+| EPCG | `fulfilled` | success |
+| EPCG | `defaulted` | danger |
+| RoDTEP claim | `unclaimed` | warning |
+| RoDTEP claim | `filed` | neutral |
+| RoDTEP claim | `credited` | success |
+| Any of the above | `rejected` | danger |
+
+Add a new status value to `status-tone.ts`, not to the screen.
+
 ---
 
 ## Dashes
@@ -167,6 +187,14 @@ Use `PENDING` while a query is in flight, and `NO_VALUE` when the record has not
 The usage meter keeps the en dash while it loads, so its loading text reads `– of –`. The owner chose the en dash for loading at the Release B-1 review (item 5). That choice supersedes the Copywriting row in the Release B-1 UI-SPEC that drew an em dash for the meter. Known limitation (e) from the B-1 notes is settled this way.
 
 `NBSP` (no-break space) keeps a figure and its unit on one line.
+
+### Money (D-25)
+
+There is one compact formatter, `formatMoneyCompact(amount, currency, opts)` in `src/lib/money.ts`. It prints INR as lakh and crore (`₹1.03 L`, `₹2.4 Cr`, with a no-break space before the unit) and every other currency exactly as `formatMoney` does, with no conversion. A missing or non-finite amount prints the em dash. `opts` is number-format options. They apply only where the full amount is printed (INR below one lakh, and any other currency), so a screen that shows whole rupees passes `{ maximumFractionDigits: 0 }`. The lakh and crore branches always print up to two decimals and ignore `opts`. Do not write a second compact formatter in a screen, and do not build a rupee amount from a template string.
+
+### Today
+
+`localToday()` in `src/lib/date.ts` returns the local calendar day as `yyyy-mm-dd`. Use it for "today" on every screen. `new Date().toISOString().slice(0, 10)` is the UTC day, which reads one day behind between 00:00 and 05:30 IST, and the screen contract test rejects it.
 
 ---
 
@@ -210,16 +238,58 @@ A country is shown with `CountryChip` from `src/components/ds/Chip.tsx`: a grey 
 
 ---
 
-## Page title (D-21)
+## Page titles (D-27)
 
-Every page has exactly one `h1`.
+Every page has exactly one `h1` (D-21).
 
-On views listed in `PAGE_HEADER_VIEWS` (`src/components/page-header-views.ts`), the `PageHeader` inside the view owns the `h1` and `TopBar` hides its own title through `titleVisible`. Today that set holds `brc-firc`. On every other view the top bar title is the `h1`, and a section title inside the view is an `h2`.
+All screen titles are written once, in `PAGE_TITLES` (`src/components/page-titles.ts`). It is keyed by `ViewType` and is exhaustive, so adding a view without a title is a compile error. The `TopBar` reads it for every view, and a screen that renders the ds `PageHeader` passes `PAGE_TITLES[view]` as its title. Never type a title as a literal in a screen.
+
+On views listed in `PAGE_HEADER_VIEWS` (`src/components/page-header-views.ts`), the `PageHeader` inside the view owns the `h1` and `TopBar` hides its own title through `titleVisible`. Today that set holds `brc-firc`, `igst-tracker`, `license-tracker` and `rodtep`. On every other view the top bar title is the `h1`, and a section title inside the view is an `h2`.
 
 When you move a view onto `PageHeader`:
 
-1. Add its `ViewType` to `PAGE_HEADER_VIEWS`.
+1. Add its `ViewType` to `PAGE_HEADER_VIEWS` in the same commit that adds the `PageHeader` to the view. Done in two commits, the page has no `h1` or two of them in between.
 2. Check there is one `h1` on the rendered `App`. `src/App.page-header.test.tsx` shows how.
+3. Add the view to `VIEW_FILES` in `src/test/screens-ds-contract.test.ts` (see "Guardrail").
+
+---
+
+## Forms
+
+`FormPanel` (`src/components/ds/FormPanel.tsx`) is the one vehicle for an Add or Edit form. On desktop it is a bordered panel with a focused `h2` above the list. At 640px and under, the same fields and footer sit inside the ds `Dialog` as a full-height sheet. The caller owns the form values and what a save does; `FormPanel` owns the layout, the focus, the footer and the half-typed-date guard. It imports no database client. Mount it with a new `key` each time it opens, so every field starts from the values it was opened with.
+
+| Prop | Meaning |
+|---|---|
+| `title` | The panel heading (and the sheet title) |
+| `dateKeys` | The date fields of the form, in form order. On Save the first unparsed one takes focus |
+| `saveState` | `idle`, `saving`, `saved` or `failed`. While `saving` the fields are disabled |
+| `saveLabel` | The primary button's name. Default `Save record`; say what it saves, for example `Save claim` |
+| `onSave`, `onDiscard` | The caller's save, and the close |
+| `children` | A function that receives `{ id, phone, saving, dateValidity, dateError }` and returns the fields as grid items |
+
+Dates: give each `DateInput` `onValidityChange={dateValidity('key')}` and `error={dateError('key')}`. A `DateInput` only hands over an ISO date or an empty string, so a half-typed or impossible date would be dropped silently on save. `FormPanel` refuses to save while any date field holds unparsed text, shows `Enter a date as dd/mm/yyyy.` under every such field, and moves focus to the first one in `dateKeys` order. Nothing is written.
+
+WR-01: the fields sit under a `Dialog` on a phone and under a section otherwise, so crossing 641px remounts every date field. The panel tags what it knows about unparsed text with the layout it was recorded under, so after a crossing a field that is now fine does not keep Save locked. The screen does not handle this and should not copy the date state out of the panel.
+
+---
+
+## Confirmations
+
+Never use the browser's own dialogs (`confirm`, `prompt`, `alert`). The screen contract test fails on them.
+
+- `ConfirmDialog` (`src/components/ds/Dialog.tsx`) asks before an action. It is destructive by default. Pass `confirmVariant="primary"` when the action is not a delete or a loss. A string `body` keeps its line breaks, so a multi-line message is one string with newlines; any other node (a list, for example) is rendered in a block. Pass `pending` while the action runs: Confirm shows loading, and Keep and Escape do nothing. Name both buttons for what they do (`Delete claim` and `Keep claim`), not `OK` and `Cancel`.
+- `PromptDialog` asks for a typed reason (a cancel reason, for example). Confirm stays disabled until the trimmed text is not empty, and the text is handed back exactly as typed. The field is empty each time the dialog opens. It takes the same `confirmVariant` and `pending`.
+- `useConfirm()` (`src/components/ds/use-confirm.tsx`) is for a flow that asks mid-way and then goes on. `confirm(options)` returns a promise that resolves `true` only from the confirm button. Keep, Escape, a second request while one is open, and unmount all resolve `false`, so a write that waits on it can never run on anything but a yes. Render the returned `dialog` once in the screen. Destructure `confirm` under another name (`const { confirm: askUser, dialog } = useConfirm()`), because the screen contract's native-dialog rule reads any bare `confirm(` call as the browser's.
+
+---
+
+## Progress
+
+`ProgressBar` (`src/components/ds/ProgressBar.tsx`) shows one labelled share of an obligation, for example how much of an export obligation is met. The caller works out the percent; the bar clamps it to 0..100 and shows whole percents (99.6 shows as 99, so a bar is full only when the obligation is).
+
+- Tones: grey below 100%, the success colour at 100%. Teal is for actions, so it is never used on the bar.
+- Loading: with no value yet (`null` or `undefined`) it shows the en dash and an empty track and sets `aria-busy`. It never shows `0%` for data that has not loaded.
+- `valueText` sets the spoken value when "45%" is not enough.
 
 ---
 
@@ -267,6 +337,21 @@ The script scans every `.ts`, `.tsx` and `.css` file under `src` and counts, per
 - It fails when a count goes up, or when a new file has any offence.
 - The baseline only goes down. After a batch of screens lowers the counts, run `npm run check:tokens -- --update-baseline` to write the lower numbers. The command refuses to write a higher number.
 - Run it before you commit UI work.
+- The files retrofitted in Release B-3.1 are held at zero by the `B-3.1 zero guard` in `src/check-tokens.test.ts`: `IGSTTracker`, `LicenseTracker`, `RoDTEPCalculator`, `ShipmentPicker`, `ErrorBoundary`, `page-titles.ts`, `ds/FormPanel`, `ds/ProgressBar` and `ds/use-confirm` must have no count in any category and no baseline entry. Edit one of them and the test names the one that broke.
+
+### Screen contract
+
+`src/test/screens-ds-contract.test.ts` holds every screen in `PAGE_HEADER_VIEWS` to the same rules: built from `PageShell` and `PageHeader`, title from `PAGE_TITLES`, and none of the offences in its rule list (a native browser dialog, locale date or number formatting, a native date input, a UTC-day "today", a monospace font, an inline `svg`, `rgb()` or a named white or black, the old four-card stats class, a page wrapper of 600px or more, a hand-built rupee template, a literal `h1`).
+
+When you add a screen to the design system, add one `VIEW_FILES` entry in that file, listing the source files of the screen (relative to `src/components`). The contract then applies to it with no other edit, and a failure names the view.
+
+### ESLint ratchet
+
+```bash
+node scripts/eslint-ratchet.mjs <base-commit>
+```
+
+For every `src` `.ts` and `.tsx` file added or modified since `<base-commit>`, it counts the ESLint problems (errors plus warnings) now and at the base. A file with more problems now than at the base is reported as `ABOVE BASE` and the command exits 1. Exit 2 means no changed file was found or the base is not a commit. It writes nothing. Run it with the commit a release started from before you close the release.
 
 ---
 
