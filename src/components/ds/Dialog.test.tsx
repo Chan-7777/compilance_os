@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { useState, type ReactNode } from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Dialog, ConfirmDialog } from './Dialog'
+import { Dialog, ConfirmDialog, PromptDialog } from './Dialog'
 import { ReadOnlyContext, READ_ONLY_TEXT } from './read-only-context'
 
 // Plan 02-06 task 3: Dialog with a real focus trap, and ConfirmDialog (DS-06, DS-07, EP-17, T-02-10).
@@ -339,5 +339,113 @@ describe('ds ConfirmDialog variants and body (plan 02.2-02)', () => {
     expect(bold.closest('p')).toBeNull()
     expect(bold.parentElement?.parentElement?.tagName).toBe('DIV')
     expect(bold.parentElement?.parentElement).toHaveStyle({ overflowWrap: 'anywhere' })
+  })
+})
+
+// Plan 02.2-02 task 2: a typed reason (Invoices cancel in B-3.2).
+describe('ds PromptDialog', () => {
+  interface Extra {
+    pending?: boolean
+    confirmVariant?: 'danger' | 'primary'
+    body?: string
+  }
+  function renderPrompt(extra: Extra = {}) {
+    const onConfirm = vi.fn()
+    const onKeep = vi.fn()
+    const ui = (open: boolean) => (
+      <PromptDialog
+        open={open}
+        title="Cancel this invoice?"
+        body={extra.body}
+        fieldLabel="Reason for cancelling"
+        confirmLabel="Cancel invoice"
+        keepLabel="Keep invoice"
+        confirmVariant={extra.confirmVariant}
+        pending={extra.pending}
+        onConfirm={onConfirm}
+        onKeep={onKeep}
+      />
+    )
+    const view = render(ui(true))
+    return { onConfirm, onKeep, rerender: (open: boolean) => view.rerender(ui(open)) }
+  }
+
+  it('shows the title, a labelled empty field, a secondary keep with focus and a danger confirm by default', () => {
+    renderPrompt({ body: 'The number stays reserved.' })
+    expect(screen.getByRole('dialog', { name: 'Cancel this invoice?' })).toBeInTheDocument()
+    expect(screen.getByText('The number stays reserved.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Reason for cancelling')).toHaveValue('')
+    const keep = screen.getByRole('button', { name: 'Keep invoice' })
+    expect(keep).toHaveAttribute('data-variant', 'secondary')
+    expect(keep).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Cancel invoice' })).toHaveAttribute('data-variant', 'danger')
+  })
+
+  it('takes a primary confirm when asked', () => {
+    renderPrompt({ confirmVariant: 'primary' })
+    expect(screen.getByRole('button', { name: 'Cancel invoice' })).toHaveAttribute('data-variant', 'primary')
+  })
+
+  it('confirm stays disabled while the trimmed text is empty', async () => {
+    const user = userEvent.setup()
+    const { onConfirm } = renderPrompt()
+    const confirm = screen.getByRole('button', { name: 'Cancel invoice' })
+    expect(confirm).toBeDisabled()
+    await user.type(screen.getByLabelText('Reason for cancelling'), '   ')
+    expect(confirm).toBeDisabled()
+    await user.click(confirm)
+    expect(onConfirm).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText('Reason for cancelling'), 'x')
+    expect(confirm).toBeEnabled()
+  })
+
+  it('confirm hands back the text exactly as typed, spaces and all', async () => {
+    const user = userEvent.setup()
+    const { onConfirm, onKeep } = renderPrompt()
+    await user.type(screen.getByLabelText('Reason for cancelling'), '  Wrong buyer  ')
+    await user.click(screen.getByRole('button', { name: 'Cancel invoice' }))
+    expect(onConfirm).toHaveBeenCalledTimes(1)
+    expect(onConfirm).toHaveBeenCalledWith('  Wrong buyer  ')
+    expect(onKeep).not.toHaveBeenCalled()
+  })
+
+  it('Keep and Escape call onKeep and never onConfirm, even with text typed', async () => {
+    const user = userEvent.setup()
+    const { onConfirm, onKeep } = renderPrompt()
+    await user.type(screen.getByLabelText('Reason for cancelling'), 'Wrong buyer')
+    await user.click(screen.getByRole('button', { name: 'Keep invoice' }))
+    expect(onKeep).toHaveBeenCalledTimes(1)
+    await user.keyboard('{Escape}')
+    expect(onKeep).toHaveBeenCalledTimes(2)
+    expect(onConfirm).not.toHaveBeenCalled()
+  })
+
+  it('the field starts empty every time it opens', async () => {
+    const user = userEvent.setup()
+    const { rerender } = renderPrompt()
+    await user.type(screen.getByLabelText('Reason for cancelling'), 'Old reason')
+    rerender(false)
+    expect(screen.queryByRole('dialog')).toBeNull()
+    rerender(true)
+    expect(screen.getByLabelText('Reason for cancelling')).toHaveValue('')
+    expect(screen.getByRole('button', { name: 'Cancel invoice' })).toBeDisabled()
+  })
+
+  it('pending: confirm is loading, Keep and the field are disabled, Escape does nothing', async () => {
+    const user = userEvent.setup()
+    const { onConfirm, onKeep } = renderPrompt({ pending: true })
+    const confirm = screen.getByRole('button', { name: /Cancel invoice/ })
+    expect(confirm).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('button', { name: 'Keep invoice' })).toBeDisabled()
+    expect(screen.getByLabelText('Reason for cancelling')).toBeDisabled()
+    await user.click(confirm)
+    await user.keyboard('{Escape}')
+    expect(onConfirm).not.toHaveBeenCalled()
+    expect(onKeep).not.toHaveBeenCalled()
+  })
+
+  it('a body with line breaks keeps them', () => {
+    renderPrompt({ body: 'one\n\ntwo' })
+    expect(screen.getByText(/one/)).toHaveStyle({ whiteSpace: 'pre-line' })
   })
 })

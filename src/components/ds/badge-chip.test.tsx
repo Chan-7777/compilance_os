@@ -115,6 +115,32 @@ describe('statusTone', () => {
     expect(statusTone('Pending')).toBe('warning')
     expect(statusTone('expired')).toBe('danger')
   })
+
+  // Plan 02.2-02: IGST refund, Advance Authorisation, EPCG and RoDTEP statuses.
+  // Green only when money is received or the obligation is discharged; amber when
+  // the exporter must act; red for a default or a rejection; waiting states stay neutral.
+  it('maps the IGST, AA, EPCG and RoDTEP statuses (T-02.2-05: only credited and fulfilled are green)', () => {
+    for (const v of ['credited', 'fulfilled']) expect(statusTone(v), v).toBe('success')
+    for (const v of ['deficiency_memo', 'unclaimed']) expect(statusTone(v), v).toBe('warning')
+    for (const v of ['defaulted', 'rejected']) expect(statusTone(v), v).toBe('danger')
+  })
+
+  it('keeps the waiting statuses neutral, so a sanctioned refund is never shown as received', () => {
+    for (const v of ['filed', 'under_processing', 'sanctioned', 'active', 'surrendered', 'extended']) {
+      expect(statusTone(v), v).toBe('neutral')
+    }
+  })
+
+  it('is case- and space-insensitive for the new statuses, and empty or missing is neutral', () => {
+    expect(statusTone(' Credited ')).toBe('success')
+    expect(statusTone('FULFILLED')).toBe('success')
+    expect(statusTone(' Deficiency_Memo')).toBe('warning')
+    expect(statusTone('Rejected ')).toBe('danger')
+    expect(statusTone('')).toBe('neutral')
+    expect(statusTone('   ')).toBe('neutral')
+    expect(statusTone(null)).toBe('neutral')
+    expect(statusTone(undefined)).toBe('neutral')
+  })
 })
 
 describe('toCountryCode and countryName', () => {
