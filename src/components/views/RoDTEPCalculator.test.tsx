@@ -1,16 +1,16 @@
-// Characterization of RoDTEP Recovery as it behaves today, written before the
-// screen moves onto the design system (02.2-08). It drives the real screen with
-// only the network edges mocked (the database client, the network functions of
+// RoDTEP Recovery on the design system (02.2-08). The suite drives the real screen
+// with only the network edges mocked (the database client, the network functions of
 // @/lib/api, the report window). The claim helpers (@/lib/rodtep-claims,
 // @/lib/rodtep) and the CSV parsing and register builder run for real, and the
 // clock is fixed, so every rupee figure and deadline below is deterministic.
 //
-// Selectors here are the current screen's text and roles. 02.2-08 rewrites
-// them RED-first; the assertions on money and on what each write is given must
-// survive that rewrite unchanged.
+// It began as the 02.2-04 characterization of the screen as it was. Selectors moved
+// to the new markup RED-first; every rupee figure and every argument a write is given
+// is carried over unchanged.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { setViewport, resetViewport } from '@/test/viewport'
 import type { CompanyProfile } from '@/types'
 
 const h = vi.hoisted(() => ({
@@ -102,13 +102,22 @@ const MISMATCH = {
 }
 const CLEAR = { ...MISMATCH, mismatch: false, risk: 'clear', suggestedCodes: [], summary: 'Matches.' }
 
+const NBSP = ' '
+const EN_DASH = '–'
+const DESCRIPTION = 'See the RoDTEP you have not claimed on your shipping bills and record each claim.'
+
 function showRows(rows: unknown[]) { h.shipments = { data: rows, error: null } }
+
+// The four claim totals are one labelled group; a cell is found by its label.
+const statGroup = () => screen.getByRole('group', { name: 'RoDTEP claim totals' })
+const statCell = (label: string): HTMLElement => within(statGroup()).getByText(label).parentElement as HTMLElement
 
 async function renderScreen(rows: unknown[] = FIXTURE, companyId: string | null = 'co-1') {
   showRows(rows)
   const user = userEvent.setup()
   const view = render(<RoDTEPCalculator companyProfile={profile} companyId={companyId} />)
-  if (companyId) await screen.findByText('Unclaimed RoDTEP across your export history')
+  // Loaded when no stat is still waiting (no company: there is no strip at all).
+  await waitFor(() => expect(view.container.querySelector('[aria-busy="true"]')).toBeNull())
   return { user, ...view }
 }
 
@@ -125,6 +134,9 @@ function rowOf(sb: string): HTMLElement {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(TODAY))
+  // The ledger reads the window width. vi.restoreAllMocks below also wipes the
+  // matchMedia stub from the test setup, so each test sets its own.
+  setViewport(1280)
   h.shipments = { data: [], error: null }
   h.hold = null
   h.reads.length = 0
@@ -135,23 +147,76 @@ beforeEach(() => {
   h.api.checkHSMismatch.mockResolvedValue(CLEAR)
 })
 afterEach(() => {
+  // Unmount first, while the matchMedia stub still answers: a passive effect that
+  // runs after restoreAllMocks wipes the stub would throw in useMobile.
+  cleanup()
   vi.restoreAllMocks()
   vi.useRealTimers()
+  resetViewport()
 })
 
-describe('RoDTEP Recovery: the claim summary', () => {
-  it('shows the loading sentence and no figure while the shipments read is in flight', async () => {
+describe('RoDTEP Recovery: the page header (D-21, DS-05, DS-06)', () => {
+  it('has exactly one h1, "RoDTEP Recovery", and the calculator and summary headings are h2', async () => {
+    await renderScreen()
+    const h1s = screen.getAllByRole('heading', { level: 1 })
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0]).toHaveTextContent('RoDTEP Recovery')
+    expect(screen.getByRole('heading', { level: 2, name: 'Unclaimed RoDTEP across your export history' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'RoDTEP Recovery Calculator' })).toBeInTheDocument()
+  })
+
+  it('has the same one h1 with no company', async () => {
+    await renderScreen([], null)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('RoDTEP Recovery')
+  })
+
+  it('says in one short sentence what the page is for', async () => {
+    await renderScreen()
+    expect(DESCRIPTION.length).toBeLessThanOrEqual(90)
+    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
+  })
+
+  it('puts the claim register download in the header as the only primary action, and import and template below as secondary and ghost', async () => {
+    await renderScreen()
+    const header = screen.getByRole('banner')
+    const download = within(header).getByRole('button', { name: 'Download claim register (CSV) · 3' })
+    expect(download).toHaveAttribute('data-variant', 'primary')
+    expect(within(header).queryByRole('button', { name: /Import shipping bills/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Import shipping bills (CSV)' })).toHaveAttribute('data-variant', 'secondary')
+    expect(screen.getByRole('button', { name: 'Download template (CSV)' })).toHaveAttribute('data-variant', 'ghost')
+  })
+
+  it('disables the download and shows no count on it while the bills load', async () => {
     let release!: () => void
     h.hold = new Promise<void>(r => { release = r })
     showRows(FIXTURE)
     render(<RoDTEPCalculator companyProfile={profile} companyId="co-1" />)
-    expect(await screen.findByText('Auditing your shipping bills against Appendix 4R…')).toBeInTheDocument()
-    expect(screen.queryByText('Unclaimed RoDTEP across your export history')).toBeNull()
-    expect(screen.queryByText('₹48,500')).toBeNull()
-    expect(screen.queryByText(/filing-ready/)).toBeNull()
+    const download = await screen.findByRole('button', { name: 'Download claim register (CSV)' })
+    expect(download).toBeDisabled()
     release()
-    expect(await screen.findByText('₹48,500')).toBeInTheDocument()
-    expect(screen.queryByText('Auditing your shipping bills against Appendix 4R…')).toBeNull()
+    expect(await screen.findByRole('button', { name: 'Download claim register (CSV) · 3' })).toBeEnabled()
+  })
+})
+
+describe('RoDTEP Recovery: the claim summary', () => {
+  it('shows the en dash in every stat, no sub-line claim and a loading skeleton while the shipments read is in flight', async () => {
+    let release!: () => void
+    h.hold = new Promise<void>(r => { release = r })
+    showRows(FIXTURE)
+    render(<RoDTEPCalculator companyProfile={profile} companyId="co-1" />)
+    expect(await screen.findByRole('group', { name: 'RoDTEP claim totals' })).toBeInTheDocument()
+    for (const label of ['Unclaimed RoDTEP', 'Filing-ready', 'Credited to date', 'Rejected']) {
+      expect(statCell(label)).toHaveTextContent(EN_DASH)
+      expect(statCell(label)).toHaveAttribute('aria-busy', 'true')
+      expect(statCell(label)).not.toHaveTextContent('₹')
+    }
+    expect(screen.queryByText(/across \d+ shipping bill/)).toBeNull()
+    expect(screen.getByText('Loading')).toBeInTheDocument()
+    expect(screen.queryByText('₹48,500')).toBeNull()
+    release()
+    await waitFor(() => expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500'))
+    expect(screen.queryByText('Loading')).toBeNull()
   })
 
   it('reads the company\'s shipments that have a shipping bill, newest first', async () => {
@@ -164,19 +229,30 @@ describe('RoDTEP Recovery: the claim summary', () => {
     expect(h.api.backfillRodtepRates).toHaveBeenCalledWith('co-1')
   })
 
-  it('totals the open claims, the filing-ready ones and what was credited', async () => {
+  it('leads with the unclaimed rupee total, then filing-ready, credited to date and rejected, each with its count', async () => {
     await renderScreen()
-    expect(screen.getByText('₹48,500')).toBeInTheDocument()
-    expect(screen.getByText('across 6 shipping bills')).toBeInTheDocument()
-    expect(screen.getByText('₹43,000')).toBeInTheDocument()
-    expect(screen.getByText(/filing-ready \(3\)/)).toBeInTheDocument()
-    expect(screen.getByText('₹10,000')).toBeInTheDocument()
-    expect(screen.getByText(/credited to date/)).toBeInTheDocument()
-    // The two claim states that are not filing-ready say why.
-    expect(screen.getByText(/not in schedule — manual check/)).toBeInTheDocument()
-    expect(screen.getByText(/dated after the scheme window — not filing-ready/)).toBeInTheDocument()
-    expect(screen.getByText('1 rejected — needs escalation, not filing-ready')).toBeInTheDocument()
-    expect(screen.getByText('1 estimated filing date within 90 days')).toBeInTheDocument()
+    const labels = within(statGroup()).getAllByText(/^(Unclaimed RoDTEP|Filing-ready|Credited to date|Rejected)$/).map(e => e.textContent)
+    expect(labels).toEqual(['Unclaimed RoDTEP', 'Filing-ready', 'Credited to date', 'Rejected'])
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500')
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('across 6 shipping bills')
+    expect(statCell('Filing-ready')).toHaveTextContent('₹43,000')
+    expect(statCell('Filing-ready')).toHaveTextContent('3 shipping bills')
+    expect(statCell('Credited to date')).toHaveTextContent('₹10,000')
+    expect(statCell('Credited to date')).toHaveTextContent('1 shipping bill')
+    expect(statCell('Rejected')).toHaveTextContent('₹3,000')
+    expect(statCell('Rejected')).toHaveTextContent('1 shipping bill')
+    expect(statCell('Unclaimed RoDTEP')).not.toHaveAttribute('aria-busy')
+  })
+
+  it('shows a lakh or crore total in compact form with the no-break space', async () => {
+    const big = row({ id: 's-big', name: 'Big order', shipping_bill_no: 'SB-7001', date: '2026-09-01', shipment_value: 12_500_000 })
+    await renderScreen([big])
+    // 125 lakh x 2% = 2,50,000 -> 2.5 lakh
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹2.5 L')
+    // toHaveTextContent folds the no-break space, so the raw character is checked on the text itself.
+    expect(statCell('Unclaimed RoDTEP').textContent).toContain('₹2.5' + NBSP + 'L')
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('across 1 shipping bill')
+    expect(statCell('Unclaimed RoDTEP')).not.toHaveTextContent('across 1 shipping bills')
   })
 
   it('agrees with the claim helpers for the same rows', async () => {
@@ -188,49 +264,71 @@ describe('RoDTEP Recovery: the claim summary', () => {
     expect(s.filingReady).toHaveLength(3)
   })
 
+  it('keeps each conditional sentence, with its wording, in one warning under the strip', async () => {
+    await renderScreen()
+    const note = screen.getByText(/estimated filing date within 90 days/)
+    expect(note).toHaveTextContent('1 estimated filing date within 90 days')
+    expect(note).toHaveTextContent('1 rejected — needs escalation, not filing-ready')
+    expect(note).toHaveTextContent('1 not in schedule — manual check')
+    expect(note).toHaveTextContent('1 dated after the scheme window — not filing-ready')
+    expect(note.closest('[role="status"]')).not.toBeNull()
+  })
+
+  it('shows no warning when nothing needs doing', async () => {
+    await renderScreen([A])
+    expect(screen.queryByText(/estimated filing date/)).toBeNull()
+    expect(screen.queryByText(/needs escalation/)).toBeNull()
+    expect(screen.queryByText(/manual check/)).toBeNull()
+    expect(screen.queryByText(/scheme window/)).toBeNull()
+  })
+
   it('leaves a shipment with no shipping bill out of every count', async () => {
     await renderScreen()
     expect(screen.queryByText('No bill yet')).toBeNull()
     expect(screen.getAllByRole('button', { name: 'Filed' })).toHaveLength(6)
   })
 
-  it('shows today\'s sentence for a failed read, never the empty-history sentence, and offers no Retry', async () => {
+  it('shows the error banner for a failed read and never the empty-history sentence (Retry comes in the next commit)', async () => {
     h.shipments = { data: null, error: { message: 'permission denied' } }
     render(<RoDTEPCalculator companyProfile={profile} companyId="co-1" />)
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Could not load your shipping bills. Reload the page to try again.')
     expect(screen.queryByText(/No shipping bills on file yet/)).toBeNull()
-    expect(screen.queryByText('Unclaimed RoDTEP across your export history')).toBeNull()
-    // Known gap for 02.2-08: the only way out of a failed load is to reload the page.
-    expect(screen.queryByRole('button', { name: /retry/i })).toBeNull()
+    expect(screen.queryByText('No shipping bills yet')).toBeNull()
+    expect(screen.queryByRole('group', { name: 'RoDTEP claim totals' })).toBeNull()
   })
 
   it('keeps the rows when only the line-figures read fails', async () => {
     h.api.fetchShipmentLineFigures.mockRejectedValue(new Error('down'))
     await renderScreen()
-    expect(screen.getByText('₹48,500')).toBeInTheDocument()
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500')
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('shows the empty-history sentence when there are no shipping bills', async () => {
+  it('shows an empty state titled "No shipping bills yet" with the existing sentence and a secondary import button', async () => {
     await renderScreen([])
-    expect(screen.getByText(/^No shipping bills on file yet\./)).toBeInTheDocument()
-    // The open total and the filing-ready one both read ₹0.
-    expect(screen.getAllByText('₹0')).toHaveLength(2)
-    expect(screen.getByText('across 0 shipping bills')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Download claim register \(CSV\)/ })).toBeDisabled()
+    expect(screen.getByRole('heading', { level: 2, name: 'No shipping bills yet' })).toBeInTheDocument()
+    expect(screen.getByText(/^No shipping bills on file yet\. Import a CSV of your last 12–24 months of shipping bills \(from ICEGATE, your CHA, or Tally\) to see everything you have not claimed — in one pass\.$/)).toBeInTheDocument()
+    const imports = screen.getAllByRole('button', { name: 'Import shipping bills (CSV)' })
+    expect(imports).toHaveLength(2)
+    for (const b of imports) expect(b).toHaveAttribute('data-variant', 'secondary')
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹0')
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('across 0 shipping bills')
+    expect(screen.getByRole('button', { name: 'Download claim register (CSV) · 0' })).toBeDisabled()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('shows the sign-in sentence and reads nothing when there is no company', async () => {
-    render(<RoDTEPCalculator companyProfile={profile} companyId={null} />)
-    expect(await screen.findByText('Sign in and complete your company profile to see your shipping bills.')).toBeInTheDocument()
-    expect(screen.queryByText(/^No shipping bills on file yet\./)).toBeNull()
+  it('shows the sign-in note as an info banner and reads nothing when there is no company', async () => {
+    await renderScreen([], null)
+    const note = screen.getByText('Sign in and complete your company profile to see your shipping bills.')
+    expect(note.closest('[role="status"]')).not.toBeNull()
+    expect(screen.queryByText('No shipping bills yet')).toBeNull()
+    expect(screen.queryByRole('group', { name: 'RoDTEP claim totals' })).toBeNull()
     expect(h.reads).toHaveLength(0)
     expect(h.api.backfillRodtepRates).not.toHaveBeenCalled()
   })
 
-  it('says how many shipments the backfill fixed, and still loads when the backfill fails', async () => {
+  it('says how many shipments the backfill fixed, as plain text, and still loads when the backfill fails', async () => {
     h.api.backfillRodtepRates.mockResolvedValue(3)
     await renderScreen()
     expect(screen.getByText('3 shipments had no cached rate — fixed on load')).toBeInTheDocument()
@@ -239,10 +337,11 @@ describe('RoDTEP Recovery: the claim summary', () => {
   it('still loads the rows when the backfill throws', async () => {
     h.api.backfillRodtepRates.mockRejectedValue(new Error('edge down'))
     await renderScreen()
-    expect(screen.getByText('₹48,500')).toBeInTheDocument()
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500')
     expect(screen.queryByText(/had no cached rate/)).toBeNull()
   })
 })
+
 
 describe('RoDTEP Recovery: the claim rows', () => {
   it('lists every open claim with its bill, HS code, rate, badge, entitlement and deadline', async () => {
@@ -306,10 +405,10 @@ describe('RoDTEP Recovery: status writes', () => {
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledTimes(1)
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledWith('s-a', 'credited', undefined)
     expect(h.api.checkHSMismatch).not.toHaveBeenCalled()
-    expect(screen.getByText('₹28,500')).toBeInTheDocument()
-    expect(screen.getByText('across 5 shipping bills')).toBeInTheDocument()
-    expect(screen.getByText('₹30,000')).toBeInTheDocument()
-    expect(screen.getByText(/credited to date/)).toBeInTheDocument()
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹28,500')
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('across 5 shipping bills')
+    expect(statCell('Credited to date')).toHaveTextContent('₹30,000')
+    expect(statCell('Credited to date')).toHaveTextContent('2 shipping bills')
   })
 
   it('Rejected opens a note input, and Save writes (shipment id, rejected, the note) and keeps the claim open', async () => {
@@ -325,9 +424,9 @@ describe('RoDTEP Recovery: status writes', () => {
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledWith('s-a', 'rejected', 'Query raised on ICEGATE')
     expect(within(rowOf('SB-1001')).getByText('Rejection: Query raised on ICEGATE')).toBeInTheDocument()
     // Still money not yet received: the open total is unchanged, the filing-ready one is not.
-    expect(screen.getByText('₹48,500')).toBeInTheDocument()
-    expect(screen.getByText('2 rejected — needs escalation, not filing-ready')).toBeInTheDocument()
-    expect(screen.getByText('₹23,000')).toBeInTheDocument()
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500')
+    expect(screen.getByText(/2 rejected — needs escalation, not filing-ready/)).toBeInTheDocument()
+    expect(statCell('Filing-ready')).toHaveTextContent('₹23,000')
   })
 
   it('Rejected on an already rejected claim opens the note input with the saved note', async () => {
@@ -348,7 +447,7 @@ describe('RoDTEP Recovery: status writes', () => {
     expect(confirm).not.toHaveBeenCalled()
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledTimes(1)
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledWith('s-a', 'filed', undefined)
-    expect(screen.getByText('₹28,500')).toBeInTheDocument()
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹28,500')
   })
 
   it('Filed with a mismatch asks first, in a message ending "File anyway?"', async () => {
@@ -373,7 +472,7 @@ describe('RoDTEP Recovery: status writes', () => {
     expect(h.api.updateRodtepClaimStatus).not.toHaveBeenCalled()
     const a = within(rowOf('SB-1001'))
     await waitFor(() => expect(a.getByRole('button', { name: 'Filed' })).toBeEnabled())
-    expect(screen.getByText('₹48,500')).toBeInTheDocument()
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500')
   })
 
   it('accepting the mismatch confirmation writes (shipment id, filed, undefined)', async () => {
@@ -622,20 +721,23 @@ function csvFile(text: string) {
   return file
 }
 
+const importButton = () => screen.getAllByRole('button', { name: 'Import shipping bills (CSV)' })[0]
+
 describe('RoDTEP Recovery: shipping-bill CSV import', () => {
   it('Import shipping bills opens the file picker', async () => {
     const { user, container } = await renderScreen([])
     const click = vi.spyOn(fileInput(container), 'click')
-    await user.click(screen.getByRole('button', { name: 'Import shipping bills (CSV)' }))
+    await user.click(importButton())
     expect(click).toHaveBeenCalledTimes(1)
   })
 
-  it('imports the file\'s bills for the company, shows the counts and reloads the claims', async () => {
+  it('imports the file\'s bills for the company, shows the counts in an ok banner and reloads the claims', async () => {
     h.api.bulkImportShippingBills.mockResolvedValue(IMPORTED)
     const { user, container } = await renderScreen([])
     expect(h.reads).toHaveLength(1)
     await user.upload(fileInput(container), csvFile(BILLS_CSV))
-    expect(await screen.findByText('2 new')).toBeInTheDocument()
+    const result = await screen.findByText(/^2 new, 1 updated shipment/)
+    expect(result.closest('[role="status"]')).not.toBeNull()
     expect(h.api.bulkImportShippingBills).toHaveBeenCalledTimes(1)
     const [bills, companyId] = h.api.bulkImportShippingBills.mock.calls[0]
     expect(companyId).toBe('co-1')
@@ -643,9 +745,8 @@ describe('RoDTEP Recovery: shipping-bill CSV import', () => {
       expect.objectContaining({ shippingBillNo: '1234567', date: '2026-03-15', hsCode: '72081000', fobValue: 45000, currency: 'USD' }),
       expect.objectContaining({ shippingBillNo: '1234890', date: '2026-04-02', hsCode: '61091000', fobValue: 12000, currency: 'EUR' }),
     ])
-    expect(screen.getByText('1 updated')).toBeInTheDocument()
-    expect(screen.getByText('₹48,000')).toBeInTheDocument()
-    expect(screen.getByText(/2 exact \/ 1 estimated \/ 0 not in schedule/)).toBeInTheDocument()
+    expect(result).toHaveTextContent('→ ₹48,000 entitlement on these bills')
+    expect(result).toHaveTextContent('2 exact / 1 estimated / 0 not in schedule')
     expect(h.reads).toHaveLength(2)
   })
 
@@ -656,25 +757,26 @@ describe('RoDTEP Recovery: shipping-bill CSV import', () => {
     })
     const { user, container } = await renderScreen([])
     await user.upload(fileInput(container), csvFile(BILLS_CSV))
-    const box = (await screen.findByText('2 new')).parentElement as HTMLElement
+    const box = await screen.findByText(/^2 new, 1 updated shipment/)
     expect(box).toHaveTextContent('1 invoice linked')
     expect(box).toHaveTextContent('3 repeated in the file')
     expect(box).toHaveTextContent('2 rows had no IEC to check.')
     expect(box).toHaveTextContent('1 row named an invoice that matched no issued commercial invoice (check the number and date).')
-    expect(within(box).getAllByRole('listitem')).toHaveLength(6)
-    expect(within(box).getByText('Row 2: bad HS 0')).toBeInTheDocument()
-    expect(within(box).getByText('Row 6: bad HS 4')).toBeInTheDocument()
-    expect(within(box).queryByText('Row 7: bad HS 5')).toBeNull()
-    expect(within(box).getByText('…and 2 more')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem')).toHaveLength(6)
+    expect(screen.getByText('Row 2: bad HS 0')).toBeInTheDocument()
+    expect(screen.getByText('Row 6: bad HS 4')).toBeInTheDocument()
+    expect(screen.queryByText('Row 7: bad HS 5')).toBeNull()
+    expect(screen.getByText('…and 2 more')).toBeInTheDocument()
   })
 
-  it('names the missing columns and imports nothing', async () => {
+  it('names the missing columns in an error banner and imports nothing', async () => {
     const { user, container } = await renderScreen([])
     await user.upload(fileInput(container), csvFile('foo,bar\n1,2'))
-    expect(await screen.findByText('Could not find column(s): Shipping Bill No, Date, HS Code, FOB Value. Download the template to see the expected headers.')).toBeInTheDocument()
+    const text = await screen.findByText('Could not find column(s): Shipping Bill No, Date, HS Code, FOB Value. Download the template to see the expected headers.')
+    expect(text.closest('[role="alert"]')).not.toBeNull()
     expect(h.api.bulkImportShippingBills).not.toHaveBeenCalled()
     expect(h.reads).toHaveLength(1)
-    expect(screen.queryByText('2 new')).toBeNull()
+    expect(screen.queryByText(/updated shipment/)).toBeNull()
   })
 
   it('treats a header-only file as missing its data rows (the sentence still says "column(s)")', async () => {
@@ -704,7 +806,8 @@ describe('RoDTEP Recovery: shipping-bill CSV import', () => {
     await user.upload(fileInput(container), csvFile(BILLS_CSV))
     expect(await screen.findByRole('button', { name: 'Importing…' })).toBeDisabled()
     finish(IMPORTED)
-    expect(await screen.findByRole('button', { name: 'Import shipping bills (CSV)' })).toBeEnabled()
+    await waitFor(() => expect(importButton()).toBeEnabled())
+    expect(screen.queryByRole('button', { name: 'Importing…' })).toBeNull()
   })
 
   it('imports nothing without a company and says to sign in', async () => {
@@ -714,9 +817,9 @@ describe('RoDTEP Recovery: shipping-bill CSV import', () => {
     expect(h.api.bulkImportShippingBills).not.toHaveBeenCalled()
   })
 
-  it('Template downloads the template CSV with its headers and two sample bills', async () => {
+  it('Download template hands the template CSV with its headers and two sample bills to the download', async () => {
     const { user } = await renderScreen([])
-    await user.click(screen.getByRole('button', { name: 'Template' }))
+    await user.click(screen.getByRole('button', { name: 'Download template (CSV)' }))
     expect(h.api.downloadTextFile).toHaveBeenCalledTimes(1)
     const [name, text] = h.api.downloadTextFile.mock.calls[0]
     expect(name).toBe('shipping-bills-template.csv')

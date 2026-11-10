@@ -1,5 +1,15 @@
-import { useState, useEffect, useRef } from 'react'
-import { colors, spacing, borderRadius, shadow } from '@theme/index'
+import { useState, useEffect, useRef, type ReactNode } from 'react'
+import { colors, spacing, borderRadius } from '@theme/index'
+import { ds } from '@theme/ds'
+import { formatMoneyCompact } from '@/lib/money'
+import { PAGE_TITLES } from '@/components/page-titles'
+import { Banner } from '@/components/ds/Banner'
+import { Button } from '@/components/ds/Button'
+import { EmptyState } from '@/components/ds/EmptyState'
+import { PageHeader } from '@/components/ds/PageHeader'
+import { PageShell } from '@/components/ds/PageShell'
+import { StateLoading } from '@/components/ds/Skeleton'
+import { StatStrip, type StatItem } from '@/components/ds/StatStrip'
 import {
   fetchRodtepRateDetailed, backfillRodtepRates, bulkImportShippingBills,
   parseCSV, csvToShippingBills, buildRodtepClaimCSV, downloadTextFile, updateRodtepClaimStatus,
@@ -40,6 +50,53 @@ function formatINR(v: number): string {
   if (v >= 1_00_000) return `₹${(v / 1_00_000).toFixed(2)} L`
   return `₹${v.toLocaleString('en-IN')}`
 }
+
+const DESCRIPTION = 'See the RoDTEP you have not claimed on your shipping bills and record each claim.'
+const IMPORT_LABEL = 'Import shipping bills (CSV)'
+const NO_COMPANY = 'Sign in and complete your company profile to see your shipping bills.'
+const LOAD_FAILED = 'Could not load your shipping bills. Reload the page to try again.'
+const EMPTY_BODY =
+  'No shipping bills on file yet. Import a CSV of your last 12–24 months of shipping bills (from ICEGATE, your CHA, or Tally) to see everything you have not claimed — in one pass.'
+
+// Stat figures are whole rupees in lakh / crore form; rows show the full amount.
+const compact = (n: number) => formatMoneyCompact(n, 'INR', { maximumFractionDigits: 0 })
+const billCount = (n: number) => `${n} shipping bill${n !== 1 ? 's' : ''}`
+
+function SectionHeading({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <h2
+      id={id}
+      style={{
+        margin: `0 0 ${ds.spacing.md}`,
+        fontFamily: ds.fontFamily.ui,
+        fontSize: ds.fontSize.heading,
+        fontWeight: ds.fontWeight.strong,
+        lineHeight: ds.lineHeight.tight,
+        color: ds.colors.text,
+      }}
+    >
+      {children}
+    </h2>
+  )
+}
+
+/** The import result as the lines of one ok Banner: the counts, then the optional notes. */
+function importSummary(r: BulkImportResult): string {
+  const main =
+    `${r.inserted} new, ${r.updated} updated shipment${r.updated !== 1 ? 's' : ''}` +
+    (r.linked > 0 ? `, ${r.linked} invoice${r.linked !== 1 ? 's' : ''} linked` : '') +
+    ` → ${compact(r.totalEntitlementINR)} entitlement on these bills` +
+    (r.skippedDuplicates > 0 ? ` · ${r.skippedDuplicates} repeated in the file` : '') +
+    ` · ${r.byMatchType.exact} exact / ${r.byMatchType.prefix} estimated / ${r.byMatchType.default} not in schedule`
+  const notes = [
+    r.iecUnchecked > 0 ? `${r.iecUnchecked} row${r.iecUnchecked !== 1 ? 's' : ''} had no IEC to check.` : '',
+    r.invoiceNotFound > 0
+      ? `${r.invoiceNotFound} row${r.invoiceNotFound !== 1 ? 's' : ''} named an invoice that matched no issued commercial invoice (check the number and date).`
+      : '',
+  ].filter(Boolean)
+  return notes.length ? `${main}\n${notes.join(' ')}` : main
+}
+
 
 const PRESETS = [
   { label: '₹5L',  value: 500_000 },
@@ -99,7 +156,8 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
 
   // Claim tracker state
   const [shipments, setShipments] = useState<ShipmentRodtep[]>([])
-  const [trackLoading, setTrackLoading] = useState(false)
+  // Loading from the first render when there is a company to read, so no frame shows zeros.
+  const [trackLoading, setTrackLoading] = useState(companyId !== null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [backfilled, setBackfilled] = useState<number | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -160,7 +218,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
     } catch {
       // Never fall through to the "no shipping bills" empty state: that would
       // tell an exporter with bills on file that they have none.
-      setLoadError('Could not load your shipping bills. Reload the page to try again.')
+      setLoadError(LOAD_FAILED)
     } finally {
       setTrackLoading(false)
     }
@@ -272,12 +330,32 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
     : s.rodtep_match_type === 'default'))
   const rejected = shipments.filter(s => s.rodtep_claim_status === 'rejected')
   const notCoveredCount = unclaimed.filter(s => isNotCovered(s.date)).length
-  const credited = shipments.filter(s => s.rodtep_claim_status === 'credited').reduce((sum, s) => sum + (s.entitlement ?? 0), 0)
+  const creditedRows = shipments.filter(s => s.rodtep_claim_status === 'credited')
+  const credited = creditedRows.reduce((sum, s) => sum + (s.entitlement ?? 0), 0)
+  const rejectedTotal = rejected.reduce((sum, s) => sum + (s.entitlement ?? 0), 0)
   const urgentCount = unclaimed.filter(s => {
     const dl = deadlineLabel(s.date)
     return dl.daysLeft <= 90 && !dl.passed && !isNotCovered(s.date)
   }).length
   const visibleRows = showAll ? unclaimed : unclaimed.slice(0, 12)
+
+  // While the bills load every stat waits: the strip prints the en dash, never ₹0.
+  const stats: StatItem[] = [
+    { label: 'Unclaimed RoDTEP', values: [compact(totalUnclaimed)], sub: `across ${billCount(unclaimed.length)}` },
+    { label: 'Filing-ready', values: [compact(totalFilingReady)], sub: billCount(filingReady.length) },
+    { label: 'Credited to date', values: [compact(credited)], sub: billCount(creditedRows.length) },
+    { label: 'Rejected', values: [compact(rejectedTotal)], sub: billCount(rejected.length) },
+  ].map(s => ({ ...s, waiting: trackLoading }))
+
+  // The sentences that tell the exporter what to do next, one per line of one warning.
+  const sentences = [
+    urgentCount > 0 ? `${urgentCount} estimated filing date${urgentCount > 1 ? 's' : ''} within 90 days` : '',
+    rejected.length > 0 ? `${rejected.length} rejected — needs escalation, not filing-ready` : '',
+    needsReview.length > 0 ? `${needsReview.length} not in schedule — manual check` : '',
+    notCoveredCount > 0 ? `${notCoveredCount} dated after the scheme window — not filing-ready` : '',
+  ].filter(Boolean)
+
+  const openFilePicker = () => { if (!importing) fileRef.current?.click() }
 
   const inputStyle: React.CSSProperties = {
     width: '100%', padding: '10px 14px',
@@ -308,91 +386,79 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
     border: `1px solid ${color}`, borderRadius: borderRadius.sm, cursor: 'pointer',
   })
 
+  // The header download shows its count only once the bills have loaded: a count
+  // taken before the read would claim there is nothing to file.
+  const ready = companyId !== null && !(trackLoading || loadError !== null)
   return (
-    <div style={{ padding: spacing.lg, maxWidth: 860 }}>
+    <PageShell>
+      <PageHeader
+        title={PAGE_TITLES.rodtep}
+        subtitle={DESCRIPTION}
+        action={
+          <Button variant="primary" disabled={!ready || filingReady.length === 0} onClick={handleClaimFile}>
+            {ready ? `Download claim register (CSV) · ${filingReady.length}` : 'Download claim register (CSV)'}
+          </Button>
+        }
+      />
 
       {/* ── Look-back audit summary ── */}
-      <div style={{
-        padding: spacing.lg,
-        backgroundColor: totalUnclaimed > 0 ? colors.surfaces.successBg : colors.surface,
-        borderRadius: borderRadius.lg,
-        border: `1px solid ${totalUnclaimed > 0 ? colors.status.success : colors.border}44`,
-        borderLeft: `4px solid ${totalUnclaimed > 0 ? colors.status.success : colors.border}`,
-        marginBottom: spacing.lg,
-        boxShadow: shadow.sm,
-      }}>
-        {trackLoading ? (
-          <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>Auditing your shipping bills against Appendix 4R…</div>
+      <section aria-labelledby="rodtep-summary-heading" style={{ marginBottom: ds.spacing.lg }}>
+        <SectionHeading id="rodtep-summary-heading">Unclaimed RoDTEP across your export history</SectionHeading>
+
+        {!companyId ? (
+          <Banner kind="info" text={NO_COMPANY} />
         ) : loadError ? (
-          <div role="alert" style={{ color: colors.status.error, fontSize: '0.875rem' }}>{loadError}</div>
+          <Banner kind="error" text={loadError} />
         ) : (
           <>
-            <div style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '0.5px', color: colors.surfaces.successText, marginBottom: spacing.xs }}>
-              Unclaimed RoDTEP across your export history
+            <div style={{ marginBottom: ds.spacing.md }}>
+              <StatStrip stats={stats} label="RoDTEP claim totals" />
             </div>
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: spacing.md, flexWrap: 'wrap' as const, marginBottom: spacing.sm }}>
-              <span style={{ fontSize: '2.25rem', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: colors.surfaces.successText, lineHeight: 1.1 }}>
-                {formatINR(totalUnclaimed)}
-              </span>
-              <span style={{ fontSize: '0.875rem', color: colors.textMuted }}>
-                across {unclaimed.length} shipping bill{unclaimed.length !== 1 ? 's' : ''}
-              </span>
-              {urgentCount > 0 && (
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, backgroundColor: colors.surfaces.warningBg, color: colors.surfaces.warningText, padding: '2px 8px', borderRadius: borderRadius.full }}>
-                  {urgentCount} estimated filing date{urgentCount > 1 ? 's' : ''} within 90 days
-                </span>
-              )}
-              {rejected.length > 0 && (
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, backgroundColor: colors.surfaces.dangerBg, color: colors.status.error, padding: '2px 8px', borderRadius: borderRadius.full }}>
-                  {rejected.length} rejected — needs escalation, not filing-ready
-                </span>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', gap: spacing.lg, flexWrap: 'wrap' as const, fontSize: '0.78rem', color: colors.textMuted, marginBottom: spacing.md }}>
-              <span><strong style={{ color: colors.surfaces.successText }}>{formatINR(totalFilingReady)}</strong> filing-ready ({filingReady.length})</span>
-              {needsReview.length > 0 && <span><strong style={{ color: colors.status.error }}>{needsReview.length}</strong> not in schedule — manual check</span>}
-              {notCoveredCount > 0 && <span><strong style={{ color: colors.status.error }}>{notCoveredCount}</strong> dated after the scheme window — not filing-ready</span>}
-              {credited > 0 && <span><strong style={{ color: colors.text }}>{formatINR(credited)}</strong> credited to date</span>}
-              {backfilled != null && <span>{backfilled} shipment{backfilled > 1 ? 's' : ''} had no cached rate — fixed on load</span>}
-            </div>
-
-            <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap' as const }}>
-              <button onClick={handleClaimFile} disabled={filingReady.length === 0} style={{ ...primaryBtn, opacity: filingReady.length === 0 ? 0.5 : 1, cursor: filingReady.length === 0 ? 'not-allowed' : 'pointer' }}>
-                Download claim register (CSV) · {filingReady.length}
-              </button>
-              <button onClick={() => fileRef.current?.click()} disabled={importing} style={ghostBtn}>
-                {importing ? 'Importing…' : 'Import shipping bills (CSV)'}
-              </button>
-              <button onClick={() => downloadTextFile('shipping-bills-template.csv', CSV_TEMPLATE)} style={ghostBtn}>
-                Template
-              </button>
-              <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f) }} />
-            </div>
-
-            {importError && <div style={{ marginTop: spacing.sm, fontSize: '0.8rem', color: colors.status.error }}>{importError}</div>}
-            {importResult && (
-              <div style={{ marginTop: spacing.sm, padding: spacing.sm, backgroundColor: colors.white, border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, fontSize: '0.8rem', color: colors.text }}>
-                <strong>{importResult.inserted} new</strong>, <strong>{importResult.updated} updated</strong> shipment{importResult.updated !== 1 ? 's' : ''}
-                {importResult.linked > 0 && <>, {importResult.linked} invoice{importResult.linked !== 1 ? 's' : ''} linked</>}
-                {' '}→ <strong style={{ color: colors.surfaces.successText }}>{formatINR(importResult.totalEntitlementINR)}</strong> entitlement on these bills
-                {importResult.skippedDuplicates > 0 && <> · {importResult.skippedDuplicates} repeated in the file</>}
-                <span style={{ color: colors.textMuted }}> · {importResult.byMatchType.exact} exact / {importResult.byMatchType.prefix} estimated / {importResult.byMatchType.default} not in schedule</span>
-                {(importResult.iecUnchecked > 0 || importResult.invoiceNotFound > 0) && (
-                  <div style={{ marginTop: spacing.xs, color: colors.textMuted }}>
-                    {importResult.iecUnchecked > 0 && <>{importResult.iecUnchecked} row{importResult.iecUnchecked !== 1 ? 's' : ''} had no IEC to check. </>}
-                    {importResult.invoiceNotFound > 0 && <>{importResult.invoiceNotFound} row{importResult.invoiceNotFound !== 1 ? 's' : ''} named an invoice that matched no issued commercial invoice (check the number and date).</>}
-                  </div>
-                )}
-                {importResult.rejected.length > 0 && (
-                  <ul style={{ margin: `${spacing.xs} 0 0`, paddingLeft: 18, color: colors.status.error }}>
-                    {importResult.rejected.slice(0, 5).map((e, i) => <li key={i}>Row {e.row}: {e.reason}</li>)}
-                    {importResult.rejected.length > 5 && <li>…and {importResult.rejected.length - 5} more</li>}
-                  </ul>
-                )}
-              </div>
+            {!trackLoading && sentences.length > 0 && <Banner kind="warn" text={sentences.join('\n')} />}
+            {!trackLoading && backfilled != null && (
+              <p style={{ margin: `0 0 ${ds.spacing.md}`, fontSize: ds.fontSize.body, color: ds.colors.textMuted }}>
+                {backfilled} shipment{backfilled > 1 ? 's' : ''} had no cached rate — fixed on load
+              </p>
             )}
+          </>
+        )}
 
+        <div style={{ display: 'flex', gap: ds.spacing.sm, flexWrap: 'wrap', marginBottom: ds.spacing.md }}>
+          <Button variant="secondary" write disabled={importing} onClick={openFilePicker}>
+            {importing ? 'Importing…' : IMPORT_LABEL}
+          </Button>
+          <Button variant="ghost" onClick={() => downloadTextFile('shipping-bills-template.csv', CSV_TEMPLATE)}>
+            Download template (CSV)
+          </Button>
+          <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f) }} />
+        </div>
+
+        {importError && <Banner kind="error" text={importError} />}
+        {importResult && (
+          <>
+            <Banner kind="ok" text={importSummary(importResult)} />
+            {importResult.rejected.length > 0 && (
+              <ul style={{ margin: `0 0 ${ds.spacing.md}`, paddingLeft: ds.spacing.lg, color: ds.colors.status.breach.text, fontSize: ds.fontSize.body }}>
+                {importResult.rejected.slice(0, 5).map((e, i) => <li key={i}>Row {e.row}: {e.reason}</li>)}
+                {importResult.rejected.length > 5 && <li>…and {importResult.rejected.length - 5} more</li>}
+              </ul>
+            )}
+          </>
+        )}
+
+        {companyId && !loadError && (trackLoading ? (
+          <StateLoading />
+        ) : shipments.length === 0 ? (
+          <EmptyState
+            title="No shipping bills yet"
+            description={EMPTY_BODY}
+            actionLabel={IMPORT_LABEL}
+            actionVariant="secondary"
+            actionWrite
+            onAction={openFilePicker}
+          />
+        ) : (
+          <>
             {/* Per-shipment rows */}
             {unclaimed.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column' as const, gap: spacing.xs, marginTop: spacing.md }}>
@@ -460,21 +526,9 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
                 )}
               </div>
             )}
-
-            {!companyId && (
-              <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginTop: spacing.sm }}>
-                Sign in and complete your company profile to see your shipping bills.
-              </div>
-            )}
-
-            {companyId && unclaimed.length === 0 && shipments.length === 0 && (
-              <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginTop: spacing.sm }}>
-                No shipping bills on file yet. Import a CSV of your last 12–24 months of shipping bills (from ICEGATE, your CHA, or Tally) to see everything you have not claimed — in one pass.
-              </div>
-            )}
           </>
-        )}
-      </div>
+        ))}
+      </section>
 
       {/* ── Single-shipment calculator ── */}
       <div style={{ marginBottom: spacing.xl }}>
@@ -571,6 +625,6 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
           </div>
         </div>
       )}
-    </div>
+    </PageShell>
   )
 }
