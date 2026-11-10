@@ -3,7 +3,7 @@
 // failed delete looked like nothing happened. A failed write now shows a
 // role="alert" error and keeps the form open or the row in place.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setViewport, resetViewport } from '@/test/viewport'
 
@@ -95,27 +95,42 @@ beforeEach(() => {
   payloads.length = 0
   eqs.length = 0
   for (const k of Object.keys(held)) delete held[k]
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
+  // No screen asks with the native dialog any more. The spy is a tripwire: it answers
+  // "cancel", so a screen that still called it would fail its test, and the delete
+  // tests assert it was never called.
+  vi.spyOn(window, 'confirm').mockReturnValue(false)
   // The BRC / FIRC view reads the window width. vi.restoreAllMocks below also
   // wipes the matchMedia stub from the test setup, so each test sets its own.
   setViewport(1280)
 })
 afterEach(() => {
+  // Unmount first, while the matchMedia stub still answers: a passive effect that runs
+  // after restoreAllMocks wipes the stub would throw in useMobile.
+  cleanup()
   vi.restoreAllMocks()
   resetViewport()
 })
 
-// The Licence screen still runs on its old layout (until 02.2-07): bare Edit / Delete
-// buttons and the native confirm.
-async function editAndSave(rowText: string, saveLabel: RegExp) {
-  await screen.findByText(rowText)
-  fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
-  fireEvent.click(screen.getByRole('button', { name: saveLabel }))
+// AA & EPCG runs on the ds screen: its row actions carry the licence number, and a
+// delete asks first in a dialog. The two forms are still the old ones until Task 2.
+const SAVE_LICENCE = 'Save Changes'
+const openEpcgTab = () => fireEvent.click(screen.getByRole('tab', { name: 'EPCG licences' }))
+
+async function editLicenceAndSave(licenseNo: string) {
+  await screen.findByText(licenseNo)
+  fireEvent.click(screen.getByRole('button', { name: `Edit ${licenseNo}` }))
+  fireEvent.click(screen.getByRole('button', { name: SAVE_LICENCE }))
 }
 
-async function deleteRow(rowText: string) {
-  await screen.findByText(rowText)
-  fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+async function askToDeleteLicence(licenseNo: string, kind: 'AA' | 'EPCG') {
+  await screen.findByText(licenseNo)
+  fireEvent.click(screen.getByRole('button', { name: `Delete ${licenseNo}` }))
+  return screen.findByRole('dialog', { name: `Delete this ${kind} licence?` })
+}
+
+async function deleteLicenceRow(licenseNo: string, kind: 'AA' | 'EPCG') {
+  const dialog = await askToDeleteLicence(licenseNo, kind)
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete licence' }))
 }
 
 // IGST Refunds runs on the ds screen: its row actions carry the bill's name, and a
@@ -502,42 +517,104 @@ describe('BRCFIRCTracker writes', () => {
 })
 
 describe('LicenseTracker writes', () => {
+  const SAVE_FAILED = 'Could not save this licence. Nothing was changed; try again.'
+  const DELETE_FAILED = 'Could not delete this licence. It is still saved; try again.'
+
   it('a failed AA save shows an error and keeps the form open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.aa_licenses = ok([aaRow])
     results['aa_licenses:update'] = failed
     render(<LicenseTracker companyId="co-1" />)
-    await editAndSave('AA-333', /save changes/i)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
-    expect(screen.getByRole('button', { name: /save changes/i })).toBeEnabled()
+    await editLicenceAndSave('AA-333')
+    expect(await screen.findByRole('alert')).toHaveTextContent(SAVE_FAILED)
+    expect(screen.getByRole('button', { name: SAVE_LICENCE })).toBeEnabled()
   })
 
-  it('a failed AA delete shows an error and keeps the row', async () => {
+  it('a failed AA delete shows the fixed message and keeps the row', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.aa_licenses = ok([aaRow])
     results['aa_licenses:delete'] = failed
     render(<LicenseTracker companyId="co-1" />)
-    await deleteRow('AA-333')
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not delete/i)
+    await deleteLicenceRow('AA-333', 'AA')
+    expect(await screen.findByRole('alert')).toHaveTextContent(DELETE_FAILED)
     expect(screen.getByText('AA-333')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.body.textContent).not.toMatch(/permission denied/)
   })
 
   it('a failed EPCG save shows an error and keeps the form open', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.epcg_licenses = ok([epcgRow])
     results['epcg_licenses:update'] = failed
     render(<LicenseTracker companyId="co-1" />)
-    fireEvent.click(screen.getByRole('button', { name: /epcg licenses/i }))
-    await editAndSave('EPCG-444', /save changes/i)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
-    expect(screen.getByRole('button', { name: /save changes/i })).toBeEnabled()
+    openEpcgTab()
+    await editLicenceAndSave('EPCG-444')
+    expect(await screen.findByRole('alert')).toHaveTextContent(SAVE_FAILED)
+    expect(screen.getByRole('button', { name: SAVE_LICENCE })).toBeEnabled()
   })
 
-  it('a failed EPCG delete shows an error and keeps the row', async () => {
+  it('a failed EPCG delete shows the fixed message and keeps the row', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.epcg_licenses = ok([epcgRow])
     results['epcg_licenses:delete'] = failed
     render(<LicenseTracker companyId="co-1" />)
-    fireEvent.click(screen.getByRole('button', { name: /epcg licenses/i }))
-    await deleteRow('EPCG-444')
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not delete/i)
+    openEpcgTab()
+    await deleteLicenceRow('EPCG-444', 'EPCG')
+    expect(await screen.findByRole('alert')).toHaveTextContent(DELETE_FAILED)
     expect(screen.getByText('EPCG-444')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/permission denied/)
+  })
+
+  it.each([
+    ['AA', 'aa_licenses', 'AA-333', 'a1', 'AA licences', () => aaRow],
+    ['EPCG', 'epcg_licenses', 'EPCG-444', 'e1', 'EPCG licences', () => epcgRow],
+  ] as const)('%s: a delete asks first in the ds dialog naming the licence, deletes by id and reloads; window.confirm is never used', async (kind, table, no, id, list, row) => {
+    results[table] = ok([row()])
+    render(<LicenseTracker companyId="co-1" />)
+    if (kind === 'EPCG') openEpcgTab()
+    const dialog = await askToDeleteLicence(no, kind)
+    expect(dialog).toHaveTextContent(`This removes ${no} from your ${list}. It can't be undone.`)
+    expect(writes).not.toContain(`${table}:delete`)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete licence' }))
+    await waitFor(() => expect(readsOf(table)).toBe(2))
+    expect(eqs).toContainEqual({ key: `${table}:delete`, col: 'id', val: id })
+    expect(window.confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it.each([
+    ['AA', 'aa_licenses', 'AA-333', () => aaRow],
+    ['EPCG', 'epcg_licenses', 'EPCG-444', () => epcgRow],
+  ] as const)('%s: Keep licence writes nothing', async (kind, table, no, row) => {
+    results[table] = ok([row()])
+    render(<LicenseTracker companyId="co-1" />)
+    if (kind === 'EPCG') openEpcgTab()
+    const dialog = await askToDeleteLicence(no, kind)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep licence' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(writes).toHaveLength(0)
+    expect(window.confirm).not.toHaveBeenCalled()
+    expect(screen.getByText(no)).toBeInTheDocument()
+  })
+
+  it('a double click on Delete licence deletes once', async () => {
+    results.aa_licenses = ok([aaRow])
+    render(<LicenseTracker companyId="co-1" />)
+    const dialog = await askToDeleteLicence('AA-333', 'AA')
+    const confirm = within(dialog).getByRole('button', { name: 'Delete licence' })
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+    await waitFor(() => expect(readsOf('aa_licenses')).toBe(2))
+    expect(writes.filter(w => w === 'aa_licenses:delete')).toHaveLength(1)
+  })
+
+  it('a delete removes the licence that was picked, not another one', async () => {
+    results.aa_licenses = ok([aaRow, { ...aaRow, id: 'a2', license_no: 'AA-555' }])
+    render(<LicenseTracker companyId="co-1" />)
+    await deleteLicenceRow('AA-555', 'AA')
+    await waitFor(() => expect(writes).toContain('aa_licenses:delete'))
+    expect(eqs).toContainEqual({ key: 'aa_licenses:delete', col: 'id', val: 'a2' })
+    expect(eqs).not.toContainEqual({ key: 'aa_licenses:delete', col: 'id', val: 'a1' })
   })
 })
 
@@ -596,27 +673,35 @@ describe('writes that touch no row', () => {
     })
   })
 
-  it('AA: a 0-row update and a 0-row delete both show an error', async () => {
+  it('AA: a 0-row update keeps the form open with an error, a 0-row delete shows the fixed message and keeps the row', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.aa_licenses = ok([aaRow])
     results['aa_licenses:update'] = none
     results['aa_licenses:delete'] = none
     render(<LicenseTracker companyId="co-1" />)
-    await editAndSave('AA-333', /save changes/i)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText(/could not delete/i)).toBeInTheDocument()
+    await editLicenceAndSave('AA-333')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save this licence. Nothing was changed; try again.')
+    expect(screen.getByRole('button', { name: SAVE_LICENCE })).toBeEnabled()
+    await deleteLicenceRow('AA-333', 'AA')
+    expect(await screen.findByText('Could not delete this licence. It is still saved; try again.')).toBeInTheDocument()
+    expect(screen.getByText('AA-333')).toBeInTheDocument()
+    expect(readsOf('aa_licenses')).toBe(1)
   })
 
-  it('EPCG: a 0-row update and a 0-row delete both show an error', async () => {
+  it('EPCG: a 0-row update keeps the form open with an error, a 0-row delete shows the fixed message and keeps the row', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.epcg_licenses = ok([epcgRow])
     results['epcg_licenses:update'] = none
     results['epcg_licenses:delete'] = none
     render(<LicenseTracker companyId="co-1" />)
-    fireEvent.click(screen.getByRole('button', { name: /epcg licenses/i }))
-    await editAndSave('EPCG-444', /save changes/i)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not save/i)
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
-    expect(await screen.findByText(/could not delete/i)).toBeInTheDocument()
+    openEpcgTab()
+    await editLicenceAndSave('EPCG-444')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not save this licence. Nothing was changed; try again.')
+    expect(screen.getByRole('button', { name: SAVE_LICENCE })).toBeEnabled()
+    await deleteLicenceRow('EPCG-444', 'EPCG')
+    expect(await screen.findByText('Could not delete this licence. It is still saved; try again.')).toBeInTheDocument()
+    expect(screen.getByText('EPCG-444')).toBeInTheDocument()
+    expect(readsOf('epcg_licenses')).toBe(1)
   })
 
   it('a delete that removes its row still succeeds without an error', async () => {
@@ -628,12 +713,13 @@ describe('writes that touch no row', () => {
   })
 })
 
-// The top bar owns the page's only h1 (FIX-05). A tracker names itself with an
-// h2 so a page never carries two level-1 headings. BRC / FIRC and IGST Refunds are the
-// exceptions (D-21): their page header is the h1 and the top bar leaves its title out.
+// A page never carries two level-1 headings. BRC / FIRC, IGST Refunds and AA & EPCG
+// render the ds PageHeader (D-21): their page header is the one h1 and the top bar leaves
+// its title out.
 describe.each([
   ['BRC / FIRC', 'BRC \\/ FIRC', /BRC \/ FIRC Tracker/, (id: string | null) => <BRCFIRCTracker companyId={id} />],
   ['IGST Refunds', 'IGST Refunds', /IGST Refund Tracker/, (id: string | null) => <IGSTTracker companyId={id} />],
+  ['AA & EPCG', 'AA & EPCG', /License Tracker/, (id: string | null) => <LicenseTracker companyId={id} />],
 ])('%s heading: the page header is the one h1 (D-21)', (title, pattern, oldTitle, make) => {
   it.each([['with a company', 'co-1'], ['without a company', null]])(`%s has one h1 named "${title}" and no old h2`, async (_n, id) => {
     render(make(id))
@@ -642,7 +728,7 @@ describe.each([
     expect(h1s[0]).toHaveTextContent(new RegExp(`^${pattern}$`))
     expect(screen.queryByRole('heading', { level: 2, name: oldTitle })).toBeNull()
     // Let the load finish so no read answers after the test has ended.
-    if (id) await screen.findByText(/^No (IGST claims|BRC \/ FIRC records) yet$/)
+    if (id) await screen.findByText(/^No (IGST claims|BRC \/ FIRC records|AA licences) yet$/)
   })
 })
 
@@ -673,24 +759,6 @@ describe('IGST Refunds header (D-21, DS-05)', () => {
     expect(await screen.findByText('No IGST claims yet')).toBeInTheDocument()
     expect(screen.getByText('Add your shipping bills to track IGST refunds from the GST portal.')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Add IGST claim' })).toHaveLength(2)
-  })
-})
-
-describe('tracker headings: one h1 per page', () => {
-  const pages: Array<[string, (id: string | null) => React.ReactElement, RegExp]> = [
-    ['LicenseTracker', id => <LicenseTracker companyId={id} />, /License Tracker/],
-  ]
-
-  it.each(pages)('%s with a company has no h1 and one h2 with its name', async (_n, make, name) => {
-    render(make('co-1'))
-    expect(await screen.findByRole('heading', { level: 2, name })).toBeInTheDocument()
-    expect(screen.queryAllByRole('heading', { level: 1 })).toHaveLength(0)
-  })
-
-  it.each(pages)('%s without a company has no h1 and one h2 with its name', (_n, make, name) => {
-    render(make(null))
-    expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument()
-    expect(screen.queryAllByRole('heading', { level: 1 })).toHaveLength(0)
   })
 })
 

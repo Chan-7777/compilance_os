@@ -3,7 +3,7 @@
 // zero totals or an endless spinner. They now take companyId from App, like
 // RoDTEPCalculator, and a failed load shows an error.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 
 const { results, tablesRead } = vi.hoisted(() => ({
   results: {} as Record<string, { data: unknown; error: unknown }>,
@@ -110,28 +110,31 @@ describe('BRCFIRCTracker', () => {
 })
 
 describe('LicenseTracker', () => {
-  it('shows an error, not "No AA licenses yet", when the AA load fails', async () => {
+  it('shows an error, not "No AA licences yet", when the AA load fails', async () => {
     results.aa_licenses = failed
     render(<LicenseTracker companyId="co-1" />)
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't load/i)
-    expect(screen.queryByText(/no aa licenses yet/i)).toBeNull()
-    expect(screen.queryByText(/loading licenses/i)).toBeNull()
+    expect(screen.queryByText(/no aa licences yet/i)).toBeNull()
+    expect(screen.queryByText(/loading licences/i)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Retry loading' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'AA & EPCG' })).toBeInTheDocument()
   })
 
-  it('shows an error, not "No EPCG licenses yet", when the EPCG load fails', async () => {
+  it('shows an error, not "No EPCG licences yet", when the EPCG load fails', async () => {
     results.epcg_licenses = failed
     render(<LicenseTracker companyId="co-1" />)
     // AA loaded fine; its empty state is honest.
-    expect(await screen.findByText(/no aa licenses yet/i)).toBeInTheDocument()
-    screen.getByRole('button', { name: /epcg licenses/i }).click()
+    expect(await screen.findByText(/no aa licences yet/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'EPCG licences' }))
     expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't load/i)
-    expect(screen.queryByText(/no epcg licenses yet/i)).toBeNull()
+    expect(screen.queryByText(/no epcg licences yet/i)).toBeNull()
   })
 
   it('asks for a company profile instead of spinning when there is no company', async () => {
     render(<LicenseTracker companyId={null} />)
     expect(await screen.findByText(/complete your company profile/i)).toBeInTheDocument()
-    expect(screen.queryByText(/loading licenses/i)).toBeNull()
+    expect(screen.queryByText(/loading licences/i)).toBeNull()
+    expect(tablesRead).toEqual([])
   })
 })
 

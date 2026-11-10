@@ -1,9 +1,12 @@
-// A licence's "Days Left" cell must follow its status. A discharged (fulfilled)
+// A licence's "Days left" cell must follow its status. A discharged (fulfilled)
 // licence is not "Expired" just because its validity date has passed; only an
-// active one (EPCG: active or extended) is. While licences load the stat cards
-// read "–", and a failed load offers Retry.
+// active one (EPCG: active or extended) is. While licences load every stat reads
+// the en dash, and a failed load offers Retry loading. The screen is on the design
+// system (02.2-07): one h1 from the page header, the shared Tabs, a stat strip and
+// a ledger per tab, and a card per licence on a phone.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
+import { setViewport, resetViewport } from '@/test/viewport'
 
 const { results, held, reads } = vi.hoisted(() => ({
   results: {} as Record<string, { data: unknown; error: unknown }>,
@@ -50,20 +53,48 @@ beforeEach(() => {
   for (const k of Object.keys(results)) delete results[k]
   for (const k of Object.keys(held)) delete held[k]
   reads.length = 0
+  // The ledger and the forms read the window width. vi.restoreAllMocks below also wipes
+  // the matchMedia stub from the test setup, so each test sets its own.
+  setViewport(1280)
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  // Unmount first, while the matchMedia stub still answers: a passive effect that runs
+  // after restoreAllMocks wipes the stub would throw in useMobile.
+  cleanup()
+  vi.restoreAllMocks()
+  resetViewport()
+})
 
-const daysLeftCell = (licenseNo: string) => {
-  const row = screen.getByText(licenseNo).closest('tr')!
-  return within(row).getAllByRole('cell')[3]
-}
-const openEpcg = () => fireEvent.click(screen.getByRole('button', { name: /epcg licenses/i }))
+const openEpcg = () => fireEvent.click(screen.getByRole('tab', { name: 'EPCG licences' }))
 const readsOf = (table: string) => reads.filter(t => t === table).length
 function hold(key: string) {
   let release = () => {}
   held[key] = new Promise<void>(r => { release = r })
   return release
 }
+
+// A cell of the open tab's ledger, found by the licence number and the column header.
+const cellOf = (table: 'AA licences' | 'EPCG licences', licenseNo: string, header: string) => {
+  const t = screen.getByRole('table', { name: table })
+  const col = within(t).getAllByRole('columnheader').findIndex(h => h.textContent === header)
+  expect(col, header).toBeGreaterThanOrEqual(0)
+  const row = within(t).getByText(licenseNo).closest('tr')!
+  return within(row).getAllByRole('cell')[col]
+}
+const daysLeftCell = (licenseNo: string, table: 'AA licences' | 'EPCG licences' = 'AA licences') =>
+  cellOf(table, licenseNo, 'Days left')
+const toneOf = (cell: HTMLElement) => cell.querySelector('.ds-badge')?.getAttribute('data-variant')
+
+// The ds stat strip: each cell is a label plus value lines and a sub-line.
+const statCell = (label: string) => {
+  const cell = Array.from(document.querySelectorAll<HTMLElement>('.ds-stats__cell')).find(
+    c => c.firstElementChild?.textContent === label,
+  )
+  expect(cell, `stat cell ${label}`).toBeDefined()
+  return cell as HTMLElement
+}
+const statValue = (label: string) => statCell(label).querySelector('[data-part="value"]')!.textContent
+const statSub = (label: string) => statCell(label).querySelector('[data-part="sub"]')!.textContent
 
 describe('open licences keep their day count and an unknown status falls back to it', () => {
   it('AA shows days, EPCG shows days then years and months', async () => {
@@ -75,41 +106,47 @@ describe('open licences keep their day count and an unknown status falls back to
     expect(daysLeftCell('AA-ODD')).toHaveTextContent(/^(19|20)d$/)
     openEpcg()
     await screen.findByText('EPCG-LONG')
-    expect(daysLeftCell('EPCG-LONG')).toHaveTextContent(/^2y \dm$/)
+    expect(daysLeftCell('EPCG-LONG', 'EPCG licences')).toHaveTextContent(/^2y \dm$/)
   })
 })
 
 describe('AA licence validity cell follows the status', () => {
-  it('a fulfilled licence past its date reads Discharged, never Expired', async () => {
+  it('a fulfilled licence past its date reads Discharged, never Expired, as a success badge', async () => {
     results.aa_licenses = ok([aa('AA-FULL', 'fulfilled', -200)])
     render(<LicenseTracker companyId="co-1" />)
     await screen.findByText('AA-FULL')
     expect(daysLeftCell('AA-FULL')).toHaveTextContent('Discharged')
     expect(daysLeftCell('AA-FULL')).not.toHaveTextContent('Expired')
+    expect(toneOf(daysLeftCell('AA-FULL'))).toBe('success')
   })
 
-  it('a surrendered licence reads Surrendered', async () => {
+  it('a surrendered licence reads Surrendered as a neutral badge', async () => {
     results.aa_licenses = ok([aa('AA-SURR', 'surrendered', -10)])
     render(<LicenseTracker companyId="co-1" />)
     await screen.findByText('AA-SURR')
     expect(daysLeftCell('AA-SURR')).toHaveTextContent('Surrendered')
+    expect(toneOf(daysLeftCell('AA-SURR'))).toBe('neutral')
   })
 
-  it('an active licence past its date reads Expired, a future one its day count', async () => {
-    results.aa_licenses = ok([aa('AA-OLD', 'active', -5), aa('AA-NEW', 'active', 120)])
+  it('an active licence past its date reads Expired (danger), a near one a warning day count, a far one a success one', async () => {
+    results.aa_licenses = ok([aa('AA-OLD', 'active', -5), aa('AA-NEW', 'active', 120), aa('AA-NEAR', 'active', 30)])
     render(<LicenseTracker companyId="co-1" />)
     await screen.findByText('AA-OLD')
     expect(daysLeftCell('AA-OLD')).toHaveTextContent('Expired')
+    expect(toneOf(daysLeftCell('AA-OLD'))).toBe('danger')
     expect(daysLeftCell('AA-NEW')).toHaveTextContent(/^\d+d$/)
     expect(daysLeftCell('AA-NEW')).not.toHaveTextContent('Expired')
+    expect(toneOf(daysLeftCell('AA-NEW'))).toBe('success')
+    expect(toneOf(daysLeftCell('AA-NEAR'))).toBe('warning')
   })
 
-  it('the Expired stat card counts what the table calls Expired, not a discharged licence', async () => {
+  it('the Expired stat counts what the table calls Expired, not a discharged licence', async () => {
     results.aa_licenses = ok([aa('AA-OLD', 'active', -5), aa('AA-FULL', 'fulfilled', -200)])
     render(<LicenseTracker companyId="co-1" />)
     await screen.findByText('AA-OLD')
-    const card = within(screen.getByText('Active Licenses').parentElement!.parentElement!).getByText('Expired').parentElement!
-    expect(card).toHaveTextContent(/Expired\s*1/)
+    expect(statValue('Expired')).toBe('1')
+    expect(daysLeftCell('AA-OLD')).toHaveTextContent('Expired')
+    expect(daysLeftCell('AA-FULL')).toHaveTextContent('Discharged')
   })
 })
 
@@ -121,83 +158,338 @@ describe('EPCG licence validity cell follows the status', () => {
     render(<LicenseTracker companyId="co-1" />)
     openEpcg()
     await screen.findByText('EPCG-FULL')
-    expect(daysLeftCell('EPCG-FULL')).toHaveTextContent('Discharged')
-    expect(daysLeftCell('EPCG-FULL')).not.toHaveTextContent('Expired')
-    expect(daysLeftCell('EPCG-DEF')).toHaveTextContent('Defaulted')
-    expect(daysLeftCell('EPCG-EXT')).toHaveTextContent('Expired')
+    expect(daysLeftCell('EPCG-FULL', 'EPCG licences')).toHaveTextContent('Discharged')
+    expect(daysLeftCell('EPCG-FULL', 'EPCG licences')).not.toHaveTextContent('Expired')
+    expect(daysLeftCell('EPCG-DEF', 'EPCG licences')).toHaveTextContent('Defaulted')
+    expect(toneOf(daysLeftCell('EPCG-DEF', 'EPCG licences'))).toBe('danger')
+    expect(daysLeftCell('EPCG-EXT', 'EPCG licences')).toHaveTextContent('Expired')
+  })
+})
+
+describe('AA & EPCG header, tabs and actions (D-21, DS-05)', () => {
+  const DESCRIPTION = 'Track each AA and EPCG licence, its obligations and its validity date.'
+
+  it('has the description (90 characters or fewer) and the shared Tabs, AA first', async () => {
+    results.aa_licenses = ok([aa('AA-NEW', 'active', 120)])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-NEW')
+    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
+    expect(DESCRIPTION.length).toBeLessThanOrEqual(90)
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs.map(t => t.textContent)).toEqual(['Advance Authorization (AA)', 'EPCG licences'])
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('heading', { level: 2, name: /License Tracker/ })).toBeNull()
+  })
+
+  it('the one primary header action follows the open tab', async () => {
+    results.aa_licenses = ok([aa('AA-NEW', 'active', 120)])
+    results.epcg_licenses = ok([epcg('EPCG-1', 'active', 800)])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-NEW')
+    expect(screen.getAllByRole('button', { name: 'Add AA licence' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Add EPCG licence' })).toBeNull()
+    openEpcg()
+    await screen.findByText('EPCG-1')
+    expect(screen.getAllByRole('button', { name: 'Add EPCG licence' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Add AA licence' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^\+ Add/ })).toBeNull()
+  })
+
+  it('without a company shows the header and the sign-in note, and no tabs or action', () => {
+    render(<LicenseTracker companyId={null} />)
+    expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
+    expect(screen.getByText('Sign in and complete your company profile to track your licences.')).toBeInTheDocument()
+    expect(screen.queryByRole('tab')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Add (AA|EPCG) licence/ })).toBeNull()
+    expect(reads).toHaveLength(0)
+  })
+
+  it('an empty AA list repeats the action as a secondary button next to the header one', async () => {
+    results.aa_licenses = ok([])
+    render(<LicenseTracker companyId="co-1" />)
+    expect(await screen.findByText('No AA licences yet')).toBeInTheDocument()
+    expect(screen.getByText('Add your DGFT Advance Authorization licences to track import/export obligations and expiry deadlines.')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Add AA licence' })).toHaveLength(2)
+  })
+
+  it('an empty EPCG list repeats the action as a secondary button next to the header one', async () => {
+    results.aa_licenses = ok([])
+    results.epcg_licenses = ok([])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('No AA licences yet')
+    openEpcg()
+    expect(await screen.findByText('No EPCG licences yet')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Add EPCG licence' })).toHaveLength(2)
   })
 })
 
 describe('LicenseTracker loading and failed states', () => {
-  it('shows "–" in every AA stat card while licences load, then the counts', async () => {
+  const AA_STATS = ['Active licences', 'Expiring in 90 days or less', 'Fulfilled', 'Expired']
+  const EPCG_STATS = ['Active licences', 'Total duty saved', 'Export obligation', 'Fulfilled']
+
+  it('shows the en dash in every AA stat and no sub-line while licences load, then the counts', async () => {
     results.aa_licenses = ok([aa('AA-NEW', 'active', 120)])
     const release = hold('aa_licenses')
     render(<LicenseTracker companyId="co-1" />)
-    await screen.findByText('Active Licenses')
+    await screen.findByText('Active licences')
+    for (const label of AA_STATS) {
+      expect(statValue(label), label).toBe('–')
+      expect(statSub(label), label).toBe('')
+    }
+    expect(screen.queryByText(/none expiring soon/)).toBeNull()
     expect(screen.queryByText(/₹0/)).toBeNull()
-    expect(screen.getAllByText('–')).toHaveLength(4)
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.queryByText('No AA licences yet')).toBeNull()
     release()
     await screen.findByText('AA-NEW')
+    expect(statValue('Active licences')).toBe('1')
+    expect(statSub('Active licences')).toBe('1 total')
+    expect(statValue('Expiring in 90 days or less')).toBe('0')
+    expect(statSub('Expiring in 90 days or less')).toBe('none expiring soon')
+    expect(statValue('Fulfilled')).toBe('0')
+    expect(statValue('Expired')).toBe('0')
+    expect(document.querySelectorAll('.ds-stats__cell [data-part="value"]')).toHaveLength(4)
     expect(screen.queryByText('–')).toBeNull()
   })
 
-  it('shows "–" in every EPCG stat card while licences load, never ₹0', async () => {
-    results.epcg_licenses = ok([epcg('EPCG-1', 'active', 800)])
+  it('shows the en dash in every EPCG stat while licences load, never ₹0, then the compact totals', async () => {
+    results.epcg_licenses = ok([epcg('EPCG-1', 'active', 800), { ...epcg('EPCG-2', 'fulfilled', 800), duty_saved: 250000, export_obligation: 1500000, export_fulfilled: 1500000 }])
     const release = hold('epcg_licenses')
     render(<LicenseTracker companyId="co-1" />)
     openEpcg()
-    await screen.findByText('Total Duty Saved')
+    await screen.findByText('Total duty saved')
+    for (const label of EPCG_STATS) {
+      expect(statValue(label), label).toBe('–')
+      expect(statSub(label), label).toBe('')
+    }
     expect(screen.queryByText(/₹0/)).toBeNull()
-    expect(screen.getAllByText('–')).toHaveLength(4)
     release()
     await screen.findByText('EPCG-1')
+    expect(statValue('Active licences')).toBe('1')
+    expect(statSub('Active licences')).toBe('2 total')
+    expect(statValue('Total duty saved')).toBe('₹2.6 L')
+    expect(statSub('Total duty saved')).toBe('across all licences')
+    expect(statValue('Export obligation')).toBe('₹15.6 L')
+    expect(statSub('Export obligation')).toBe('6× duty saved')
+    expect(statValue('Fulfilled')).toBe('₹15 L')
+    expect(statSub('Fulfilled')).toBe('96% of total obligation')
     expect(screen.queryByText('–')).toBeNull()
   })
 
-  it('a failed AA load shows an alert with Retry that reads again', async () => {
+  it('a failed AA load shows only that tab\'s error with Retry loading, and Retry reads again', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     results.aa_licenses = failed
     render(<LicenseTracker companyId="co-1" />)
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your AA licences.")
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent("Couldn't load your AA licences.")
+    expect(alert).not.toHaveTextContent(/permission denied/)
     expect(screen.queryByText(/reload the page/i)).toBeNull()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(document.querySelector('.ds-stats__cell')).toBeNull()
+    expect(screen.queryByText('No AA licences yet')).toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: 'AA & EPCG' })).toBeInTheDocument()
     results.aa_licenses = ok([aa('AA-NEW', 'active', 120)])
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
     await screen.findByText('AA-NEW')
     expect(readsOf('aa_licenses')).toBe(2)
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('a failed EPCG load shows an alert with Retry that reads again', async () => {
+  it('a failed EPCG load shows only that tab\'s error with Retry loading, the AA tab is unaffected', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    results.aa_licenses = ok([aa('AA-NEW', 'active', 120)])
     results.epcg_licenses = failed
     render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-NEW')
+    expect(screen.queryByRole('alert')).toBeNull()
     openEpcg()
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your EPCG licences.")
+    expect(screen.queryByText('No EPCG licences yet')).toBeNull()
     results.epcg_licenses = ok([epcg('EPCG-1', 'active', 800)])
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
     await screen.findByText('EPCG-1')
     expect(readsOf('epcg_licenses')).toBe(2)
     expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.click(screen.getByRole('tab', { name: 'Advance Authorization (AA)' }))
+    expect(await screen.findByText('AA-NEW')).toBeInTheDocument()
+  })
+
+  it('ignores a response from an older load when a newer one has already answered', async () => {
+    results.aa_licenses = ok([aa('AA-OLD', 'active', 120)])
+    const release = hold('aa_licenses')
+    const view = render(<LicenseTracker companyId="co-1" />)
+    await vi.waitFor(() => expect(readsOf('aa_licenses')).toBe(1))
+    delete held.aa_licenses
+    results.aa_licenses = ok([aa('AA-NEW', 'active', 120)])
+    view.rerender(<LicenseTracker companyId="co-2" />)
+    await screen.findByText('AA-NEW')
+    results.aa_licenses = ok([aa('AA-OLD', 'active', 120)])
+    release()
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.getByText('AA-NEW')).toBeInTheDocument()
+    expect(screen.queryByText('AA-OLD')).toBeNull()
   })
 })
 
-describe('LicenseTracker phone layout classes', () => {
-  it('the AA stats row is stats-4 and Edit/Delete are tap-44', async () => {
-    results.aa_licenses = ok([aa('AA-NEW', 'active', 120)])
+describe('AA ledger', () => {
+  const row = {
+    ...aa('AA-1', 'active', 120), issue_date: '2026-07-15', hs_codes: ['72081000', '72082000'],
+    import_obligation: 250000, export_obligation: 400000, import_fulfilled: 125000, export_fulfilled: 400000,
+  }
+
+  it('has the eleven columns in order, in sentence case', async () => {
+    results.aa_licenses = ok([row])
     render(<LicenseTracker companyId="co-1" />)
-    await screen.findByText('AA-NEW')
-    expect(screen.getByText('Active Licenses').parentElement!.parentElement).toHaveClass('stats-4')
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('tap-44')
-    expect(screen.getByRole('button', { name: '+ Add AA License' })).toHaveClass('tap-44')
-    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('tap-44')
+    await screen.findByText('AA-1')
+    expect(within(screen.getByRole('table', { name: 'AA licences' })).getAllByRole('columnheader').map(h => h.textContent)).toEqual([
+      'Licence no', 'Issue date', 'Valid until', 'Days left', 'HS codes', 'Import obligation', 'Import %',
+      'Export obligation', 'Export %', 'Status', 'Actions',
+    ])
   })
 
-  it('the EPCG stats row is stats-4 and Edit/Delete are tap-44', async () => {
-    results.epcg_licenses = ok([epcg('EPCG-1', 'active', 800)])
+  it('reads dates like 15 Jul 2026, the full rupee amount and a progress bar per obligation', async () => {
+    results.aa_licenses = ok([row])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-1')
+    expect(cellOf('AA licences', 'AA-1', 'Issue date')).toHaveTextContent('15 Jul 2026')
+    expect(cellOf('AA licences', 'AA-1', 'HS codes')).toHaveTextContent('72081000, 72082000')
+    expect(cellOf('AA licences', 'AA-1', 'Import obligation')).toHaveTextContent('₹2,50,000')
+    expect(cellOf('AA licences', 'AA-1', 'Export obligation')).toHaveTextContent('₹4,00,000')
+    const imp = within(cellOf('AA licences', 'AA-1', 'Import %')).getByRole('progressbar')
+    expect(imp).toHaveAttribute('aria-valuenow', '50')
+    const exp = within(cellOf('AA licences', 'AA-1', 'Export %')).getByRole('progressbar')
+    expect(exp).toHaveAttribute('aria-valuenow', '100')
+    // Grey below 100%, green at 100% (never teal).
+    expect(imp.querySelector('[data-part="fill"]')).toHaveAttribute('data-tone', 'neutral')
+    expect(exp.querySelector('[data-part="fill"]')).toHaveAttribute('data-tone', 'success')
+  })
+
+  it('shows a dash for missing HS codes and obligations', async () => {
+    results.aa_licenses = ok([aa('AA-2', 'active', 120)])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-2')
+    for (const h of ['HS codes', 'Import obligation', 'Export obligation']) {
+      expect(cellOf('AA licences', 'AA-2', h)).toHaveTextContent('—')
+    }
+  })
+
+  it.each([
+    ['active', 'Active', 'neutral'],
+    ['fulfilled', 'Fulfilled', 'success'],
+    ['expired', 'Expired', 'danger'],
+    ['surrendered', 'Surrendered', 'neutral'],
+  ])('status %s is the badge %s in the %s tone', async (status, label, tone) => {
+    results.aa_licenses = ok([aa('AA-3', status, 120)])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-3')
+    const cell = cellOf('AA licences', 'AA-3', 'Status')
+    expect(cell).toHaveTextContent(label)
+    expect(toneOf(cell)).toBe(tone)
+  })
+
+  it('keeps the order the query returned and the AA note as an info banner with its sentence unchanged', async () => {
+    results.aa_licenses = ok([aa('AA-B', 'active', 120), aa('AA-A', 'active', 60)])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-B')
+    const body = within(screen.getByRole('table', { name: 'AA licences' })).getAllByRole('row').slice(1)
+    expect(body.map(r => within(r).getAllByRole('cell')[0].textContent)).toEqual(['AA-B', 'AA-A'])
+    const note = screen.getByText(/AA licenses require fulfilment of both import/)
+    expect(note).toHaveTextContent(
+      'AA licenses require fulfilment of both import (CIF basis) and export (FOB basis) obligations within the validity period. Failure attracts customs duty + 15% interest. Export fulfillment must be 100% of the license value.',
+    )
+  })
+
+  it('the row actions are ds ghost buttons named after the licence, with no old tap-44 class', async () => {
+    results.aa_licenses = ok([aa('AA-1', 'active', 120)])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-1')
+    expect(document.querySelector('.stats-4')).toBeNull()
+    expect(document.querySelector('.ds-stats')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Edit AA-1' })).not.toHaveClass('tap-44')
+    expect(screen.getByRole('button', { name: 'Delete AA-1' })).toBeInTheDocument()
+  })
+})
+
+describe('EPCG ledger', () => {
+  const row = {
+    ...epcg('EPCG-1', 'active', 800), issue_date: '2026-07-15', duty_saved: 100000, export_obligation: 600000, export_fulfilled: 150000,
+  }
+  const show = async (...rows: Record<string, unknown>[]) => {
+    results.epcg_licenses = ok(rows)
+    render(<LicenseTracker companyId="co-1" />)
+    openEpcg()
+    await screen.findByText(String(rows[0].license_no))
+  }
+
+  it('has the eleven columns in order, in sentence case', async () => {
+    await show(row)
+    expect(within(screen.getByRole('table', { name: 'EPCG licences' })).getAllByRole('columnheader').map(h => h.textContent)).toEqual([
+      'Licence no', 'Issue date', 'Deadline', 'Days left', 'Duty saved', 'Export obligation', 'Fulfilled', 'Remaining',
+      'Progress', 'Status', 'Actions',
+    ])
+  })
+
+  it('reads dates, the full rupee amount, the remaining obligation and a progress bar with its percent', async () => {
+    await show(row)
+    expect(cellOf('EPCG licences', 'EPCG-1', 'Issue date')).toHaveTextContent('15 Jul 2026')
+    expect(cellOf('EPCG licences', 'EPCG-1', 'Duty saved')).toHaveTextContent('₹1,00,000')
+    expect(cellOf('EPCG licences', 'EPCG-1', 'Export obligation')).toHaveTextContent('₹6,00,000')
+    expect(cellOf('EPCG licences', 'EPCG-1', 'Fulfilled')).toHaveTextContent('₹1,50,000')
+    expect(cellOf('EPCG licences', 'EPCG-1', 'Remaining')).toHaveTextContent('₹4,50,000')
+    const bar = within(cellOf('EPCG licences', 'EPCG-1', 'Progress')).getByRole('progressbar')
+    expect(bar).toHaveAttribute('aria-valuenow', '25')
+    expect(cellOf('EPCG licences', 'EPCG-1', 'Progress')).toHaveTextContent('25%')
+  })
+
+  it.each([
+    ['active', 'Active', 'neutral'],
+    ['fulfilled', 'Fulfilled', 'success'],
+    ['defaulted', 'Defaulted', 'danger'],
+    ['extended', 'Extended', 'neutral'],
+  ])('status %s is the badge %s in the %s tone', async (status, label, tone) => {
+    await show(epcg('EPCG-3', status, 800))
+    const cell = cellOf('EPCG licences', 'EPCG-3', 'Status')
+    expect(cell).toHaveTextContent(label)
+    expect(toneOf(cell)).toBe(tone)
+  })
+
+  it('shows the EPCG note as an info banner with its sentence unchanged', async () => {
+    await show(row)
+    const note = screen.getByText(/EPCG default attracts customs duty/)
+    expect(note).toHaveTextContent(
+      'EPCG default attracts customs duty + 15% interest p.a. + possible debarment from future licenses. File EO fulfillment with DGFT before the deadline using ANF 5B. Partial fulfillment reduces penalty proportionally.',
+    )
+  })
+
+  it('the row actions are ds ghost buttons named after the licence', async () => {
+    await show(row)
+    expect(screen.getByRole('button', { name: 'Edit EPCG-1' })).not.toHaveClass('tap-44')
+    expect(screen.getByRole('button', { name: 'Delete EPCG-1' })).toBeInTheDocument()
+  })
+})
+
+describe('AA & EPCG at 390px (DS-08)', () => {
+  it('AA: one card per licence and no table, with the 2x2 ds stat strip and ds buttons', async () => {
+    setViewport(390)
+    results.aa_licenses = ok([aa('AA-1', 'active', 120), aa('AA-2', 'active', 60)])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-1')
+    expect(screen.queryByRole('table')).toBeNull()
+    const list = screen.getByRole('list', { name: 'AA licences' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    expect(document.querySelector('.ds-stats')).not.toBeNull()
+    expect(screen.getByRole('button', { name: 'Edit AA-2' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete AA-2' })).toBeInTheDocument()
+  })
+
+  it('EPCG: one card per licence and no table', async () => {
+    setViewport(390)
+    results.epcg_licenses = ok([epcg('EPCG-1', 'active', 800), epcg('EPCG-2', 'active', 800)])
     render(<LicenseTracker companyId="co-1" />)
     openEpcg()
     await screen.findByText('EPCG-1')
-    expect(screen.getByText('Total Duty Saved').parentElement!.parentElement).toHaveClass('stats-4')
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveClass('tap-44')
-    expect(screen.getByRole('button', { name: '+ Add EPCG License' })).toHaveClass('tap-44')
-    expect(screen.getByRole('button', { name: 'Delete' })).toHaveClass('tap-44')
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(within(screen.getByRole('list', { name: 'EPCG licences' })).getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Delete EPCG-2' })).toBeInTheDocument()
   })
 })
