@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
-import { formatDate, parseDisplayDate, toDisplayDate } from './date'
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest'
+import { formatDate, localToday, parseDisplayDate, toDisplayDate } from './date'
 import { PENDING, NO_VALUE, NBSP } from './glyphs'
 
 // One date format everywhere (DS-03): `15 Jul 2026`. A date-only string is a
@@ -135,5 +135,55 @@ describe('formatDate under America/Los_Angeles', () => {
 
   it('a local-time timestamp prints the local calendar day', () => {
     expect(formatDate('2026-07-15T23:30:00')).toBe('15 Jul 2026')
+  })
+})
+
+// localToday is the user's own calendar day as YYYY-MM-DD, read from the local
+// date parts (never toISOString, which is UTC). Between 00:00 and 05:30 IST the
+// UTC day is still yesterday, so a deadline or rate window would shift a day.
+describe('localToday', () => {
+  it('reads the local year, month and day, zero-padded', () => {
+    expect(localToday(new Date(2026, 0, 5, 12, 0))).toBe('2026-01-05')
+    expect(localToday(new Date(2026, 11, 31, 23, 59))).toBe('2026-12-31')
+  })
+
+  it('defaults to the current moment', () => {
+    expect(localToday()).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  describe('under Asia/Kolkata', () => {
+    const original = process.env.TZ
+
+    beforeAll(() => {
+      process.env.TZ = 'Asia/Kolkata'
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    afterAll(() => {
+      if (original === undefined) delete process.env.TZ
+      else process.env.TZ = original
+    })
+
+    it('really runs in the India zone (UTC+5:30)', () => {
+      // ICU may report the older alias for the same zone.
+      expect(Intl.DateTimeFormat().resolvedOptions().timeZone).toMatch(/^Asia\/(Kolkata|Calcutta)$/)
+      expect(new Date(2026, 10, 10).getTimezoneOffset()).toBe(-330)
+    })
+
+    it('at 00:30 IST on 10 Nov (19:00 UTC on 9 Nov) it is the IST date, not the UTC date', () => {
+      vi.useFakeTimers()
+      vi.setSystemTime(new Date('2026-11-09T19:00:00Z'))
+      expect(new Date().toISOString().slice(0, 10)).toBe('2026-11-09')
+      expect(localToday()).toBe('2026-11-10')
+    })
+
+    it('an explicit instant is read in the local zone too', () => {
+      expect(localToday(new Date('2026-11-09T19:00:00Z'))).toBe('2026-11-10')
+      expect(localToday(new Date('2026-11-10T18:29:59Z'))).toBe('2026-11-10')
+      expect(localToday(new Date('2026-11-10T18:30:00Z'))).toBe('2026-11-11')
+    })
   })
 })
