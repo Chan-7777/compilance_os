@@ -1,25 +1,24 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CircleAlert, CircleCheck, Plus } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { BASIS_SOURCE_LABEL, type RealisationDue } from '@/lib/brc'
 import { formatDate } from '@/lib/date'
 import { NBSP, NO_VALUE, PENDING } from '@/lib/glyphs'
-import { useMobile } from '@/hooks/useMobile'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { Badge } from './Badge'
 import { Banner, type SaveState } from './Banner'
 import { Button } from './Button'
 import { DataChip } from './Chip'
 import { DataTable, type CardSpec, type DataColumn } from './DataTable'
-import { ConfirmDialog, Dialog } from './Dialog'
+import { ConfirmDialog } from './Dialog'
 import { DateInput } from './DateInput'
 import { EmptyState } from './EmptyState'
 import { SelectField, TextField } from './Field'
+import { FormPanel } from './FormPanel'
 import { DsIcon } from './icons'
 import { DateText, Money, Num } from './Num'
 import { PageHeader } from './PageHeader'
 import { PageShell } from './PageShell'
-import { SaveStatus } from './SaveStatus'
 import { StateLoading } from './Skeleton'
 import { StatStrip, type StatItem } from './StatStrip'
 import { statusTone } from './status-tone'
@@ -194,9 +193,8 @@ const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'JPY', 'AUD', 'SGD']
 // The date fields of the form, in form order. The key is also the suffix of the field's id.
 type DateKey = 'invoice_date' | 'realization_date' | 'ad_extended' | 'ad_confirmed'
 const DATE_ORDER: DateKey[] = ['invoice_date', 'realization_date', 'ad_extended', 'ad_confirmed']
-const DATE_FORMAT_ERROR = 'Enter a date as dd/mm/yyyy.'
 
-interface FormPanelProps {
+interface BRCFormPanelProps {
   title: string
   form: BRCForm
   errors: FormErrors
@@ -210,61 +208,14 @@ interface FormPanelProps {
 }
 
 /**
- * The Add / Edit form (UI-SPEC E3): an inline bordered panel above the table,
- * and at 640px and under the same fields and footer inside the ds Dialog, a
- * full-height sheet (its look lives in ds.css under .ds-dialog, so no width or
- * padding is set inline). Mounted with a new key each time it opens, so every
+ * The BRC / FIRC Add / Edit form (UI-SPEC E3): the fields of the record inside the
+ * generic ds FormPanel, which owns the inline panel, the phone sheet, the footer and
+ * the half-typed-date guard. Mounted with a new key each time it opens, so every
  * field starts from the values it was opened with.
  */
-function FormPanel({
+function BRCFormPanel({
   title, form, errors, shipments, shipmentsStatus, saveState, onChange, onClearError, onSave, onDiscard,
-}: FormPanelProps) {
-  const uid = useId()
-  const titleId = `${uid}-title`
-  const id = (name: string) => `${uid}-${name}`
-  const phone = useMobile(641)
-  const titleRef = useRef<HTMLHeadingElement>(null)
-  const saving = saveState === 'saving'
-
-  // Date fields that hold text which is not a date, reported by each DateInput.
-  // A DateInput only ever hands over an ISO date or '', so a half-typed or
-  // impossible date would otherwise be dropped silently on save (WR-04, T-02.1-16).
-  // The ref is read at save time; `flagged` is what shows the error under a field.
-  const unparsedRef = useRef(new Set<DateKey>())
-  const [flagged, setFlagged] = useState<ReadonlySet<DateKey>>(() => new Set())
-  const dateValidity = (key: DateKey) => (hasUnparsedText: boolean) => {
-    if (hasUnparsedText) {
-      unparsedRef.current.add(key)
-      return
-    }
-    unparsedRef.current.delete(key)
-    setFlagged(prev => {
-      if (!prev.has(key)) return prev
-      const next = new Set(prev)
-      next.delete(key)
-      return next
-    })
-  }
-  const dateError = (key: DateKey) => (flagged.has(key) ? DATE_FORMAT_ERROR : undefined)
-
-  // Save is refused while any date field holds unparsed text: every such field
-  // shows its error and focus moves to the first one in form order. Nothing is written.
-  const trySave = () => {
-    const bad = DATE_ORDER.filter(key => unparsedRef.current.has(key))
-    if (bad.length > 0) {
-      setFlagged(new Set(bad))
-      document.getElementById(id(bad[0]))?.focus()
-      return
-    }
-    onSave()
-  }
-
-  // Move focus to the panel's heading when it opens, so a keyboard or screen
-  // reader user lands on the form they asked for.
-  useEffect(() => {
-    titleRef.current?.focus()
-  }, [])
-
+}: BRCFormPanelProps) {
   const set = <K extends keyof BRCForm>(key: K, value: BRCForm[K]) =>
     onChange(f => ({ ...f, [key]: value }))
 
@@ -277,17 +228,16 @@ function FormPanel({
   const currencies = [...new Set([...CURRENCIES, form.invoice_currency])]
   const full: React.CSSProperties = { gridColumn: '1 / -1' }
 
-  const fields = (
-      <fieldset disabled={saving} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-        <div
-          data-part="fields"
-          data-columns={phone ? '1' : '2'}
-          style={{
-            display: 'grid',
-            gridTemplateColumns: phone ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
-            gap: ds.spacing.md,
-          }}
-        >
+  return (
+    <FormPanel
+      title={title}
+      dateKeys={DATE_ORDER}
+      saveState={saveState}
+      onSave={onSave}
+      onDiscard={onDiscard}
+    >
+      {({ id, dateValidity, dateError }) => (
+        <>
           <div style={full}>
             <SelectField
               id={id('shipment')}
@@ -403,55 +353,9 @@ function FormPanel({
             onChange={iso => set('ad_confirmed_due_date', iso)}
           />
           <TextField id={id('notes')} label="Notes" placeholder="Optional notes…" {...text('notes')} />
-        </div>
-      </fieldset>
-  )
-
-  const footer = (
-    <>
-      <span style={{ marginRight: 'auto' }}>
-        <SaveStatus state={saveState} onRetry={trySave} />
-      </span>
-      <Button variant="ghost" disabled={saving} onClick={onDiscard}>
-        Discard changes
-      </Button>
-      <Button variant="primary" write loading={saving} onClick={trySave}>
-        Save record
-      </Button>
-    </>
-  )
-
-  // At 640px and under the form is a modal sheet: a real dialog with a focus trap,
-  // Escape to close and a sticky footer, so the page behind is not tabbable (WR-12).
-  if (phone) {
-    return (
-      <Dialog open title={title} onClose={onDiscard} closeDisabled={saving} footer={footer}>
-        {fields}
-      </Dialog>
-    )
-  }
-
-  return (
-    <section className="ds-form-panel" aria-labelledby={titleId}>
-      <h2
-        id={titleId}
-        ref={titleRef}
-        tabIndex={-1}
-        style={{
-          margin: `0 0 ${ds.spacing.md}`,
-          fontFamily: ds.fontFamily.ui,
-          fontSize: ds.fontSize.heading,
-          fontWeight: ds.fontWeight.strong,
-          lineHeight: ds.lineHeight.tight,
-          color: ds.colors.text,
-          outline: 'none',
-        }}
-      >
-        {title}
-      </h2>
-      {fields}
-      <div className="ds-form-panel__footer">{footer}</div>
-    </section>
+        </>
+      )}
+    </FormPanel>
   )
 }
 
@@ -694,7 +598,7 @@ export function BRCFIRCView({
   )
 
   const formPanel = open && (
-    <FormPanel
+    <BRCFormPanel
       key={formKey}
       title={editId ? 'Edit BRC / FIRC record' : 'Add BRC / FIRC record'}
       form={form}
