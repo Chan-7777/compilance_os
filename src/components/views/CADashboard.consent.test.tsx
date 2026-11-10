@@ -166,3 +166,39 @@ describe('CADashboard: Remove reports failures', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })
+
+// D-25: the CA Dashboard prints rupees through the shared formatMoneyCompact.
+// A zero total keeps its own rule (the em dash); a non-zero one is compact with
+// U+00A0 between the figure and L or Cr, so it cannot wrap.
+describe('CADashboard: money text (D-25)', () => {
+  const activeLink = () => link({
+    id: 'a', client_label: 'Active Co', status: 'accepted', client_company_id: 'c1', decided_at: daysAgo(1),
+  })
+
+  it('a zero total shows the em dash in the stat and in the client row', async () => {
+    results['rpc:list_ca_links'] = ok([activeLink()])
+    results.companies = ok([{ id: 'c1', name: 'Client One Pvt Ltd', plan: 'growth' }])
+    results.shipments = ok([])
+    render(<CADashboard companyId="ca-1" />)
+
+    const row = await screen.findByTestId('ca-link-a')
+    expect(screen.getByText('Total unclaimed RoDTEP').nextSibling?.textContent).toBe('\u2014')
+    expect(within(row).getByText(/unclaimed rodtep/i).previousSibling?.textContent).toBe('\u2014')
+  })
+
+  it('a non-zero total is compact, with a U+00A0 before L', async () => {
+    results['rpc:list_ca_links'] = ok([activeLink()])
+    results.companies = ok([{ id: 'c1', name: 'Client One Pvt Ltd', plan: 'growth' }])
+    results.shipments = ok([{
+      id: 's1', company_id: 'c1', hs_code: '72081000', shipping_bill_no: 'SB-1', rodtep_rate: 1,
+      rodtep_match_type: 'exact', shipment_value: 1_25_00_000, value_currency: 'INR',
+      rodtep_claimed: false, rodtep_claim_status: 'unclaimed', status: 'pending', date: '2026-03-10',
+    }])
+    render(<CADashboard companyId="ca-1" />)
+
+    const row = await screen.findByTestId('ca-link-a')
+    expect(await within(row).findByText(/unclaimed rodtep/i)).toBeInTheDocument()
+    expect(screen.getByText('Total unclaimed RoDTEP').nextSibling?.textContent).toBe('\u20b91.25\u00a0L')
+    expect(within(row).getByText(/unclaimed rodtep/i).previousSibling?.textContent).toBe('\u20b91.25\u00a0L')
+  })
+})

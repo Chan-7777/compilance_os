@@ -136,6 +136,70 @@ describe('formatMoneyCompact', () => {
   })
 })
 
+// D-25 (B-3.1): one money formatter app-wide. The optional third argument is
+// number-format options for the places the full amount is printed (INR below one
+// lakh, and any other currency). The L and Cr branches ignore it.
+describe('formatMoneyCompact options argument (D-25)', () => {
+  const whole = { maximumFractionDigits: 0 }
+
+  describe('boundary edge', () => {
+    it.each([
+      [99_999, `${R}99,999`],
+      [1_00_000, `${R}1${SP}L`],
+      [99_99_999, `${R}1${SP}Cr`],
+      [1_00_00_000, `${R}1${SP}Cr`],
+    ])('%s prints %s with whole-rupee options', (amount, expected) => {
+      expect(formatMoneyCompact(amount, 'INR', whole)).toBe(expected)
+    })
+  })
+
+  describe('precision edge', () => {
+    it.each([
+      [1_00_500, `${R}1.01${SP}L`],
+      [1_04_999, `${R}1.05${SP}L`],
+      [15_00_00_000, `${R}15${SP}Cr`],
+    ])('%s prints %s', (amount, expected) => {
+      expect(formatMoneyCompact(amount, 'INR', whole)).toBe(expected)
+    })
+
+    it('below one lakh the options choose the decimals: whole rupees round, the default keeps two', () => {
+      expect(formatMoneyCompact(18_000.5, 'INR', whole)).toBe(`${R}18,001`)
+      expect(formatMoneyCompact(18_000.5, 'INR')).toBe(`${R}18,000.5`)
+    })
+
+    it('the L and Cr branches ignore the options', () => {
+      expect(formatMoneyCompact(1_03_400, 'INR', whole)).toBe(formatMoneyCompact(1_03_400, 'INR'))
+      expect(formatMoneyCompact(2_40_00_000, 'INR', { minimumFractionDigits: 3 })).toBe(`${R}2.4${SP}Cr`)
+    })
+  })
+
+  describe('encoding and adjacency edge', () => {
+    it('the gap before L and Cr is U+00A0 and the sign is U+20B9, by code point', () => {
+      for (const [amount, unit] of [[1_00_000, 'L'], [15_00_00_000, 'Cr']] as const) {
+        const out = formatMoneyCompact(amount, 'INR', whole)
+        const chars = [...out]
+        expect(chars[0].codePointAt(0)).toBe(0x20b9)
+        expect(chars[chars.length - unit.length - 1].codePointAt(0)).toBe(0xa0)
+        expect(out.endsWith(unit)).toBe(true)
+        expect(out).not.toContain(' ')
+      }
+    })
+
+    it('a non-INR currency is printed in full with its code, never converted', () => {
+      expect(formatMoneyCompact(48_500, 'USD', whole)).toBe('USD 48,500')
+      expect(formatMoneyCompact(1_25_00_000, 'EUR', whole)).toBe('EUR 12,500,000')
+    })
+  })
+
+  describe('empty edge', () => {
+    it('null, undefined and NaN print the em dash with options too', () => {
+      expect(formatMoneyCompact(null, 'INR', whole)).toBe('\u2014')
+      expect(formatMoneyCompact(undefined, 'INR', whole)).toBe('\u2014')
+      expect(formatMoneyCompact(NaN, 'INR', whole)).toBe('\u2014')
+    })
+  })
+})
+
 describe('totalsByCurrency', () => {
   // The Meridian demo BRC/FIRC rows.
   const rows = [

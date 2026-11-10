@@ -277,10 +277,14 @@ describe('Dashboard', () => {
     it('unclaimed on shipping bills is the headline; the estimate is a labelled secondary line with its basis', () => {
       render(<Dashboard {...defaultProps} rodtepUnclaimed={250000} rodtepEstimate={estimate} />)
       const tile = rodtepTile()
-      expect(within(tile).getByText('₹2.5 L')).toBeInTheDocument()
+      // Exact text, not whitespace-normalised: the gap before L is U+00A0 (D-25).
+      const headline = within(tile).getByText((_, el) => el?.textContent === '₹2.5 L' && el.children.length === 0)
+      expect(headline.textContent).toBe('₹2.5 L')
       expect(within(tile).getByText(/unclaimed on your shipping bills/i)).toBeInTheDocument()
       const line = within(tile).getByText(/indicative/i)
-      expect(line).toHaveTextContent('₹15.0 Cr')
+      expect(line.textContent).toContain('₹15 Cr')
+      expect(line.textContent).not.toContain('15.0')
+      expect(line.textContent).toContain('₹11.25 L')
       expect(line).toHaveTextContent('0.75%')
       expect(line).toHaveTextContent('72081000')
       expect(line).not.toHaveTextContent(/product category/i)
