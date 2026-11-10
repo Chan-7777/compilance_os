@@ -49,6 +49,13 @@ const STATUS: Record<string, Tone> = {
   blocked: 'danger',
   failed: 'danger',
   high: 'danger',
+  // IGST refund, Advance Authorisation, EPCG, RoDTEP (02.2-02): green only when money is received or the obligation is discharged; amber when the exporter must act; red for a default or a rejection; waiting states (filed, under_processing, sanctioned, active, surrendered, extended) stay unlisted, so neutral.
+  credited: 'success',
+  fulfilled: 'success',
+  deficiency_memo: 'warning',
+  unclaimed: 'warning',
+  defaulted: 'danger',
+  rejected: 'danger',
 }
 
 /** Maps a status value from the data to a tone, case-insensitive; unknown is neutral. */

@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { Button } from './Button'
+import { TextAreaField } from './Field'
 
 // ds Dialog (Release B-1, DS-06, DS-07): role dialog with a real focus trap,
 // Escape to close and focus returned to the opener. The live Modal has no focus
@@ -200,6 +201,83 @@ export function ConfirmDialog({
       ) : (
         <div style={{ margin: 0, fontSize: ds.fontSize.body, overflowWrap: 'anywhere' }}>{body}</div>
       )}
+    </Dialog>
+  )
+}
+
+interface PromptDialogProps {
+  open: boolean
+  title: string
+  body?: string
+  /** The label of the text field the reason is typed into. */
+  fieldLabel: string
+  confirmLabel: string
+  keepLabel: string
+  /** 'danger' (default) when the answer starts a destructive action; 'primary' otherwise. */
+  confirmVariant?: 'danger' | 'primary'
+  /** Called with the text exactly as typed (not trimmed). Never called for an empty or blank reason. */
+  onConfirm: (text: string) => void
+  onKeep: () => void
+  /** The action is in flight: confirm shows loading; Keep, the field and Escape do nothing. */
+  pending?: boolean
+}
+
+/** Asks for a typed reason (a cancel reason, for example). The action itself is the caller's. */
+export function PromptDialog(props: PromptDialogProps) {
+  // The text lives in the open body, so it is empty again each time the dialog opens.
+  if (!props.open) return null
+  return <PromptDialogOpen {...props} />
+}
+
+function PromptDialogOpen({
+  title,
+  body,
+  fieldLabel,
+  confirmLabel,
+  keepLabel,
+  confirmVariant = 'danger',
+  onConfirm,
+  onKeep,
+  pending = false,
+}: PromptDialogProps) {
+  const fieldId = useId()
+  const [text, setText] = useState('')
+  return (
+    <Dialog
+      open
+      title={title}
+      onClose={onKeep}
+      closeDisabled={pending}
+      footer={
+        <>
+          <Button variant="secondary" data-autofocus disabled={pending} onClick={onKeep}>
+            {keepLabel}
+          </Button>
+          <Button
+            variant={confirmVariant}
+            write
+            loading={pending}
+            disabled={text.trim() === ''}
+            onClick={() => onConfirm(text)}
+          >
+            {confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      {body && (
+        <p style={{ margin: `0 0 ${ds.spacing.md}`, fontSize: ds.fontSize.body, overflowWrap: 'anywhere', whiteSpace: 'pre-line' }}>
+          {body}
+        </p>
+      )}
+      <TextAreaField
+        id={fieldId}
+        label={fieldLabel}
+        rows={3}
+        value={text}
+        disabled={pending}
+        onChange={e => setText(e.target.value)}
+      />
     </Dialog>
   )
 }
