@@ -3,13 +3,19 @@ import { colors, spacing, borderRadius } from '@theme/index'
 import { ds } from '@theme/ds'
 import { formatMoneyCompact } from '@/lib/money'
 import { PAGE_TITLES } from '@/components/page-titles'
+import { Badge } from '@/components/ds/Badge'
 import { Banner } from '@/components/ds/Banner'
 import { Button } from '@/components/ds/Button'
+import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
 import { EmptyState } from '@/components/ds/EmptyState'
+import { TextField } from '@/components/ds/Field'
+import { Money, Num } from '@/components/ds/Num'
 import { PageHeader } from '@/components/ds/PageHeader'
 import { PageShell } from '@/components/ds/PageShell'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { StatStrip, type StatItem } from '@/components/ds/StatStrip'
+import { statusTone, type Tone } from '@/components/ds/status-tone'
+import { useConfirm } from '@/components/ds/use-confirm'
 import {
   fetchRodtepRateDetailed, backfillRodtepRates, bulkImportShippingBills,
   parseCSV, csvToShippingBills, buildRodtepClaimCSV, downloadTextFile, updateRodtepClaimStatus,
@@ -112,39 +118,36 @@ const CSV_TEMPLATE = `shipping_bill_no,sb_date,hs_code,description,fob_value,cur
 1234890,02/04/2026,61091000,Cotton T-shirts,12000,EUR,EU,Textil Nord AB,,,,`
 
 // ── Audit-trail badge: tells the customer how much to trust the number ──
-const MATCH_META: Record<RodtepMatchType, { label: string; bg: string; fg: string; hint: string }> = {
-  exact:   { label: 'Exact match',      bg: colors.surfaces.successBg, fg: colors.surfaces.successText, hint: '8-digit HS code found in Appendix 4R. Filing-ready.' },
-  prefix:  { label: 'Estimated',        bg: colors.surfaces.amberBg,   fg: colors.surfaces.amberText,   hint: 'No 8-digit row — rate taken from the same 6-digit sub-heading. Confirm the exact RITC with your CHA before filing.' },
-  default: { label: 'Not in schedule',  bg: colors.surfaces.dangerBg, fg: colors.surfaces.dangerText, hint: 'HS code not found in Appendix 4R. 0.5% placeholder shown — do NOT file on this figure.' },
+const MATCH_META: Record<RodtepMatchType, { label: string; hint: string }> = {
+  exact:   { label: 'Exact match',     hint: '8-digit HS code found in Appendix 4R. Filing-ready.' },
+  prefix:  { label: 'Estimated',       hint: 'No 8-digit row — rate taken from the same 6-digit sub-heading. Confirm the exact RITC with your CHA before filing.' },
+  default: { label: 'Not in schedule', hint: 'HS code not found in Appendix 4R. 0.5% placeholder shown — do NOT file on this figure.' },
 }
 
-// A looked-up line with no rate (NIL, per-unit, outside its window) never gets the success colour.
-const TONE: Record<RodtepResultView['tone'], { bg: string; fg: string }> = {
-  success: { bg: colors.surfaces.successBg, fg: colors.surfaces.successText },
-  amber:   { bg: colors.surfaces.amberBg,   fg: colors.surfaces.amberText },
-  danger:  { bg: colors.surfaces.dangerBg,  fg: colors.surfaces.dangerText },
-  muted:   { bg: colors.border,             fg: colors.text },
-}
+// The colour meaning of the old badges, on the four ds tones: green stays green, amber stays
+// amber, red stays red. A looked-up line with no rate (NIL, per-unit, outside its window) is
+// 'muted' and so neutral, never the success colour.
+const MATCH_TONE: Record<RodtepMatchType, Tone> = { exact: 'success', prefix: 'warning', default: 'danger' }
+const VIEW_TONE: Record<RodtepResultView['tone'], Tone> = { success: 'success', amber: 'warning', danger: 'danger', muted: 'neutral' }
 
-function MatchBadge({ type, compact, view }: { type: RodtepMatchType | null | undefined; compact?: boolean; view?: RodtepResultView }) {
-  const meta = MATCH_META[type ?? 'default']
-  const m = view ? { ...TONE[view.tone], label: view.badge, hint: view.hint ?? meta.hint } : meta
+function MatchBadge({ type, view }: { type: RodtepMatchType | null | undefined; view?: RodtepResultView }) {
+  const key = type ?? 'default'
+  const meta = MATCH_META[key]
+  const look = view
+    ? { variant: VIEW_TONE[view.tone], label: view.badge, hint: view.hint ?? meta.hint }
+    : { variant: MATCH_TONE[key], label: meta.label, hint: meta.hint }
   return (
-    <span title={m.hint} style={{
-      fontSize: compact ? '0.65rem' : '0.72rem', fontWeight: 700, whiteSpace: 'nowrap',
-      backgroundColor: m.bg, color: m.fg, padding: compact ? '1px 6px' : '3px 10px',
-      borderRadius: borderRadius.full, cursor: 'help',
-    }}>
-      {m.label}
+    <span title={look.hint} style={{ cursor: 'help' }}>
+      <Badge variant={look.variant}>{look.label}</Badge>
     </span>
   )
 }
 
-const STATUS_META: Record<RodtepClaimStatus, { label: string; color: string }> = {
-  unclaimed: { label: 'Unclaimed', color: colors.textMuted },
-  filed:     { label: 'Filed',     color: colors.status.pending },
-  credited:  { label: 'Credited',  color: colors.status.success },
-  rejected:  { label: 'Rejected',  color: colors.status.error },
+const STATUS_LABELS: Record<RodtepClaimStatus, string> = {
+  unclaimed: 'Unclaimed',
+  filed: 'Filed',
+  credited: 'Credited',
+  rejected: 'Rejected',
 }
 
 export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculatorProps) {
@@ -164,6 +167,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
   const [noteFor, setNoteFor] = useState<string | null>(null)
   const [noteText, setNoteText] = useState('')
   const [showAll, setShowAll] = useState(false)
+  const { confirm, dialog: confirmDialog } = useConfirm()
 
   // Import state
   const fileRef = useRef<HTMLInputElement>(null)
@@ -257,13 +261,18 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
       const result = await checkHSMismatch({ hsCode: s.hs_code, productDescription: s.name })
       if (!result.mismatch || result.risk === 'clear') return true
       const suggested = result.suggestedCodes?.[0]
-      return window.confirm(
-        `HS code may not match the goods description.\n\n` +
-        `${s.hs_code} — "${s.name}"\n\n` +
-        `${result.summary}\n` +
-        (suggested ? `\nSuggested: ${suggested.code}\n` : '') +
-        `\nThis is the mismatch that gets RoDTEP claims rejected. File anyway?`
-      )
+      // Only the confirm button answers yes; Keep, Escape and leaving the screen answer no.
+      return confirm({
+        title: 'HS code may not match the goods description',
+        body:
+          `${s.hs_code} - "${s.name}"\n\n` +
+          `${result.summary}\n` +
+          (suggested ? `\nSuggested: ${suggested.code}\n` : '') +
+          `\nThis is the mismatch that gets RoDTEP claims rejected. File anyway?`,
+        confirmLabel: 'Mark as filed',
+        keepLabel: 'Check HS code first',
+        confirmVariant: 'primary',
+      })
     } catch {
       // Never block filing because the checker is unavailable — the exporter
       // has a deadline and this is advisory.
@@ -380,11 +389,122 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
     ...primaryBtn, backgroundColor: 'transparent', color: colors.textMuted,
     border: `1px solid ${colors.border}`, fontWeight: 500,
   }
-  const tinyBtn = (active: boolean, color: string): React.CSSProperties => ({
-    padding: '2px 8px', fontSize: '0.68rem', fontWeight: 600, fontFamily: 'inherit',
-    backgroundColor: active ? color : 'transparent', color: active ? colors.white : color,
-    border: `1px solid ${color}`, borderRadius: borderRadius.sm, cursor: 'pointer',
-  })
+
+  // ── The claim ledger: the same fields as the rows it replaces, one column each ──
+  const hsCell = (s: ShipmentRodtep): ReactNode => (s.hs_code ? <Num>{s.hs_code}</Num> : null)
+
+  const rateCell = (s: ShipmentRodtep): ReactNode =>
+    s.line_rodtep ? (
+      `${s.line_rodtep.lines.length} invoice lines, rate per line${s.line_rodtep.complete ? '' : ' (some lines have no figure)'}`
+    ) : (
+      <span style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: ds.spacing.sm }}>
+        <Num>{s.rodtep_rate}%</Num>
+        <MatchBadge type={s.rodtep_match_type} />
+      </span>
+    )
+
+  const entitlementCell = (s: ShipmentRodtep): ReactNode => <Money amount={s.entitlement} currency="INR" />
+
+  // The estimated filing date, or why there is none. Urgency is a heavier word, never colour alone.
+  const deadlineCell = (s: ShipmentRodtep): ReactNode => {
+    if (isNotCovered(s.date)) {
+      return <span style={{ color: ds.colors.status.breach.text, fontWeight: ds.fontWeight.strong }}>{NOT_COVERED_NOTE}</span>
+    }
+    const dl = deadlineLabel(s.date)
+    const urgent = !dl.passed && dl.daysLeft <= 90
+    return (
+      <span
+        title={dl.title}
+        style={{
+          cursor: 'help',
+          color: urgent ? ds.colors.status.needs.text : ds.colors.textMuted,
+          fontWeight: urgent ? ds.fontWeight.strong : ds.fontWeight.regular,
+        }}
+      >
+        {dl.text}
+      </span>
+    )
+  }
+
+  const statusCell = (s: ShipmentRodtep): ReactNode => {
+    const st = s.rodtep_claim_status ?? 'unclaimed'
+    return (
+      <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: ds.spacing.xs }}>
+        <Badge variant={statusTone(st)}>{STATUS_LABELS[st]}</Badge>
+        {st === 'rejected' && s.rodtep_claim_note && noteFor !== s.id && (
+          <span style={{ fontSize: ds.fontSize.caption, color: ds.colors.status.breach.text, overflowWrap: 'anywhere' }}>
+            Rejection: {s.rodtep_claim_note}
+          </span>
+        )}
+      </span>
+    )
+  }
+
+  const rowActions = (s: ShipmentRodtep): ReactNode => {
+    const busy = busyId === s.id
+    const sb = s.shipping_bill_no ?? ''
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.sm }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.xs }}>
+          <Button variant="ghost" size="sm" write disabled={busy} aria-label={`Mark SB ${sb} as filed`} onClick={() => handleStatus(s.id, 'filed')}>
+            Mark filed
+          </Button>
+          <Button variant="ghost" size="sm" write disabled={busy} aria-label={`Mark SB ${sb} as credited`} onClick={() => handleStatus(s.id, 'credited')}>
+            Mark credited
+          </Button>
+          <Button
+            variant="ghost" size="sm" write disabled={busy}
+            aria-label={`Mark SB ${sb} as rejected`}
+            aria-expanded={noteFor === s.id}
+            onClick={() => { setNoteFor(noteFor === s.id ? null : s.id); setNoteText(s.rodtep_claim_note ?? '') }}
+          >
+            Mark rejected
+          </Button>
+        </div>
+        {noteFor === s.id && (
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: ds.spacing.sm, minWidth: '240px' }}>
+            <div style={{ width: '100%' }}>
+              <TextField
+                id={`rodtep-reason-${s.id}`}
+                label="Rejection reason"
+                placeholder="ICEGATE rejection reason / query text (so we can help you rectify it)"
+                value={noteText}
+                onChange={e => setNoteText(e.target.value)}
+              />
+            </div>
+            <Button variant="secondary" size="sm" write disabled={busy} onClick={() => handleStatus(s.id, 'rejected', noteText)}>
+              Save reason
+            </Button>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const columns: DataColumn<ShipmentRodtep>[] = [
+    { key: 'shipment', header: 'Shipment', minWidth: '140px', render: s => s.name },
+    { key: 'sb_no', header: 'SB no', nowrap: true, render: s => (s.shipping_bill_no ? <span className="ds-id" title={s.shipping_bill_no} style={{ maxWidth: '120px' }}>{s.shipping_bill_no}</span> : null) },
+    { key: 'hs_code', header: 'HS code', nowrap: true, render: hsCell },
+    { key: 'rate', header: 'Rate', render: rateCell },
+    { key: 'entitlement', header: 'Entitlement', align: 'right', nowrap: true, render: entitlementCell },
+    { key: 'deadline', header: 'Filing deadline', minWidth: '180px', render: deadlineCell },
+    { key: 'status', header: 'Status', render: statusCell },
+    { key: 'actions', header: 'Actions', stickyEnd: true, render: rowActions },
+  ]
+
+  const card: CardSpec<ShipmentRodtep> = {
+    title: s => s.shipping_bill_no,
+    titleText: s => s.shipping_bill_no ?? '',
+    status: statusCell,
+    lines: [
+      { label: 'Shipment', render: s => s.name },
+      { label: 'HS code', render: hsCell },
+      { label: 'Rate', render: rateCell },
+      { label: 'Entitlement', render: entitlementCell },
+      { label: 'Filing deadline', render: deadlineCell },
+    ],
+    actions: rowActions,
+  }
 
   // The header download shows its count only once the bills have loaded: a count
   // taken before the read would claim there is nothing to file.
@@ -459,72 +579,17 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
           />
         ) : (
           <>
-            {/* Per-shipment rows */}
             {unclaimed.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column' as const, gap: spacing.xs, marginTop: spacing.md }}>
-                {visibleRows.map(s => {
-                  const dl = deadlineLabel(s.date)
-                  const notCovered = isNotCovered(s.date)
-                  const st = s.rodtep_claim_status ?? 'unclaimed'
-                  return (
-                    <div key={s.id} style={{
-                      padding: `${spacing.xs} ${spacing.sm}`,
-                      backgroundColor: colors.white,
-                      border: `1px solid ${st === 'rejected' || notCovered ? colors.status.error + '66' : dl.daysLeft <= 90 && !dl.passed ? colors.risk.medium + '44' : colors.border}`,
-                      borderRadius: borderRadius.md, fontSize: '0.8rem',
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' as const }}>
-                        <div style={{ flex: 1, minWidth: 180 }}>
-                          <span style={{ fontWeight: 500, color: colors.text }}>{s.name}</span>
-                          {s.shipping_bill_no && <span style={{ color: colors.textMuted, marginLeft: spacing.xs }}>· SB {s.shipping_bill_no}</span>}
-                          <span style={{ color: colors.textMuted, marginLeft: spacing.xs }}>· HS {s.hs_code}</span>
-                          <span style={{ color: colors.textMuted, marginLeft: spacing.xs }}>
-                            {s.line_rodtep
-                              ? `· ${s.line_rodtep.lines.length} invoice lines, rate per line${s.line_rodtep.complete ? '' : ' (some lines have no figure)'}`
-                              : `· ${s.rodtep_rate}%`}
-                          </span>
-                        </div>
-                        {!s.line_rodtep && <MatchBadge type={s.rodtep_match_type} compact />}
-                        <span style={{ fontWeight: 600, color: colors.status.success, flexShrink: 0, fontFamily: "'JetBrains Mono', monospace" }}>
-                          {formatINR(s.entitlement!)}
-                        </span>
-                        {notCovered ? (
-                          <span style={{ fontSize: '0.72rem', flexShrink: 0, color: colors.status.error, fontWeight: 600 }}>
-                            {NOT_COVERED_NOTE}
-                          </span>
-                        ) : (
-                          <span title={dl.title} style={{ fontSize: '0.72rem', flexShrink: 0, cursor: 'help', color: !dl.passed && dl.daysLeft <= 90 ? colors.risk.medium : colors.textMuted, fontWeight: !dl.passed && dl.daysLeft <= 90 ? 600 : 400 }}>
-                            {dl.text}
-                          </span>
-                        )}
-                        <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                          <button disabled={busyId === s.id} onClick={() => handleStatus(s.id, 'filed')} style={tinyBtn(false, STATUS_META.filed.color)}>Filed</button>
-                          <button disabled={busyId === s.id} onClick={() => handleStatus(s.id, 'credited')} style={tinyBtn(false, STATUS_META.credited.color)}>Credited</button>
-                          <button disabled={busyId === s.id} onClick={() => { setNoteFor(noteFor === s.id ? null : s.id); setNoteText(s.rodtep_claim_note ?? '') }} style={tinyBtn(st === 'rejected', STATUS_META.rejected.color)}>Rejected</button>
-                        </div>
-                      </div>
-                      {st === 'rejected' && s.rodtep_claim_note && noteFor !== s.id && (
-                        <div style={{ marginTop: 4, fontSize: '0.72rem', color: colors.status.error }}>Rejection: {s.rodtep_claim_note}</div>
-                      )}
-                      {noteFor === s.id && (
-                        <div style={{ display: 'flex', gap: spacing.xs, marginTop: spacing.xs, alignItems: 'center' }}>
-                          <input
-                            value={noteText} onChange={e => setNoteText(e.target.value)}
-                            placeholder="ICEGATE rejection reason / query text (so we can help you rectify it)"
-                            style={{ ...inputStyle, fontFamily: 'inherit', fontSize: '0.75rem', padding: '6px 10px' }}
-                          />
-                          <button onClick={() => handleStatus(s.id, 'rejected', noteText)} style={tinyBtn(true, STATUS_META.rejected.color)}>Save</button>
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
+              <>
+                <DataTable label="RoDTEP claims" columns={columns} rows={visibleRows} rowKey={s => s.id} card={card} />
                 {unclaimed.length > 12 && (
-                  <button onClick={() => setShowAll(v => !v)} style={{ ...ghostBtn, alignSelf: 'flex-start', padding: '4px 12px', fontSize: '0.72rem' }}>
-                    {showAll ? 'Show fewer' : `Show all ${unclaimed.length}`}
-                  </button>
+                  <div style={{ marginTop: ds.spacing.md }}>
+                    <Button variant="secondary" size="sm" onClick={() => setShowAll(v => !v)}>
+                      {showAll ? 'Show fewer shipping bills' : `Show all ${unclaimed.length} shipping bills`}
+                    </Button>
+                  </div>
                 )}
-              </div>
+              </>
             )}
           </>
         ))}
@@ -625,6 +690,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
           </div>
         </div>
       )}
+      {confirmDialog}
     </PageShell>
   )
 }

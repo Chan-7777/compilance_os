@@ -121,14 +121,11 @@ async function renderScreen(rows: unknown[] = FIXTURE, companyId: string | null 
   return { user, ...view }
 }
 
-// The row of a shipping bill: the card around the line that holds its "SB-…"
-// text and its Filed button (the rejection note and note input sit in the card,
-// under that line).
+// The row of a shipping bill: its table row, or its card on a phone.
 function rowOf(sb: string): HTMLElement {
-  let el: HTMLElement | null = screen.getByText(new RegExp(sb))
-  while (el && !within(el).queryByRole('button', { name: 'Filed' })) el = el.parentElement
-  if (!el?.parentElement) throw new Error(`no row for ${sb}`)
-  return el.parentElement
+  const el = screen.getByText(sb).closest('tr, article')
+  if (!el) throw new Error(`no row for ${sb}`)
+  return el as HTMLElement
 }
 
 beforeEach(() => {
@@ -285,7 +282,7 @@ describe('RoDTEP Recovery: the claim summary', () => {
   it('leaves a shipment with no shipping bill out of every count', async () => {
     await renderScreen()
     expect(screen.queryByText('No bill yet')).toBeNull()
-    expect(screen.getAllByRole('button', { name: 'Filed' })).toHaveLength(6)
+    expect(screen.getAllByRole('button', { name: /^Mark SB .* as filed$/ })).toHaveLength(6)
   })
 
   it('shows the error banner for a failed read with Retry loading, and never the empty-history sentence', async () => {
@@ -366,36 +363,85 @@ describe('RoDTEP Recovery: the claim summary', () => {
 
 
 describe('RoDTEP Recovery: the claim rows', () => {
-  it('lists every open claim with its bill, HS code, rate, badge, entitlement and deadline', async () => {
+  it('is a ledger with one column per field of a claim, in order', async () => {
+    await renderScreen()
+    const table = screen.getByRole('table', { name: 'RoDTEP claims' })
+    expect(within(table).getAllByRole('columnheader').map(c => c.textContent)).toEqual([
+      'Shipment', 'SB no', 'HS code', 'Rate', 'Entitlement', 'Filing deadline', 'Status', 'Actions',
+    ])
+    expect(within(table).getAllByRole('row')).toHaveLength(7)
+  })
+
+  it('lists every open claim with its bill, HS code, rate, match badge, entitlement, deadline and status', async () => {
     await renderScreen()
     const a = within(rowOf('SB-1001'))
     expect(a.getByText('Steel coils')).toBeInTheDocument()
-    expect(a.getByText('· HS 72081000')).toBeInTheDocument()
-    expect(a.getByText('· 2%')).toBeInTheDocument()
-    expect(a.getByText('Exact match')).toBeInTheDocument()
+    expect(a.getByText('72081000')).toBeInTheDocument()
+    expect(a.getByText('2%')).toBeInTheDocument()
+    expect(a.getByText('Exact match')).toHaveAttribute('data-variant', 'success')
     expect(a.getByText('₹20,000')).toBeInTheDocument()
-    expect(a.getByText('file by ~2027-09-01 (est. from shipment date)')).toBeInTheDocument()
+    const due = a.getByText('file by ~2027-09-01 (est. from shipment date)')
+    expect(due).toHaveAttribute('title', expect.stringContaining('Estimated as one year from the shipment date'))
+    expect(a.getByText('Unclaimed')).toHaveAttribute('data-variant', 'warning')
 
     expect(within(rowOf('SB-1002')).getByText('file by ~2026-12-01 (est. from shipment date)')).toBeInTheDocument()
-    expect(within(rowOf('SB-1003')).getByText('Estimated')).toBeInTheDocument()
-    expect(within(rowOf('SB-1004')).getByText('Not in schedule')).toBeInTheDocument()
+    expect(within(rowOf('SB-1003')).getByText('Estimated')).toHaveAttribute('data-variant', 'warning')
+    expect(within(rowOf('SB-1004')).getByText('Not in schedule')).toHaveAttribute('data-variant', 'danger')
     expect(within(rowOf('SB-1006')).getByText('est. date passed (~2026-06-01, from shipment date)')).toBeInTheDocument()
   })
 
-  it('says a claim after the scheme window is not covered', async () => {
-    await renderScreen()
-    expect(within(rowOf('SB-1005')).getByText('Not covered: no notified rate after 2026-12-31 (DGFT may extend the scheme)')).toBeInTheDocument()
+  it('shows a per-line shipment\'s rate basis instead of a single rate', async () => {
+    h.api.fetchShipmentLineFigures.mockResolvedValue(new Map([
+      ['s-a', {
+        primaryHs: '72081000',
+        rodtep: {
+          amountInr: 5000, claimable: true, complete: false,
+          lines: [
+            { line: {}, ratePct: 2, matchType: 'exact', amountInr: 5000, claimable: true },
+            { line: {}, ratePct: 0, matchType: 'exact', amountInr: null, claimable: false },
+          ],
+        },
+      }],
+    ]) as never)
+    await renderScreen([A])
+    const a = within(rowOf('SB-1001'))
+    expect(a.getByText('2 invoice lines, rate per line (some lines have no figure)')).toBeInTheDocument()
+    expect(a.queryByText('Exact match')).toBeNull()
+    expect(a.getByText('₹5,000')).toBeInTheDocument()
   })
 
-  it('shows a rejected claim\'s note on its row', async () => {
+  it('says a claim after the scheme window is not covered, instead of a filing date', async () => {
     await renderScreen()
-    expect(within(rowOf('SB-1003')).getByText('Rejection: HS mismatch on SB')).toBeInTheDocument()
+    const e = within(rowOf('SB-1005'))
+    expect(e.getByText('Not covered: no notified rate after 2026-12-31 (DGFT may extend the scheme)')).toBeInTheDocument()
+    expect(e.queryByText(/file by/)).toBeNull()
+  })
+
+  it('shows a rejected claim\'s note and a danger Rejected badge on its row', async () => {
+    await renderScreen()
+    const c = within(rowOf('SB-1003'))
+    expect(c.getByText('Rejection: HS mismatch on SB')).toBeInTheDocument()
+    expect(c.getByText('Rejected')).toHaveAttribute('data-variant', 'danger')
   })
 
   it('does not list a credited claim among the open ones', async () => {
     await renderScreen()
     expect(screen.queryByText('Credited goods')).toBeNull()
-    expect(screen.queryByText(/SB-1007/)).toBeNull()
+    expect(screen.queryByText('SB-1007')).toBeNull()
+  })
+
+  it('names each action with the shipping bill: Mark filed, Mark credited and Mark rejected, ghost write buttons', async () => {
+    await renderScreen()
+    const a = within(rowOf('SB-1001'))
+    for (const [visible, name] of [
+      ['Mark filed', 'Mark SB SB-1001 as filed'],
+      ['Mark credited', 'Mark SB SB-1001 as credited'],
+      ['Mark rejected', 'Mark SB SB-1001 as rejected'],
+    ]) {
+      const b = a.getByRole('button', { name })
+      expect(b).toHaveTextContent(visible)
+      expect(b).toHaveAttribute('data-variant', 'ghost')
+    }
   })
 
   it('shows 12 rows, reveals the rest with Show all and hides them with Show fewer', async () => {
@@ -403,27 +449,49 @@ describe('RoDTEP Recovery: the claim rows', () => {
       id: `m-${i}`, name: `Bulk ${i}`, shipping_bill_no: `SB-90${String(i).padStart(2, '0')}`, date: '2026-09-01',
     }))
     const { user } = await renderScreen(many)
-    expect(screen.getAllByRole('button', { name: 'Filed' })).toHaveLength(12)
-    expect(screen.queryByText(/SB-9013/)).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Show all 14' }))
-    expect(screen.getAllByRole('button', { name: 'Filed' })).toHaveLength(14)
-    expect(screen.getByText(/SB-9013/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Show fewer' }))
-    expect(screen.getAllByRole('button', { name: 'Filed' })).toHaveLength(12)
-    expect(screen.queryByText(/SB-9013/)).toBeNull()
+    const filed = () => screen.getAllByRole('button', { name: /^Mark SB .* as filed$/ })
+    expect(filed()).toHaveLength(12)
+    expect(screen.queryByText('SB-9013')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Show all 14 shipping bills' }))
+    expect(filed()).toHaveLength(14)
+    expect(screen.getByText('SB-9013')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show fewer shipping bills' }))
+    expect(filed()).toHaveLength(12)
+    expect(screen.queryByText('SB-9013')).toBeNull()
   })
 
   it('offers no Show all at 12 rows or fewer', async () => {
     await renderScreen()
     expect(screen.queryByRole('button', { name: /show all/i })).toBeNull()
   })
+
+  it('at 390px lists the claims as cards with the SB number as title and the three actions (DS-08)', async () => {
+    setViewport(390)
+    await renderScreen()
+    expect(screen.queryByRole('table')).toBeNull()
+    const list = screen.getByRole('list', { name: 'RoDTEP claims' })
+    expect(within(list).getAllByRole('article')).toHaveLength(6)
+    const card = within(list).getByText('SB-1001').closest('article') as HTMLElement
+    expect(card).not.toBeNull()
+    for (const verb of ['filed', 'credited', 'rejected']) {
+      expect(within(card).getByRole('button', { name: `Mark SB SB-1001 as ${verb}` })).toHaveAttribute('data-variant', 'ghost')
+    }
+    expect(within(card).getByText('Steel coils')).toBeInTheDocument()
+    expect(within(card).getByText('₹20,000')).toBeInTheDocument()
+    expect(statGroup()).toHaveClass('ds-stats')
+    expect(screen.getAllByRole('button', { name: 'Import shipping bills (CSV)' })[0]).toHaveAttribute('data-variant', 'secondary')
+  })
 })
 
 describe('RoDTEP Recovery: status writes', () => {
-  it('Credited writes (shipment id, credited, undefined), moves the claim out of the open total and into credited', async () => {
+  const mark = (user: ReturnType<typeof userEvent.setup>, sb: string, verb: 'filed' | 'credited' | 'rejected') =>
+    user.click(screen.getByRole('button', { name: `Mark SB ${sb} as ${verb}` }))
+  const noRow = (sb: string) => expect(screen.queryByText(sb)).toBeNull()
+
+  it('Mark credited writes (shipment id, credited, undefined), moves the claim out of the open total and into credited', async () => {
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Credited' }))
-    await waitFor(() => expect(screen.queryByText(/SB-1001/)).toBeNull())
+    await mark(user, 'SB-1001', 'credited')
+    await waitFor(() => noRow('SB-1001'))
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledTimes(1)
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledWith('s-a', 'credited', undefined)
     expect(h.api.checkHSMismatch).not.toHaveBeenCalled()
@@ -433,121 +501,156 @@ describe('RoDTEP Recovery: status writes', () => {
     expect(statCell('Credited to date')).toHaveTextContent('2 shipping bills')
   })
 
-  it('Rejected opens a note input, and Save writes (shipment id, rejected, the note) and keeps the claim open', async () => {
+  it('Mark rejected opens a Rejection reason field, and Save reason writes (shipment id, rejected, the note) and keeps the claim open', async () => {
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Rejected' }))
+    await mark(user, 'SB-1001', 'rejected')
     expect(h.api.updateRodtepClaimStatus).not.toHaveBeenCalled()
-    const note = screen.getByPlaceholderText(/ICEGATE rejection reason/)
+    const note = screen.getByLabelText('Rejection reason')
     expect(note).toHaveValue('')
     await user.type(note, 'Query raised on ICEGATE')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(screen.queryByPlaceholderText(/ICEGATE rejection reason/)).toBeNull())
+    await user.click(screen.getByRole('button', { name: 'Save reason' }))
+    await waitFor(() => expect(screen.queryByLabelText('Rejection reason')).toBeNull())
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledTimes(1)
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledWith('s-a', 'rejected', 'Query raised on ICEGATE')
-    expect(within(rowOf('SB-1001')).getByText('Rejection: Query raised on ICEGATE')).toBeInTheDocument()
+    const a = within(rowOf('SB-1001'))
+    expect(a.getByText('Rejection: Query raised on ICEGATE')).toBeInTheDocument()
+    expect(a.getByText('Rejected')).toHaveAttribute('data-variant', 'danger')
     // Still money not yet received: the open total is unchanged, the filing-ready one is not.
     expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500')
     expect(screen.getByText(/2 rejected — needs escalation, not filing-ready/)).toBeInTheDocument()
     expect(statCell('Filing-ready')).toHaveTextContent('₹23,000')
   })
 
-  it('Rejected on an already rejected claim opens the note input with the saved note', async () => {
+  it('Mark rejected on an already rejected claim opens the field with the saved note, and a second press closes it', async () => {
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1003')).getByRole('button', { name: 'Rejected' }))
-    expect(screen.getByPlaceholderText(/ICEGATE rejection reason/)).toHaveValue('HS mismatch on SB')
-    await user.click(within(rowOf('SB-1003')).getByRole('button', { name: 'Rejected' }))
-    expect(screen.queryByPlaceholderText(/ICEGATE rejection reason/)).toBeNull()
+    await mark(user, 'SB-1003', 'rejected')
+    expect(screen.getByLabelText('Rejection reason')).toHaveValue('HS mismatch on SB')
+    await mark(user, 'SB-1003', 'rejected')
+    expect(screen.queryByLabelText('Rejection reason')).toBeNull()
     expect(h.api.updateRodtepClaimStatus).not.toHaveBeenCalled()
   })
 
-  it('Filed with no mismatch asks nothing and writes (shipment id, filed, undefined)', async () => {
+  it('Mark filed with no mismatch asks nothing and writes (shipment id, filed, undefined)', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Filed' }))
-    await waitFor(() => expect(screen.queryByText(/SB-1001/)).toBeNull())
+    await mark(user, 'SB-1001', 'filed')
+    await waitFor(() => noRow('SB-1001'))
     expect(h.api.checkHSMismatch).toHaveBeenCalledWith({ hsCode: '72081000', productDescription: 'Steel coils' })
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(confirm).not.toHaveBeenCalled()
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledTimes(1)
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledWith('s-a', 'filed', undefined)
     expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹28,500')
   })
 
-  it('Filed with a mismatch asks first, in a message ending "File anyway?"', async () => {
+  it('Mark filed with a mismatch asks first in the ds dialog, with the HS code, name, summary and suggested code in the body', async () => {
     h.api.checkHSMismatch.mockResolvedValue(MISMATCH)
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Filed' }))
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
-    const message = String(confirm.mock.calls[0][0])
-    expect(message).toMatch(/File anyway\?$/)
-    expect(message).toContain('72081000 — "Steel coils"')
-    expect(message).toContain('The description reads as cotton fabric, not steel.')
-    expect(message).toContain('Suggested: 52081100')
+    await mark(user, 'SB-1001', 'filed')
+    const dialog = await screen.findByRole('dialog', { name: 'HS code may not match the goods description' })
+    expect(dialog).toHaveTextContent('72081000 - "Steel coils"')
+    expect(dialog).toHaveTextContent('The description reads as cotton fabric, not steel.')
+    expect(dialog).toHaveTextContent('Suggested: 52081100')
+    expect(dialog).toHaveTextContent('This is the mismatch that gets RoDTEP claims rejected. File anyway?')
+    expect(within(dialog).getByRole('button', { name: 'Mark as filed' })).toHaveAttribute('data-variant', 'primary')
+    expect(within(dialog).getByRole('button', { name: 'Check HS code first' })).toBeInTheDocument()
+    expect(h.api.updateRodtepClaimStatus).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
   })
 
-  it('declining the mismatch confirmation writes nothing and leaves the claim open and its buttons usable', async () => {
+  it('keeps the body\'s line breaks', async () => {
     h.api.checkHSMismatch.mockResolvedValue(MISMATCH)
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Filed' }))
-    await waitFor(() => expect(confirm).toHaveBeenCalled())
+    await mark(user, 'SB-1001', 'filed')
+    const dialog = await screen.findByRole('dialog')
+    const body = within(dialog).getByText(/72081000 - "Steel coils"/)
+    expect(body.textContent).toBe(
+      '72081000 - "Steel coils"\n\nThe description reads as cotton fabric, not steel.\n\nSuggested: 52081100\n\nThis is the mismatch that gets RoDTEP claims rejected. File anyway?',
+    )
+  })
+
+  it('Check HS code first writes nothing, leaves the claim open and its buttons usable', async () => {
+    h.api.checkHSMismatch.mockResolvedValue(MISMATCH)
+    const { user } = await renderScreen()
+    await mark(user, 'SB-1001', 'filed')
+    await user.click(await screen.findByRole('button', { name: 'Check HS code first' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(h.api.updateRodtepClaimStatus).not.toHaveBeenCalled()
     const a = within(rowOf('SB-1001'))
-    await waitFor(() => expect(a.getByRole('button', { name: 'Filed' })).toBeEnabled())
+    await waitFor(() => expect(a.getByRole('button', { name: 'Mark SB SB-1001 as filed' })).toBeEnabled())
     expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500')
   })
 
-  it('accepting the mismatch confirmation writes (shipment id, filed, undefined)', async () => {
+  it('Escape closes the dialog and writes nothing', async () => {
     h.api.checkHSMismatch.mockResolvedValue(MISMATCH)
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Filed' }))
+    await mark(user, 'SB-1001', 'filed')
+    await screen.findByRole('dialog')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(h.api.updateRodtepClaimStatus).not.toHaveBeenCalled()
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('₹48,500')
+  })
+
+  it('leaving the screen while the dialog is open writes nothing', async () => {
+    h.api.checkHSMismatch.mockResolvedValue(MISMATCH)
+    const { user, unmount } = await renderScreen()
+    await mark(user, 'SB-1001', 'filed')
+    await screen.findByRole('dialog')
+    unmount()
+    await new Promise(r => setTimeout(r, 0))
+    expect(h.api.updateRodtepClaimStatus).not.toHaveBeenCalled()
+  })
+
+  it('Mark as filed in the dialog writes (shipment id, filed, undefined)', async () => {
+    h.api.checkHSMismatch.mockResolvedValue(MISMATCH)
+    const { user } = await renderScreen()
+    await mark(user, 'SB-1001', 'filed')
+    await user.click(await screen.findByRole('button', { name: 'Mark as filed' }))
     await waitFor(() => expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledTimes(1))
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledWith('s-a', 'filed', undefined)
-    await waitFor(() => expect(screen.queryByText(/SB-1001/)).toBeNull())
+    await waitFor(() => noRow('SB-1001'))
   })
 
   it('a mismatch the checker rates clear does not ask', async () => {
     h.api.checkHSMismatch.mockResolvedValue({ ...MISMATCH, risk: 'clear' })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Filed' }))
+    await mark(user, 'SB-1001', 'filed')
     await waitFor(() => expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledWith('s-a', 'filed', undefined))
-    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('Filed when the checker rejects writes without asking', async () => {
+  it('Mark filed when the checker rejects writes without asking', async () => {
     h.api.checkHSMismatch.mockRejectedValue(new Error('checker unavailable'))
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Filed' }))
+    await mark(user, 'SB-1001', 'filed')
     await waitFor(() => expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledTimes(1))
     expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledWith('s-a', 'filed', undefined)
-    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('Filed on a claim with no goods name skips the check and writes', async () => {
+  it('Mark filed on a claim with no goods name skips the check and writes', async () => {
     const nameless = row({ id: 's-n', name: '', shipping_bill_no: 'SB-3001', date: '2026-09-01' })
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     const { user } = await renderScreen([nameless])
-    await user.click(within(rowOf('SB-3001')).getByRole('button', { name: 'Filed' }))
+    await mark(user, 'SB-3001', 'filed')
     await waitFor(() => expect(h.api.updateRodtepClaimStatus).toHaveBeenCalledWith('s-n', 'filed', undefined))
     expect(h.api.checkHSMismatch).not.toHaveBeenCalled()
-    expect(confirm).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('disables the claim\'s buttons while the mismatch check is in flight', async () => {
     let finish!: (v: unknown) => void
     h.api.checkHSMismatch.mockReturnValue(new Promise(r => { finish = r }))
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Filed' }))
+    await mark(user, 'SB-1001', 'filed')
     const a = within(rowOf('SB-1001'))
-    await waitFor(() => expect(a.getByRole('button', { name: 'Filed' })).toBeDisabled())
-    expect(a.getByRole('button', { name: 'Credited' })).toBeDisabled()
-    expect(a.getByRole('button', { name: 'Rejected' })).toBeDisabled()
-    expect(within(rowOf('SB-1002')).getByRole('button', { name: 'Filed' })).toBeEnabled()
+    await waitFor(() => expect(a.getByRole('button', { name: 'Mark SB SB-1001 as filed' })).toBeDisabled())
+    expect(a.getByRole('button', { name: 'Mark SB SB-1001 as credited' })).toBeDisabled()
+    expect(a.getByRole('button', { name: 'Mark SB SB-1001 as rejected' })).toBeDisabled()
+    expect(within(rowOf('SB-1002')).getByRole('button', { name: 'Mark SB SB-1002 as filed' })).toBeEnabled()
     finish(CLEAR)
-    await waitFor(() => expect(screen.queryByText(/SB-1001/)).toBeNull())
+    await waitFor(() => noRow('SB-1001'))
   })
 })
 
@@ -877,7 +980,7 @@ describe('RoDTEP Recovery: claim register export', () => {
 
   it('drops a claim from the register once it is filed', async () => {
     const { user } = await renderScreen()
-    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Filed' }))
+    await user.click(screen.getByRole('button', { name: 'Mark SB SB-1001 as filed' }))
     await waitFor(() => expect(screen.queryByText(/SB-1001/)).toBeNull())
     await user.click(registerButton(2))
     const csv = h.api.downloadTextFile.mock.calls[0][1] as string
