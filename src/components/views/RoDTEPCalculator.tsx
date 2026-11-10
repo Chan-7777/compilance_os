@@ -157,7 +157,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
   const [showAll, setShowAll] = useState(false)
   // Set when a status write fails; cleared by the next status action.
   const [statusError, setStatusError] = useState<string | null>(null)
-  const { confirm, dialog: confirmDialog } = useConfirm()
+  const { confirm: askUser, dialog: confirmDialog } = useConfirm()
 
   // Import state
   const fileRef = useRef<HTMLInputElement>(null)
@@ -249,7 +249,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
       if (!result.mismatch || result.risk === 'clear') return true
       const suggested = result.suggestedCodes?.[0]
       // Only the confirm button answers yes; Keep, Escape and leaving the screen answer no.
-      return confirm({
+      return askUser({
         title: 'HS code may not match the goods description',
         body:
           `${s.hs_code} - "${s.name}"\n\n` +
