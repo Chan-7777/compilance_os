@@ -83,3 +83,15 @@ export function toDisplayDate(iso: string): string {
   if (!isRealDate(y, mo, d)) return ''
   return `${pad2(d)}/${pad2(mo)}/${pad4(y)}`
 }
+
+/**
+ * The user's own calendar day as YYYY-MM-DD, read from the local date parts.
+ * src/lib/brc.ts turns a Date into a day through toISOString (UTC), which reads
+ * one day behind between 00:00 and 05:30 IST, so "today" is resolved here, as a
+ * string, and handed down (WR-02). A string is read by its parts, never shifted.
+ */
+export function localToday(now: Date = new Date()): string {
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${now.getFullYear()}-${month}-${day}`
+}

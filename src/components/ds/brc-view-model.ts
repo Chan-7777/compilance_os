@@ -11,7 +11,7 @@ import {
   type RealisationDue,
   type RealisationState,
 } from '@/lib/brc'
-import { formatDate } from '@/lib/date'
+import { formatDate, localToday } from '@/lib/date'
 import { formatMoneyCompact, totalsByCurrency } from '@/lib/money'
 import { NO_VALUE } from '@/lib/glyphs'
 
@@ -68,17 +68,9 @@ export function normaliseStatus(status: BRCStatus): BRCStatus {
   return status === 'overdue' ? 'pending' : status
 }
 
-/**
- * The user's own calendar day as YYYY-MM-DD, read from the local date parts.
- * src/lib/brc.ts turns a Date into a day through toISOString (UTC), which reads
- * one day behind between 00:00 and 05:30 IST, so "today" is resolved here, as a
- * string, and handed down (WR-02). A string is read by its parts, never shifted.
- */
-export function localToday(now: Date = new Date()): string {
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
+// localToday now lives in src/lib/date.ts (one local "today" for every screen);
+// re-exported so every current import from this file keeps working.
+export { localToday }
 
 export interface Deadline {
   due: RealisationDue | null
