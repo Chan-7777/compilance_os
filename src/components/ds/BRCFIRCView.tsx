@@ -5,6 +5,7 @@ import { BASIS_SOURCE_LABEL, type RealisationDue } from '@/lib/brc'
 import { formatDate } from '@/lib/date'
 import { NBSP, NO_VALUE, PENDING } from '@/lib/glyphs'
 import { useMobile } from '@/hooks/useMobile'
+import { PAGE_TITLES } from '@/components/page-titles'
 import { Badge } from './Badge'
 import { Banner, type SaveState } from './Banner'
 import { Button } from './Button'
@@ -67,6 +68,7 @@ export interface BRCFIRCViewProps {
   onDelete: (id: string) => Promise<boolean>
 }
 
+const TITLE = PAGE_TITLES['brc-firc']
 const DESCRIPTION = 'Record each BRC or FIRC and see what is still waiting to be realised.'
 const SHIPMENTS_FAILED =
   "Couldn't load your shipments. Realise by dates below are worked out from invoice dates and show no status until shipments load."
@@ -718,7 +720,7 @@ export function BRCFIRCView({
   if (status === 'no-company') {
     return (
       <PageShell>
-        <PageHeader title="BRC / FIRC" subtitle={DESCRIPTION} />
+        <PageHeader title={TITLE} subtitle={DESCRIPTION} />
         <Banner kind="info" text={NO_COMPANY} />
       </PageShell>
     )
@@ -728,7 +730,7 @@ export function BRCFIRCView({
   if (status === 'error') {
     return (
       <PageShell>
-        <PageHeader title="BRC / FIRC" subtitle={DESCRIPTION} action={addAction} />
+        <PageHeader title={TITLE} subtitle={DESCRIPTION} action={addAction} />
         <Banner kind="error" text={LOAD_FAILED} onRetry={onRetryLoad} retryLabel="Retry loading" />
         {formPanel}
       </PageShell>
@@ -737,7 +739,7 @@ export function BRCFIRCView({
 
   return (
     <PageShell>
-      <PageHeader title="BRC / FIRC" subtitle={DESCRIPTION} action={addAction} />
+      <PageHeader title={TITLE} subtitle={DESCRIPTION} action={addAction} />
       {deleteError && <Banner kind="error" text={deleteError} />}
       <div style={{ marginBottom: ds.spacing.lg }}>
         <StatStrip stats={stats} label="BRC / FIRC totals" />

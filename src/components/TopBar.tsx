@@ -6,8 +6,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Menu } from 'lucide-react'
 import { colors, spacing } from '@theme/index'
 import { ds } from '@theme/ds'
-import type { ViewType } from '@/types'
 import { DsIcon } from './ds/icons'
+import { pageTitle } from './page-titles'
 
 export interface TopBarProps {
   title: string
@@ -23,36 +23,11 @@ export interface TopBarProps {
   onSignOut?: () => void | Promise<void>
 }
 
-// Exhaustive: adding a ViewType without a title here is a compile error.
-const TITLES: Record<ViewType, string> = {
-  dashboard: 'Compliance Dashboard',
-  risk: 'Compliance Risk Analysis',
-  checklist: 'My Compliance Checklist',
-  alerts: 'Regulatory Updates',
-  fta: 'Trade Deals & Savings',
-  shipments: 'Shipments',
-  invoices: 'Invoices',
-  masters: 'Buyers, Products, Banks & Signatories',
-  'doc-review': 'Document Review',
-  'ca-dashboard': 'CA Dashboard',
-  'label-validator': 'Label Checker',
-  settings: 'Settings',
-  'eu-compliance': 'EU Compliance',
-  rodtep: 'RoDTEP Recovery',
-  'igst-tracker': 'IGST Refunds',
-  'brc-firc': 'BRC / FIRC',
-  'license-tracker': 'AA & EPCG',
-  'contract-review': 'Contract Review',
-  upgrade: 'Plans',
-}
-
 export function TopBar({ title, titleVisible = true, userName = 'User', userEmail, isMobile = false, onMenuToggle, onSignOut }: TopBarProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const signingOutRef = useRef(false)
   const menuRef = useRef<HTMLDivElement>(null)
-
-  const pageTitle = (TITLES as Record<string, string>)[title] || title
 
   // Close on Escape or on a press outside the menu container, only while open.
   useEffect(() => {
@@ -117,7 +92,7 @@ export function TopBar({ title, titleVisible = true, userName = 'User', userEmai
           fontWeight: ds.fontWeight.strong, color: ds.colors.text,
           margin: 0, flex: '0 0 auto',
         }}>
-          {pageTitle}
+          {pageTitle(title)}
         </h1>
       )}
 
