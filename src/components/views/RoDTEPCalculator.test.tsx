@@ -429,3 +429,341 @@ describe('RoDTEP Recovery: status writes', () => {
     await waitFor(() => expect(screen.queryByText(/SB-1001/)).toBeNull())
   })
 })
+
+// ── Single-shipment calculator ──────────────────────────────────────────────
+
+const RATE = { rate: 2.5, matchType: 'exact', matchedHs: '72081000', validFrom: null, validUntil: null }
+
+async function calculate(user: ReturnType<typeof userEvent.setup>, hs = '72081000') {
+  await user.type(screen.getByPlaceholderText('e.g. 72081000'), hs)
+  await user.click(screen.getByRole('button', { name: 'Calculate Entitlement' }))
+}
+
+describe('RoDTEP Recovery: the single-shipment calculator', () => {
+  it('asks for at least a 4-digit HS code and does not look a rate up', async () => {
+    const { user } = await renderScreen([])
+    await calculate(user, '12')
+    expect(screen.getByText('Enter at least a 4-digit HS code')).toBeInTheDocument()
+    expect(h.api.fetchRodtepRateDetailed).not.toHaveBeenCalled()
+    expect(screen.queryByText('Estimated Entitlement')).toBeNull()
+  })
+
+  it('asks for an export value above zero and does not look a rate up', async () => {
+    const { user } = await renderScreen([])
+    await user.clear(screen.getByDisplayValue('1000000'))
+    await calculate(user)
+    expect(screen.getByText('Enter a valid export value')).toBeInTheDocument()
+    expect(h.api.fetchRodtepRateDetailed).not.toHaveBeenCalled()
+  })
+
+  it('looks the HS code up and shows the rounded export value times the rate', async () => {
+    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
+    const { user } = await renderScreen([])
+    await calculate(user)
+    expect(await screen.findByText('Estimated Entitlement')).toBeInTheDocument()
+    expect(h.api.fetchRodtepRateDetailed).toHaveBeenCalledTimes(1)
+    expect(h.api.fetchRodtepRateDetailed).toHaveBeenCalledWith('72081000')
+    expect(screen.getByText('₹25,000')).toBeInTheDocument()
+    expect(screen.getByText('2.5%')).toBeInTheDocument()
+    expect(screen.getByText('Exact match')).toBeInTheDocument()
+    expect(screen.getByText('Unclaimed RoDTEP on ₹10.00 L export value')).toBeInTheDocument()
+    expect(screen.getByText('RoDTEP rate · Appendix 4R · row 72081000')).toBeInTheDocument()
+    expect(screen.getByText(/Calculation: ₹10\.00 L × 2\.5% = ₹25,000\./)).toBeInTheDocument()
+  })
+
+  it('rounds a fractional entitlement to the rupee', async () => {
+    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, rate: 1.7 })
+    const { user } = await renderScreen([])
+    await user.clear(screen.getByDisplayValue('1000000'))
+    await user.type(screen.getByRole('spinbutton'), '123457')
+    await calculate(user)
+    // 123457 x 1.7% = 2098.769
+    expect(await screen.findByText('₹2,099')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['₹5L', '₹5.00 L', '₹12,500'],
+    ['₹10L', '₹10.00 L', '₹25,000'],
+    ['₹50L', '₹50.00 L', '₹1.25 L'],
+    ['₹1Cr', '₹1.00 Cr', '₹2.50 L'],
+  ])('the %s preset sets the value used by the next calculation', async (preset, shown, entitlement) => {
+    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
+    const { user } = await renderScreen([])
+    await user.click(screen.getByRole('button', { name: preset }))
+    await calculate(user)
+    expect(await screen.findByText(`Unclaimed RoDTEP on ${shown} export value`)).toBeInTheDocument()
+    expect(screen.getByText(entitlement)).toBeInTheDocument()
+  })
+
+  it('clears a shown result when the value, a preset or the HS code changes', async () => {
+    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
+    const { user } = await renderScreen([])
+    await calculate(user)
+    await screen.findByText('Estimated Entitlement')
+    await user.click(screen.getByRole('button', { name: '₹5L' }))
+    expect(screen.queryByText('Estimated Entitlement')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Calculate Entitlement' }))
+    await screen.findByText('Estimated Entitlement')
+    await user.type(screen.getByPlaceholderText('e.g. 72081000'), '0')
+    expect(screen.queryByText('Estimated Entitlement')).toBeNull()
+  })
+
+  it('shows the connection error when the rate lookup rejects, and leaves the button usable', async () => {
+    h.api.fetchRodtepRateDetailed.mockRejectedValue(new Error('network'))
+    const { user } = await renderScreen([])
+    await calculate(user)
+    expect(await screen.findByText('Could not fetch RoDTEP rate. Check your connection.')).toBeInTheDocument()
+    expect(screen.queryByText('Estimated Entitlement')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Calculate Entitlement' })).toBeEnabled()
+  })
+
+  it('disables the button and says so while the rate is being fetched', async () => {
+    let finish!: (v: unknown) => void
+    h.api.fetchRodtepRateDetailed.mockReturnValue(new Promise(r => { finish = r }))
+    const { user } = await renderScreen([])
+    await calculate(user)
+    expect(await screen.findByRole('button', { name: 'Fetching rate…' })).toBeDisabled()
+    finish(RATE)
+    expect(await screen.findByText('Estimated Entitlement')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Calculate Entitlement' })).toBeEnabled()
+  })
+
+  it('names the Notification 60 half-rate window for chapter 25 and above only', async () => {
+    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
+    const { user } = await renderScreen([])
+    await user.type(screen.getByPlaceholderText('e.g. 72081000'), '72081000')
+    expect(screen.getByText(/^Chapter 72: half this rate for let-export dates 23 Feb/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Calculate Entitlement' }))
+    const how = await screen.findByText(/Calculation:/)
+    expect(how).toHaveTextContent('Notification 60/2025-26: Ch 25+ exports')
+
+    await user.clear(screen.getByPlaceholderText('e.g. 72081000'))
+    await user.type(screen.getByPlaceholderText('e.g. 72081000'), '10063020')
+    expect(screen.queryByText(/half this rate/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Calculate Entitlement' }))
+    expect(await screen.findByText(/Calculation:/)).not.toHaveTextContent('Notification 60/2025-26')
+  })
+
+  it('shows a NIL line as not eligible: no calculation, a zero entitlement', async () => {
+    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, rate: 0 })
+    const { user } = await renderScreen([])
+    await calculate(user)
+    expect(await screen.findByText('NIL (not eligible)')).toBeInTheDocument()
+    expect(screen.getByText('Unclaimed RoDTEP on ₹10.00 L export value').previousElementSibling).toHaveTextContent('₹0')
+    expect(screen.getByText('NIL')).toBeInTheDocument()
+    expect(screen.getByText(/printed NIL in Appendix 4R: listed, not eligible for RoDTEP\./)).toBeInTheDocument()
+    expect(screen.queryByText(/Calculation:/)).toBeNull()
+  })
+
+  it('Download Report hands the HS code, export value, rate, company and match to generateRoDTEPReport', async () => {
+    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
+    const { user } = await renderScreen([])
+    await calculate(user)
+    await user.click(await screen.findByRole('button', { name: 'Download Report' }))
+    expect(h.generateRoDTEPReport).toHaveBeenCalledTimes(1)
+    expect(h.generateRoDTEPReport).toHaveBeenCalledWith('72081000', 1_000_000, 2.5, 'Acme Exports Pvt Ltd', 'exact', '72081000', undefined)
+  })
+
+  it('Download Report for a NIL line adds the rate text and the reason', async () => {
+    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, rate: 0 })
+    const { user } = await renderScreen([])
+    await calculate(user)
+    await user.click(await screen.findByRole('button', { name: 'Download Report' }))
+    expect(h.generateRoDTEPReport).toHaveBeenCalledWith('72081000', 1_000_000, 0, 'Acme Exports Pvt Ltd', 'exact', '72081000', {
+      rateText: 'NIL',
+      reason: 'Tariff item 72081000 is printed NIL in Appendix 4R: listed, not eligible for RoDTEP.',
+    })
+  })
+
+  it('Reset clears the result, the HS code and the value', async () => {
+    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
+    const { user } = await renderScreen([])
+    await user.click(screen.getByRole('button', { name: '₹5L' }))
+    await calculate(user)
+    await screen.findByText('Estimated Entitlement')
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(screen.queryByText('Estimated Entitlement')).toBeNull()
+    expect(screen.getByPlaceholderText('e.g. 72081000')).toHaveValue('')
+    expect(screen.getByRole('spinbutton')).toHaveValue(1_000_000)
+  })
+
+  it('known gap: "today" for a rate window is the UTC day, so just after midnight IST it is still yesterday', async () => {
+    // 01:30 IST on 10 Oct is 20:00 UTC on 9 Oct. A row valid until 9 Oct is still
+    // quoted at that hour; by the IST calendar it has already left the schedule.
+    vi.setSystemTime(new Date('2026-10-09T20:00:00Z'))
+    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, validUntil: '2026-10-09' })
+    const { user } = await renderScreen([])
+    await calculate(user)
+    expect(await screen.findByText('₹25,000')).toBeInTheDocument()
+    expect(screen.queryByText(/left Appendix 4R/)).toBeNull()
+  })
+})
+
+// ── CSV import ──────────────────────────────────────────────────────────────
+
+const BILLS_CSV = [
+  'shipping_bill_no,sb_date,hs_code,description,fob_value,currency,destination,buyer',
+  '1234567,15/03/2026,72081000,Hot-rolled steel coils,45000,USD,EU,Muller Stahl GmbH',
+  '1234890,02/04/2026,61091000,Cotton T-shirts,12000,EUR,EU,Textil Nord AB',
+].join('\n')
+
+const IMPORTED = {
+  inserted: 2, updated: 1, linked: 0, skippedDuplicates: 0, rejected: [], iecUnchecked: 0, invoiceNotFound: 0,
+  totalEntitlementINR: 48_000, byMatchType: { exact: 2, prefix: 1, default: 0 },
+}
+
+function fileInput(container: HTMLElement): HTMLInputElement {
+  return container.querySelector('input[type="file"]') as HTMLInputElement
+}
+// jsdom's File has no .text(), which the screen reads the upload with.
+function csvFile(text: string) {
+  const file = new File([text], 'bills.csv', { type: 'text/csv' })
+  Object.defineProperty(file, 'text', { value: () => Promise.resolve(text) })
+  return file
+}
+
+describe('RoDTEP Recovery: shipping-bill CSV import', () => {
+  it('Import shipping bills opens the file picker', async () => {
+    const { user, container } = await renderScreen([])
+    const click = vi.spyOn(fileInput(container), 'click')
+    await user.click(screen.getByRole('button', { name: 'Import shipping bills (CSV)' }))
+    expect(click).toHaveBeenCalledTimes(1)
+  })
+
+  it('imports the file\'s bills for the company, shows the counts and reloads the claims', async () => {
+    h.api.bulkImportShippingBills.mockResolvedValue(IMPORTED)
+    const { user, container } = await renderScreen([])
+    expect(h.reads).toHaveLength(1)
+    await user.upload(fileInput(container), csvFile(BILLS_CSV))
+    expect(await screen.findByText('2 new')).toBeInTheDocument()
+    expect(h.api.bulkImportShippingBills).toHaveBeenCalledTimes(1)
+    const [bills, companyId] = h.api.bulkImportShippingBills.mock.calls[0]
+    expect(companyId).toBe('co-1')
+    expect(bills).toEqual([
+      expect.objectContaining({ shippingBillNo: '1234567', date: '2026-03-15', hsCode: '72081000', fobValue: 45000, currency: 'USD' }),
+      expect.objectContaining({ shippingBillNo: '1234890', date: '2026-04-02', hsCode: '61091000', fobValue: 12000, currency: 'EUR' }),
+    ])
+    expect(screen.getByText('1 updated')).toBeInTheDocument()
+    expect(screen.getByText('₹48,000')).toBeInTheDocument()
+    expect(screen.getByText(/2 exact \/ 1 estimated \/ 0 not in schedule/)).toBeInTheDocument()
+    expect(h.reads).toHaveLength(2)
+  })
+
+  it('shows the linked, repeated, unchecked and unmatched counts and caps the rejected rows at five', async () => {
+    h.api.bulkImportShippingBills.mockResolvedValue({
+      ...IMPORTED, linked: 1, skippedDuplicates: 3, iecUnchecked: 2, invoiceNotFound: 1,
+      rejected: Array.from({ length: 7 }, (_, i) => ({ row: i + 2, reason: `bad HS ${i}` })),
+    })
+    const { user, container } = await renderScreen([])
+    await user.upload(fileInput(container), csvFile(BILLS_CSV))
+    const box = (await screen.findByText('2 new')).parentElement as HTMLElement
+    expect(box).toHaveTextContent('1 invoice linked')
+    expect(box).toHaveTextContent('3 repeated in the file')
+    expect(box).toHaveTextContent('2 rows had no IEC to check.')
+    expect(box).toHaveTextContent('1 row named an invoice that matched no issued commercial invoice (check the number and date).')
+    expect(within(box).getAllByRole('listitem')).toHaveLength(6)
+    expect(within(box).getByText('Row 2: bad HS 0')).toBeInTheDocument()
+    expect(within(box).getByText('Row 6: bad HS 4')).toBeInTheDocument()
+    expect(within(box).queryByText('Row 7: bad HS 5')).toBeNull()
+    expect(within(box).getByText('…and 2 more')).toBeInTheDocument()
+  })
+
+  it('names the missing columns and imports nothing', async () => {
+    const { user, container } = await renderScreen([])
+    await user.upload(fileInput(container), csvFile('foo,bar\n1,2'))
+    expect(await screen.findByText('Could not find column(s): Shipping Bill No, Date, HS Code, FOB Value. Download the template to see the expected headers.')).toBeInTheDocument()
+    expect(h.api.bulkImportShippingBills).not.toHaveBeenCalled()
+    expect(h.reads).toHaveLength(1)
+    expect(screen.queryByText('2 new')).toBeNull()
+  })
+
+  it('treats a header-only file as missing its data rows (the sentence still says "column(s)")', async () => {
+    const { user, container } = await renderScreen([])
+    await user.upload(fileInput(container), csvFile('shipping_bill_no,sb_date,hs_code,fob_value'))
+    expect(await screen.findByText('Could not find column(s): No data rows found. Download the template to see the expected headers.')).toBeInTheDocument()
+    expect(h.api.bulkImportShippingBills).not.toHaveBeenCalled()
+  })
+
+  it('shows the import error\'s own message, or "Import failed" when it has none', async () => {
+    h.api.bulkImportShippingBills.mockRejectedValueOnce(new Error('IEC does not match your profile'))
+    const { user, container } = await renderScreen([])
+    await user.upload(fileInput(container), csvFile(BILLS_CSV))
+    expect(await screen.findByText('IEC does not match your profile')).toBeInTheDocument()
+    expect(h.reads).toHaveLength(1)
+
+    h.api.bulkImportShippingBills.mockRejectedValueOnce({})
+    await user.upload(fileInput(container), csvFile(BILLS_CSV))
+    expect(await screen.findByText('Import failed')).toBeInTheDocument()
+    expect(screen.queryByText('IEC does not match your profile')).toBeNull()
+  })
+
+  it('says Importing… and disables the button while the import runs', async () => {
+    let finish!: (v: unknown) => void
+    h.api.bulkImportShippingBills.mockReturnValue(new Promise(r => { finish = r }))
+    const { user, container } = await renderScreen([])
+    await user.upload(fileInput(container), csvFile(BILLS_CSV))
+    expect(await screen.findByRole('button', { name: 'Importing…' })).toBeDisabled()
+    finish(IMPORTED)
+    expect(await screen.findByRole('button', { name: 'Import shipping bills (CSV)' })).toBeEnabled()
+  })
+
+  it('imports nothing without a company and says to sign in', async () => {
+    const { user, container } = await renderScreen([], null)
+    await user.upload(fileInput(container), csvFile(BILLS_CSV))
+    expect(await screen.findByText('Sign in and complete your company profile first.')).toBeInTheDocument()
+    expect(h.api.bulkImportShippingBills).not.toHaveBeenCalled()
+  })
+
+  it('Template downloads the template CSV with its headers and two sample bills', async () => {
+    const { user } = await renderScreen([])
+    await user.click(screen.getByRole('button', { name: 'Template' }))
+    expect(h.api.downloadTextFile).toHaveBeenCalledTimes(1)
+    const [name, text] = h.api.downloadTextFile.mock.calls[0]
+    expect(name).toBe('shipping-bills-template.csv')
+    expect(text).toMatch(/^shipping_bill_no,sb_date,hs_code,description,fob_value,currency,destination,buyer,iec,gstin,invoice_no,invoice_date\n/)
+    expect(String(text).split('\n')).toHaveLength(3)
+  })
+})
+
+// ── Claim register export ───────────────────────────────────────────────────
+
+const registerButton = (n: number) => screen.getByRole('button', { name: new RegExp(`^Download claim register \\(CSV\\) · ${n}$`) })
+
+describe('RoDTEP Recovery: claim register export', () => {
+  it('writes only the filing-ready claims to a dated register with the company\'s details', async () => {
+    const { user } = await renderScreen()
+    await user.click(registerButton(3))
+    expect(h.api.downloadTextFile).toHaveBeenCalledTimes(1)
+    const [name, csv] = h.api.downloadTextFile.mock.calls[0] as [string, string]
+    expect(name).toBe('rodtep-claim-register-2026-10-09.csv')
+    expect(csv).toContain('# Exporter: Acme Exports Pvt Ltd | IEC: 0913045672')
+    for (const sb of ['SB-1001', 'SB-1002', 'SB-1006']) expect(csv).toContain(sb)
+    // Rejected, default-rate, after-window and credited claims are not filing-ready.
+    for (const sb of ['SB-1003', 'SB-1004', 'SB-1005', 'SB-1007']) expect(csv).not.toContain(sb)
+    expect(csv).toContain('# TOTAL_ENTITLEMENT_INR,43000')
+  })
+
+  it('is disabled with no filing-ready claim and downloads nothing', async () => {
+    const { user } = await renderScreen([C, D, E])
+    expect(registerButton(0)).toBeDisabled()
+    await user.click(registerButton(0))
+    expect(h.api.downloadTextFile).not.toHaveBeenCalled()
+  })
+
+  it('drops a claim from the register once it is filed', async () => {
+    const { user } = await renderScreen()
+    await user.click(within(rowOf('SB-1001')).getByRole('button', { name: 'Filed' }))
+    await waitFor(() => expect(screen.queryByText(/SB-1001/)).toBeNull())
+    await user.click(registerButton(2))
+    const csv = h.api.downloadTextFile.mock.calls[0][1] as string
+    expect(csv).not.toContain('SB-1001')
+    expect(csv).toContain('# TOTAL_ENTITLEMENT_INR,23000')
+  })
+
+  it('known gap: the register\'s file name uses the UTC day, so just after midnight IST it is yesterday\'s', async () => {
+    vi.setSystemTime(new Date('2026-10-09T20:00:00Z'))   // 01:30 IST on 10 Oct
+    const { user } = await renderScreen()
+    await user.click(registerButton(3))
+    expect(h.api.downloadTextFile.mock.calls[0][0]).toBe('rodtep-claim-register-2026-10-09.csv')
+  })
+})
