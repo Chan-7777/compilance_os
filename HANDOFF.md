@@ -3337,6 +3337,9 @@ NOT DONE / LATER:
   - No legal, price or claim wording was written (HR-10); the three page descriptions above are plain product
     wording for the owner to read.
   - Generated documents in src/lib stay untouched (D-22).
+OWNER DECISION (11 Nov 2026, the go-live question, asked through the orchestrator):
+  Owner's reply, verbatim: "go"
+  Option taken: go (deploy now, no preview step). Rollback stays one command (see OWNER STEPS).
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
