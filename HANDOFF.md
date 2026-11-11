@@ -3411,6 +3411,90 @@ OWNER LIVE REVIEW (11 Nov 2026): APPROVED. B-3.1 stays live. No rollback.
   Rollback target, unused: https://compilance-hkpg1jrhl-chandans-projects-8e0b4ca0.vercel.app (B-2; index-DDOd7a1P.js
   and index-DwX5rJQU.css). Next: B-3.2 Invoices and Masters, then B-3.3 to B-3.6, each in its own release.
 
+## Release B-3.1.1 (11 Nov 2026): B-3.1 fixes - RoDTEP filing dates read like 1 Sep 2027; AA & EPCG last valid day and obligation percent - COMMITTED, awaiting owner go
+Phase 02.2 plans 02.2-11 and 02.2-12 (.planning/phases/02.2-b-3-screen-batches-on-the-design-system), gap closure
+after the phase check of 11 Nov 2026, DS-03 and DS-01. This is a fix release of B-3.1, not one of the six D-24
+batches, and it follows the D-24 rule anyway: its own go from the owner before the deploy and its own ok after the
+live check. Release plan: 02.2-13.
+FRONTEND ONLY: no edge function, no migration, no secret or env var, no database write, no git push, no new
+dependency (package.json and package-lock.json are unchanged since 4e41aff). The six uncommitted supabase/functions
+edits and the untracked files (including scripts/projections-model.mjs) are not part of it.
+CODE COMMITTED (not pushed), RED then GREEN where a RED commit exists (live B-3.1 source 7de7445, gated HEAD
+1a5f95b, 4 code commits):
+  02.2-11 RoDTEP Recovery date: 906fc57 (the filing date reads like 1 Sep 2027; test written first and shown to
+          fail on 4 cases), 61d0c65 (a test now fails if a rendered date prints as YYYY-MM-DD; shown to fail on 8
+          cases with the old text put back)
+  02.2-12 AA & EPCG: 2f3fe73 (a licence is valid through its validity date by the local calendar day; shown to
+          fail on 3 cases first), 1a5f95b (a percent reads 100 and turns green only when the obligation is met;
+          shown to fail on 3 cases first)
+WHAT CHANGED, in plain words:
+  - RoDTEP Recovery: the Filing deadline column, and the "Filing deadline" line on each phone card, now print the
+    estimated filing date like "1 Sep 2027" (was "2027-09-01"): "file by ~1 Sep 2027 (est. from shipment date)".
+    The words around the date are the same. The date no longer breaks across two lines. The downloaded claim
+    register keeps its YYYY-MM-DD dates, because other systems read that file. A test now fails if a RoDTEP
+    Recovery date prints as YYYY-MM-DD again.
+  - AA & EPCG: a licence is valid through its "Valid until" date. On that day "Days left" reads "0d" in amber and
+    the licence is not counted as Expired; it reads Expired from the next day. The count follows the Indian
+    calendar day, so it no longer jumps at 05:30 in the morning (review finding WR-02). A date 45 days away now
+    reads exactly 45d at any hour of the day (before, it could read 44d or 45d).
+  - AA & EPCG percent (review finding WR-01): the progress bars and the "% of total obligation" line read 100% and
+    turn green only when the obligation is fully met. 99.6% now reads 99% (was a green 100%).
+DECISIONS TO LOOK AT:
+  1. Two regulatory sentences on RoDTEP Recovery still print a date as YYYY-MM-DD. Their wording is fixed and was
+     not touched (HR-9):
+       - the not-covered note, shown on bills dated after the scheme window:
+         "Not covered: no notified rate after 2026-12-31 (DGFT may extend the scheme)"
+       - the calculator's reason for a tariff item outside its Appendix 4R window:
+         "Tariff item <hs> left Appendix 4R after <date> (omitted by a later notification). Check the current
+         tariff item." and "Tariff item <hs> is in Appendix 4R only from <date>."
+     You decide (with the lawyer if you want) whether they should read like "31 Dec 2026". Until then they print
+     as they do now, and the page check accepts the first one as a recorded exception.
+  2. '0d' on a licence's last valid day uses the existing "<n>d" form, with no new words. Please confirm it reads
+     right.
+  3. Reading used: the validity date is the last valid day (the RoDTEP rate window already works this way). If you
+     meant that a licence expires on its validity date, say so and it changes back.
+VISIBLE TO USERS: the RoDTEP deadline text; on AA & EPCG the Days left figure on the last valid day and in the early
+  hours of the day, and percents between 99.5% and 99.99%; nothing else.
+GATES (on HEAD 1a5f95b, 11 Nov 2026): npx tsc -b clean (exit 0); full suite npx vitest run --maxWorkers=4 126 files /
+  3070 tests passed (run on HEAD 1a5f95b by the orchestrator; run again in the clean export, result in the LIVE
+  block and the SUMMARY); VITE_ALLOW_NO_SUPABASE=true npm run build clean (with .env.local this is the byte
+  comparison reference); npm run check:tokens exit 0 (hex 33, emoji 6, gradient 0, blur 0, shadow 11, radius 16,
+  fontSize 558, fontWeight 141, same as B-3.1); node scripts/eslint-ratchet.mjs 7de7445 exit 0 (7 changed src
+  files, none above its 7de7445 count; LicenseTracker.tsx keeps its 1 pre-existing error, the others 0); D-22 diff
+  clean (git diff 4e41aff on src/lib/__snapshots__, cbam-report.ts, eu-documents.ts, invoice-documents.ts,
+  rodtep-report.ts, deal-pack.ts, lc-template.ts, brc.ts, src/components/views/Shipments.tsx, package.json and
+  package-lock.json is empty); only the gap files changed since the live B-3.1 source (git diff --name-only 7de7445
+  over src, scripts, index.html, public, vercel.json and the package files lists exactly LicenseTracker.test.tsx,
+  LicenseTracker.tsx, RoDTEPCalculator.test.tsx, rodtep-claims.test.ts, rodtep-claims.ts, src/test/rendered-dates.ts
+  and src/test/screens-ds-contract.test.ts). Repo reference build (with .env.local): index-CjylZTOX.js,
+  index-BWrmIJYg.css (unchanged from B-3.1, carries ds-root), BRCDemoPage-BM5GxP1e.js, Preview-Crs7ujOk.js,
+  Settings-DL-1O6VO.js, html2canvas.esm-DXEQVQnt.js, index.es-HELVrOGD.js, jspdf.es.min-BY450Z4e.js,
+  purify.es-BPuvlvQ_.js. A clean export of HEAD is built and tested in %TEMP%\cos-b3-1-1 (results in the LIVE block
+  and the SUMMARY).
+  Test-run note: with the default worker count on this machine, typing-heavy form tests time out at 5000ms under
+  load; with --maxWorkers=4 the suite passes. No vite or vitest config or timeout was changed.
+OWNER STEPS:
+  1. Reply to the go-live question: "go" (deploy now), "preview" (a Vercel preview URL first, then ask again) or
+     "hold" (nothing changes; the export stays ready).
+  2. After a "go", Claude deploys from the export, checks the live files byte for byte and the signed-in screens
+     read-only in your browser session where a tool is connected, then asks you to look at the live app and reply
+     "ok" or "roll back".
+  Rollback (one command, about a minute): promote the B-3.1 deployment
+  https://compilance-cu7yngz5v-chandans-projects-8e0b4ca0.vercel.app back to production (vercel promote, or
+  Instant Rollback in the Vercel dashboard). Live before B-3.1.1: index-BdJyCETE.js and index-BWrmIJYg.css. The B-2
+  deployment compilance-hkpg1jrhl stays an older fallback.
+KNOWN LIMITATIONS:
+  - Still the UTC day: the RoDTEP filing-date day count behind the "within 90 days" line and the amber urgency
+    (deadlineLabel's daysLeft, kept unchanged), the claim date that updateRodtepClaimStatus writes (review finding
+    WR-03), and the generated date on the first line of the RoDTEP claim register. Between 00:00 and 05:30 IST they
+    can be a day behind.
+  - The ds Button hover colour still does not show (its inline fill outranks the ds.css hover rule). Cosmetic.
+  - Test-run note above: use --maxWorkers=4.
+NOT DONE / LATER:
+  - Review findings WR-03 to WR-10 and IN-01 to IN-10 stay open in 02.2-REVIEW-DISPOSITION.md.
+  - Releases B-3.2 to B-3.6 (Phases 02.3 to 02.7), each in its own release.
+  - No legal, price or claim wording was written or changed (HR-9, HR-10).
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
