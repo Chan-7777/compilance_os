@@ -380,14 +380,16 @@ describe('RoDTEP Recovery: the claim rows', () => {
     expect(a.getByText('2%')).toBeInTheDocument()
     expect(a.getByText('Exact match')).toHaveAttribute('data-variant', 'success')
     expect(a.getByText('₹20,000')).toBeInTheDocument()
-    const due = a.getByText('file by ~2027-09-01 (est. from shipment date)')
+    const due = a.getByText('file by ~1 Sep 2027 (est. from shipment date)')
     expect(due).toHaveAttribute('title', expect.stringContaining('Estimated as one year from the shipment date'))
+    // getByText folds U+00A0 to a space, so the no-break check reads textContent: the date never splits.
+    expect(due.textContent).toBe(`file by ~1${NBSP}Sep${NBSP}2027 (est. from shipment date)`)
     expect(a.getByText('Unclaimed')).toHaveAttribute('data-variant', 'warning')
 
-    expect(within(rowOf('SB-1002')).getByText('file by ~2026-12-01 (est. from shipment date)')).toBeInTheDocument()
+    expect(within(rowOf('SB-1002')).getByText('file by ~1 Dec 2026 (est. from shipment date)')).toBeInTheDocument()
     expect(within(rowOf('SB-1003')).getByText('Estimated')).toHaveAttribute('data-variant', 'warning')
     expect(within(rowOf('SB-1004')).getByText('Not in schedule')).toHaveAttribute('data-variant', 'danger')
-    expect(within(rowOf('SB-1006')).getByText('est. date passed (~2026-06-01, from shipment date)')).toBeInTheDocument()
+    expect(within(rowOf('SB-1006')).getByText('est. date passed (~1 Jun 2026, from shipment date)')).toBeInTheDocument()
   })
 
   it('shows a per-line shipment\'s rate basis instead of a single rate', async () => {
@@ -480,6 +482,14 @@ describe('RoDTEP Recovery: the claim rows', () => {
     expect(within(card).getByText('₹20,000')).toBeInTheDocument()
     expect(statGroup()).toHaveClass('ds-stats')
     expect(screen.getAllByRole('button', { name: 'Import shipping bills (CSV)' })[0]).toHaveAttribute('data-variant', 'secondary')
+  })
+
+  it('at 390px the card prints the filing deadline in the display date format (DS-03)', async () => {
+    setViewport(390)
+    await renderScreen()
+    const card = rowOf('SB-1001')
+    expect(card.tagName).toBe('ARTICLE')
+    expect(within(card).getByText('file by ~1 Sep 2027 (est. from shipment date)')).toBeInTheDocument()
   })
 })
 

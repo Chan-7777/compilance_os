@@ -139,7 +139,7 @@ describe('deadline label', () => {
   it('says the date is an estimate from the shipment date', () => {
     const d = deadlineLabel('2026-07-28', now)
     expect(d.date).toBe('2027-07-28')
-    expect(d.text).toBe('file by ~2027-07-28 (est. from shipment date)')
+    expect(d.text).toBe('file by ~28 Jul 2027 (est. from shipment date)')
     expect(d.passed).toBe(false)
     expect(d.title).toMatch(/scroll/i)
   })
@@ -147,7 +147,7 @@ describe('deadline label', () => {
   it('a passed estimate is not called OVERDUE', () => {
     const d = deadlineLabel('2025-01-10', now)
     expect(d.passed).toBe(true)
-    expect(d.text).toBe('est. date passed (~2026-01-10, from shipment date)')
+    expect(d.text).toBe('est. date passed (~10 Jan 2026, from shipment date)')
     expect(d.text).not.toMatch(/overdue/i)
   })
 

@@ -16,7 +16,9 @@
 // ============================================================================
 
 import type { RodtepMatchType, RodtepClaimStatus, ShipmentLineFigures } from './api'
+import { formatDate } from './date'
 import { convertToINR } from './fx'
+import { NBSP } from './glyphs'
 import { isRodtepNotified, RODTEP_NOTIFIED_UNTIL } from './rodtep'
 import { filingReadyInr, type LinesRodtep } from './shipment-lines'
 
@@ -120,7 +122,9 @@ export function unclaimedRodtepInr(rows: RawClaimShipment[], figures: Figures): 
 /**
  * Estimated e-scrip date: one year from the SHIPMENT date. The rule counts one
  * year from scroll generation, which the app does not record, so this is an
- * early estimate. Calculation unchanged from the old getDeadline.
+ * early estimate. Calculation unchanged from the old getDeadline. The text prints
+ * the date in the one display format with no-break spaces; `date` stays YYYY-MM-DD
+ * for machine use.
  */
 export function deadlineLabel(shipmentDate: string, now: Date = new Date()) {
   const d = new Date(shipmentDate)
@@ -128,11 +132,12 @@ export function deadlineLabel(shipmentDate: string, now: Date = new Date()) {
   const date = d.toISOString().slice(0, 10)
   const daysLeft = Math.ceil((d.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
   const passed = daysLeft < 0
+  const shown = formatDate(date).replace(/ /g, NBSP)
   return {
     date,
     daysLeft,
     passed,
-    text: passed ? `est. date passed (~${date}, from shipment date)` : `file by ~${date} (est. from shipment date)`,
+    text: passed ? `est. date passed (~${shown}, from shipment date)` : `file by ~${shown} (est. from shipment date)`,
     title:
       'Estimated as one year from the shipment date. The e-scrip is due within one year of the Customs scroll ' +
       'being generated, which is later and is not recorded here. Secondary sources (unconfirmed) say that if no ' +
