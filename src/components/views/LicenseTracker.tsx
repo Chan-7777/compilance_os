@@ -101,7 +101,8 @@ const calendarDay = (iso: string) => {
 // Whole calendar days from the user's today to the date; 0 on the date itself.
 const daysUntil = (date: string) => calendarDay(date) - calendarDay(localToday())
 
-const pct = (done: number, total: number | null) => total ? Math.min(100, Math.round((done / total) * 100)) : 0
+// Whole percents, rounded down, so a bar is full and green only when the obligation is met (the rule ProgressBar states).
+const pct = (done: number, total: number | null) => Number(total) > 0 ? Math.min(100, Math.floor((Number(done) * 100) / Number(total))) : 0
 
 // Adds whole years to a YYYY-MM-DD date by its parts, so no time zone can shift the day.
 function addYears(iso: string, years: number): string {

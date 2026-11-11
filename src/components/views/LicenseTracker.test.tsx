@@ -683,3 +683,72 @@ describe('a licence is valid through its validity date, by the local calendar da
     expect(statValue('Expiring in 90 days or less')).toBe('1')
   })
 })
+
+// WR-01: green means done. The percent used to round, so 99.5% to 99.99% read as a full
+// green 100% while the Remaining column still showed money owed.
+describe('an obligation reads 100% only when it is met (WR-01)', () => {
+  const epcgWith = (no: string, obligation: number | null, fulfilled: number) => ({
+    ...epcg(no, 'active', 800), export_obligation: obligation, export_fulfilled: fulfilled,
+  })
+  const showEpcg = async (...rows: Record<string, unknown>[]) => {
+    results.epcg_licenses = ok(rows)
+    render(<LicenseTracker companyId="co-1" />)
+    openEpcg()
+    await screen.findByText(String(rows[0].license_no))
+  }
+  const epcgBar = (no: string) => within(cellOf('EPCG licences', no, 'Progress')).getByRole('progressbar')
+  const fillTone = (bar: HTMLElement) => bar.querySelector('[data-part="fill"]')!.getAttribute('data-tone')
+
+  const aaWith = (no: string, patch: Record<string, unknown>) => ({ ...aa(no, 'active', 120), ...patch })
+  const showAa = async (...rows: Record<string, unknown>[]) => {
+    results.aa_licenses = ok(rows)
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText(String(rows[0].license_no))
+  }
+  const aaBar = (no: string, header: 'Import %' | 'Export %') =>
+    within(cellOf('AA licences', no, header)).getByRole('progressbar')
+
+  it('EPCG 996000 of 1000000 reads 99, neutral, with 99% in the cell and the spoken text, and Remaining Rs 4,000', async () => {
+    await showEpcg(epcgWith('EPCG-NEAR', 1000000, 996000))
+    const bar = epcgBar('EPCG-NEAR')
+    expect(bar).toHaveAttribute('aria-valuenow', '99')
+    expect(bar).toHaveAttribute('aria-valuetext', '99% of the export obligation, EPCG-NEAR')
+    expect(fillTone(bar)).toBe('neutral')
+    expect(cellOf('EPCG licences', 'EPCG-NEAR', 'Progress')).toHaveTextContent('99%')
+    expect(cellOf('EPCG licences', 'EPCG-NEAR', 'Remaining')).toHaveTextContent('₹4,000')
+  })
+
+  it('the EPCG Fulfilled stat line follows the same rule: 99% for 996000 of 1000000', async () => {
+    await showEpcg(epcgWith('EPCG-NEAR', 1000000, 996000))
+    await waitFor(() => expect(statValue('Total duty saved')).not.toBe('–'))
+    expect(statSub('Fulfilled')).toBe('99% of total obligation')
+  })
+
+  it('AA 995 of 1000 reads 99, neutral, not 100', async () => {
+    await showAa(aaWith('AA-NEAR', { import_obligation: 1000, import_fulfilled: 995 }))
+    const bar = aaBar('AA-NEAR', 'Import %')
+    expect(bar).toHaveAttribute('aria-valuenow', '99')
+    expect(fillTone(bar)).toBe('neutral')
+  })
+
+  it('AA 29 of 100 reads 29, not 28 (no floating-point drop)', async () => {
+    await showAa(aaWith('AA-29', { export_obligation: 100, export_fulfilled: 29 }))
+    expect(aaBar('AA-29', 'Export %')).toHaveAttribute('aria-valuenow', '29')
+  })
+
+  it('EPCG 1000000 of 1000000 and 1100000 of 1000000 read 100 with the success tone', async () => {
+    await showEpcg(epcgWith('EPCG-MET', 1000000, 1000000), epcgWith('EPCG-OVER', 1000000, 1100000))
+    for (const no of ['EPCG-MET', 'EPCG-OVER']) {
+      expect(epcgBar(no)).toHaveAttribute('aria-valuenow', '100')
+      expect(fillTone(epcgBar(no))).toBe('success')
+    }
+  })
+
+  it('a zero or missing obligation reads 0', async () => {
+    await showEpcg(epcgWith('EPCG-ZERO', 0, 500))
+    expect(epcgBar('EPCG-ZERO')).toHaveAttribute('aria-valuenow', '0')
+    cleanup()
+    await showAa(aaWith('AA-NULL', { import_obligation: null, import_fulfilled: 500 }))
+    expect(aaBar('AA-NULL', 'Import %')).toHaveAttribute('aria-valuenow', '0')
+  })
+})
