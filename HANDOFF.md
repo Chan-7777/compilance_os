@@ -3194,7 +3194,7 @@ OWNER LIVE REVIEW (9 Nov 2026): APPROVED. B-2 stays live. The gate for Phase 2.2
   OK as shown. No rollback; the B-1 deployment compilance-ltt1q2h7r stays available for promotion if ever needed.
   Known limitations carried to Phase 2.2: see KNOWN LIMITATIONS and NOT DONE / LATER above.
 
-## Release B-3.1 (10 Nov 2026): IGST Refunds, RoDTEP Recovery and AA & EPCG on the design system, shared groundwork - LIVE (11 Nov 2026) as index-BdJyCETE.js; owner live review pending
+## Release B-3.1 (10 Nov 2026): IGST Refunds, RoDTEP Recovery and AA & EPCG on the design system, shared groundwork - LIVE (11 Nov 2026) as index-BdJyCETE.js; owner APPROVED the live look
 Phase 02.2 plans 02.2-01 to 02.2-09 (.planning/phases/02.2-b-3-screen-batches-on-the-design-system), DS-01, DS-02,
 DS-03, DS-05, DS-06, DS-07 and DS-08. Decisions that apply to B-3.1: D-24 (B-3.1 ships as its own release, with the
 owner's go before the deploy and the owner's ok after the live check), D-25 (one money format on Dashboard and CA
@@ -3391,6 +3391,25 @@ LIVE (11 Nov 2026, deployed by the executor after the owner's "go"):
     - the jsdom-blind layout items listed under DECISIONS TO LOOK AT ("For the owner's eye").
     Supporting evidence only, not a pass: the main CSS and the index JS are byte-identical to the reference build,
     and the gated tests (3047) cover these rules in jsdom.
+OWNER LIVE REVIEW (11 Nov 2026): APPROVED. B-3.1 stays live. No rollback.
+  Owner's reply, verbatim: "ok"
+  The owner was asked to open https://www.complianceos.co.in at about 1280px and on a phone, signed in, and look at
+  IGST Refunds, AA & EPCG, RoDTEP Recovery, BRC / FIRC, the Dashboard money text and the page descriptions. The
+  owner gave no change requests and no further detail, so each of those items is recorded as OK as shown. Nothing
+  was changed after the review; the live bundle is still index-BdJyCETE.js.
+  Recorded honestly: the signed-in browser checks listed as NOT RUN in the LIVE block (one h1 per screen and none in
+  the top bar, no emoji or flags, no console error, no sideways scroll at 1280 / 930 / 390px, 44px tap targets at
+  390px, the "Delete this claim?" / "Keep claim" dialog, and the jsdom-blind layout items) are "owner checked, not
+  independently probed". No tool made them, so they are not recorded as passed by a tool.
+  Open items carried forward:
+    - The three page descriptions, the status colour choices (amber and grey) and the D-25 money text were put in
+      front of the owner for reading; the owner's "ok" is the only answer on record and no change was asked for.
+    - Test-run note stays open: with the default worker count on this machine, typing-heavy form tests time out at
+      5000ms under load; the suite passes with --maxWorkers=4. No config or timeout was changed.
+    - Known limitations above (UTC day in four places outside this release's files, the ds Button hover colour,
+      pre-existing ESLint errors at their 4e41aff counts) are unchanged.
+  Rollback target, unused: https://compilance-hkpg1jrhl-chandans-projects-8e0b4ca0.vercel.app (B-2; index-DDOd7a1P.js
+  and index-DwX5rJQU.css). Next: B-3.2 Invoices and Masters, then B-3.3 to B-3.6, each in its own release.
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
