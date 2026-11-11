@@ -3411,7 +3411,7 @@ OWNER LIVE REVIEW (11 Nov 2026): APPROVED. B-3.1 stays live. No rollback.
   Rollback target, unused: https://compilance-hkpg1jrhl-chandans-projects-8e0b4ca0.vercel.app (B-2; index-DDOd7a1P.js
   and index-DwX5rJQU.css). Next: B-3.2 Invoices and Masters, then B-3.3 to B-3.6, each in its own release.
 
-## Release B-3.1.1 (11 Nov 2026): B-3.1 fixes - RoDTEP filing dates read like 1 Sep 2027; AA & EPCG last valid day and obligation percent - LIVE (11 Nov 2026) as index-CjylZTOX.js; owner live review pending
+## Release B-3.1.1 (11 Nov 2026): B-3.1 fixes - RoDTEP filing dates read like 1 Sep 2027; AA & EPCG last valid day and obligation percent - LIVE (11 Nov 2026) as index-CjylZTOX.js; owner APPROVED
 Phase 02.2 plans 02.2-11 and 02.2-12 (.planning/phases/02.2-b-3-screen-batches-on-the-design-system), gap closure
 after the phase check of 11 Nov 2026, DS-03 and DS-01. This is a fix release of B-3.1, not one of the six D-24
 batches, and it follows the D-24 rule anyway: its own go from the owner before the deploy and its own ok after the
@@ -3494,6 +3494,12 @@ NOT DONE / LATER:
   - Review findings WR-03 to WR-10 and IN-01 to IN-10 stay open in 02.2-REVIEW-DISPOSITION.md.
   - Releases B-3.2 to B-3.6 (Phases 02.3 to 02.7), each in its own release.
   - No legal, price or claim wording was written or changed (HR-9, HR-10).
+  - Found in the live check, not changed by this release (the first is on this release's do-not-change list):
+      - AA & EPCG "Expiring in 90 days or less" counts an already-expired active licence (LicenseTracker.tsx around
+        line 699: aaActive.filter(daysUntil <= 90) has no lower bound), so the same licence shows under both
+        Expiring and Expired. Fix in a later release, with its own go and ok.
+      - Dashboard "Recent regulatory updates" dates still print YYYY-MM-DD (for example 2026-11-03). Dashboard is
+        not a B-3.1 screen; it comes with its own batch.
 OWNER DECISION (11 Nov 2026, the go-live question, asked through the orchestrator):
   Owner's reply, verbatim: "go"
   Option taken: go (deploy now, no preview step). Rollback stays one command (see OWNER STEPS).
@@ -3532,19 +3538,42 @@ LIVE (11 Nov 2026, deployed by the executor after the owner's "go"):
   scripts/projections-model.mjs and supabase/.branches/, none part of B-3.1.1). LIVE_STATE.md is the generated
   output of that run, not hand-edited. (The tool prints the build age as "1h ago"; its own rounding, as after
   B-3.1, not investigated.)
-  NOT RUN, owner to check (the Claude in Chrome extension was not connected in this session, and the executor never
-  signs in or reads the login file, HR-7 and HR-8). These are NOT recorded as passed; they are "owner checked, not
-  independently probed", to be confirmed in the review below:
-    - RoDTEP Recovery at 1280px and 390px: the Filing deadline cells (and the phone card "Filing deadline" line)
-      read like "1 Sep 2027", each date on one line; the only YYYY-MM-DD left in document.body.innerText are the
-      two HR-9 sentences (the not-covered note after 2026-12-31 and the calculator's Appendix 4R reason), never a
-      Filing deadline line; document.documentElement.scrollWidth <= window.innerWidth;
-    - AA & EPCG: the Days left and progress figures show, "0d" reads right on a licence's last valid day, and the
-      console has no error;
-    - the delete dialogs ("Delete this claim?", "Delete this AA licence?", "Delete this EPCG licence?", keep
-      button only) and dd/mm/yyyy in the add and edit forms (open from B-3.1).
-    Supporting evidence only, not a pass: the main CSS and the index JS are byte-identical to the reference build,
-    and the gated tests (3070) cover these rules in jsdom.
+  Signed-in browser checks (11 Nov 2026, read-only, probed by the orchestrator via Chrome DevTools in the owner's own
+  session on the live index-CjylZTOX.js; the owner signed in by hand, nothing was clicked except navigation, the
+  mobile menu and the EPCG tab; the executor never signs in or reads the login file, HR-7 and HR-8):
+    - RoDTEP Recovery at 1280px: the 4 Filing deadline cells read "file by ~9 Sep 2027 / ~29 Jul 2027 / ~15 Jul 2027
+      / ~18 May 2027 (est. from shipment date)". Each date is joined by U+00A0 and its text range has exactly 1
+      client rect (one line). 0 matches of /\d{4}-\d{2}-\d{2}/ in the page text. scrollWidth 1275-1280 <= innerWidth
+      1280.
+    - RoDTEP Recovery at 390px (mobile emulation, dpr 3): the same 4 card lines, each date on one line; 0 ISO dates;
+      scrollWidth 390 = innerWidth 390. Neither HR-9 sentence was showing with this account's data.
+    - AA & EPCG, AA tab at 390px: the licence valid until 30 Oct 2026 reads Expired (correct on 11 Nov 2026);
+      fulfilled licence bars read 100% in the success tone; active licence bars read 92% and 66% in the neutral
+      tone; no ISO dates; scrollWidth 390.
+    - AA & EPCG, EPCG tab: the bar reads 43% in the neutral tone, "43% of total obligation" (94.5 L of 2.16 Cr =
+      43.75%, floored; the old rounding gave 44%). Days left "3y 4m".
+    - AA & EPCG at 1280px: scrollWidth 1280 = innerWidth; no ISO dates.
+    - Console: no errors or warnings across the session.
+    - Not observable live: the "0d" last-valid-day state (no licence is on its last day today). It is covered by the
+      02.2-12 tests (jsdom), not by a live probe.
+    - Not probed in this release's check: the delete dialogs and dd/mm/yyyy in the add and edit forms (open from
+      B-3.1; not changed by B-3.1.1).
+    Also supporting: the main CSS and the index JS are byte-identical to the reference build, and the gated tests
+    (3070) cover these rules in jsdom.
+OWNER LIVE REVIEW (11 Nov 2026): APPROVED. B-3.1.1 stays live. No rollback.
+  Owner's reply, verbatim: "ok"
+  The owner was asked to look at the live app (RoDTEP Recovery filing dates and AA & EPCG Days left and percents) and
+  reply "ok" or "roll back". The owner gave no change requests and no further detail. Nothing was changed after the
+  review; the live bundle is still index-CjylZTOX.js.
+  Open items carried forward:
+    - The two NOT DONE / LATER finds above (AA "Expiring in 90 days or less" counting an already-expired licence;
+      Dashboard "Recent regulatory updates" dates printing YYYY-MM-DD) are not fixed by this release.
+    - DECISIONS TO LOOK AT 1 to 3 above: the owner's "ok" is the only answer on record; no change was asked for. The
+      two HR-9 sentences that still print YYYY-MM-DD are unchanged.
+    - Test-run note stays open: use --maxWorkers=4. No config or timeout was changed.
+    - Known limitations above (UTC day in four places, the ds Button hover colour) are unchanged.
+  Rollback target, unused: https://compilance-cu7yngz5v-chandans-projects-8e0b4ca0.vercel.app (B-3.1; index-BdJyCETE.js
+  and index-BWrmIJYg.css). Next: B-3.2 Invoices and Masters, then B-3.3 to B-3.6, each in its own release.
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
