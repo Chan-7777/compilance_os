@@ -3411,7 +3411,7 @@ OWNER LIVE REVIEW (11 Nov 2026): APPROVED. B-3.1 stays live. No rollback.
   Rollback target, unused: https://compilance-hkpg1jrhl-chandans-projects-8e0b4ca0.vercel.app (B-2; index-DDOd7a1P.js
   and index-DwX5rJQU.css). Next: B-3.2 Invoices and Masters, then B-3.3 to B-3.6, each in its own release.
 
-## Release B-3.1.1 (11 Nov 2026): B-3.1 fixes - RoDTEP filing dates read like 1 Sep 2027; AA & EPCG last valid day and obligation percent - COMMITTED, awaiting owner go
+## Release B-3.1.1 (11 Nov 2026): B-3.1 fixes - RoDTEP filing dates read like 1 Sep 2027; AA & EPCG last valid day and obligation percent - LIVE (11 Nov 2026) as index-CjylZTOX.js; owner live review pending
 Phase 02.2 plans 02.2-11 and 02.2-12 (.planning/phases/02.2-b-3-screen-batches-on-the-design-system), gap closure
 after the phase check of 11 Nov 2026, DS-03 and DS-01. This is a fix release of B-3.1, not one of the six D-24
 batches, and it follows the D-24 rule anyway: its own go from the owner before the deploy and its own ok after the
@@ -3497,6 +3497,54 @@ NOT DONE / LATER:
 OWNER DECISION (11 Nov 2026, the go-live question, asked through the orchestrator):
   Owner's reply, verbatim: "go"
   Option taken: go (deploy now, no preview step). Rollback stays one command (see OWNER STEPS).
+LIVE (11 Nov 2026, deployed by the executor after the owner's "go"):
+  FRONTEND ONLY: deployed to Vercel production with `vercel --prod --yes` (account chan-7777, `vercel whoami`) from
+  the clean `git archive bcaf527` export in %TEMP%\cos-b3-1-1 (echoed folder
+  C:\Users\chand\AppData\Local\Temp\cos-b3-1-1; export HEAD bcaf527; src/ identical to 1a5f95b, the gated HEAD:
+  the only commit between them changes HANDOFF.md; the export holds no .env.local and none of the uncommitted
+  supabase/functions edits or untracked files). In the export: npm ci OK, full suite 126 files / 3070 tests
+  passed, build OK. Deployment https://compilance-7hd2qke5d-chandans-projects-8e0b4ca0.vercel.app (id
+  dpl_4ebang53pJ7Y8UniQ7csVLbARug1, READY, production), aliased to https://www.complianceos.co.in. No edge function
+  deployed; no migration; no secret or env var changed; nothing pushed. The B-3.1 deployment compilance-cu7yngz5v
+  is the rollback target.
+  Live bundle (HR-6): www.complianceos.co.in and complianceos.co.in (fetched with redirects followed) both reference
+  assets/index-CjylZTOX.js and assets/index-BWrmIJYg.css (HTTP 200). The apex answers 307 to the www URL, so its
+  compares read the same www files.
+  Byte compare against the repo reference build (dist/assets of 1a5f95b src, built with .env.local, kept in
+  %TEMP%\cos-b3-1-1-ref), HTTP 200 on every fetch: 18 of 18 compares identical (9 assets on each of two hosts). The
+  first 16 hex of each sha256 are shown:
+    index-CjylZTOX.js            0c32471f4f3ea724  www IDENTICAL   apex IDENTICAL   (main bundle)
+    index-BWrmIJYg.css           973b32c2d5fa6f41  www IDENTICAL   apex IDENTICAL   (main CSS, carries ds-root)
+    BRCDemoPage-BM5GxP1e.js      376f1ff841c682da  www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    Preview-Crs7ujOk.js          61b08af3c720c80c  www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    Settings-DL-1O6VO.js         b7a4803af177048e  www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    html2canvas.esm-DXEQVQnt.js  7b07a9ca175c614e  www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    index.es-HELVrOGD.js         132fb541f59ca060  www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    jspdf.es.min-BY450Z4e.js     62d49cbaade13fa1  www IDENTICAL   apex IDENTICAL   (lazy chunk)
+    purify.es-BPuvlvQ_.js        d77e7392a1a1d242  www IDENTICAL   apex IDENTICAL   (lazy chunk)
+  index-BWrmIJYg.css and html2canvas.esm-DXEQVQnt.js and purify.es-BPuvlvQ_.js are unchanged from B-3.1. Vercel
+  builds with its own production env vars and produced the reference names, so the repo build is the reference.
+  Headers (GET on www): /?demo 200 with X-Robots-Tag: noindex, nofollow; /?demo=brc 200 with X-Robots-Tag: noindex,
+  nofollow; / 200 with no X-Robots-Tag; /cbam-check 200. The apex /?demo answers 307 to the www URL.
+  `node scripts/live-state.mjs` run after the deploy (read-only): frontend built 11 Nov 2026, 4:27 pm, deployment
+  compilance-7hd2qke5d, source files changed since 0; functions 0 unknown / 6 stale (the owner's six edited,
+  undeployed functions, expected); 8 uncommitted source files (the six function edits plus untracked
+  scripts/projections-model.mjs and supabase/.branches/, none part of B-3.1.1). LIVE_STATE.md is the generated
+  output of that run, not hand-edited. (The tool prints the build age as "1h ago"; its own rounding, as after
+  B-3.1, not investigated.)
+  NOT RUN, owner to check (the Claude in Chrome extension was not connected in this session, and the executor never
+  signs in or reads the login file, HR-7 and HR-8). These are NOT recorded as passed; they are "owner checked, not
+  independently probed", to be confirmed in the review below:
+    - RoDTEP Recovery at 1280px and 390px: the Filing deadline cells (and the phone card "Filing deadline" line)
+      read like "1 Sep 2027", each date on one line; the only YYYY-MM-DD left in document.body.innerText are the
+      two HR-9 sentences (the not-covered note after 2026-12-31 and the calculator's Appendix 4R reason), never a
+      Filing deadline line; document.documentElement.scrollWidth <= window.innerWidth;
+    - AA & EPCG: the Days left and progress figures show, "0d" reads right on a licence's last valid day, and the
+      console has no error;
+    - the delete dialogs ("Delete this claim?", "Delete this AA licence?", "Delete this EPCG licence?", keep
+      button only) and dd/mm/yyyy in the add and edit forms (open from B-3.1).
+    Supporting evidence only, not a pass: the main CSS and the index JS are byte-identical to the reference build,
+    and the gated tests (3070) cover these rules in jsdom.
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
