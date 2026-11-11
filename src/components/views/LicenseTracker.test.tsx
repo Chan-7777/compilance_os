@@ -4,7 +4,7 @@
 // the en dash, and a failed load offers Retry loading. The screen is on the design
 // system (02.2-07): one h1 from the page header, the shared Tabs, a stat strip and
 // a ledger per tab, and a card per licence on a phone.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest'
 import { render, screen, fireEvent, within, cleanup, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setViewport, resetViewport } from '@/test/viewport'
@@ -611,5 +611,75 @@ describe('AA & EPCG forms (DS-03, DS-07)', () => {
     await waitFor(() => expect(statValue('Total duty saved')).not.toBe('–'))
     await user.click(screen.getAllByRole('button', { name: 'Add EPCG licence' })[0])
     expect(await screen.findByRole('dialog', { name: 'Add EPCG licence' })).toBeInTheDocument()
+  })
+})
+
+// WR-02: a licence is valid through its "Valid until" date, counted in the user's calendar
+// days. Read as UTC midnight, an active licence turned Expired at 05:30 IST on its last
+// valid day. The zone is set in-process (the RoDTEP screen tests do the same) and only
+// Date is faked, so the render and the async finds keep real timers.
+describe('a licence is valid through its validity date, by the local calendar day (WR-02)', () => {
+  const original = process.env.TZ
+  beforeAll(() => { process.env.TZ = 'Asia/Kolkata' })
+  afterAll(() => {
+    if (original === undefined) delete process.env.TZ
+    else process.env.TZ = original
+  })
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }) })
+  afterEach(() => { vi.useRealTimers() })
+
+  const lastDay = (no: string, validity = '2026-11-20') => ({ ...aa(no, 'active', 0), validity_date: validity })
+  const showAt = async (iso: string, ...rows: Record<string, unknown>[]) => {
+    vi.setSystemTime(new Date(iso))
+    results.aa_licenses = ok(rows)
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText(String(rows[0].license_no))
+  }
+
+  it('at 12:00 IST on 19 Nov a licence valid until 20 Nov reads 1d', async () => {
+    await showAt('2026-11-19T06:30:00Z', lastDay('AA-LAST'))
+    expect(daysLeftCell('AA-LAST')).toHaveTextContent(/^1d$/)
+  })
+
+  it('at 01:30 IST on 20 Nov (the UTC day is still 19 Nov) it reads 0d, not Expired, and is not counted Expired', async () => {
+    await showAt('2026-11-19T20:00:00Z', lastDay('AA-LAST'))
+    expect(daysLeftCell('AA-LAST')).toHaveTextContent(/^0d$/)
+    expect(toneOf(daysLeftCell('AA-LAST'))).toBe('warning')
+    expect(statValue('Expired')).toBe('0')
+  })
+
+  it('at 06:00 IST on 20 Nov it still reads 0d (warning), is not Expired, and counts as expiring', async () => {
+    await showAt('2026-11-20T00:30:00Z', lastDay('AA-LAST'))
+    expect(daysLeftCell('AA-LAST')).toHaveTextContent(/^0d$/)
+    expect(daysLeftCell('AA-LAST')).not.toHaveTextContent('Expired')
+    expect(toneOf(daysLeftCell('AA-LAST'))).toBe('warning')
+    expect(statValue('Expired')).toBe('0')
+    expect(statValue('Expiring in 90 days or less')).toBe('1')
+  })
+
+  it('from 00:30 IST on 21 Nov it reads Expired (danger) and the Expired stat counts it', async () => {
+    await showAt('2026-11-20T19:00:00Z', lastDay('AA-LAST'))
+    expect(daysLeftCell('AA-LAST')).toHaveTextContent('Expired')
+    expect(toneOf(daysLeftCell('AA-LAST'))).toBe('danger')
+    expect(statValue('Expired')).toBe('1')
+  })
+
+  it('an EPCG extended licence whose deadline is today reads 0d, not Expired', async () => {
+    vi.setSystemTime(new Date('2026-11-20T00:30:00Z'))
+    results.epcg_licenses = ok([{ ...epcg('EPCG-EXT', 'extended', 0), validity_date: '2026-11-20' }])
+    render(<LicenseTracker companyId="co-1" />)
+    openEpcg()
+    await screen.findByText('EPCG-EXT')
+    expect(daysLeftCell('EPCG-EXT', 'EPCG licences')).toHaveTextContent(/^0d$/)
+    expect(daysLeftCell('EPCG-EXT', 'EPCG licences')).not.toHaveTextContent('Expired')
+  })
+
+  it('the 90-day warning boundary is exact in calendar days: 2027-02-18 reads 90d (warning), 2027-02-19 reads 91d (success)', async () => {
+    await showAt('2026-11-20T00:30:00Z', lastDay('AA-90', '2027-02-18'), lastDay('AA-91', '2027-02-19'))
+    expect(daysLeftCell('AA-90')).toHaveTextContent(/^90d$/)
+    expect(toneOf(daysLeftCell('AA-90'))).toBe('warning')
+    expect(daysLeftCell('AA-91')).toHaveTextContent(/^91d$/)
+    expect(toneOf(daysLeftCell('AA-91'))).toBe('success')
+    expect(statValue('Expiring in 90 days or less')).toBe('1')
   })
 })

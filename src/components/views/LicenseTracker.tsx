@@ -13,6 +13,7 @@ import { useState, useEffect, useCallback, useRef, type ReactNode, type RefObjec
 import { Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { formatMoneyCompact } from '@/lib/money'
+import { localToday } from '@/lib/date'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { ds } from '@theme/ds'
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@/components/Tabs'
@@ -91,7 +92,14 @@ const EPCG_NOTE =
 // Stat figures are whole rupees in lakh / crore form; the ledgers show the full amount.
 const compact = (n: number) => formatMoneyCompact(n, 'INR', { maximumFractionDigits: 0 })
 
-const daysUntil = (date: string) => Math.ceil((new Date(date).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+// A YYYY-MM-DD date as a whole-day number, read by its parts so no time zone can shift it.
+const calendarDay = (iso: string) => {
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
+  return Date.UTC(y, m - 1, d) / (1000 * 60 * 60 * 24)
+}
+
+// Whole calendar days from the user's today to the date; 0 on the date itself.
+const daysUntil = (date: string) => calendarDay(date) - calendarDay(localToday())
 
 const pct = (done: number, total: number | null) => total ? Math.min(100, Math.round((done / total) * 100)) : 0
 
@@ -113,7 +121,9 @@ const EPCG_STATUS_LABEL: Record<EPCGStatus, string> = {
 // What the "Days left" cell says about a licence. It follows the licence's
 // status: a fulfilled licence is Discharged and a surrendered one Surrendered
 // whatever its date; only an open licence (AA: active; EPCG: active or
-// extended) whose date has passed is Expired. The Expired stat and the
+// extended) whose date has passed is Expired. A licence is valid through its
+// validity date, counted in local calendar days, and reads Expired from the
+// next day. The Expired stat and the
 // table cell both ask this helper, so they cannot disagree. A status this
 // code does not know falls back to the day count.
 type ValidityTone = 'success' | 'muted' | 'danger' | 'warning'
@@ -124,7 +134,7 @@ function licenceValidityLabel(kind: 'aa' | 'epcg', status: string, days: number)
   if (status === 'defaulted')   return { text: 'Defaulted', tone: 'danger' }
   if (status === 'expired')     return { text: 'Expired', tone: 'danger' }
   const open = status === 'active' || (kind === 'epcg' && status === 'extended')
-  if (days <= 0) return open ? { text: 'Expired', tone: 'danger' } : { text: '—', tone: 'muted' }
+  if (days < 0) return open ? { text: 'Expired', tone: 'danger' } : { text: '—', tone: 'muted' }
   const warnWithin = kind === 'aa' ? 90 : 180
   const text = kind === 'epcg' && days > 365 ? `${Math.floor(days / 365)}y ${Math.floor((days % 365) / 30)}m` : `${days}d`
   return { text, tone: days <= warnWithin ? 'warning' : 'success' }
