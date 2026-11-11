@@ -11,6 +11,8 @@ import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } 
 import { render, screen, waitFor, within, cleanup } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setViewport, resetViewport } from '@/test/viewport'
+import { isoDatesIn, pageText } from '@/test/rendered-dates'
+import { NOT_COVERED_NOTE } from '@/lib/rodtep-claims'
 import type { CompanyProfile } from '@/types'
 
 const h = vi.hoisted(() => ({
@@ -1130,5 +1132,37 @@ describe('RoDTEP Recovery: claim register export', () => {
     const csv = h.api.downloadTextFile.mock.calls[0][1] as string
     expect(csv).not.toContain('SB-1001')
     expect(csv).toContain('# TOTAL_ENTITLEMENT_INR,23000')
+  })
+})
+
+// ── DS-03: no date prints as YYYY-MM-DD ─────────────────────────────────────
+// The page text is read node by node. NOT_COVERED_NOTE (fixed HR-9 wording) is the
+// one recorded exception; isoDatesIn spares only that note's own text.
+
+describe('RoDTEP Recovery: no date prints as YYYY-MM-DD (DS-03)', () => {
+  it('at 1280px: header, totals, warnings and the ledger hold no ISO date', async () => {
+    setViewport(1280)
+    await renderScreen()
+    expect(screen.getByRole('table', { name: 'RoDTEP claims' })).toBeInTheDocument()
+    expect(screen.getByText(NOT_COVERED_NOTE)).toBeInTheDocument()
+    expect(screen.getByText('file by ~1 Sep 2027 (est. from shipment date)')).toBeInTheDocument()
+    expect(isoDatesIn(pageText())).toEqual([])
+  })
+
+  it('at 390px: the cards hold no ISO date', async () => {
+    setViewport(390)
+    await renderScreen()
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(within(screen.getByRole('list', { name: 'RoDTEP claims' })).getAllByRole('article')).toHaveLength(6)
+    expect(isoDatesIn(pageText())).toEqual([])
+  })
+
+  it('after an in-window calculation: the estimate holds no ISO date', async () => {
+    setViewport(1280)
+    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
+    const { user } = await renderScreen()
+    await calculate(user)
+    expect(await screen.findByRole('group', { name: 'RoDTEP estimate' })).toBeInTheDocument()
+    expect(isoDatesIn(pageText())).toEqual([])
   })
 })

@@ -4,6 +4,8 @@ import {
   type RawClaimShipment, type ClaimRow,
 } from './rodtep-claims'
 import type { LinesRodtep } from './shipment-lines'
+import { formatDate } from './date'
+import { isoDatesIn } from '@/test/rendered-dates'
 
 // The Meridian demo seed, dated as if seeded on 28 Sept 2026, at the 0.45% it
 // was cached with before the table was unhalved (see rodtep-rates-data.test.ts
@@ -153,6 +155,31 @@ describe('deadline label', () => {
 
   it('days left is unchanged from the old 1-year-from-shipment rule', () => {
     expect(deadlineLabel('2025-10-28', now).daysLeft).toBe(30)
+  })
+
+  it('keeps the tooltip sentence word for word', () => {
+    expect(deadlineLabel('2026-07-28', now).title).toBe(
+      'Estimated as one year from the shipment date. The e-scrip is due within one year of the Customs scroll ' +
+      'being generated, which is later and is not recorded here. Secondary sources (unconfirmed) say that if no ' +
+      'e-scrip is created in that year, Customs creates one automatically.',
+    )
+  })
+
+  it('never prints YYYY-MM-DD in the text, and keeps date as YYYY-MM-DD, over 96 shipment dates', () => {
+    let n = 0
+    for (let y = 2024; y <= 2027; y++) {
+      for (let m = 1; m <= 12; m++) {
+        for (const dd of ['01', '28']) {
+          const shipped = `${y}-${String(m).padStart(2, '0')}-${dd}`
+          const d = deadlineLabel(shipped, now)
+          expect(isoDatesIn(d.text), shipped).toEqual([])
+          expect(d.date).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+          expect(d.text).toContain(formatDate(d.date).replace(/ /g, ' '))
+          n++
+        }
+      }
+    }
+    expect(n).toBe(96)
   })
 })
 

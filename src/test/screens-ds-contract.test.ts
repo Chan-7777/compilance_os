@@ -3,6 +3,8 @@ import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { PAGE_HEADER_VIEWS } from '@/components/page-header-views'
+import { NOT_COVERED_NOTE } from '@/lib/rodtep-claims'
+import { isoDatesIn, pageText, RENDERED_ISO_DATE_EXCEPTIONS } from '@/test/rendered-dates'
 import type { ViewType } from '@/types'
 
 // Screen contract (Phase 2.2, D-21, D-27). Every view in PAGE_HEADER_VIEWS is a screen on
@@ -235,5 +237,34 @@ describe.each(Array.from(PAGE_HEADER_VIEWS))('screen contract: %s', (view) => {
       })
     })
     expect(report).toEqual([])
+  })
+})
+
+// A screen test passes its page text to isoDatesIn; the one recorded exception is
+// the HR-9 not-covered note (fixed regulatory wording).
+describe('rendered dates (DS-03): no date prints as YYYY-MM-DD', () => {
+  it('catches both old deadline forms', () => {
+    expect(isoDatesIn('file by ~2027-09-01 (est. from shipment date)')).toEqual(['2027-09-01'])
+    expect(isoDatesIn('est. date passed (~2026-06-01, from shipment date)')).toEqual(['2026-06-01'])
+  })
+
+  it('spares the display form and look-alikes', () => {
+    expect(isoDatesIn('file by ~1 Sep 2027 (est. from shipment date) SB-1001 HS 72081000 ₹20,000 Download claim register (CSV) · 3')).toEqual([])
+  })
+
+  it('spares the not-covered note for its own text only', () => {
+    expect(isoDatesIn(NOT_COVERED_NOTE)).toEqual([])
+    expect(isoDatesIn(`${NOT_COVERED_NOTE} file by ~2027-09-01`)).toEqual(['2027-09-01'])
+  })
+
+  it('records exactly one exception, the not-covered note', () => {
+    expect(RENDERED_ISO_DATE_EXCEPTIONS).toHaveLength(1)
+    expect([...RENDERED_ISO_DATE_EXCEPTIONS]).toEqual([NOT_COVERED_NOTE])
+  })
+
+  it('does not glue the text of adjacent cells into one date', () => {
+    const host = document.createElement('div')
+    host.innerHTML = '<table><tr><td>2026</td><td>-09-01</td></tr></table>'
+    expect(isoDatesIn(pageText(host))).toEqual([])
   })
 })
