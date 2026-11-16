@@ -3575,7 +3575,7 @@ OWNER LIVE REVIEW (11 Nov 2026): APPROVED. B-3.1.1 stays live. No rollback.
   Rollback target, unused: https://compilance-cu7yngz5v-chandans-projects-8e0b4ca0.vercel.app (B-3.1; index-BdJyCETE.js
   and index-BWrmIJYg.css). Next: B-3.2 Invoices and Masters, then B-3.3 to B-3.6, each in its own release.
 
-## Release B-3.1.2 (16 Nov 2026): B-3.1 fix - AA & EPCG obligation met to the paisa reads 100% green - COMMITTED, awaiting owner go
+## Release B-3.1.2 (16 Nov 2026): B-3.1 fix - AA & EPCG obligation met to the paisa reads 100% green - LIVE, owner ok
 Phase 02.2 plans 02.2-14 and 02.2-15 (.planning/phases/02.2-b-3-screen-batches-on-the-design-system), gap closure
 after the phase re-check of 11 Nov 2026 (the B-3.1.1 percent fix could show a fully met obligation with paise as
 99%), DS-01 and DS-03. This is a second fix release of B-3.1, not one of the six D-24 batches, and it follows the
@@ -3682,7 +3682,9 @@ LIVE (16 Nov 2026, deployed by Claude in the main session after the owner's go):
   `node scripts/live-state.mjs` run after the deploy (read-only): LIVE_STATE.md regenerated; 0 files changed since
   the frontend build; 6 stale functions and 8 uncommitted source files, as before (the owner's own function edits).
   Rollback, one command: promote https://compilance-7hd2qke5d-chandans-projects-8e0b4ca0.vercel.app (B-3.1.1).
-OWNER LIVE REVIEW: pending ("ok" or "roll back").
+OWNER LIVE REVIEW (16 Nov 2026): owner's reply, verbatim: "ok". Release B-3.1.2 stays live; rollback not used.
+  Rollback target, unused: https://compilance-7hd2qke5d-chandans-projects-8e0b4ca0.vercel.app (B-3.1.1;
+  index-CjylZTOX.js).
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
