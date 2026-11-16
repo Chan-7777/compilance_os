@@ -3658,6 +3658,31 @@ NOT DONE / LATER:
     02.2-REVIEW-DISPOSITION-B3.1.md.
   - Releases B-3.2 to B-3.6 (Phases 02.3 to 02.7), each in its own release.
   - No legal, price or claim wording was written or changed (HR-9, HR-10).
+OWNER DECISION (16 Nov 2026):
+  Owner's reply, verbatim: "if it ise verified in dev tolls then go"
+  Condition checked before the deploy, in Chrome DevTools: the repo reference build (dist/, index-DOnqagsP.js, the
+  same files as %TEMP%\cos-b3-1-2-ref) served at localhost:4173/?demo; the pct function was taken from that shipped
+  bundle and run in the page on 10 cases, all correct: 45954333.59 met reads 100; one paisa short reads 99;
+  44672895.02 met reads 100; 0.29 of 1 reads 29; '996000.00' of '1000000.00' reads 99; the one-ulp EPCG sum reads
+  100; -500 reads 0; 'abc' reads 0; a zero obligation reads 0; 500 of 1000 reads 50. Console: no errors or warnings.
+  Condition met, so the decision is go. The to-the-paisa reading of "met" is taken as accepted with the go.
+LIVE (16 Nov 2026, deployed by Claude in the main session after the owner's go):
+  FRONTEND ONLY: deployed to Vercel production with `vercel --prod --yes` (account chan-7777) from the clean export
+  %TEMP%\cos-b3-1-2 (git archive of HEAD, .vercel copied in, no .env.local, npm ci, full suite 3085 passed, build
+  OK). Deployment https://compilance-mmppmkaph-chandans-projects-8e0b4ca0.vercel.app (dpl_F9RTWMsT3ifMhibS49Rf8Fd6dgWC).
+  No edge function deployed; no migration; no secret or env var changed; nothing pushed.
+  Byte compare against the repo reference build (%TEMP%\cos-b3-1-2-ref), HTTP 200 on every fetch: 18 of 18 compares
+  identical (9 assets on each of www.complianceos.co.in and complianceos.co.in); both hosts serve index-DOnqagsP.js
+  (330187e5a2cdd945) and index-BWrmIJYg.css (973b32c2d5fa6f41).
+  Headers (www): /?demo 200 with X-Robots-Tag: noindex, nofollow; /?demo=brc 200 with X-Robots-Tag: noindex, nofollow;
+  / 200 with no X-Robots-Tag; /cbam-check 200.
+  Live page in Chrome DevTools (signed out): loads index-DOnqagsP.js, no console errors or warnings. The signed-in
+  AA & EPCG and RoDTEP Recovery screens were not probed (the DevTools browser is not signed in; the owner signs in by
+  hand): left to the owner's live review.
+  `node scripts/live-state.mjs` run after the deploy (read-only): LIVE_STATE.md regenerated; 0 files changed since
+  the frontend build; 6 stale functions and 8 uncommitted source files, as before (the owner's own function edits).
+  Rollback, one command: promote https://compilance-7hd2qke5d-chandans-projects-8e0b4ca0.vercel.app (B-3.1.1).
+OWNER LIVE REVIEW: pending ("ok" or "roll back").
 
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
