@@ -101,8 +101,15 @@ const calendarDay = (iso: string) => {
 // Whole calendar days from the user's today to the date; 0 on the date itself.
 const daysUntil = (date: string) => calendarDay(date) - calendarDay(localToday())
 
-// Whole percents, rounded down, so a bar is full and green only when the obligation is met (the rule ProgressBar states).
-const pct = (done: number, total: number | null) => Number(total) > 0 ? Math.min(100, Math.floor((Number(done) * 100) / Number(total))) : 0
+// Percents are counted in whole paise, so an obligation met to the paisa reads 100 and nothing short of it does.
+// Below 100 the whole percent is rounded down, so the bar is green only when the obligation is met (the rule ProgressBar states).
+const pct = (done: number, total: number | null) => {
+  const t = Math.round(Number(total) * 100)
+  const d = Math.round(Number(done) * 100)
+  if (!(t > 0) || !Number.isFinite(d)) return 0
+  if (d >= t) return 100
+  return Math.max(0, Math.floor((d * 100) / t))
+}
 
 // Adds whole years to a YYYY-MM-DD date by its parts, so no time zone can shift the day.
 function addYears(iso: string, years: number): string {

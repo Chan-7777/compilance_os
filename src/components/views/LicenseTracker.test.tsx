@@ -751,4 +751,27 @@ describe('an obligation reads 100% only when it is met (WR-01)', () => {
     await showAa(aaWith('AA-NULL', { import_obligation: null, import_fulfilled: 500 }))
     expect(aaBar('AA-NULL', 'Import %')).toHaveAttribute('aria-valuenow', '0')
   })
+
+  // CR-01: the percent floored a floating-point product, so a fully met obligation with paise
+  // (45954333.59 of itself) read 99 in grey next to a Remaining of Rs 0. It now counts whole paise.
+  describe('amounts with paise are counted in whole paise (CR-01)', () => {
+    it('a fully met EPCG obligation with paise reads 100, success, Rs 0 remaining and 100% of total obligation', async () => {
+      await showEpcg(epcgWith('EPCG-PAISE', 45954333.59, 45954333.59))
+      const bar = epcgBar('EPCG-PAISE')
+      expect(bar).toHaveAttribute('aria-valuenow', '100')
+      expect(bar).toHaveAttribute('aria-valuetext', '100% of the export obligation, EPCG-PAISE')
+      expect(fillTone(bar)).toBe('success')
+      expect(cellOf('EPCG licences', 'EPCG-PAISE', 'Progress')).toHaveTextContent('100%')
+      expect(cellOf('EPCG licences', 'EPCG-PAISE', 'Remaining')).toHaveTextContent(/^₹0$/)
+      await waitFor(() => expect(statValue('Total duty saved')).not.toBe('–'))
+      expect(statSub('Fulfilled')).toBe('100% of total obligation')
+    })
+
+    it('one paisa short (45954333.58 of 45954333.59) reads 99, neutral: no false green', async () => {
+      await showEpcg(epcgWith('EPCG-SHORT', 45954333.59, 45954333.58))
+      const bar = epcgBar('EPCG-SHORT')
+      expect(bar).toHaveAttribute('aria-valuenow', '99')
+      expect(fillTone(bar)).toBe('neutral')
+    })
+  })
 })
