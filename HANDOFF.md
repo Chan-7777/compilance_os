@@ -3575,6 +3575,90 @@ OWNER LIVE REVIEW (11 Nov 2026): APPROVED. B-3.1.1 stays live. No rollback.
   Rollback target, unused: https://compilance-cu7yngz5v-chandans-projects-8e0b4ca0.vercel.app (B-3.1; index-BdJyCETE.js
   and index-BWrmIJYg.css). Next: B-3.2 Invoices and Masters, then B-3.3 to B-3.6, each in its own release.
 
+## Release B-3.1.2 (16 Nov 2026): B-3.1 fix - AA & EPCG obligation met to the paisa reads 100% green - COMMITTED, awaiting owner go
+Phase 02.2 plans 02.2-14 and 02.2-15 (.planning/phases/02.2-b-3-screen-batches-on-the-design-system), gap closure
+after the phase re-check of 11 Nov 2026 (the B-3.1.1 percent fix could show a fully met obligation with paise as
+99%), DS-01 and DS-03. This is a second fix release of B-3.1, not one of the six D-24 batches, and it follows the
+D-24 rule: its own go from the owner before the deploy and its own ok after the live check. Release plan: 02.2-16.
+FRONTEND ONLY: no edge function, no migration, no secret or env var, no database write, no git push, no new
+dependency (package.json and package-lock.json are unchanged since 4e41aff). The six uncommitted supabase/functions
+edits and the untracked files (including scripts/projections-model.mjs) are not part of it.
+CODE COMMITTED (not pushed), tests first where a RED step exists (live B-3.1.1 source 1a5f95b, gated HEAD 41ae52c,
+3 code commits):
+  02.2-14 AA & EPCG percent: 4bff3de (a licence met to the paisa reads 100% green; test written first and shown to
+          fail on the old code), 8cbb60c (the remaining paise cases and the negative or unreadable amount case; every
+          case that can fail was shown to fail with the old code put back)
+  02.2-15 date test check: 41ae52c (the check that stops a screen printing dates as YYYY-MM-DD now also catches
+          timestamps and dates in tooltips and screen-reader labels; shown to fail when a date was added to the
+          RoDTEP deadline tooltip)
+WHAT CHANGED, in plain words:
+  - AA & EPCG percents are now counted to the paisa. An obligation that is fully met reads 100% with the green bar
+    and "100% of total obligation" also when the amounts have paise, for example Rs 4,59,54,333.59 of
+    Rs 4,59,54,333.59 (in B-3.1.1 about 1 in 100 such amounts read 99% in grey while Remaining showed Rs 0). One paisa
+    short still reads 99% in grey: green still means done.
+  - Exact percents with paise read exactly (29 paise of Rs 1 reads 29%, was 28%).
+  - A negative or unreadable fulfilled amount now reads 0% on the bar and in the screen-reader text (before, the text
+    could say "-50%" or the bar could stay in its loading state).
+  - Behind the scenes, the test that stops a screen printing dates as YYYY-MM-DD now also catches timestamps and
+    dates in tooltips and screen-reader labels. Users see nothing from it.
+DECISIONS TO LOOK AT:
+  1. "Met" is decided to the paisa: a fulfilled amount equal to or above the obligation, compared in whole paise,
+     reads 100% green; anything short of it reads at most 99%. Confirm this is the reading you want.
+  2. A negative or unreadable fulfilled amount reads 0% (the form accepts a negative figure today; nothing about the
+     form changes).
+  3. Still open from B-3.1.1, unchanged by this release: the two regulatory sentences on RoDTEP Recovery that print
+     a date as YYYY-MM-DD (HR-9).
+VISIBLE TO USERS: AA & EPCG progress bars, their figures and screen-reader text, and the EPCG "% of total
+  obligation" line, only for amounts with paise or negative or unreadable amounts; whole-rupee amounts read as
+  before; nothing else.
+GATES (on HEAD 41ae52c, 16 Nov 2026): npx tsc -b clean (exit 0); full suite npx vitest run --maxWorkers=4 126 files /
+  3085 tests passed (run again in the clean export, result in the LIVE block and the SUMMARY);
+  VITE_ALLOW_NO_SUPABASE=true npm run build clean (with .env.local this is the byte comparison reference);
+  npm run check:tokens exit 0 (hex 33, emoji 6, gradient 0, blur 0, shadow 11, radius 16, fontSize 558, fontWeight
+  141, same as B-3.1.1); node scripts/eslint-ratchet.mjs 1a5f95b exit 0 (4 changed src files, none above its 1a5f95b
+  count; LicenseTracker.tsx keeps its 1 pre-existing error, the others 0); D-22 diff clean (git diff 4e41aff on
+  src/lib/__snapshots__, cbam-report.ts, eu-documents.ts, invoice-documents.ts, rodtep-report.ts, deal-pack.ts,
+  lc-template.ts, brc.ts, src/components/views/Shipments.tsx, package.json and package-lock.json is empty); only the
+  gap files changed since the live B-3.1.1 source (git diff --name-only 1a5f95b over src, scripts, index.html,
+  public, vercel.json and the package files lists exactly LicenseTracker.test.tsx, LicenseTracker.tsx,
+  src/test/rendered-dates.ts and src/test/screens-ds-contract.test.ts). Repo reference build (with .env.local, kept in
+  %TEMP%\cos-b3-1-2-ref): index-DOnqagsP.js (new; was index-CjylZTOX.js), index-BWrmIJYg.css (unchanged, carries
+  ds-root), BRCDemoPage-BiwplUgc.js (new name; was BM5GxP1e), Preview-C5kVZxYY.js (new name; was Crs7ujOk),
+  Settings-vCTyLHUQ.js (new name; was DL-1O6VO), index.es-CboqVI0c.js (new name; was HELVrOGD),
+  jspdf.es.min-DA1QDBwa.js (new name; was BY450Z4e), html2canvas.esm-DXEQVQnt.js (unchanged), purify.es-BPuvlvQ_.js
+  (unchanged). The lazy chunks that carry a new name only changed name because they import the main bundle, whose
+  name changed. A clean export of HEAD is built and tested in %TEMP%\cos-b3-1-2 (results in the LIVE block and the
+  SUMMARY).
+  Test-run note: with the default worker count on this machine, typing-heavy form tests time out at 5000ms under
+  load; with --maxWorkers=4 the suite passes. No vite or vitest config or timeout was changed.
+OWNER STEPS:
+  1. Reply to the go-live question: "go" (deploy now), "preview" (a Vercel preview URL first, then ask again) or
+     "hold" (nothing changes; the export stays ready).
+  2. After a "go", Claude deploys from the export, checks the live files byte for byte and the signed-in screens
+     read-only in your browser session where a tool is connected, then asks you to look at the live app and reply
+     "ok" or "roll back".
+  Rollback (one command, about a minute): promote the B-3.1.1 deployment
+  https://compilance-7hd2qke5d-chandans-projects-8e0b4ca0.vercel.app back to production (vercel promote, or Instant
+  Rollback in the Vercel dashboard). Live before B-3.1.2: index-CjylZTOX.js and index-BWrmIJYg.css. The B-3.1
+  deployment compilance-cu7yngz5v stays an older fallback.
+KNOWN LIMITATIONS:
+  - Carried from B-3.1.1 unchanged: the UTC day in four places (the RoDTEP filing-date day count, the claim date that
+    updateRodtepClaimStatus writes, the generated date on the first line of the RoDTEP claim register), the ds Button
+    hover colour that does not show, and the --maxWorkers=4 test-run note.
+  - New: the met-to-the-paisa comparison is exact for any amount a licence can realistically hold (JavaScript numbers
+    keep paise exact up to about Rs 90 lakh crore).
+  - The paise-met case is probably not visible on the owner's live data (the B-3.1.1 live check read whole-number
+    percents 100, 92, 66 and 43). It is covered by the jsdom tests; no live licence will be created or edited to show
+    it.
+NOT DONE / LATER:
+  - Review findings WR-02, IN-02 and IN-03 of 02.2-REVIEW.md stay open (CR-01, WR-01 and IN-01 are closed by this
+    release).
+  - The B-3.1.1 NOT DONE items: AA "Expiring in 90 days or less" counting an already-expired licence; Dashboard
+    "Recent regulatory updates" dates printing YYYY-MM-DD; the earlier review's open findings in
+    02.2-REVIEW-DISPOSITION-B3.1.md.
+  - Releases B-3.2 to B-3.6 (Phases 02.3 to 02.7), each in its own release.
+  - No legal, price or claim wording was written or changed (HR-9, HR-10).
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
