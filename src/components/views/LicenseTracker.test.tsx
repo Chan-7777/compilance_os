@@ -773,5 +773,62 @@ describe('an obligation reads 100% only when it is met (WR-01)', () => {
       expect(bar).toHaveAttribute('aria-valuenow', '99')
       expect(fillTone(bar)).toBe('neutral')
     })
+
+    it('AA 0.29 of 1 reads 29, not 28 (no floating-point drop)', async () => {
+      await showAa(aaWith('AA-PAISE', { export_obligation: 1, export_fulfilled: 0.29 }))
+      expect(aaBar('AA-PAISE', 'Export %')).toHaveAttribute('aria-valuenow', '29')
+    })
+
+    it('database strings are coerced: EPCG 996000.00 of 1000000.00 reads 99, neutral, and the stat reads 99%', async () => {
+      await showEpcg({
+        ...epcg('EPCG-STR', 'active', 800), export_obligation: '1000000.00', export_fulfilled: '996000.00',
+      })
+      const bar = epcgBar('EPCG-STR')
+      expect(bar).toHaveAttribute('aria-valuenow', '99')
+      expect(fillTone(bar)).toBe('neutral')
+      expect(bar).toHaveAttribute('aria-valuetext', '99% of the export obligation, EPCG-STR')
+      await waitFor(() => expect(statValue('Total duty saved')).not.toBe('–'))
+      expect(statSub('Fulfilled')).toBe('99% of total obligation')
+    })
+
+    it('EPCG sums that differ by one floating-point ulp read 100% of total obligation, each bar on its own amounts', async () => {
+      await showEpcg(
+        epcgWith('EPCG-A', 49738006.09, 19303223.29),
+        epcgWith('EPCG-B', 3051705.46, 33486488.26),
+      )
+      await waitFor(() => expect(statValue('Total duty saved')).not.toBe('–'))
+      expect(statSub('Fulfilled')).toBe('100% of total obligation')
+      expect(epcgBar('EPCG-A')).toHaveAttribute('aria-valuenow', '38')
+      expect(fillTone(epcgBar('EPCG-A'))).toBe('neutral')
+      expect(epcgBar('EPCG-B')).toHaveAttribute('aria-valuenow', '100')
+      expect(fillTone(epcgBar('EPCG-B'))).toBe('success')
+    })
+
+    it('the other met amounts with paise (44672895.02, 47871531.09, 5921139.23) read 100 with the success tone', async () => {
+      await showEpcg(
+        epcgWith('EPCG-M1', 44672895.02, 44672895.02),
+        epcgWith('EPCG-M2', 47871531.09, 47871531.09),
+        epcgWith('EPCG-M3', 5921139.23, 5921139.23),
+      )
+      for (const no of ['EPCG-M1', 'EPCG-M2', 'EPCG-M3']) {
+        expect(epcgBar(no)).toHaveAttribute('aria-valuenow', '100')
+        expect(fillTone(epcgBar(no))).toBe('success')
+      }
+    })
+
+    it('a negative fulfilled amount reads 0 in the bar and in the spoken text (IN-01)', async () => {
+      await showEpcg(epcgWith('EPCG-NEG', 1000, -500))
+      const bar = epcgBar('EPCG-NEG')
+      expect(bar).toHaveAttribute('aria-valuenow', '0')
+      expect(bar).toHaveAttribute('aria-valuetext', '0% of the export obligation, EPCG-NEG')
+    })
+
+    it('an unreadable fulfilled amount reads 0, not busy, and the spoken text agrees (IN-01)', async () => {
+      await showAa(aaWith('AA-NAN', { import_obligation: 1000, import_fulfilled: 'abc' }))
+      const bar = aaBar('AA-NAN', 'Import %')
+      expect(bar).toHaveAttribute('aria-valuenow', '0')
+      expect(bar).toHaveAttribute('aria-valuetext', '0% of the import obligation, AA-NAN')
+      expect(bar).not.toHaveAttribute('aria-busy')
+    })
   })
 })
