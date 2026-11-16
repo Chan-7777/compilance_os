@@ -267,4 +267,49 @@ describe('rendered dates (DS-03): no date prints as YYYY-MM-DD', () => {
     host.innerHTML = '<table><tr><td>2026</td><td>-09-01</td></tr></table>'
     expect(isoDatesIn(pageText(host))).toEqual([])
   })
+
+  // Review WR-01: the pattern uses digit look-arounds, so a date glued to a letter or an
+  // underscore is still a date, and a date next to another digit is not.
+  it('catches a raw timestamp', () => {
+    expect(isoDatesIn('created 2026-07-28T10:00:00Z')).toEqual(['2026-07-28'])
+  })
+
+  it('catches an underscore-joined date', () => {
+    expect(isoDatesIn('due_2026-07-28')).toEqual(['2026-07-28'])
+  })
+
+  it('spares look-alikes with an extra digit', () => {
+    expect(isoDatesIn('ref 12026-07-28 and 2026-07-289')).toEqual([])
+  })
+
+  it('reads the title, aria-label and aria-valuetext attributes', () => {
+    const host = document.createElement('div')
+    host.innerHTML =
+      '<span title="due 2026-07-28">x</span>' +
+      '<button aria-label="Pay by 2026-08-01">Pay</button>' +
+      '<div role="progressbar" aria-valuetext="2026-09-01"></div>'
+    expect(isoDatesIn(pageText(host))).toEqual(['2026-07-28', '2026-08-01', '2026-09-01'])
+  })
+
+  it('reads the root element\'s own title', () => {
+    const host = document.createElement('div')
+    host.setAttribute('title', 'checked 2026-10-01')
+    host.textContent = 'plain text'
+    expect(isoDatesIn(pageText(host))).toEqual(['2026-10-01'])
+  })
+
+  it('does not read an input value (a native date input holds YYYY-MM-DD)', () => {
+    const host = document.createElement('div')
+    host.innerHTML = '<input type="date" value="2026-07-28" aria-label="Shipment date">'
+    expect(isoDatesIn(pageText(host))).toEqual([])
+  })
+
+  it('spares the not-covered note when it sits in a title attribute', () => {
+    const host = document.createElement('div')
+    const span = document.createElement('span')
+    span.setAttribute('title', NOT_COVERED_NOTE)
+    span.textContent = 'Not covered'
+    host.appendChild(span)
+    expect(isoDatesIn(pageText(host))).toEqual([])
+  })
 })
