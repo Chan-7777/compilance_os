@@ -1028,6 +1028,13 @@ describe('Invoices editor', () => {
       expect(pick).toHaveValue('')
     })
 
+    it('prints no ISO date on the editor of a saved draft (the invoice date and rate date show as dd/mm/yyyy)', async () => {
+      await openEditDraft()
+      expect(field('Invoice date')).toHaveValue('02/11/2026')
+      expect(field('Rate date')).toHaveValue('01/11/2026')
+      expect(isoDatesIn(pageText())).toEqual([])
+    })
+
     it('edits a draft: loads it through fetchInvoiceDocument, fills the form and saves under the same id', async () => {
       const user = await openEditDraft()
       expect(screen.getByRole('heading', { level: 2, name: EDIT_TITLE })).toHaveFocus()
