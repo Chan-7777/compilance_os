@@ -11,8 +11,9 @@ import { X } from 'lucide-react'
 import { Card, CardContent } from '@/components/Card'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
-import { Banner, type BannerMessage } from '@/components/Banner'
+import { Banner } from '@/components/Banner'
 import { useMobile } from '@/hooks/useMobile'
+import { useRun } from '@/hooks/useRun'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { DsIcon } from '@/components/ds/icons'
 import {
@@ -159,8 +160,7 @@ function MasterPick<T extends { id: string }>({ label, items, text, onPick }: {
 export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   const [list, setList] = useState<InvoiceListItem[]>([])
   const [editing, setEditing] = useState<{ id: string | null; header: InvoiceHeaderInput; lines: InvoiceLineInput[] } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<BannerMessage | null>(null)
+  const { busy, message, setMessage, run } = useRun('Invoices')
   // Header grids reflow on their own (fluidGrid). The invoice list becomes
   // cards on phones; the line table needs ~1100px of form, which only a wide
   // desktop has, so lines become cards below that.
@@ -168,11 +168,15 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   const linesAsCards = useMobile(1440)
   const g = fluidGrid
 
-  const refresh = useCallback(async () => {
-    if (!companyId) return
-    try { setList(await listInvoices(companyId)) }
-    catch (e) { setMessage({ kind: 'error', text: (e as Error).message }) }
-  }, [companyId])
+  // A promise chain, not an async body: setState after an await in the same body trips
+  // react-hooks/set-state-in-effect when the effect below calls it on mount.
+  const refresh = useCallback((): Promise<void> => {
+    if (!companyId) return Promise.resolve()
+    return listInvoices(companyId).then(
+      rows => { setList(rows) },
+      (e: Error) => { setMessage({ kind: 'error', text: e.message }) },
+    )
+  }, [companyId, setMessage])
 
   useEffect(() => { void refresh() }, [refresh])
 
@@ -180,22 +184,15 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   useEffect(() => {
     if (!companyId) return
     listShipmentOptions(companyId).then(setShipments, () => setShipments([]))
-  }, [companyId])
+  }, [companyId, setMessage])
 
   // Masters only prefill; without them the form works exactly as before.
   const [masters, setMasters] = useState<Masters>(NO_MASTERS)
   useEffect(() => {
     if (!companyId) return
     loadMasters(companyId).then(setMasters, () => setMasters(NO_MASTERS))
-  }, [companyId])
+  }, [companyId, setMessage])
   const [fxNote, setFxNote] = useState<string | null>(null)
-
-  const run = async (fn: () => Promise<void>, ok?: string) => {
-    setBusy(true); setMessage(null)
-    try { await fn(); if (ok) setMessage({ kind: 'ok', text: ok }) }
-    catch (e) { setMessage({ kind: 'error', text: (e as Error).message }) }
-    finally { setBusy(false) }
-  }
 
   if (!companyId) {
     return <Card><CardContent>Sign in to create invoices.</CardContent></Card>
