@@ -8,6 +8,7 @@
 // ============================================================================
 
 import { useCallback, useEffect, useState } from 'react'
+import { useRun } from '@/hooks/useRun'
 import { Card, CardContent } from '@/components/Card'
 import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
@@ -129,26 +130,17 @@ export function Masters({ companyId }: MastersProps) {
   const [tabIndex, setTabIndex] = useState(0)
   const [data, setData] = useState<MasterData>(NO_MASTERS)
   const [editing, setEditing] = useState<{ id: string | null; form: Form } | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null)
+  const { busy, message, setMessage, run } = useRun('Masters')
   const tab = TABS[tabIndex]
 
-  const refresh = useCallback(async () => {
-    if (!companyId) return
-    try { setData(await loadMasters(companyId)) }
-    catch (e) { setMessage({ kind: 'error', text: (e as Error).message }) }
-  }, [companyId])
+  const refresh = useCallback(() => {
+    if (!companyId) return Promise.resolve()
+    return loadMasters(companyId).then(setData, (e: unknown) => setMessage({ kind: 'error', text: (e as Error).message }))
+  }, [companyId, setMessage])
 
   useEffect(() => { void refresh() }, [refresh])
 
   if (!companyId) return <Card><CardContent>Sign in to manage masters.</CardContent></Card>
-
-  const run = async (fn: () => Promise<void>, ok: string) => {
-    setBusy(true); setMessage(null)
-    try { await fn(); setMessage({ kind: 'ok', text: ok }) }
-    catch (e) { setMessage({ kind: 'error', text: (e as Error).message }) }
-    finally { setBusy(false) }
-  }
 
   const save = () => {
     if (!editing) return
@@ -180,7 +172,7 @@ export function Masters({ companyId }: MastersProps) {
         ))}
       </div>
 
-      {message && <Banner {...message} />}
+      {message && <Banner kind={message.kind === 'error' ? 'error' : 'ok'} text={message.text} />}
 
       {editing ? (
         <Card>
