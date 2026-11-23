@@ -8,6 +8,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { ArrowLeft, Plus, X } from 'lucide-react'
+import { useFocusReturn } from '@/hooks/useFocusReturn'
 import { useMobile } from '@/hooks/useMobile'
 import { useRun, type RunResult } from '@/hooks/useRun'
 import { PAGE_TITLES } from '@/components/page-titles'
@@ -28,7 +29,7 @@ import { PageShell } from '@/components/ds/PageShell'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { invoiceStatusTone } from '@/components/ds/status-tone'
 import { useDateGuard } from '@/components/ds/useDateGuard'
-import { formatDate } from '@/lib/date'
+import { formatDate, localToday } from '@/lib/date'
 import {
   listInvoices, fetchInvoiceDocument, saveInvoiceDraft, issueInvoice, cancelInvoice, deleteInvoiceDraft,
   linkInvoiceToShipment, listShipmentOptions, type ShipmentOption,
@@ -80,7 +81,7 @@ function blankHeader(profile: CompanyProfile): InvoiceHeaderInput {
   const address = [profile.address, [profile.city, profile.state].filter(Boolean).join(', '), profile.pin]
     .filter(Boolean).join('\n')
   return {
-    kind: 'commercial', invoiceNumber: '', invoiceDate: new Date().toISOString().slice(0, 10), irn: '',
+    kind: 'commercial', invoiceNumber: '', invoiceDate: localToday(), irn: '',
     exporterName: profile.name ?? '', exporterAddress: address, exporterGstin: profile.gstin ?? '',
     exporterIec: profile.iec ?? '', exporterStateCode: profile.stateCode ?? '',
     exporterBankName: '', exporterBankBranch: '', exporterBankAccount: '', exporterBankIfsc: '',
@@ -207,6 +208,11 @@ function Grid({ cols, phone, style, children }: { cols: number; phone: boolean; 
   )
 }
 
+/** A note that spans the whole grid row; the Banner's own bottom margin is taken back so the grid gap alone spaces it. */
+function NoteRow({ children }: { children: ReactNode }) {
+  return <div style={{ gridColumn: FULL_ROW, marginBottom: `calc(-1 * ${ds.spacing.md})` }}>{children}</div>
+}
+
 interface InvoiceEditorProps {
   editing: Draft
   setEditing: Dispatch<SetStateAction<Draft | null>>
@@ -260,6 +266,19 @@ function InvoiceEditor({
   const removeLine = (i: number) => setEditing(e => e && { ...e, lines: e.lines.filter((_, j) => j !== i) })
 
   const kindLabel = h.kind === 'proforma' ? 'Proforma invoice' : 'Commercial invoice'
+
+  // Issue is asked in a ds dialog, so nothing is saved or issued until the user confirms. The
+  // dialog closes unless run() skipped the action; a failure leaves the editor and its Banner.
+  const [issuing, setIssuing] = useState(false)
+  const confirmIssue = async () => {
+    const result = await run(async () => {
+      const savedId = await save()
+      await issueInvoice(savedId)
+      setEditing(null)
+      await refresh()
+    }, 'Invoice issued')
+    if (result !== 'skipped') setIssuing(false)
+  }
 
   return (
     <section
@@ -370,9 +389,10 @@ function InvoiceEditor({
           })}
           <DateInput id={id('fxRateDate')} label="Rate date" value={h.fxRateDate} onChange={iso => setH({ fxRateDate: iso })}
             error={dateError('fxRateDate')} onValidityChange={dateValidity('fxRateDate')} />
-          <p style={{ fontSize: '0.75rem', color: colors.textMuted, margin: 0, alignSelf: 'end' }}>
-            Use the CBIC notified export rate for the shipping bill date. The app&apos;s built-in rates are placeholders and can&apos;t be used to issue.
-          </p>
+          <NoteRow>
+            <Banner kind="info" text="Use the CBIC notified export rate for the shipping bill date. The app's built-in rates are placeholders and can't be used to issue." />
+          </NoteRow>
+          {fxNote && !h.fxRateInr && <NoteRow><Banner kind="warn" text={fxNote} /></NoteRow>}
         </Grid>
       </Group>
 
@@ -386,17 +406,11 @@ function InvoiceEditor({
               text(`Insurance (${h.currency})`, 'insuranceAmount', {
                 className: 'ds-num', inputMode: 'decimal', placeholder: h.kind === 'commercial' ? 'required to issue' : 'optional',
               })}
-            <p style={{ fontSize: '0.75rem', color: colors.textMuted, margin: 0, alignSelf: 'end' }}>
-              The amounts included in this {h.incoterm} value. RoDTEP is paid on FOB, so they are taken off, split across the lines by line value.
-            </p>
+            <NoteRow>
+              <Banner kind="info" text={`The amounts included in this ${h.incoterm} value. RoDTEP is paid on FOB, so they are taken off, split across the lines by line value.`} />
+            </NoteRow>
           </Grid>
         </Group>
-      )}
-
-      {fxNote && !h.fxRateInr && (
-        <p role="status" style={{ fontSize: '0.8rem', color: '#92400E', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: borderRadius.md, padding: '6px 10px', margin: `${spacing.sm} 0 0` }}>
-          {fxNote}
-        </p>
       )}
 
       <Group title="Authorised signatory">
@@ -501,25 +515,31 @@ function InvoiceEditor({
           onClick={() => setEditing(e => e && { ...e, lines: [...e.lines, blankLine()] })}>Add line</Button>
       </Group>
 
-      {message && <div style={{ marginTop: spacing.lg }}><Banner {...message} /></div>}
-      <div style={{ display: 'flex', gap: spacing.sm, marginTop: message ? 0 : spacing.lg, flexWrap: 'wrap' }}>
-        <Button variant="secondary" loading={busy} disabled={busy}
+      {message && <div style={{ marginTop: ds.spacing.lg }}><Banner {...message} /></div>}
+      <div style={{
+        display: 'flex', flexWrap: 'wrap', gap: ds.spacing.sm, marginTop: message ? 0 : ds.spacing.lg,
+        flexDirection: phone ? 'column' : undefined,
+      }}>
+        <Button variant="primary" write loading={busy} disabled={busy} fullWidth={phone}
           onClick={() => guard(() => { void run(async () => { await save() }, 'Draft saved') })}>Save draft</Button>
-        <Button variant="outline" disabled={busy}
+        <Button variant="secondary" write disabled={busy} fullWidth={phone}
           onClick={() => guard(() => { void run(async () => { await printSaved(await save(), 'invoice') }) })}>Save &amp; preview invoice</Button>
-        <Button variant="outline" disabled={busy}
+        <Button variant="secondary" write disabled={busy} fullWidth={phone}
           onClick={() => guard(() => { void run(async () => { await printSaved(await save(), 'packing') }) })}>Save &amp; preview packing list</Button>
-        <Button variant="primary" disabled={busy} onClick={() => {
-          // Confirm outside run(): returning early inside it would still report success.
-          if (!window.confirm('Issue this invoice? Once issued it can never be edited: corrections mean cancelling it and issuing a new one.')) return
-          void run(async () => {
-            const savedId = await save()
-            await issueInvoice(savedId)
-            setEditing(null)
-            await refresh()
-          }, 'Invoice issued')
-        }}>Issue</Button>
+        <Button variant="secondary" write disabled={busy} fullWidth={phone}
+          onClick={() => guard(() => setIssuing(true))}>Issue invoice</Button>
       </div>
+
+      <ConfirmDialog
+        open={issuing}
+        title="Issue this invoice?"
+        body="Once issued it can never be edited: corrections mean cancelling it and issuing a new one."
+        confirmLabel="Issue invoice"
+        keepLabel="Keep as draft"
+        pending={busy}
+        onConfirm={confirmIssue}
+        onKeep={() => { if (!busy) setIssuing(false) }}
+      />
     </section>
   )
 }
@@ -539,6 +559,8 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   const [pendingCancel, setPendingCancel] = useState<InvoiceListItem | null>(null)
   // The header action's wrapper. The editor (02.3-06) returns focus here when it closes.
   const addRef = useRef<HTMLSpanElement>(null)
+  // Leaving the editor gives focus back to the control that opened it, or to the header action.
+  const { remember } = useFocusReturn(editing !== null, addRef)
   // Only the newest load may write state: a late answer after Retry, a company change or unmount is ignored.
   const loadSeq = useRef(0)
   // The line table needs ~1100px of form, which only a wide desktop has, so lines become cards
@@ -621,7 +643,8 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   }
 
   // ── List ──
-  const openNew = () => {
+  const openNew = (opener: HTMLElement | null = null) => {
+    remember(opener)
     setMessage(null); setFxNote(null)
     // Default bank and signatory go into NEW drafts only; an existing draft is never refilled.
     setEditing({ id: null, header: applyDefaults(blankHeader(companyProfile), masters.banks, masters.signatories), lines: [blankLine()] })
@@ -644,7 +667,7 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
 
   const addAction = (
     <span ref={addRef} style={{ display: 'contents' }}>
-      <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={openNew}>
+      <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={e => openNew(e.currentTarget)}>
         {ADD_LABEL}
       </Button>
     </span>
@@ -704,11 +727,14 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
     return (
       <>
         {inv.status === 'draft' && (
-          <Button size="sm" variant="ghost" write disabled={busy} aria-label={`Edit draft ${name}`} onClick={() => run(async () => {
-            const doc = await fetchInvoiceDocument(inv.id)
-            setFxNote(null)
-            setEditing({ id: inv.id, ...formFromDocument(doc) })
-          })}>Edit</Button>
+          <Button size="sm" variant="ghost" write disabled={busy} aria-label={`Edit draft ${name}`} onClick={e => {
+            remember(e.currentTarget)
+            void run(async () => {
+              const doc = await fetchInvoiceDocument(inv.id)
+              setFxNote(null)
+              setEditing({ id: inv.id, ...formFromDocument(doc) })
+            })
+          }}>Edit</Button>
         )}
         <Button size="sm" variant="ghost" disabled={busy} aria-label={`${printLabel} ${name}`} onClick={() => run(() => printSaved(inv.id, 'invoice'))}>
           {printLabel}
@@ -773,7 +799,7 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
           actionLabel={ADD_LABEL}
           actionVariant="secondary"
           actionWrite
-          onAction={openNew}
+          onAction={() => openNew()}
         />
       ) : (
         <DataTable label="Invoices" columns={columns} rows={list} rowKey={inv => inv.id} card={card} />

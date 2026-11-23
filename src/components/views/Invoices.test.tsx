@@ -60,7 +60,8 @@ const printPacking = vi.mocked(printPackingList)
 
 const GSTIN = '27AAACX0000X1Z5'
 const SUBTITLE = 'Multi-line commercial and proforma invoices with a matching packing list.'
-// The owner's wording, verbatim: the numbering note under the header.
+// The owner's wording, verbatim: the CBIC rate note in the editor, and the numbering note under the list header.
+const CBIC = "Use the CBIC notified export rate for the shipping bill date. The app's built-in rates are placeholders and can't be used to issue."
 const NOTE = 'Use your own invoice number (the one that goes on GSTR-1 and the shipping bill); ComplianceOS never generates one. Issued invoices are frozen.'
 
 const profile: CompanyProfile = {
@@ -142,10 +143,10 @@ const rowOf = (number: string) => {
   return row
 }
 
-/** Message banners only: the numbering note is a status banner too, so it is left out. */
+/** Message banners only: the numbering note (list) and the CBIC rate note (editor) are status banners too, so they are left out. */
 function bannerTexts(): string[] {
   return screen.queryAllByRole('status').concat(screen.queryAllByRole('alert'))
-    .map(el => el.textContent ?? '').filter(t => t.trim() !== NOTE)
+    .map(el => el.textContent ?? '').filter(t => t.trim() !== NOTE && t.trim() !== CBIC)
 }
 
 /** A promise the test settles itself, to hold a write in flight. */
@@ -1168,7 +1169,6 @@ describe('Invoices editor', () => {
   })
 
   describe('notes', () => {
-    const CBIC = "Use the CBIC notified export rate for the shipping bill date. The app's built-in rates are placeholders and can't be used to issue."
     const FREIGHT = 'The amounts included in this CIF value. RoDTEP is paid on FOB, so they are taken off, split across the lines by line value.'
 
     it('shows the CBIC exchange-rate sentence, unchanged, as an info Banner spanning the grid row', async () => {
