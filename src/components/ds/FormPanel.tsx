@@ -1,10 +1,11 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type CSSProperties, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { useMobile } from '@/hooks/useMobile'
 import type { SaveState } from './Banner'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
 import { SaveStatus } from './SaveStatus'
+import { DATE_FORMAT_ERROR, useDateGuard } from './useDateGuard'
 
 // Generic Add / Edit form vehicle (B-3, DS-07, DS-08), extracted from the BRC / FIRC
 // view that proved it (UI-SPEC E3): an inline bordered panel with a focused h2 above
@@ -15,7 +16,9 @@ import { SaveStatus } from './SaveStatus'
 // client or API module. Mount it with a new key each time it opens, so every field
 // starts from the values it was opened with.
 
-export const DATE_FORMAT_ERROR = 'Enter a date as dd/mm/yyyy.'
+// The guard itself lives in useDateGuard (the invoice editor reuses it); the message keeps
+// its name here for the callers and tests that import it from FormPanel.
+export { DATE_FORMAT_ERROR }
 
 /** What the form body receives from the panel. */
 export interface FormPanelFields<K extends string> {
@@ -62,56 +65,11 @@ export function FormPanel<K extends string = string>({
   const titleRef = useRef<HTMLHeadingElement>(null)
   const saving = saveState === 'saving'
 
-  // Date fields that hold text which is not a date, reported by each DateInput.
-  // A DateInput only ever hands over an ISO date or '', so a half-typed or
-  // impossible date would otherwise be dropped silently on save (WR-04, T-02.1-16).
-  // The ref is read at save time; `flagged` is what shows the error under a field.
-  //
-  // WR-01: the fields sit under a Dialog on a phone and under a section otherwise, so
-  // a viewport crossing 641px remounts every date field with the stored value (an ISO
-  // date or ''). A fresh DateInput never reports "valid again" for text it did not
-  // report, so a record kept across the crossing would lock Save on a field that is now
-  // fine. Both the record and the shown errors are therefore tagged with the layout they
-  // were made under and count only while that layout is the current one: after a
-  // crossing they read as empty, which is what the remounted fields hold.
-  const unparsedRef = useRef<{ phone: boolean; keys: Set<K> }>({ phone, keys: new Set() })
-  const unparsedKeys = () => {
-    if (unparsedRef.current.phone !== phone) unparsedRef.current = { phone, keys: new Set() }
-    return unparsedRef.current.keys
-  }
-  const [flagged, setFlagged] = useState<{ phone: boolean; keys: ReadonlySet<K> }>(() => ({
-    phone,
-    keys: new Set(),
-  }))
-  const dateValidity = (key: K) => (hasUnparsedText: boolean) => {
-    if (hasUnparsedText) {
-      unparsedKeys().add(key)
-      return
-    }
-    unparsedKeys().delete(key)
-    setFlagged(prev => {
-      if (prev.phone !== phone || !prev.keys.has(key)) return prev
-      const keys = new Set(prev.keys)
-      keys.delete(key)
-      return { phone, keys }
-    })
-  }
-  const dateError = (key: K) =>
-    flagged.phone === phone && flagged.keys.has(key) ? DATE_FORMAT_ERROR : undefined
-
-  // Save is refused while any date field holds unparsed text: every such field
-  // shows its error and focus moves to the first one in the caller's date order.
-  // Nothing is written.
-  const trySave = () => {
-    const unparsed = unparsedKeys()
-    const bad = dateKeys.filter(key => unparsed.has(key))
-    if (bad.length > 0) {
-      setFlagged({ phone, keys: new Set(bad) })
-      document.getElementById(id(bad[0]))?.focus()
-      return
-    }
-    onSave()
-  }
+  // The half-typed-date guard (WR-04, T-02.1-16, WR-01): Save is refused while any date
+  // field holds unparsed text. Tagged with the phone flag, because a viewport crossing
+  // remounts the date fields (see useDateGuard).
+  const { dateValidity, dateError, guard } = useDateGuard({ dateKeys, idOf: id, layout: phone })
+  const trySave = () => guard(onSave)
 
   // Move focus to the panel's heading when it opens, so a keyboard or screen
   // reader user lands on the form they asked for.
