@@ -1129,42 +1129,164 @@ describe('Invoices editor', () => {
       expect(screen.queryByLabelText('Insurance (USD)')).not.toBeInTheDocument()
     })
 
-    it('shows lines as cards at 1280px: Add line adds a card and Remove is disabled with one line left', async () => {
+    const STEEL = { description: 'Steel coil', hsCode: '72081000', quantity: '10', uom: 'MT', unitPrice: '640' }
+
+    /** Type the same line into whichever layout is showing; both layouts name the inputs 'Line 1 ...'. */
+    async function typeSteelLine(user: ReturnType<typeof userEvent.setup>) {
+      await user.type(field('Line 1 description'), 'Steel coil')
+      await user.type(field('Line 1 HS code'), '72081000')
+      await user.type(field('Line 1 quantity'), '10')
+      await user.type(field('Line 1 unit'), 'MT')
+      await user.type(field('Line 1 unit price'), '640')
+    }
+
+    it('shows lines as cards at 1280px: no table, a bordered card per line, Remove line n is a text button disabled with one line left', async () => {
       const user = await openNewDraft()
       expect(screen.queryByRole('table')).not.toBeInTheDocument()
-      expect(screen.getByText('Line 1')).toBeInTheDocument()
-      expect(button('Remove')).toBeDisabled()
+      const label = screen.getByText('Line 1')
+      const card = label.closest('[data-part="line-card"]') as HTMLElement
+      expect(card).toBeInTheDocument()
+      expect(card.style.borderRadius).toBe('4px')
+      expect(card.style.border).toContain('1px solid')
+      expect(label.style.fontWeight).toBe('600')
+      const remove = button('Remove line 1')
+      expect(remove).toHaveTextContent('Remove')
+      expect(remove).toBeDisabled()
 
       await user.click(button('Add line'))
       expect(screen.getByText('Line 2')).toBeInTheDocument()
       expect(field('Line 2 description')).toHaveValue('')
-      const removes = screen.getAllByRole('button', { name: 'Remove' })
-      expect(removes).toHaveLength(2)
-      for (const remove of removes) expect(remove).toBeEnabled()
+      expect(button('Remove line 1')).toBeEnabled()
+      expect(button('Remove line 2')).toBeEnabled()
 
       await user.type(field('Line 2 description'), 'Second line')
-      await user.click(removes[0])
+      await user.click(button('Remove line 1'))
       expect(screen.queryByText('Line 2')).not.toBeInTheDocument()
       expect(field('Line 1 description')).toHaveValue('Second line')
-      expect(button('Remove')).toBeDisabled()
+      expect(button('Remove line 1')).toBeDisabled()
     })
 
-    it('shows lines as a table at 1440px: named inputs, Add line, Remove line n disabled with one line left', async () => {
+    it('card: "Fill from product" is a select whose first option is "Choose from Masters…", and the fields are ds fields with visible labels and numeric classes', async () => {
+      await openNewDraft()
+      const pick = screen.getByLabelText('Fill from product') as HTMLSelectElement
+      expect(pick.tagName).toBe('SELECT')
+      expect(pick).toHaveClass('ds-control')
+      expect(pick.options[0]).toHaveTextContent('Choose from Masters…')
+      const card = screen.getByText('Line 1').closest('[data-part="line-card"]') as HTMLElement
+      expect(within(card).getByText('Description')).toBeInTheDocument()
+      expect(within(card).getByText('Net kg')).toBeInTheDocument()
+      expect(field('Line 1 description')).toHaveClass('ds-control')
+      for (const label of ['Line 1 HS code', 'Line 1 quantity', 'Line 1 unit price', 'Line 1 packages', 'Line 1 net weight kg', 'Line 1 gross weight kg']) {
+        expect(field(label)).toHaveClass('ds-num')
+      }
+      expect(field('Line 1 unit')).not.toHaveClass('ds-num')
+    })
+
+    it('card: no "Fill from product" when Masters has no products', async () => {
+      await openNewDraft({ ...MASTERS, products: [] })
+      expect(screen.queryByLabelText('Fill from product')).not.toBeInTheDocument()
+    })
+
+    it('card: the fields sit in two columns above 640px and in one column at 390px', async () => {
+      await openNewDraft()
+      const cols = () => field('Line 1 HS code').closest('[data-part="line-fields"]') as HTMLElement
+      expect(cols()).toHaveAttribute('data-columns', '2')
+      cleanup()
+      setViewport(390)
+      await openNewDraft()
+      expect(cols()).toHaveAttribute('data-columns', '1')
+      expect(field('Line 1 description')).toHaveClass('ds-control')
+    })
+
+    it('card: what is typed into a line saves unchanged', async () => {
+      const user = await openNewDraft()
+      await typeSteelLine(user)
+      await user.click(button('Save draft'))
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      const lines = saveDraft.mock.calls[0][3]
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toMatchObject(STEEL)
+    })
+
+    it('card: Fill from product copies the product description, HS code and unit', async () => {
+      const user = await openNewDraft()
+      await user.selectOptions(screen.getByLabelText('Fill from product'), 'p1')
+      expect(field('Line 1 description')).toHaveValue('Cotton yarn')
+      expect(field('Line 1 HS code')).toHaveValue('520512')
+      expect(field('Line 1 unit')).toHaveValue('KGS')
+      expect(field('Line 1 unit price')).toHaveValue('2.5')
+    })
+
+    it('shows lines as a table at 1440px inside .ds-table-wrap, with Product after # when Masters has products and Actions last', async () => {
+      setViewport(1440)
+      await openNewDraft()
+      const table = screen.getByRole('table')
+      expect(table).toHaveClass('ds-table')
+      expect(table.style.minWidth).toBe('1100px')
+      expect(table.parentElement).toHaveClass('ds-table-wrap')
+      expect(within(table).getAllByRole('columnheader').map(th => th.textContent)).toEqual([
+        '#', 'Product', 'Description', 'HS code', 'Qty', 'Unit', 'Unit price', 'Marks & nos.', 'Pkgs', 'Pkg kind', 'Net kg', 'Gross kg', 'Actions',
+      ])
+      cleanup()
+      await openNewDraft({ ...MASTERS, products: [] })
+      expect(within(screen.getByRole('table')).getAllByRole('columnheader').map(th => th.textContent)).toEqual([
+        '#', 'Description', 'HS code', 'Qty', 'Unit', 'Unit price', 'Marks & nos.', 'Pkgs', 'Pkg kind', 'Net kg', 'Gross kg', 'Actions',
+      ])
+    })
+
+    it('table: line cells are bare ds-control inputs, numeric ones carry ds-num and align right, Remove line n shows the text Remove', async () => {
+      setViewport(1440)
+      await openNewDraft()
+      const qty = field('Line 1 quantity')
+      expect(qty).toHaveClass('ds-control')
+      expect(qty).toHaveClass('ds-num')
+      expect(qty.style.textAlign).toBe('right')
+      for (const label of ['Line 1 HS code', 'Line 1 unit price', 'Line 1 packages', 'Line 1 net weight kg', 'Line 1 gross weight kg']) {
+        expect(field(label)).toHaveClass('ds-num')
+      }
+      expect(field('Line 1 description')).toHaveClass('ds-control')
+      expect(field('Line 1 description')).not.toHaveClass('ds-num')
+      expect(field('Line 1 unit')).not.toHaveClass('ds-num')
+      const select = field('Line 1 fill from product') as HTMLSelectElement
+      expect(select).toHaveClass('ds-control')
+      expect(select.options[0]).toHaveTextContent('Choose…')
+      const remove = button('Remove line 1')
+      expect(remove).toHaveTextContent('Remove')
+      expect(remove).toBeDisabled()
+      expect(button('Add line')).toHaveTextContent('Add line')
+    })
+
+    it('table: Add line adds a row, Remove line n removes it, Remove is disabled with one line left', async () => {
       setViewport(1440)
       const user = await openNewDraft()
-      expect(screen.getByRole('table')).toBeInTheDocument()
-      expect(field('Line 1 description')).toBeInTheDocument()
-      expect(button('Remove line 1')).toBeDisabled()
-      expect(screen.getByLabelText('Line 1 fill from product')).toBeInTheDocument()
-
       await user.click(button('Add line'))
       expect(field('Line 2 description')).toBeInTheDocument()
       expect(button('Remove line 1')).toBeEnabled()
       expect(button('Remove line 2')).toBeEnabled()
-
       await user.click(button('Remove line 2'))
       expect(screen.queryByLabelText('Line 2 description')).not.toBeInTheDocument()
       expect(button('Remove line 1')).toBeDisabled()
+    })
+
+    it('table: what is typed into a line saves unchanged', async () => {
+      setViewport(1440)
+      const user = await openNewDraft()
+      await typeSteelLine(user)
+      await user.click(button('Save draft'))
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      const lines = saveDraft.mock.calls[0][3]
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toMatchObject(STEEL)
+    })
+
+    it('table: Fill from product copies the product description, HS code and unit', async () => {
+      setViewport(1440)
+      const user = await openNewDraft()
+      await user.selectOptions(field('Line 1 fill from product'), 'p1')
+      expect(field('Line 1 description')).toHaveValue('Cotton yarn')
+      expect(field('Line 1 HS code')).toHaveValue('520512')
+      expect(field('Line 1 unit')).toHaveValue('KGS')
+      expect(field('Line 1 unit price')).toHaveValue('2.5')
     })
   })
 

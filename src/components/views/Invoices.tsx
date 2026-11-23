@@ -7,12 +7,11 @@
 // ============================================================================
 
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
-import { ArrowLeft, Plus, X } from 'lucide-react'
+import { ArrowLeft, Plus } from 'lucide-react'
 import { useFocusReturn } from '@/hooks/useFocusReturn'
 import { useMobile } from '@/hooks/useMobile'
 import { useRun, type RunResult } from '@/hooks/useRun'
 import { PAGE_TITLES } from '@/components/page-titles'
-import { colors, spacing, borderRadius } from '@theme/index'
 import { ds } from '@theme/ds'
 import { Badge } from '@/components/ds/Badge'
 import { Banner, type BannerMessage } from '@/components/ds/Banner'
@@ -50,16 +49,6 @@ export interface InvoicesProps {
 const INCOTERMS = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP']
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'JPY', 'AUD', 'CAD', 'SGD', 'CHF', 'INR']
 
-const inputStyle: React.CSSProperties = {
-  width: '100%', padding: '8px 10px', border: `1px solid ${colors.border}`, borderRadius: borderRadius.md,
-  fontSize: '0.85rem', boxSizing: 'border-box', fontFamily: 'inherit', backgroundColor: colors.white, color: colors.text,
-}
-const labelStyle: React.CSSProperties = {
-  display: 'block', fontSize: '0.75rem', fontWeight: 600, color: colors.textMuted, marginBottom: 4,
-}
-const grid = (cols: number): React.CSSProperties => ({
-  display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: spacing.sm,
-})
 // Up to `cols` columns, dropping one whenever a field would get narrower than
 // 170px. It sizes from the space the form actually has (the sidebar takes
 // 228px on a tablet), so no viewport breakpoint can be wrong for it. At 640px and
@@ -104,6 +93,12 @@ const LINE_LABELS: Record<keyof InvoiceLineInput, string> = {
   marks: 'marks and numbers', packageCount: 'packages', packageKind: 'package kind',
   netWeightKg: 'net weight kg', grossWeightKg: 'gross weight kg',
 }
+
+// The line fields that hold numbers: right-aligned, in the number face (DS-02).
+const NUMERIC_LINE_KEYS: ReadonlySet<keyof InvoiceLineInput> = new Set<keyof InvoiceLineInput>([
+  'hsCode', 'quantity', 'unitPrice', 'packageCount', 'netWeightKg', 'grossWeightKg',
+])
+const lineName = (i: number, key: keyof InvoiceLineInput) => `Line ${i + 1} ${LINE_LABELS[key]}`
 
 const blankLine = (): InvoiceLineInput => ({
   description: '', hsCode: '', quantity: '', uom: '', unitPrice: '',
@@ -265,6 +260,13 @@ function InvoiceEditor({
   }
   const removeLine = (i: number) => setEditing(e => e && { ...e, lines: e.lines.filter((_, j) => j !== i) })
 
+  // The same ghost text button in both line layouts; the last line cannot be removed.
+  const removeButton = (i: number) => (
+    <Button variant="ghost" size="sm" write aria-label={`Remove line ${i + 1}`} disabled={editing.lines.length === 1} onClick={() => removeLine(i)}>
+      Remove
+    </Button>
+  )
+
   const kindLabel = h.kind === 'proforma' ? 'Proforma invoice' : 'Commercial invoice'
 
   // Issue is asked in a ds dialog, so nothing is saved or issued until the user confirms. The
@@ -425,31 +427,44 @@ function InvoiceEditor({
 
       <Group title="Lines">
         {linesAsCards ? (
-          <div style={{ display: 'grid', gap: spacing.md }}>
+          <div style={{ display: 'grid', gap: ds.spacing.md }}>
             {editing.lines.map((l, i) => {
               const f = (key: keyof InvoiceLineInput, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-                <label>
-                  <span style={labelStyle}>{label}</span>
-                  <input style={inputStyle} aria-label={`Line ${i + 1} ${LINE_LABELS[key]}`} value={l[key]} onChange={e => setLine(i, { [key]: e.target.value })} {...props} />
-                </label>
+                <TextField
+                  id={id(`line-${i}-${key}`)} label={label} aria-label={lineName(i, key)} value={l[key]}
+                  onChange={e => setLine(i, { [key]: e.target.value })}
+                  {...(NUMERIC_LINE_KEYS.has(key) ? { className: 'ds-num' } : {})} {...props}
+                />
               )
               return (
-                <div key={i} style={{ border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, padding: spacing.sm, display: 'grid', gap: spacing.sm }}>
+                <div
+                  key={i}
+                  data-part="line-card"
+                  style={{
+                    border: `1px solid ${ds.colors.divider}`, borderRadius: ds.radius.base, padding: ds.spacing.md,
+                    display: 'grid', gap: ds.spacing.sm,
+                  }}
+                >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <strong style={{ fontSize: '0.85rem' }}>Line {i + 1}</strong>
-                    <Button size="sm" variant="ghost" disabled={editing.lines.length === 1} onClick={() => removeLine(i)}>Remove</Button>
+                    <span style={{ fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.strong, color: ds.colors.text }}>Line {i + 1}</span>
+                    {removeButton(i)}
                   </div>
                   <MasterPick id={id(`pick-product-${i}`)} label="Fill from product" items={masters.products} text={p => `${p.description} · HS ${p.hsCode}`}
                     onPick={p => setLine(i, applyProduct(l, p))} />
-                  {f('description', 'Description')}
-                  <div style={grid(2)}>
+                  <div
+                    data-part="line-fields"
+                    data-columns={phone ? '1' : '2'}
+                    style={{
+                      display: 'grid', gap: ds.spacing.md,
+                      gridTemplateColumns: phone ? 'minmax(0, 1fr)' : 'repeat(2, minmax(0, 1fr))',
+                    }}
+                  >
+                    <div style={{ gridColumn: FULL_ROW }}>{f('description', 'Description')}</div>
                     {f('hsCode', 'HS code', { inputMode: 'numeric' })}
                     {f('uom', 'Unit', { placeholder: 'KGS' })}
                     {f('quantity', 'Quantity', { inputMode: 'decimal' })}
                     {f('unitPrice', 'Unit price', { inputMode: 'decimal' })}
-                  </div>
-                  {f('marks', 'Marks & nos.')}
-                  <div style={grid(2)}>
+                    <div style={{ gridColumn: FULL_ROW }}>{f('marks', 'Marks & nos.')}</div>
                     {f('packageCount', 'Packages', { inputMode: 'numeric' })}
                     {f('packageKind', 'Package kind', { placeholder: 'cartons' })}
                     {f('netWeightKg', 'Net kg', { inputMode: 'decimal' })}
@@ -460,28 +475,37 @@ function InvoiceEditor({
             })}
           </div>
         ) : (
-          <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', minWidth: 1100 }}>
+          <div className="ds-table-wrap">
+            <table className="ds-table" style={{ minWidth: 1100 }}>
               <thead>
-                <tr style={{ textAlign: 'left', color: colors.textMuted }}>
-                  {['#', ...(masters.products.length ? ['Product'] : []), 'Description', 'HS code', 'Qty', 'Unit', 'Unit price', 'Marks & nos.', 'Pkgs', 'Pkg kind', 'Net kg', 'Gross kg', ''].map(t => (
-                    <th key={t} style={{ padding: '4px 4px', fontWeight: 600 }}>{t}</th>
+                <tr>
+                  {['#', ...(masters.products.length ? ['Product'] : []), 'Description', 'HS code', 'Qty', 'Unit', 'Unit price', 'Marks & nos.', 'Pkgs', 'Pkg kind', 'Net kg', 'Gross kg', 'Actions'].map(t => (
+                    <th key={t} style={{
+                      padding: ds.spacing.xs, fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.strong, color: ds.colors.textMuted,
+                    }}>{t}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {editing.lines.map((l, i) => {
-                  const cell = (key: keyof InvoiceLineInput, width: number, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-                    <td style={{ padding: 2, width }}>
-                      <input style={inputStyle} aria-label={`Line ${i + 1} ${LINE_LABELS[key]}`} value={l[key]} onChange={e => setLine(i, { [key]: e.target.value })} {...props} />
-                    </td>
-                  )
+                  const cell = (key: keyof InvoiceLineInput, width: number, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => {
+                    const numeric = NUMERIC_LINE_KEYS.has(key)
+                    return (
+                      <td style={{ padding: ds.spacing.xs, width }}>
+                        <input
+                          className={numeric ? 'ds-control ds-num' : 'ds-control'}
+                          style={{ width: '100%', textAlign: numeric ? 'right' : undefined }}
+                          aria-label={lineName(i, key)} value={l[key]} onChange={e => setLine(i, { [key]: e.target.value })} {...props}
+                        />
+                      </td>
+                    )
+                  }
                   return (
                     <tr key={i}>
-                      <td style={{ padding: 2, color: colors.textMuted }}>{i + 1}</td>
+                      <td style={{ padding: ds.spacing.xs, color: ds.colors.textMuted }}>{i + 1}</td>
                       {masters.products.length > 0 && (
-                        <td style={{ padding: 2, width: 130 }}>
-                          <select style={inputStyle} aria-label={`Line ${i + 1} fill from product`} value="" onChange={e => {
+                        <td style={{ padding: ds.spacing.xs, width: 130 }}>
+                          <select className="ds-control" style={{ width: '100%' }} aria-label={`Line ${i + 1} fill from product`} value="" onChange={e => {
                             const p = masters.products.find(x => x.id === e.target.value)
                             if (p) setLine(i, applyProduct(l, p))
                           }}>
@@ -500,10 +524,7 @@ function InvoiceEditor({
                       {cell('packageKind', 90, { placeholder: 'cartons' })}
                       {cell('netWeightKg', 80, { inputMode: 'decimal' })}
                       {cell('grossWeightKg', 80, { inputMode: 'decimal' })}
-                      <td style={{ padding: 2 }}>
-                        <Button size="sm" variant="ghost" aria-label={`Remove line ${i + 1}`} disabled={editing.lines.length === 1}
-                          onClick={() => removeLine(i)}><DsIcon icon={X} size={16} /></Button>
-                      </td>
+                      <td style={{ padding: ds.spacing.xs }}>{removeButton(i)}</td>
                     </tr>
                   )
                 })}
@@ -511,7 +532,7 @@ function InvoiceEditor({
             </table>
           </div>
         )}
-        <Button size="sm" variant="outline" style={{ marginTop: spacing.sm }}
+        <Button size="sm" variant="secondary" write leftIcon={<DsIcon icon={Plus} size={16} />} style={{ marginTop: ds.spacing.md }}
           onClick={() => setEditing(e => e && { ...e, lines: [...e.lines, blankLine()] })}>Add line</Button>
       </Group>
 
