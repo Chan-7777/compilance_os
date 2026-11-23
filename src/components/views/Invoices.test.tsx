@@ -245,7 +245,7 @@ describe('Invoices loading, failure and empty states', () => {
     await screen.findByRole('heading', { name: 'No invoices yet' })
     const secondary = screen.getAllByRole('button', { name: 'New invoice' }).find(b => b.getAttribute('data-variant') === 'secondary')!
     await user.click(secondary)
-    expect(await screen.findByRole('heading', { name: 'New draft — Commercial invoice' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'New draft - Commercial invoice' })).toBeInTheDocument()
   })
 })
 
@@ -403,7 +403,7 @@ describe('Invoices row actions', () => {
   it('opens Edit on a draft through fetchInvoiceDocument', async () => {
     const user = await openList()
     await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Edit draft EXP/26-27/014' }))
-    expect(await screen.findByRole('heading', { name: 'Edit draft — Commercial invoice' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Edit draft - Commercial invoice' })).toBeInTheDocument()
     expect(fetchDoc).toHaveBeenCalledWith('i1')
   })
 

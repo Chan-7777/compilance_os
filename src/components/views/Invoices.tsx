@@ -6,26 +6,28 @@
 // prints is the snapshot, never the form or the live company profile.
 // ============================================================================
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { Plus, X } from 'lucide-react'
-import { Card, CardContent } from '@/components/Card'
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { ArrowLeft, Plus, X } from 'lucide-react'
 import { useMobile } from '@/hooks/useMobile'
-import { useRun } from '@/hooks/useRun'
+import { useRun, type RunResult } from '@/hooks/useRun'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { ds } from '@theme/ds'
 import { Badge } from '@/components/ds/Badge'
-import { Banner } from '@/components/ds/Banner'
+import { Banner, type BannerMessage } from '@/components/ds/Banner'
 import { Button } from '@/components/ds/Button'
 import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
+import { DateInput } from '@/components/ds/DateInput'
 import { ConfirmDialog, PromptDialog } from '@/components/ds/Dialog'
 import { EmptyState } from '@/components/ds/EmptyState'
+import { SelectField, TextAreaField, TextField } from '@/components/ds/Field'
 import { DsIcon } from '@/components/ds/icons'
 import { DateText } from '@/components/ds/Num'
 import { PageHeader } from '@/components/ds/PageHeader'
 import { PageShell } from '@/components/ds/PageShell'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { invoiceStatusTone } from '@/components/ds/status-tone'
+import { useDateGuard } from '@/components/ds/useDateGuard'
 import { formatDate } from '@/lib/date'
 import {
   listInvoices, fetchInvoiceDocument, saveInvoiceDraft, issueInvoice, cancelInvoice, deleteInvoiceDraft,
@@ -54,21 +56,19 @@ const inputStyle: React.CSSProperties = {
 const labelStyle: React.CSSProperties = {
   display: 'block', fontSize: '0.75rem', fontWeight: 600, color: colors.textMuted, marginBottom: 4,
 }
-const groupTitle: React.CSSProperties = {
-  fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em',
-  color: colors.textMuted, margin: `${spacing.lg} 0 ${spacing.sm}`,
-}
-const pageStyle: React.CSSProperties = { padding: spacing.lg, maxWidth: '1200px', margin: '0 auto' }
 const grid = (cols: number): React.CSSProperties => ({
   display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: spacing.sm,
 })
 // Up to `cols` columns, dropping one whenever a field would get narrower than
 // 170px. It sizes from the space the form actually has (the sidebar takes
-// 228px on a tablet), so no viewport breakpoint can be wrong for it.
-const fluidGrid = (cols: number): React.CSSProperties => ({
+// 228px on a tablet), so no viewport breakpoint can be wrong for it. At 640px and
+// under the editor is one column.
+const fluidGrid = (cols: number, phone: boolean): CSSProperties => ({
   display: 'grid',
-  gridTemplateColumns: `repeat(auto-fill, minmax(max(170px, calc((100% - ${cols - 1} * ${spacing.sm}) / ${cols})), 1fr))`,
-  gap: spacing.sm,
+  gridTemplateColumns: phone
+    ? 'minmax(0, 1fr)'
+    : `repeat(auto-fill, minmax(max(170px, calc((100% - ${cols - 1} * ${ds.spacing.md}) / ${cols})), 1fr))`,
+  gap: ds.spacing.md,
 })
 // Takes the whole row at any column count (a span of 2 in a 1-column grid
 // would add a column and overflow).
@@ -162,23 +162,368 @@ const nameOf = (inv: InvoiceListItem) => inv.invoiceNumber ?? 'without a number'
  * "Fill from master" dropdown. It copies values into the draft and resets, so
  * it never shows a selection: the draft holds values, not a link to a master.
  */
-function MasterPick<T extends { id: string }>({ label, items, text, onPick }: {
-  label: string; items: T[]; text: (item: T) => string; onPick: (item: T) => void
+function MasterPick<T extends { id: string }>({ id, label, items, text, onPick }: {
+  id: string; label: string; items: T[]; text: (item: T) => string; onPick: (item: T) => void
 }) {
   if (items.length === 0) return null
   return (
-    <label>
-      <span style={labelStyle}>{label}</span>
-      <select style={inputStyle} value="" onChange={e => {
-        const item = items.find(x => x.id === e.target.value)
-        if (item) onPick(item)
-      }}>
-        <option value="">Choose from Masters…</option>
-        {items.map(item => <option key={item.id} value={item.id}>{text(item)}</option>)}
-      </select>
-    </label>
+    <SelectField id={id} label={label} value="" onChange={e => {
+      const item = items.find(x => x.id === e.target.value)
+      if (item) onPick(item)
+    }}>
+      <option value="">Choose from Masters…</option>
+      {items.map(item => <option key={item.id} value={item.id}>{text(item)}</option>)}
+    </SelectField>
   )
 }
+
+type Draft = { id: string | null; header: InvoiceHeaderInput; lines: InvoiceLineInput[] }
+
+// The editor's two date fields, in form order: the first unparsed one takes focus when a save is refused.
+const DATE_KEYS = ['invoiceDate', 'fxRateDate'] as const
+
+/** A field group: an h3 title (Body size, weight 600, sentence case) with a divider rule above it. */
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <>
+      <h3 style={{
+        margin: `${ds.spacing.lg} 0 ${ds.spacing.md}`, paddingTop: ds.spacing.md, borderTop: `1px solid ${ds.colors.divider}`,
+        fontFamily: ds.fontFamily.ui, fontSize: ds.fontSize.body, fontWeight: ds.fontWeight.strong,
+        lineHeight: ds.lineHeight.tight, color: ds.colors.text,
+      }}>
+        {title}
+      </h3>
+      {children}
+    </>
+  )
+}
+
+/** The header grid: up to `cols` columns by the fluid 170px rule, one column at 640px and under. */
+function Grid({ cols, phone, style, children }: { cols: number; phone: boolean; style?: CSSProperties; children: ReactNode }) {
+  return (
+    <div data-part="grid" data-columns={phone ? '1' : 'fluid'} style={{ ...fluidGrid(cols, phone), ...style }}>
+      {children}
+    </div>
+  )
+}
+
+interface InvoiceEditorProps {
+  editing: Draft
+  setEditing: Dispatch<SetStateAction<Draft | null>>
+  companyId: string
+  companyProfile: CompanyProfile
+  masters: Masters
+  fxNote: string | null
+  setFxNote: (note: string | null) => void
+  linesAsCards: boolean
+  busy: boolean
+  message: BannerMessage | null
+  run: (fn: () => Promise<void>, okText?: string) => Promise<RunResult>
+  refresh: () => Promise<void>
+}
+
+/**
+ * The draft editor: one bordered panel under the page header (not FormPanel, whose class becomes
+ * a fixed full-screen sheet at 640px and would cover the header). A component of its own so its
+ * hooks run on every render; the draft state itself stays in Invoices, which owns the list.
+ */
+function InvoiceEditor({
+  editing, setEditing, companyId, companyProfile, masters, fxNote, setFxNote, linesAsCards, busy, message, run, refresh,
+}: InvoiceEditorProps) {
+  const uid = useId()
+  const id = (name: string) => `${uid}-${name}`
+  const phone = useMobile(641)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const h = editing.header
+  // The half-typed-date guard shared with FormPanel. The date fields are the same elements at every
+  // width (only the grid style changes), so no layout is passed.
+  const { dateValidity, dateError, guard } = useDateGuard({ dateKeys: DATE_KEYS, idOf: id })
+
+  // Land on the heading when the editor opens, as FormPanel does.
+  useEffect(() => { titleRef.current?.focus() }, [])
+
+  const setH = (patch: Partial<InvoiceHeaderInput>) => setEditing(e => e && { ...e, header: { ...e.header, ...patch } })
+  const setLine = (i: number, patch: Partial<InvoiceLineInput>) =>
+    setEditing(e => e && { ...e, lines: e.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) })
+  const text = (label: string, key: keyof InvoiceHeaderInput, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <TextField id={id(key)} label={label} value={h[key]} onChange={e => setH({ [key]: e.target.value })} {...props} />
+  )
+  const area = (label: string, key: keyof InvoiceHeaderInput) => (
+    <TextAreaField id={id(key)} label={label} rows={3} style={{ resize: 'vertical' }} value={h[key]} onChange={e => setH({ [key]: e.target.value })} />
+  )
+  const save = async () => {
+    const savedId = await saveInvoiceDraft(companyId, editing.id, h, editing.lines, companyProfile.gstin)
+    setEditing(e => e && { ...e, id: savedId })
+    await refresh()
+    return savedId
+  }
+  const removeLine = (i: number) => setEditing(e => e && { ...e, lines: e.lines.filter((_, j) => j !== i) })
+
+  const kindLabel = h.kind === 'proforma' ? 'Proforma invoice' : 'Commercial invoice'
+
+  return (
+    <section
+      aria-labelledby={id('title')}
+      style={{
+        border: `1px solid ${ds.colors.divider}`, borderRadius: ds.radius.base, background: ds.colors.surface,
+        padding: phone ? ds.spacing.md : ds.spacing.lg, fontFamily: ds.fontFamily.ui, color: ds.colors.text,
+      }}
+    >
+      <h2
+        id={id('title')}
+        ref={titleRef}
+        tabIndex={-1}
+        style={{
+          margin: `0 0 ${ds.spacing.md}`, fontFamily: ds.fontFamily.ui, fontSize: ds.fontSize.heading,
+          fontWeight: ds.fontWeight.strong, lineHeight: ds.lineHeight.tight, color: ds.colors.text, outline: 'none',
+        }}
+      >
+        {editing.id ? 'Edit draft' : 'New draft'} - {kindLabel}
+      </h2>
+
+      <Grid cols={4} phone={phone}>
+        <SelectField id={id('kind')} label="Document" value={h.kind} onChange={e => setH({ kind: e.target.value as InvoiceHeaderInput['kind'] })}>
+          <option value="commercial">Commercial invoice</option>
+          <option value="proforma">Proforma invoice</option>
+        </SelectField>
+        {text('Invoice number (your own series)', 'invoiceNumber', { maxLength: 16, placeholder: 'e.g. EXP/26-27/014' })}
+        <DateInput id={id('invoiceDate')} label="Invoice date" value={h.invoiceDate} onChange={iso => setH({ invoiceDate: iso })}
+          error={dateError('invoiceDate')} onValidityChange={dateValidity('invoiceDate')} />
+        {text('IRN (if e-invoiced)', 'irn', { placeholder: '64-character hash from the IRP' })}
+      </Grid>
+
+      <Group title="Exporter (copied onto this invoice)">
+        <Grid cols={3} phone={phone}>
+          {text('Name', 'exporterName')}
+          {text('IEC', 'exporterIec')}
+          {text('GSTIN', 'exporterGstin')}
+        </Grid>
+        <Grid cols={3} phone={phone} style={{ marginTop: ds.spacing.md }}>
+          <div style={{ gridColumn: FULL_ROW }}>{area('Address', 'exporterAddress')}</div>
+          {text('State code', 'exporterStateCode')}
+        </Grid>
+      </Group>
+
+      <Group title="Bank for payment">
+        <Grid cols={3} phone={phone}>
+          {masters.banks.length > 0 && (
+            <div style={{ gridColumn: FULL_ROW }}>
+              <MasterPick id={id('pick-bank')} label="Fill bank" items={masters.banks}
+                text={k => `${k.bankName} · ${k.accountNumber}${k.isDefault ? ' (default)' : ''}`}
+                onPick={k => setEditing(e => e && { ...e, header: applyBank(e.header, k) })} />
+            </div>
+          )}
+          {text('Bank', 'exporterBankName')}
+          {text('Branch', 'exporterBankBranch')}
+          {text('Account number', 'exporterBankAccount')}
+          {text('IFSC', 'exporterBankIfsc', { placeholder: 'SBIN0001234' })}
+          {text('SWIFT / BIC', 'exporterBankSwift', { placeholder: 'SBININBB' })}
+          {text('AD code', 'exporterBankAdCode')}
+        </Grid>
+      </Group>
+
+      <Group title="Buyer and consignee">
+        <Grid cols={2} phone={phone}>
+          <div style={{ display: 'grid', gap: ds.spacing.md, alignContent: 'start' }}>
+            <MasterPick id={id('pick-buyer')} label="Fill buyer" items={masters.buyers} text={b => `${b.name} · ${b.country}`} onPick={b => {
+              const next = applyBuyer(h, b)
+              setFxNote(next.currency !== h.currency && h.fxRateInr
+                ? `Currency changed to ${next.currency}, the buyer's default. The exchange rate was cleared: enter INR per 1 ${next.currency}.`
+                : null)
+              setEditing(e => e && { ...e, header: next })
+            }} />
+            {text('Buyer name', 'buyerName')}
+            {area('Buyer address', 'buyerAddress')}
+            <Grid cols={2} phone={phone}>{text('Buyer country', 'buyerCountry')}{text('Tax ID / EORI / VAT', 'buyerTaxId')}</Grid>
+          </div>
+          <div style={{ display: 'grid', gap: ds.spacing.md, alignContent: 'start' }}>
+            <MasterPick id={id('pick-consignee')} label="Fill consignee" items={masters.buyers} text={b => `${b.name} · ${b.country}`}
+              onPick={b => setEditing(e => e && { ...e, header: applyConsignee(e.header, b) })} />
+            {text('Consignee name (blank = same as buyer)', 'consigneeName')}
+            {area('Consignee address', 'consigneeAddress')}
+            {text('Consignee country', 'consigneeCountry')}
+          </div>
+        </Grid>
+      </Group>
+
+      <Group title="Shipment and terms">
+        <Grid cols={4} phone={phone}>
+          <SelectField id={id('incoterm')} label="Incoterm" value={h.incoterm} onChange={e => setH({ incoterm: e.target.value })}>
+            {INCOTERMS.map(t => <option key={t}>{t}</option>)}
+          </SelectField>
+          {text('Incoterm place', 'incotermPlace', { placeholder: 'e.g. Nhava Sheva' })}
+          {text('Port of loading', 'portOfLoading')}
+          {text('Port of discharge', 'portOfDischarge')}
+          {text('Final destination', 'destinationCountry')}
+          {text('Country of origin', 'originCountry')}
+          <div style={{ gridColumn: FULL_ROW }}>{text('Payment terms', 'paymentTerms', { placeholder: 'e.g. 30% advance, 70% against BL' })}</div>
+        </Grid>
+      </Group>
+
+      <Group title="Currency and exchange rate">
+        <Grid cols={4} phone={phone}>
+          <SelectField id={id('currency')} label="Currency" value={h.currency} onChange={e => setH({ currency: e.target.value })}>
+            {(CURRENCIES.includes(h.currency) ? CURRENCIES : [...CURRENCIES, h.currency]).map(c => <option key={c}>{c}</option>)}
+          </SelectField>
+          {text(`INR per 1 ${h.currency}`, 'fxRateInr', {
+            className: 'ds-num', inputMode: 'decimal', placeholder: h.kind === 'commercial' ? 'required to issue' : 'optional',
+          })}
+          <DateInput id={id('fxRateDate')} label="Rate date" value={h.fxRateDate} onChange={iso => setH({ fxRateDate: iso })}
+            error={dateError('fxRateDate')} onValidityChange={dateValidity('fxRateDate')} />
+          <p style={{ fontSize: '0.75rem', color: colors.textMuted, margin: 0, alignSelf: 'end' }}>
+            Use the CBIC notified export rate for the shipping bill date. The app&apos;s built-in rates are placeholders and can&apos;t be used to issue.
+          </p>
+        </Grid>
+      </Group>
+
+      {FREIGHT_TERMS.has(h.incoterm) && (
+        <Group title="Freight and insurance">
+          <Grid cols={4} phone={phone}>
+            {text(`Freight (${h.currency})`, 'freightAmount', {
+              className: 'ds-num', inputMode: 'decimal', placeholder: h.kind === 'commercial' ? 'required to issue' : 'optional',
+            })}
+            {INSURANCE_TERMS.has(h.incoterm) &&
+              text(`Insurance (${h.currency})`, 'insuranceAmount', {
+                className: 'ds-num', inputMode: 'decimal', placeholder: h.kind === 'commercial' ? 'required to issue' : 'optional',
+              })}
+            <p style={{ fontSize: '0.75rem', color: colors.textMuted, margin: 0, alignSelf: 'end' }}>
+              The amounts included in this {h.incoterm} value. RoDTEP is paid on FOB, so they are taken off, split across the lines by line value.
+            </p>
+          </Grid>
+        </Group>
+      )}
+
+      {fxNote && !h.fxRateInr && (
+        <p role="status" style={{ fontSize: '0.8rem', color: '#92400E', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: borderRadius.md, padding: '6px 10px', margin: `${spacing.sm} 0 0` }}>
+          {fxNote}
+        </p>
+      )}
+
+      <Group title="Authorised signatory">
+        <Grid cols={3} phone={phone}>
+          <MasterPick id={id('pick-signatory')} label="Fill signatory" items={masters.signatories}
+            text={x => `${x.name}${x.designation ? ` · ${x.designation}` : ''}`}
+            onPick={x => setEditing(e => e && { ...e, header: applySignatory(e.header, x) })} />
+          {text('Name (printed under the signature)', 'signatoryName')}
+          {text('Designation', 'signatoryDesignation', { placeholder: 'e.g. Director' })}
+        </Grid>
+      </Group>
+
+      <Group title="Lines">
+        {linesAsCards ? (
+          <div style={{ display: 'grid', gap: spacing.md }}>
+            {editing.lines.map((l, i) => {
+              const f = (key: keyof InvoiceLineInput, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+                <label>
+                  <span style={labelStyle}>{label}</span>
+                  <input style={inputStyle} aria-label={`Line ${i + 1} ${LINE_LABELS[key]}`} value={l[key]} onChange={e => setLine(i, { [key]: e.target.value })} {...props} />
+                </label>
+              )
+              return (
+                <div key={i} style={{ border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, padding: spacing.sm, display: 'grid', gap: spacing.sm }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <strong style={{ fontSize: '0.85rem' }}>Line {i + 1}</strong>
+                    <Button size="sm" variant="ghost" disabled={editing.lines.length === 1} onClick={() => removeLine(i)}>Remove</Button>
+                  </div>
+                  <MasterPick id={id(`pick-product-${i}`)} label="Fill from product" items={masters.products} text={p => `${p.description} · HS ${p.hsCode}`}
+                    onPick={p => setLine(i, applyProduct(l, p))} />
+                  {f('description', 'Description')}
+                  <div style={grid(2)}>
+                    {f('hsCode', 'HS code', { inputMode: 'numeric' })}
+                    {f('uom', 'Unit', { placeholder: 'KGS' })}
+                    {f('quantity', 'Quantity', { inputMode: 'decimal' })}
+                    {f('unitPrice', 'Unit price', { inputMode: 'decimal' })}
+                  </div>
+                  {f('marks', 'Marks & nos.')}
+                  <div style={grid(2)}>
+                    {f('packageCount', 'Packages', { inputMode: 'numeric' })}
+                    {f('packageKind', 'Package kind', { placeholder: 'cartons' })}
+                    {f('netWeightKg', 'Net kg', { inputMode: 'decimal' })}
+                    {f('grossWeightKg', 'Gross kg', { inputMode: 'decimal' })}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', minWidth: 1100 }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: colors.textMuted }}>
+                  {['#', ...(masters.products.length ? ['Product'] : []), 'Description', 'HS code', 'Qty', 'Unit', 'Unit price', 'Marks & nos.', 'Pkgs', 'Pkg kind', 'Net kg', 'Gross kg', ''].map(t => (
+                    <th key={t} style={{ padding: '4px 4px', fontWeight: 600 }}>{t}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {editing.lines.map((l, i) => {
+                  const cell = (key: keyof InvoiceLineInput, width: number, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+                    <td style={{ padding: 2, width }}>
+                      <input style={inputStyle} aria-label={`Line ${i + 1} ${LINE_LABELS[key]}`} value={l[key]} onChange={e => setLine(i, { [key]: e.target.value })} {...props} />
+                    </td>
+                  )
+                  return (
+                    <tr key={i}>
+                      <td style={{ padding: 2, color: colors.textMuted }}>{i + 1}</td>
+                      {masters.products.length > 0 && (
+                        <td style={{ padding: 2, width: 130 }}>
+                          <select style={inputStyle} aria-label={`Line ${i + 1} fill from product`} value="" onChange={e => {
+                            const p = masters.products.find(x => x.id === e.target.value)
+                            if (p) setLine(i, applyProduct(l, p))
+                          }}>
+                            <option value="">Choose…</option>
+                            {masters.products.map(p => <option key={p.id} value={p.id}>{p.description} · HS {p.hsCode}</option>)}
+                          </select>
+                        </td>
+                      )}
+                      {cell('description', 260)}
+                      {cell('hsCode', 100, { inputMode: 'numeric' })}
+                      {cell('quantity', 80, { inputMode: 'decimal' })}
+                      {cell('uom', 60, { placeholder: 'KGS' })}
+                      {cell('unitPrice', 90, { inputMode: 'decimal' })}
+                      {cell('marks', 120)}
+                      {cell('packageCount', 60, { inputMode: 'numeric' })}
+                      {cell('packageKind', 90, { placeholder: 'cartons' })}
+                      {cell('netWeightKg', 80, { inputMode: 'decimal' })}
+                      {cell('grossWeightKg', 80, { inputMode: 'decimal' })}
+                      <td style={{ padding: 2 }}>
+                        <Button size="sm" variant="ghost" aria-label={`Remove line ${i + 1}`} disabled={editing.lines.length === 1}
+                          onClick={() => removeLine(i)}><DsIcon icon={X} size={16} /></Button>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Button size="sm" variant="outline" style={{ marginTop: spacing.sm }}
+          onClick={() => setEditing(e => e && { ...e, lines: [...e.lines, blankLine()] })}>Add line</Button>
+      </Group>
+
+      {message && <div style={{ marginTop: spacing.lg }}><Banner {...message} /></div>}
+      <div style={{ display: 'flex', gap: spacing.sm, marginTop: message ? 0 : spacing.lg, flexWrap: 'wrap' }}>
+        <Button variant="secondary" loading={busy} disabled={busy}
+          onClick={() => guard(() => { void run(async () => { await save() }, 'Draft saved') })}>Save draft</Button>
+        <Button variant="outline" disabled={busy}
+          onClick={() => guard(() => { void run(async () => { await printSaved(await save(), 'invoice') }) })}>Save &amp; preview invoice</Button>
+        <Button variant="outline" disabled={busy}
+          onClick={() => guard(() => { void run(async () => { await printSaved(await save(), 'packing') }) })}>Save &amp; preview packing list</Button>
+        <Button variant="primary" disabled={busy} onClick={() => {
+          // Confirm outside run(): returning early inside it would still report success.
+          if (!window.confirm('Issue this invoice? Once issued it can never be edited: corrections mean cancelling it and issuing a new one.')) return
+          void run(async () => {
+            const savedId = await save()
+            await issueInvoice(savedId)
+            setEditing(null)
+            await refresh()
+          }, 'Invoice issued')
+        }}>Issue</Button>
+      </div>
+    </section>
+  )
+}
+
 
 export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   const [list, setList] = useState<InvoiceListItem[]>([])
@@ -199,7 +544,6 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   // The line table needs ~1100px of form, which only a wide desktop has, so lines become cards
   // below that. Header grids reflow on their own (fluidGrid).
   const linesAsCards = useMobile(1440)
-  const g = fluidGrid
 
   /**
    * Reads the invoices. Never rejects and never touches the action message: a load failure
@@ -257,270 +601,22 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
 
   // ── Editor ──
   if (editing) {
-    const h = editing.header
-    const setH = (patch: Partial<InvoiceHeaderInput>) => setEditing(e => e && { ...e, header: { ...e.header, ...patch } })
-    const setLine = (i: number, patch: Partial<InvoiceLineInput>) =>
-      setEditing(e => e && { ...e, lines: e.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) })
-    const field = (label: string, key: keyof InvoiceHeaderInput, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-      <label>
-        <span style={labelStyle}>{label}</span>
-        <input style={inputStyle} value={h[key]} onChange={e => setH({ [key]: e.target.value })} {...props} />
-      </label>
+    const backAction = (
+      <span ref={addRef} style={{ display: 'contents' }}>
+        <Button variant="ghost" leftIcon={<DsIcon icon={ArrowLeft} size={16} />} onClick={() => { setEditing(null); setMessage(null) }}>
+          Back to list
+        </Button>
+      </span>
     )
-    const area = (label: string, key: keyof InvoiceHeaderInput) => (
-      <label>
-        <span style={labelStyle}>{label}</span>
-        <textarea style={{ ...inputStyle, minHeight: 60, resize: 'vertical' }} value={h[key]} onChange={e => setH({ [key]: e.target.value })} />
-      </label>
-    )
-    const save = async () => {
-      const id = await saveInvoiceDraft(companyId, editing.id, h, editing.lines, companyProfile.gstin)
-      setEditing(e => e && { ...e, id })
-      await refresh()
-      return id
-    }
-
     return (
-      <div style={pageStyle}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md, gap: spacing.sm, flexWrap: 'wrap' }}>
-          <h2 style={{ margin: 0 }}>{editing.id ? 'Edit draft' : 'New draft'} — {h.kind === 'proforma' ? 'Proforma invoice' : 'Commercial invoice'}</h2>
-          <Button variant="ghost" onClick={() => { setEditing(null); setMessage(null) }}>Back to list</Button>
-        </div>
-        <Card>
-          <CardContent>
-            <div style={g(4)}>
-              <label>
-                <span style={labelStyle}>Document</span>
-                <select style={inputStyle} value={h.kind} onChange={e => setH({ kind: e.target.value as InvoiceHeaderInput['kind'] })}>
-                  <option value="commercial">Commercial invoice</option>
-                  <option value="proforma">Proforma invoice</option>
-                </select>
-              </label>
-              {field('Invoice number (your own series)', 'invoiceNumber', { maxLength: 16, placeholder: 'e.g. EXP/26-27/014' })}
-              {field('Invoice date', 'invoiceDate', { type: 'date' })}
-              {field('IRN (if e-invoiced)', 'irn', { placeholder: '64-character hash from the IRP' })}
-            </div>
-
-            <div style={groupTitle}>Exporter (copied onto this invoice)</div>
-            <div style={g(3)}>
-              {field('Name', 'exporterName')}
-              {field('IEC', 'exporterIec')}
-              {field('GSTIN', 'exporterGstin')}
-            </div>
-            <div style={{ ...g(3), marginTop: spacing.sm }}>
-              <div style={{ gridColumn: FULL_ROW }}>{area('Address', 'exporterAddress')}</div>
-              {field('State code', 'exporterStateCode')}
-            </div>
-
-            <div style={groupTitle}>Bank for payment</div>
-            <div style={g(3)}>
-              {masters.banks.length > 0 && (
-                <div style={{ gridColumn: FULL_ROW }}>
-                  <MasterPick label="Fill bank" items={masters.banks} text={k => `${k.bankName} · ${k.accountNumber}${k.isDefault ? ' (default)' : ''}`}
-                    onPick={k => setEditing(e => e && { ...e, header: applyBank(e.header, k) })} />
-                </div>
-              )}
-              {field('Bank', 'exporterBankName')}
-              {field('Branch', 'exporterBankBranch')}
-              {field('Account number', 'exporterBankAccount')}
-              {field('IFSC', 'exporterBankIfsc', { placeholder: 'SBIN0001234' })}
-              {field('SWIFT / BIC', 'exporterBankSwift', { placeholder: 'SBININBB' })}
-              {field('AD code', 'exporterBankAdCode')}
-            </div>
-
-            <div style={groupTitle}>Buyer and consignee</div>
-            <div style={g(2)}>
-              <div style={{ display: 'grid', gap: spacing.sm, alignContent: 'start' }}>
-                <MasterPick label="Fill buyer" items={masters.buyers} text={b => `${b.name} · ${b.country}`} onPick={b => {
-                  const next = applyBuyer(h, b)
-                  setFxNote(next.currency !== h.currency && h.fxRateInr
-                    ? `Currency changed to ${next.currency}, the buyer's default. The exchange rate was cleared: enter INR per 1 ${next.currency}.`
-                    : null)
-                  setEditing(e => e && { ...e, header: next })
-                }} />
-                {field('Buyer name', 'buyerName')}
-                {area('Buyer address', 'buyerAddress')}
-                <div style={g(2)}>{field('Buyer country', 'buyerCountry')}{field('Tax ID / EORI / VAT', 'buyerTaxId')}</div>
-              </div>
-              <div style={{ display: 'grid', gap: spacing.sm, alignContent: 'start' }}>
-                <MasterPick label="Fill consignee" items={masters.buyers} text={b => `${b.name} · ${b.country}`}
-                  onPick={b => setEditing(e => e && { ...e, header: applyConsignee(e.header, b) })} />
-                {field('Consignee name (blank = same as buyer)', 'consigneeName')}
-                {area('Consignee address', 'consigneeAddress')}
-                {field('Consignee country', 'consigneeCountry')}
-              </div>
-            </div>
-
-            <div style={groupTitle}>Shipment and terms</div>
-            <div style={g(4)}>
-              <label>
-                <span style={labelStyle}>Incoterm</span>
-                <select style={inputStyle} value={h.incoterm} onChange={e => setH({ incoterm: e.target.value })}>
-                  {INCOTERMS.map(t => <option key={t}>{t}</option>)}
-                </select>
-              </label>
-              {field('Incoterm place', 'incotermPlace', { placeholder: 'e.g. Nhava Sheva' })}
-              {field('Port of loading', 'portOfLoading')}
-              {field('Port of discharge', 'portOfDischarge')}
-              {field('Final destination', 'destinationCountry')}
-              {field('Country of origin', 'originCountry')}
-              <div style={{ gridColumn: FULL_ROW }}>{field('Payment terms', 'paymentTerms', { placeholder: 'e.g. 30% advance, 70% against BL' })}</div>
-            </div>
-
-            <div style={groupTitle}>Currency and exchange rate</div>
-            <div style={g(4)}>
-              <label>
-                <span style={labelStyle}>Currency</span>
-                <select style={inputStyle} value={h.currency} onChange={e => setH({ currency: e.target.value })}>
-                  {(CURRENCIES.includes(h.currency) ? CURRENCIES : [...CURRENCIES, h.currency]).map(c => <option key={c}>{c}</option>)}
-                </select>
-              </label>
-              {field(`INR per 1 ${h.currency}`, 'fxRateInr', { inputMode: 'decimal', placeholder: h.kind === 'commercial' ? 'required to issue' : 'optional' })}
-              {field('Rate date', 'fxRateDate', { type: 'date' })}
-              <p style={{ fontSize: '0.75rem', color: colors.textMuted, margin: 0, alignSelf: 'end' }}>
-                Use the CBIC notified export rate for the shipping bill date. The app&apos;s built-in rates are placeholders and can&apos;t be used to issue.
-              </p>
-            </div>
-
-            {FREIGHT_TERMS.has(h.incoterm) && (
-              <>
-                <div style={groupTitle}>Freight and insurance</div>
-                <div style={g(4)}>
-                  {field(`Freight (${h.currency})`, 'freightAmount', { inputMode: 'decimal', placeholder: h.kind === 'commercial' ? 'required to issue' : 'optional' })}
-                  {INSURANCE_TERMS.has(h.incoterm) &&
-                    field(`Insurance (${h.currency})`, 'insuranceAmount', { inputMode: 'decimal', placeholder: h.kind === 'commercial' ? 'required to issue' : 'optional' })}
-                  <p style={{ fontSize: '0.75rem', color: colors.textMuted, margin: 0, alignSelf: 'end' }}>
-                    The amounts included in this {h.incoterm} value. RoDTEP is paid on FOB, so they are taken off, split across the lines by line value.
-                  </p>
-                </div>
-              </>
-            )}
-
-            {fxNote && !h.fxRateInr && (
-              <p role="status" style={{ fontSize: '0.8rem', color: '#92400E', background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: borderRadius.md, padding: '6px 10px', margin: `${spacing.sm} 0 0` }}>
-                {fxNote}
-              </p>
-            )}
-
-            <div style={groupTitle}>Authorised signatory</div>
-            <div style={g(3)}>
-              <MasterPick label="Fill signatory" items={masters.signatories} text={x => `${x.name}${x.designation ? ` · ${x.designation}` : ''}`}
-                onPick={x => setEditing(e => e && { ...e, header: applySignatory(e.header, x) })} />
-              {field('Name (printed under the signature)', 'signatoryName')}
-              {field('Designation', 'signatoryDesignation', { placeholder: 'e.g. Director' })}
-            </div>
-
-            <div style={groupTitle}>Lines</div>
-            {linesAsCards ? (
-              <div style={{ display: 'grid', gap: spacing.md }}>
-                {editing.lines.map((l, i) => {
-                  const f = (key: keyof InvoiceLineInput, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-                    <label>
-                      <span style={labelStyle}>{label}</span>
-                      <input style={inputStyle} aria-label={`Line ${i + 1} ${LINE_LABELS[key]}`} value={l[key]} onChange={e => setLine(i, { [key]: e.target.value })} {...props} />
-                    </label>
-                  )
-                  return (
-                    <div key={i} style={{ border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, padding: spacing.sm, display: 'grid', gap: spacing.sm }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <strong style={{ fontSize: '0.85rem' }}>Line {i + 1}</strong>
-                        <Button size="sm" variant="ghost" disabled={editing.lines.length === 1}
-                          onClick={() => setEditing(e => e && { ...e, lines: e.lines.filter((_, j) => j !== i) })}>Remove</Button>
-                      </div>
-                      <MasterPick label="Fill from product" items={masters.products} text={p => `${p.description} · HS ${p.hsCode}`}
-                        onPick={p => setLine(i, applyProduct(l, p))} />
-                      {f('description', 'Description')}
-                      <div style={grid(2)}>
-                        {f('hsCode', 'HS code', { inputMode: 'numeric' })}
-                        {f('uom', 'Unit', { placeholder: 'KGS' })}
-                        {f('quantity', 'Quantity', { inputMode: 'decimal' })}
-                        {f('unitPrice', 'Unit price', { inputMode: 'decimal' })}
-                      </div>
-                      {f('marks', 'Marks & nos.')}
-                      <div style={grid(2)}>
-                        {f('packageCount', 'Packages', { inputMode: 'numeric' })}
-                        {f('packageKind', 'Package kind', { placeholder: 'cartons' })}
-                        {f('netWeightKg', 'Net kg', { inputMode: 'decimal' })}
-                        {f('grossWeightKg', 'Gross kg', { inputMode: 'decimal' })}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            ) : (
-            <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem', minWidth: 1100 }}>
-                <thead>
-                  <tr style={{ textAlign: 'left', color: colors.textMuted }}>
-                    {['#', ...(masters.products.length ? ['Product'] : []), 'Description', 'HS code', 'Qty', 'Unit', 'Unit price', 'Marks & nos.', 'Pkgs', 'Pkg kind', 'Net kg', 'Gross kg', ''].map(t => (
-                      <th key={t} style={{ padding: '4px 4px', fontWeight: 600 }}>{t}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {editing.lines.map((l, i) => {
-                    const cell = (key: keyof InvoiceLineInput, width: number, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
-                      <td style={{ padding: 2, width }}>
-                        <input style={inputStyle} aria-label={`Line ${i + 1} ${LINE_LABELS[key]}`} value={l[key]} onChange={e => setLine(i, { [key]: e.target.value })} {...props} />
-                      </td>
-                    )
-                    return (
-                      <tr key={i}>
-                        <td style={{ padding: 2, color: colors.textMuted }}>{i + 1}</td>
-                        {masters.products.length > 0 && (
-                          <td style={{ padding: 2, width: 130 }}>
-                            <select style={inputStyle} aria-label={`Line ${i + 1} fill from product`} value="" onChange={e => {
-                              const p = masters.products.find(x => x.id === e.target.value)
-                              if (p) setLine(i, applyProduct(l, p))
-                            }}>
-                              <option value="">Choose…</option>
-                              {masters.products.map(p => <option key={p.id} value={p.id}>{p.description} · HS {p.hsCode}</option>)}
-                            </select>
-                          </td>
-                        )}
-                        {cell('description', 260)}
-                        {cell('hsCode', 100, { inputMode: 'numeric' })}
-                        {cell('quantity', 80, { inputMode: 'decimal' })}
-                        {cell('uom', 60, { placeholder: 'KGS' })}
-                        {cell('unitPrice', 90, { inputMode: 'decimal' })}
-                        {cell('marks', 120)}
-                        {cell('packageCount', 60, { inputMode: 'numeric' })}
-                        {cell('packageKind', 90, { placeholder: 'cartons' })}
-                        {cell('netWeightKg', 80, { inputMode: 'decimal' })}
-                        {cell('grossWeightKg', 80, { inputMode: 'decimal' })}
-                        <td style={{ padding: 2 }}>
-                          <Button size="sm" variant="ghost" aria-label={`Remove line ${i + 1}`} disabled={editing.lines.length === 1}
-                            onClick={() => setEditing(e => e && { ...e, lines: e.lines.filter((_, j) => j !== i) })}><DsIcon icon={X} size={16} /></Button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-            )}
-            <Button size="sm" variant="outline" style={{ marginTop: spacing.sm }}
-              onClick={() => setEditing(e => e && { ...e, lines: [...e.lines, blankLine()] })}>Add line</Button>
-
-            {message && <div style={{ marginTop: spacing.lg }}><Banner {...message} /></div>}
-            <div style={{ display: 'flex', gap: spacing.sm, marginTop: message ? 0 : spacing.lg, flexWrap: 'wrap' }}>
-              <Button variant="secondary" loading={busy} disabled={busy} onClick={() => run(async () => { await save() }, 'Draft saved')}>Save draft</Button>
-              <Button variant="outline" disabled={busy} onClick={() => run(async () => { await printSaved(await save(), 'invoice') })}>Save &amp; preview invoice</Button>
-              <Button variant="outline" disabled={busy} onClick={() => run(async () => { await printSaved(await save(), 'packing') })}>Save &amp; preview packing list</Button>
-              <Button variant="primary" disabled={busy} onClick={() => {
-                // Confirm outside run(): returning early inside it would still report success.
-                if (!window.confirm('Issue this invoice? Once issued it can never be edited: corrections mean cancelling it and issuing a new one.')) return
-                void run(async () => {
-                  const id = await save()
-                  await issueInvoice(id)
-                  setEditing(null)
-                  await refresh()
-                }, 'Invoice issued')
-              }}>Issue</Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      <PageShell>
+        <PageHeader title={TITLE} subtitle={SUBTITLE} action={backAction} />
+        <InvoiceEditor
+          editing={editing} setEditing={setEditing} companyId={companyId} companyProfile={companyProfile}
+          masters={masters} fxNote={fxNote} setFxNote={setFxNote} linesAsCards={linesAsCards}
+          busy={busy} message={message} run={run} refresh={refresh}
+        />
+      </PageShell>
     )
   }
 
