@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { Badge, type BadgeVariant } from './Badge'
 import { DataChip, CountryChip } from './Chip'
-import { badgeTone, statusTone } from './status-tone'
+import { badgeTone, invoiceStatusTone, statusTone } from './status-tone'
+import { ds } from '@theme/ds'
 import { toCountryCode, countryName } from './country'
 
 // Plan 02-03 task 2: status colours have one meaning (DS-01), countries are
@@ -140,6 +141,47 @@ describe('statusTone', () => {
     expect(statusTone('   ')).toBe('neutral')
     expect(statusTone(null)).toBe('neutral')
     expect(statusTone(undefined)).toBe('neutral')
+  })
+})
+
+// Plan 02.3-03: invoices have their own tone map, because a generic draft stays
+// neutral elsewhere (statusTone('draft') above) while an invoice draft needs the
+// exporter to finish and issue it.
+describe('invoiceStatusTone', () => {
+  it('maps draft to warning, issued to success and cancelled to neutral', () => {
+    expect(invoiceStatusTone('draft')).toBe('warning')
+    expect(invoiceStatusTone('issued')).toBe('success')
+    expect(invoiceStatusTone('cancelled')).toBe('neutral')
+  })
+
+  it('leaves the shared statusTone map alone: a generic draft is still neutral', () => {
+    expect(statusTone('draft')).toBe('neutral')
+    expect(statusTone('issued')).toBe('neutral')
+    expect(statusTone('cancelled')).toBe('neutral')
+  })
+
+  it('draws a cancelled invoice in the grey info look and a draft in the amber needs look', () => {
+    const { unmount } = render(<Badge variant={invoiceStatusTone('cancelled')}>Cancelled</Badge>)
+    expect(screen.getByText('Cancelled')).toHaveStyle({
+      color: ds.colors.status.info.text,
+      backgroundColor: ds.colors.status.info.bg,
+      borderColor: ds.colors.status.info.border,
+    })
+    unmount()
+    render(<Badge variant={invoiceStatusTone('draft')}>Draft</Badge>)
+    expect(screen.getByText('Draft')).toHaveStyle({
+      color: ds.colors.status.needs.text,
+      backgroundColor: ds.colors.status.needs.bg,
+      borderColor: ds.colors.status.needs.border,
+    })
+  })
+
+  it('draws an issued invoice in the green done look', () => {
+    render(<Badge variant={invoiceStatusTone('issued')}>Issued</Badge>)
+    expect(screen.getByText('Issued')).toHaveStyle({
+      color: ds.colors.status.done.text,
+      backgroundColor: ds.colors.status.done.bg,
+    })
   })
 })
 
