@@ -1167,52 +1167,206 @@ describe('Invoices editor', () => {
     })
   })
 
-  describe('issue (native confirm until 02.3-06 task 2)', () => {
-    it('writes nothing when the issue confirmation is declined', async () => {
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  describe('notes', () => {
+    const CBIC = "Use the CBIC notified export rate for the shipping bill date. The app's built-in rates are placeholders and can't be used to issue."
+    const FREIGHT = 'The amounts included in this CIF value. RoDTEP is paid on FOB, so they are taken off, split across the lines by line value.'
+
+    it('shows the CBIC exchange-rate sentence, unchanged, as an info Banner spanning the grid row', async () => {
+      await openNewDraft()
+      const banner = screen.getByText(CBIC).closest('[role="status"]') as HTMLElement | null
+      expect(banner).not.toBeNull()
+      expect(banner!.tagName).toBe('DIV')
+      expect(banner!.querySelector('svg')).not.toBeNull()
+      expect(banner!.parentElement!.style.gridColumn).toBe('1 / -1')
+    })
+
+    it('shows the freight and insurance sentence, unchanged, as an info Banner spanning the grid row (CIF)', async () => {
       const user = await openNewDraft()
-      await user.click(button('Issue'))
-      expect(confirm).toHaveBeenCalledWith('Issue this invoice? Once issued it can never be edited: corrections mean cancelling it and issuing a new one.')
+      expect(screen.queryByText(FREIGHT)).not.toBeInTheDocument()
+      await user.selectOptions(field('Incoterm'), 'CIF')
+      const banner = screen.getByText(FREIGHT).closest('[role="status"]') as HTMLElement | null
+      expect(banner).not.toBeNull()
+      expect(banner!.tagName).toBe('DIV')
+      expect(banner!.parentElement!.style.gridColumn).toBe('1 / -1')
+    })
+
+    it('shows the "Currency changed" note as a warn Banner while the rate is empty, and not once a rate is typed', async () => {
+      const user = await openEditDraft()
+      await user.selectOptions(screen.getByLabelText('Fill buyer'), 'b1')
+      const text = "Currency changed to EUR, the buyer's default. The exchange rate was cleared: enter INR per 1 EUR."
+      const banner = screen.getByText(text).closest('[role="status"]') as HTMLElement | null
+      expect(banner).not.toBeNull()
+      expect(banner!.tagName).toBe('DIV')
+      expect(banner!.querySelector('svg')).not.toBeNull()
+      await user.type(field('INR per 1 EUR'), '90')
+      expect(screen.queryByText(text)).not.toBeInTheDocument()
+    })
+  })
+
+  describe('footer', () => {
+    const FOOTER = ['Save draft', 'Save & preview invoice', 'Save & preview packing list', 'Issue invoice']
+    const footerOf = () => button('Save draft').parentElement as HTMLElement
+
+    it('has Save draft as the one primary, then the two Save & preview buttons and Issue invoice as secondary, in this order', async () => {
+      await openNewDraft()
+      const buttons = Array.from(footerOf().querySelectorAll('button'))
+      expect(buttons.map(b => b.textContent)).toEqual(FOOTER)
+      expect(buttons.map(b => b.getAttribute('data-variant'))).toEqual(['primary', 'secondary', 'secondary', 'secondary'])
+      const panel = screen.getByRole('heading', { level: 2, name: NEW_TITLE }).closest('section') as HTMLElement
+      expect(panel.querySelectorAll('button[data-variant="primary"]')).toHaveLength(1)
+    })
+
+    it('sits under the message Banner, which shows the raw error of a rejected save', async () => {
+      saveDraft.mockRejectedValue(new Error('Exporter GSTIN does not match'))
+      const user = await openNewDraft()
+      await user.click(button('Save draft'))
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Exporter GSTIN does not match')
+      expect(alert.compareDocumentPosition(footerOf()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('disables all four while an action runs, Save draft showing loading, and writes once', async () => {
+      const gate = deferred()
+      saveDraft.mockImplementation(async () => { await gate.promise; return 'i-new' })
+      const user = await openNewDraft()
+      await user.click(button('Save draft'))
+      await waitFor(() => expect(button('Save draft')).toHaveAttribute('aria-busy', 'true'))
+      for (const name of FOOTER) expect(button(name)).toBeDisabled()
+      gate.resolve()
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      for (const name of FOOTER) expect(button(name)).toBeEnabled()
+      expect(saveDraft).toHaveBeenCalledTimes(1)
+    })
+
+    it('at 390px stacks the four buttons full width, in the same order', async () => {
+      setViewport(390)
+      await openNewDraft()
+      const footer = footerOf()
+      expect(footer.style.flexDirection).toBe('column')
+      const buttons = Array.from(footer.querySelectorAll('button'))
+      expect(buttons.map(b => b.textContent)).toEqual(FOOTER)
+      for (const b of buttons) expect(b.style.width).toBe('100%')
+    })
+
+    it('wraps in a row with 8px gaps on desktop', async () => {
+      await openNewDraft()
+      const footer = footerOf()
+      expect(footer.style.flexWrap).toBe('wrap')
+      expect(footer.style.gap).toBe('8px')
+      expect(footer.style.flexDirection).toBe('')
+    })
+  })
+
+  describe('issue', () => {
+    const BODY = 'Once issued it can never be edited: corrections mean cancelling it and issuing a new one.'
+    const dialog = () => screen.getByRole('dialog', { name: 'Issue this invoice?' })
+
+    it('Issue invoice opens the ds dialog with the sentence, Keep as draft focused first and a danger Issue invoice; nothing is written; the native confirm is never called', async () => {
+      const confirm = vi.spyOn(window, 'confirm')
+      const user = await openNewDraft()
+      await user.click(button('Issue invoice'))
+      expect(dialog()).toHaveTextContent(BODY)
+      await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Keep as draft' })).toHaveFocus())
+      expect(within(dialog()).getByRole('button', { name: 'Issue invoice' })).toHaveAttribute('data-variant', 'danger')
+      expect(saveDraft).not.toHaveBeenCalled()
+      expect(issue).not.toHaveBeenCalled()
+      expect(confirm).not.toHaveBeenCalled()
+    })
+
+    it('Keep as draft and Escape close the dialog without any write and keep the editor', async () => {
+      const user = await openNewDraft()
+      await user.type(field('Invoice number (your own series)'), 'EXP/26-27/020')
+      await user.click(button('Issue invoice'))
+      await user.click(within(dialog()).getByRole('button', { name: 'Keep as draft' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+      await user.click(button('Issue invoice'))
+      await user.keyboard('{Escape}')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(saveDraft).not.toHaveBeenCalled()
       expect(issue).not.toHaveBeenCalled()
       expect(screen.getByRole('heading', { name: NEW_TITLE })).toBeInTheDocument()
+      expect(field('Invoice number (your own series)')).toHaveValue('EXP/26-27/020')
       expect(bannerTexts()).toEqual([])
     })
 
-    it('issues when confirmed: saves, issues the saved id, returns to the list and shows "Invoice issued"', async () => {
-      vi.spyOn(window, 'confirm').mockReturnValue(true)
+    it('confirming saves, issues the saved id, closes the editor, refreshes the list, shows "Invoice issued" and focuses New invoice', async () => {
+      const confirm = vi.spyOn(window, 'confirm')
       const user = await openNewDraft()
       await user.type(field('Line 1 description'), 'Cotton yarn')
-      await user.click(button('Issue'))
+      await user.click(button('Issue invoice'))
+      await user.click(within(dialog()).getByRole('button', { name: 'Issue invoice' }))
 
       expect(await screen.findByText('Invoice issued')).toBeInTheDocument()
       expect(saveDraft).toHaveBeenCalledTimes(1)
       expect(issue).toHaveBeenCalledTimes(1)
       expect(issue).toHaveBeenCalledWith('i-new')
       expect(saveDraft.mock.invocationCallOrder[0]).toBeLessThan(issue.mock.invocationCallOrder[0])
-      expect(screen.getByRole('heading', { name: 'Invoices' })).toBeInTheDocument()
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1, name: 'Invoices' })).toBeInTheDocument()
       expect(screen.queryByRole('heading', { name: /draft/ })).not.toBeInTheDocument()
       expect(list).toHaveBeenCalledTimes(3) // load, after the save, after the issue
+      expect(button('New invoice')).toHaveFocus()
+      expect(confirm).not.toHaveBeenCalled()
     })
 
-    it('keeps the editor and every typed value when the issue is rejected', async () => {
-      vi.spyOn(window, 'confirm').mockReturnValue(true)
+    it('while it runs the confirm shows loading and Keep as draft and Escape do nothing', async () => {
+      const gate = deferred()
+      issue.mockImplementation(() => gate.promise)
+      const user = await openNewDraft()
+      await user.click(button('Issue invoice'))
+      await user.click(within(dialog()).getByRole('button', { name: 'Issue invoice' }))
+      await waitFor(() => expect(within(dialog()).getByRole('button', { name: 'Issue invoice' })).toHaveAttribute('aria-busy', 'true'))
+      await user.click(within(dialog()).getByRole('button', { name: 'Keep as draft' }))
+      await user.keyboard('{Escape}')
+      expect(dialog()).toBeInTheDocument()
+      gate.resolve()
+      expect(await screen.findByText('Invoice issued')).toBeInTheDocument()
+      expect(issue).toHaveBeenCalledTimes(1)
+    })
+
+    it('a rejected issue closes the dialog, keeps the editor with every typed value and shows the raw error above the footer', async () => {
       issue.mockRejectedValue(new Error('To issue, fill in invoice number, invoice date, exporter name, IEC, buyer name, buyer country and Incoterm.'))
       const user = await openNewDraft()
       await user.type(field('Invoice number (your own series)'), 'EXP/26-27/020')
       await user.type(field('Line 1 description'), 'Cotton yarn')
-      await user.click(button('Issue'))
+      await user.click(button('Issue invoice'))
+      await user.click(within(dialog()).getByRole('button', { name: 'Issue invoice' }))
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('To issue, fill in invoice number')
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('To issue, fill in invoice number')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(issue).toHaveBeenCalledWith('i-new')
       expect(screen.getByRole('heading', { name: EDIT_TITLE })).toBeInTheDocument()
       expect(field('Invoice number (your own series)')).toHaveValue('EXP/26-27/020')
       expect(field('Line 1 description')).toHaveValue('Cotton yarn')
+      expect(alert.compareDocumentPosition(button('Save draft')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('a rejected save inside the issue closes the dialog and issues nothing', async () => {
+      saveDraft.mockRejectedValue(new Error('Exporter GSTIN does not match'))
+      const user = await openNewDraft()
+      await user.click(button('Issue invoice'))
+      await user.click(within(dialog()).getByRole('button', { name: 'Issue invoice' }))
+      expect(await screen.findByRole('alert')).toHaveTextContent('Exporter GSTIN does not match')
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(issue).not.toHaveBeenCalled()
+    })
+
+    it('a half-typed date blocks Issue invoice: no dialog opens, nothing is written, the error shows and the date has focus', async () => {
+      const user = await openNewDraft()
+      await user.type(field('Rate date'), '01/0')
+      await user.click(button('Issue invoice'))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(saveDraft).not.toHaveBeenCalled()
+      expect(issue).not.toHaveBeenCalled()
+      expect(screen.getAllByText(FORMAT_ERROR)).toHaveLength(1)
+      expect(field('Rate date')).toHaveFocus()
     })
   })
 
   describe('leaving the editor', () => {
-    it('"Back to list" returns to the list and clears the message', async () => {
+    it('"Back to list" returns to the list, clears the message and puts focus on New invoice', async () => {
       saveDraft.mockRejectedValue(new Error('Exporter GSTIN does not match'))
       const user = await openNewDraft()
       await user.click(button('Save draft'))
@@ -1223,11 +1377,31 @@ describe('Invoices editor', () => {
       expect(screen.getByText('EXP/26-27/014')).toBeInTheDocument()
       expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       expect(bannerTexts()).toEqual([])
+      expect(button('New invoice')).toHaveFocus()
+    })
+
+    it('opened from Edit and left with Back to list, focus lands on New invoice (the Edit button is gone)', async () => {
+      const user = await openEditDraft()
+      await user.click(button('Back to list'))
+      expect(button('New invoice')).toHaveFocus()
+    })
+
+    it('opened from the empty state and left with Back to list, focus lands on the header New invoice', async () => {
+      list.mockResolvedValue([])
+      const user = userEvent.setup()
+      render(<Invoices companyProfile={profile} companyId="c1" />)
+      await screen.findByRole('heading', { name: 'No invoices yet' })
+      const secondary = screen.getAllByRole('button', { name: 'New invoice' }).find(b => b.getAttribute('data-variant') === 'secondary')!
+      await user.click(secondary)
+      await screen.findByRole('heading', { name: NEW_TITLE })
+      await user.click(button('Back to list'))
+      const primary = screen.getAllByRole('button', { name: 'New invoice' }).find(b => b.getAttribute('data-variant') === 'primary')!
+      expect(primary).toHaveFocus()
     })
   })
 
-  // The date is the UTC day of now (new Date().toISOString()), whatever zone the user is in.
-  // Between 00:00 and 05:30 IST that is yesterday's date. Fixed in 02.3-06 task 2 with the local day.
+  // The invoice date is the user's own calendar day (localToday), not the UTC day: at 00:30 IST on
+  // 17 Nov the UTC day is still 16 Nov.
   describe('invoice date in India time', () => {
     const originalTz = process.env.TZ
     beforeAll(() => { process.env.TZ = 'Asia/Kolkata' })
@@ -1237,9 +1411,20 @@ describe('Invoices editor', () => {
     })
     beforeEach(() => { vi.setSystemTime(new Date('2026-11-16T19:00:00Z')) }) // 00:30 IST on 17 Nov
 
-    it('known gap (02.3-06): the new draft Invoice date is the UTC day, one day behind in India at 00:30', async () => {
-      await openNewDraft()
-      expect(field('Invoice date')).toHaveValue('16/11/2026')
+    it('a new draft is dated the local day: 17/11/2026 at 00:30 IST on 17 Nov, saved as 2026-11-17', async () => {
+      const user = await openNewDraft()
+      expect(field('Invoice date')).toHaveValue('17/11/2026')
+      await user.click(button('Save draft'))
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      expect(saveDraft.mock.calls[0][2]).toMatchObject({ invoiceDate: '2026-11-17' })
+    })
+
+    it('the prefilled date stays editable', async () => {
+      const user = await openNewDraft()
+      await typeDate(user, 'Invoice date', '16/11/2026')
+      await user.click(button('Save draft'))
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      expect(saveDraft.mock.calls[0][2]).toMatchObject({ invoiceDate: '2026-11-16' })
     })
   })
 })
