@@ -126,6 +126,16 @@ const RULES: Rule[] = [
     good: ['<Money value={amount} /> and "₹" alone'],
   },
   {
+    name: 'no private Banner component (use the ds Banner)',
+    // A local function or arrow-function const named Banner; an import or a <Banner /> element is fine.
+    test: matches(/\bfunction\s+Banner\s*\(|\b(?:const|let)\s+Banner\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\(|\w+\s*=>)/),
+    bad: [
+      "function Banner({ kind, text }: { kind: 'error' | 'ok'; text: string }) {",
+      'const Banner = ({ kind, text }: BannerProps) => (',
+    ],
+    good: ["import { Banner } from '@/components/ds/Banner'", '<Banner kind="error" text={message.text} />'],
+  },
+  {
     name: 'no literal h1 (the page title comes from PageHeader)',
     test: matches(/<h1\b/),
     bad: ['<h1 style={{ margin: 0 }}>Title</h1>'],
