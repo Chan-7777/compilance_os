@@ -6,16 +6,27 @@
 // prints is the snapshot, never the form or the live company profile.
 // ============================================================================
 
-import { useCallback, useEffect, useState } from 'react'
-import { X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Plus, X } from 'lucide-react'
 import { Card, CardContent } from '@/components/Card'
-import { Button } from '@/components/Button'
-import { Badge } from '@/components/Badge'
-import { Banner } from '@/components/Banner'
 import { useMobile } from '@/hooks/useMobile'
 import { useRun } from '@/hooks/useRun'
+import { PAGE_TITLES } from '@/components/page-titles'
 import { colors, spacing, borderRadius } from '@theme/index'
+import { ds } from '@theme/ds'
+import { Badge } from '@/components/ds/Badge'
+import { Banner } from '@/components/ds/Banner'
+import { Button } from '@/components/ds/Button'
+import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
+import { ConfirmDialog, PromptDialog } from '@/components/ds/Dialog'
+import { EmptyState } from '@/components/ds/EmptyState'
 import { DsIcon } from '@/components/ds/icons'
+import { DateText } from '@/components/ds/Num'
+import { PageHeader } from '@/components/ds/PageHeader'
+import { PageShell } from '@/components/ds/PageShell'
+import { StateLoading } from '@/components/ds/Skeleton'
+import { invoiceStatusTone } from '@/components/ds/status-tone'
+import { formatDate } from '@/lib/date'
 import {
   listInvoices, fetchInvoiceDocument, saveInvoiceDraft, issueInvoice, cancelInvoice, deleteInvoiceDraft,
   linkInvoiceToShipment, listShipmentOptions, type ShipmentOption,
@@ -133,7 +144,19 @@ async function printSaved(id: string, which: 'invoice' | 'packing') {
   else printCommercialInvoice(doc)
 }
 
-const statusVariant = { draft: 'warning', issued: 'success', cancelled: 'danger' } as const
+const TITLE = PAGE_TITLES.invoices
+const SUBTITLE = 'Multi-line commercial and proforma invoices with a matching packing list.'
+// The owner's wording, unedited: the second and third sentences of the old page text.
+const NUMBERING_NOTE =
+  'Use your own invoice number (the one that goes on GSTR-1 and the shipping bill); ComplianceOS never generates one. Issued invoices are frozen.'
+const NO_COMPANY = 'Sign in to create invoices.'
+const ADD_LABEL = 'New invoice'
+const EMPTY_TITLE = 'No invoices yet'
+const EMPTY_BODY = 'Create a commercial or proforma invoice with a matching packing list, then link it to a shipment.'
+const STATUS_LABEL: Record<InvoiceListItem['status'], string> = { draft: 'Draft', issued: 'Issued', cancelled: 'Cancelled' }
+
+/** How a row action and a dialog name an invoice. */
+const nameOf = (inv: InvoiceListItem) => inv.invoiceNumber ?? 'without a number'
 
 /**
  * "Fill from master" dropdown. It copies values into the draft and resets, so
@@ -161,24 +184,53 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   const [list, setList] = useState<InvoiceListItem[]>([])
   const [editing, setEditing] = useState<{ id: string | null; header: InvoiceHeaderInput; lines: InvoiceLineInput[] } | null>(null)
   const { busy, message, setMessage, run } = useRun('Invoices')
-  // Header grids reflow on their own (fluidGrid). The invoice list becomes
-  // cards on phones; the line table needs ~1100px of form, which only a wide
-  // desktop has, so lines become cards below that.
-  const isMobile = useMobile()
+  // The company the rows were last read for (an answer or a failure), so a company that has not
+  // answered yet reads as loading. A reload after an action keeps the rows it has.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const [retrying, setRetrying] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const loading = retrying || loadedFor !== companyId
+  const [pendingDelete, setPendingDelete] = useState<InvoiceListItem | null>(null)
+  const [pendingCancel, setPendingCancel] = useState<InvoiceListItem | null>(null)
+  // The header action's wrapper. The editor (02.3-06) returns focus here when it closes.
+  const addRef = useRef<HTMLSpanElement>(null)
+  // Only the newest load may write state: a late answer after Retry, a company change or unmount is ignored.
+  const loadSeq = useRef(0)
+  // The line table needs ~1100px of form, which only a wide desktop has, so lines become cards
+  // below that. Header grids reflow on their own (fluidGrid).
   const linesAsCards = useMobile(1440)
   const g = fluidGrid
 
-  // A promise chain, not an async body: setState after an await in the same body trips
-  // react-hooks/set-state-in-effect when the effect below calls it on mount.
+  /**
+   * Reads the invoices. Never rejects and never touches the action message: a load failure
+   * is its own state. A promise chain, not an async body, so the effect below sets no state
+   * while it runs.
+   */
   const refresh = useCallback((): Promise<void> => {
     if (!companyId) return Promise.resolve()
-    return listInvoices(companyId).then(
-      rows => { setList(rows) },
-      (e: Error) => { setMessage({ kind: 'error', text: e.message }) },
-    )
-  }, [companyId, setMessage])
+    const seq = ++loadSeq.current
+    return listInvoices(companyId)
+      .then(
+        (rows): { rows: InvoiceListItem[] | null; failure: string | null } => ({ rows, failure: null }),
+        (error: unknown) => {
+          console.error('Invoices load failed', error)
+          return { rows: null, failure: error instanceof Error ? error.message : String(error) }
+        },
+      )
+      .then(({ rows, failure }) => {
+        if (seq !== loadSeq.current) return
+        if (rows) setList(rows)
+        setLoadError(failure)
+        setLoadedFor(companyId)
+        setRetrying(false)
+      })
+  }, [companyId])
 
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    const seq = loadSeq
+    void refresh()
+    return () => { seq.current++ }
+  }, [refresh])
 
   const [shipments, setShipments] = useState<ShipmentOption[]>([])
   useEffect(() => {
@@ -195,7 +247,12 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   const [fxNote, setFxNote] = useState<string | null>(null)
 
   if (!companyId) {
-    return <Card><CardContent>Sign in to create invoices.</CardContent></Card>
+    return (
+      <PageShell>
+        <PageHeader title={TITLE} subtitle={SUBTITLE} />
+        <Banner kind="info" text={NO_COMPANY} />
+      </PageShell>
+    )
   }
 
   // ── Editor ──
@@ -468,112 +525,185 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   }
 
   // ── List ──
-  const rowActions = (inv: InvoiceListItem) => (
-    <>
-      <select
-        aria-label="Shipment" title="The shipment this invoice covers" disabled={busy}
-        style={{ ...inputStyle, width: 'auto', maxWidth: 220, padding: '4px 6px', fontSize: '0.8rem' }}
-        value={inv.shipmentId ?? ''}
-        onChange={e => {
-          const shipmentId = e.target.value || null
-          void run(async () => { await linkInvoiceToShipment(inv.id, shipmentId); await refresh() },
-            shipmentId ? 'Linked to shipment' : 'Unlinked from shipment')
-        }}>
-        <option value="">No shipment</option>
-        {shipments.map(sh => <option key={sh.id} value={sh.id}>{sh.name} · {sh.date}</option>)}
-      </select>
-      {inv.status === 'draft' && (
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => run(async () => {
-          const doc = await fetchInvoiceDocument(inv.id)
-          setFxNote(null)
-          setEditing({ id: inv.id, ...formFromDocument(doc) })
-        })}>Edit</Button>
-      )}
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => printSaved(inv.id, 'invoice'))}>
-        {inv.kind === 'proforma' ? 'Proforma' : 'Invoice'}
+  const openNew = () => {
+    setMessage(null); setFxNote(null)
+    // Default bank and signatory go into NEW drafts only; an existing draft is never refilled.
+    setEditing({ id: null, header: applyDefaults(blankHeader(companyProfile), masters.banks, masters.signatories), lines: [blankLine()] })
+  }
+
+  const confirmDelete = async () => {
+    const inv = pendingDelete
+    if (!inv) return
+    const result = await run(async () => { await deleteInvoiceDraft(inv.id); await refresh() })
+    if (result !== 'skipped') setPendingDelete(null)
+  }
+
+  // The reason goes to cancelInvoice exactly as PromptDialog hands it over (not trimmed).
+  const confirmCancel = async (reason: string) => {
+    const inv = pendingCancel
+    if (!inv) return
+    const result = await run(async () => { await cancelInvoice(inv.id, reason); await refresh() }, 'Invoice cancelled')
+    if (result !== 'skipped') setPendingCancel(null)
+  }
+
+  const addAction = (
+    <span ref={addRef} style={{ display: 'contents' }}>
+      <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={openNew}>
+        {ADD_LABEL}
       </Button>
-      <Button size="sm" variant="outline" disabled={busy} onClick={() => run(() => printSaved(inv.id, 'packing'))}>Packing list</Button>
-      {inv.status === 'issued' && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
-          const reason = window.prompt('Reason for cancelling? The number stays reserved and cannot be reused.')
-          if (reason && reason.trim()) void run(async () => { await cancelInvoice(inv.id, reason); await refresh() }, 'Invoice cancelled')
-        }}>Cancel</Button>
-      )}
-      {inv.status === 'draft' && (
-        <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
-          if (window.confirm('Delete this draft?')) void run(async () => { await deleteInvoiceDraft(inv.id); await refresh() })
-        }}>Delete</Button>
-      )}
-    </>
+    </span>
   )
 
-  return (
-    <div style={pageStyle}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm, gap: spacing.sm, flexWrap: 'wrap' }}>
-        <h2 style={{ margin: 0 }}>Invoices</h2>
-        <Button variant="primary" onClick={() => {
-          setMessage(null); setFxNote(null)
-          // Default bank and signatory go into NEW drafts only; an existing draft is never refilled.
-          setEditing({ id: null, header: applyDefaults(blankHeader(companyProfile), masters.banks, masters.signatories), lines: [blankLine()] })
-        }}>
-          New invoice
-        </Button>
-      </div>
-      <p style={{ fontSize: '0.875rem', color: colors.textMuted, margin: `0 0 ${spacing.md}` }}>
-        Multi-line commercial and proforma invoices with a matching packing list. Use your own invoice number (the one that goes on GSTR-1 and the shipping bill); ComplianceOS never generates one. Issued invoices are frozen.
-      </p>
-      {message && <Banner {...message} />}
-      <Card>
-        <CardContent>
-          {list.length === 0 ? (
-            <p style={{ margin: 0, color: colors.textMuted }}>No invoices yet.</p>
-          ) : isMobile ? (
-            <div style={{ display: 'grid' }}>
-              {list.map((inv, n) => (
-                <div key={inv.id} style={{ padding: `${spacing.sm} 0`, borderTop: n ? `1px solid ${colors.border}` : 'none', display: 'grid', gap: 6 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: spacing.sm, alignItems: 'center' }}>
-                    <span style={{ fontFamily: 'monospace', fontWeight: 600, overflowWrap: 'anywhere' }}>
-                      {inv.invoiceNumber ?? <em style={{ color: colors.textMuted }}>unnumbered</em>}
-                    </span>
-                    <Badge variant={statusVariant[inv.status]} size="sm">{inv.status}</Badge>
-                  </div>
-                  <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>
-                    {inv.kind === 'proforma' ? 'Proforma' : 'Commercial'} · {inv.invoiceDate ?? 'no date'} · {inv.buyerName ?? 'no buyer'}
-                    {inv.exporterGstin && <> · GSTIN <span style={{ fontFamily: 'monospace' }}>{inv.exporterGstin}</span></>}
-                  </div>
-                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>{rowActions(inv)}</div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.85rem' }}>
-              <thead>
-                <tr style={{ textAlign: 'left', color: colors.textMuted }}>
-                  <th style={{ padding: 6 }}>Number</th><th style={{ padding: 6 }}>Type</th><th style={{ padding: 6 }}>Date</th>
-                  <th style={{ padding: 6 }}>Buyer</th><th style={{ padding: 6 }}>Status</th><th style={{ padding: 6 }} />
-                </tr>
-              </thead>
-              <tbody>
-                {list.map(inv => (
-                  <tr key={inv.id} style={{ borderTop: `1px solid ${colors.border}` }}>
-                    <td style={{ padding: 6, fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                      {inv.invoiceNumber ?? <em style={{ color: colors.textMuted }}>unnumbered</em>}
-                      {/* Two branches may share a number; the GSTIN tells them apart. */}
-                      {inv.exporterGstin && <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>{inv.exporterGstin}</div>}
-                    </td>
-                    <td style={{ padding: 6 }}>{inv.kind === 'proforma' ? 'Proforma' : 'Commercial'}</td>
-                    <td style={{ padding: 6, whiteSpace: 'nowrap' }}>{inv.invoiceDate ?? '—'}</td>
-                    <td style={{ padding: 6 }}>{inv.buyerName ?? '—'}</td>
-                    <td style={{ padding: 6 }}><Badge variant={statusVariant[inv.status]} size="sm">{inv.status}</Badge></td>
-                    <td style={{ padding: 6, display: 'flex', gap: 4, justifyContent: 'flex-end', flexWrap: 'wrap' }}>{rowActions(inv)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </CardContent>
-      </Card>
+  if (loadError !== null) {
+    return (
+      <PageShell>
+        <PageHeader title={TITLE} subtitle={SUBTITLE} />
+        <Banner kind="error" text={loadError} onRetry={() => { setLoadError(null); setRetrying(true); void refresh() }} retryLabel="Retry loading" />
+      </PageShell>
+    )
+  }
+
+  const statusBadge = (inv: InvoiceListItem) => <Badge variant={invoiceStatusTone(inv.status)}>{STATUS_LABEL[inv.status]}</Badge>
+  const typeText = (inv: InvoiceListItem) => (inv.kind === 'proforma' ? 'Proforma' : 'Commercial')
+
+  // Plain muted "unnumbered", never italic. A missing value is left to the table, which prints the dash.
+  const numberText = (inv: InvoiceListItem) =>
+    inv.invoiceNumber ?? <span style={{ color: ds.colors.textMuted }}>unnumbered</span>
+
+  const numberCell = (inv: InvoiceListItem) => (
+    <div>
+      {inv.invoiceNumber
+        ? <span className="ds-id" title={inv.invoiceNumber} style={{ maxWidth: '160px' }}>{inv.invoiceNumber}</span>
+        : numberText(inv)}
+      {/* Two branches may share a number; the GSTIN tells them apart. */}
+      {inv.exporterGstin && (
+        <div style={{ fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>{inv.exporterGstin}</div>
+      )}
     </div>
+  )
+
+  const buyerCell = (inv: InvoiceListItem) =>
+    inv.buyerName ? <span style={{ overflowWrap: 'anywhere' }}>{inv.buyerName}</span> : null
+
+  const shipmentSelect = (inv: InvoiceListItem, fullWidth: boolean) => (
+    <select
+      className="ds-control"
+      aria-label={`Shipment for ${inv.invoiceNumber ?? 'unnumbered invoice'}`}
+      disabled={busy}
+      style={fullWidth ? { width: '100%' } : { maxWidth: '220px' }}
+      value={inv.shipmentId ?? ''}
+      onChange={e => {
+        const shipmentId = e.target.value || null
+        void run(async () => { await linkInvoiceToShipment(inv.id, shipmentId); await refresh() },
+          shipmentId ? 'Linked to shipment' : 'Unlinked from shipment')
+      }}>
+      <option value="">No shipment</option>
+      {shipments.map(sh => <option key={sh.id} value={sh.id}>{sh.name} · {formatDate(sh.date)}</option>)}
+    </select>
+  )
+
+  const rowActions = (inv: InvoiceListItem) => {
+    const name = nameOf(inv)
+    const printLabel = inv.kind === 'proforma' ? 'Print proforma' : 'Print invoice'
+    return (
+      <>
+        {inv.status === 'draft' && (
+          <Button size="sm" variant="ghost" write disabled={busy} aria-label={`Edit draft ${name}`} onClick={() => run(async () => {
+            const doc = await fetchInvoiceDocument(inv.id)
+            setFxNote(null)
+            setEditing({ id: inv.id, ...formFromDocument(doc) })
+          })}>Edit</Button>
+        )}
+        <Button size="sm" variant="ghost" disabled={busy} aria-label={`${printLabel} ${name}`} onClick={() => run(() => printSaved(inv.id, 'invoice'))}>
+          {printLabel}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy} aria-label={`Print packing list ${name}`} onClick={() => run(() => printSaved(inv.id, 'packing'))}>
+          Print packing list
+        </Button>
+        {inv.status === 'issued' && (
+          <Button size="sm" variant="ghost" write disabled={busy} aria-label={`Cancel invoice ${name}`} onClick={() => setPendingCancel(inv)}>
+            Cancel invoice
+          </Button>
+        )}
+        {inv.status === 'draft' && (
+          <Button size="sm" variant="ghost" write disabled={busy} aria-label={`Delete draft ${name}`} onClick={() => setPendingDelete(inv)}>
+            Delete draft
+          </Button>
+        )}
+      </>
+    )
+  }
+
+  // Rows keep the order listInvoices returns (newest update first); nothing sorts them here.
+  const columns: DataColumn<InvoiceListItem>[] = [
+    { key: 'number', header: 'Number', nowrap: true, render: numberCell },
+    { key: 'type', header: 'Type', nowrap: true, render: typeText },
+    { key: 'date', header: 'Date', nowrap: true, render: inv => <DateText value={inv.invoiceDate} /> },
+    { key: 'buyer', header: 'Buyer', render: buyerCell },
+    { key: 'status', header: 'Status', nowrap: true, render: statusBadge },
+    { key: 'shipment', header: 'Shipment', render: inv => shipmentSelect(inv, false) },
+    {
+      key: 'actions', header: 'Actions', nowrap: true, stickyEnd: true,
+      render: inv => <span style={{ display: 'inline-flex', gap: ds.spacing.xs }}>{rowActions(inv)}</span>,
+    },
+  ]
+
+  const card: CardSpec<InvoiceListItem> = {
+    title: numberText,
+    titleText: inv => inv.invoiceNumber ?? 'unnumbered',
+    status: statusBadge,
+    lines: [
+      { label: 'Type', render: typeText },
+      { label: 'Date', render: inv => <DateText value={inv.invoiceDate} /> },
+      { label: 'Buyer', render: buyerCell },
+      { label: 'GSTIN', render: inv => inv.exporterGstin },
+      { label: 'Shipment', render: inv => shipmentSelect(inv, true) },
+    ],
+    actions: rowActions,
+  }
+
+  return (
+    <PageShell>
+      <PageHeader title={TITLE} subtitle={SUBTITLE} action={addAction} />
+      <Banner kind="info" text={NUMBERING_NOTE} />
+      {message && <Banner {...message} />}
+
+      {loading ? (
+        <StateLoading />
+      ) : list.length === 0 ? (
+        <EmptyState
+          title={EMPTY_TITLE}
+          description={EMPTY_BODY}
+          actionLabel={ADD_LABEL}
+          actionVariant="secondary"
+          actionWrite
+          onAction={openNew}
+        />
+      ) : (
+        <DataTable label="Invoices" columns={columns} rows={list} rowKey={inv => inv.id} card={card} />
+      )}
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete this draft?"
+        body={`This removes draft ${pendingDelete ? nameOf(pendingDelete) : ''}. It can't be undone.`}
+        confirmLabel="Delete draft"
+        keepLabel="Keep draft"
+        pending={busy}
+        onConfirm={confirmDelete}
+        onKeep={() => { if (!busy) setPendingDelete(null) }}
+      />
+      <PromptDialog
+        open={pendingCancel !== null}
+        title="Cancel this invoice?"
+        body={`This cancels invoice ${pendingCancel ? nameOf(pendingCancel) : ''}. The number stays reserved and cannot be reused.`}
+        fieldLabel="Reason for cancelling"
+        confirmLabel="Cancel invoice"
+        keepLabel="Keep invoice"
+        pending={busy}
+        onConfirm={confirmCancel}
+        onKeep={() => { if (!busy) setPendingCancel(null) }}
+      />
+    </PageShell>
   )
 }

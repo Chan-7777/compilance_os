@@ -468,7 +468,8 @@ describe('Invoices shipment select', () => {
 
 describe('Invoices delete-draft dialog', () => {
   const openDialog = async (user: ReturnType<typeof userEvent.setup>, number = 'EXP/26-27/014') => {
-    await user.click(within(rowOf(number)).getByRole('button', { name: `Delete draft ${number}` }))
+    const name = number === 'unnumbered' ? 'without a number' : number
+    await user.click(within(rowOf(number)).getByRole('button', { name: `Delete draft ${name}` }))
     return screen.getByRole('dialog', { name: 'Delete this draft?' })
   }
 
