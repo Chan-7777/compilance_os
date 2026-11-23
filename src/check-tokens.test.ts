@@ -345,4 +345,23 @@ describe('the real tree', () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
     expect(B31_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
   })
+
+  // Release B-3.2 (02.3-08): Invoices, Masters and the new shared hooks stay at zero.
+  const B32_FILES = [
+    'src/components/views/Invoices.tsx',
+    'src/components/views/Masters.tsx',
+    'src/hooks/useRun.ts',
+    'src/hooks/useFocusReturn.ts',
+    'src/components/ds/useDateGuard.ts',
+    'src/components/ds/status-tone.ts',
+  ]
+
+  it('B-3.2 zero guard: the retrofitted files exist, have zero counts in every category and no baseline entry', () => {
+    const missing = B32_FILES.filter(f => !existsSync(join(ROOT, f)))
+    expect(missing).toEqual([])
+    const nonZero = B32_FILES.filter(f => real.counts[f] !== undefined).map(f => `${f} ${JSON.stringify(real.counts[f])}`)
+    expect(nonZero).toEqual([])
+    const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
+    expect(B32_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
+  })
 })
