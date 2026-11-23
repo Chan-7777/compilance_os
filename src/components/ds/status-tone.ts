@@ -64,3 +64,18 @@ export function statusTone(value: string | null | undefined): Tone {
   const key = value.trim().toLowerCase()
   return Object.hasOwn(STATUS, key) ? STATUS[key] : 'neutral'
 }
+
+// Invoice statuses have their own map, separate from STATUS above. A generic
+// "draft" is neutral elsewhere (statusTone('draft') stays neutral), but an
+// invoice draft needs the exporter to finish and issue it, so it is amber.
+// Issued is green. Cancelling is a normal outcome, not a failure, so it is grey.
+const INVOICE_STATUS: Record<'draft' | 'issued' | 'cancelled', Tone> = {
+  draft: 'warning',
+  issued: 'success',
+  cancelled: 'neutral',
+}
+
+/** Maps an invoice status to a tone; total over the three invoice statuses. */
+export function invoiceStatusTone(status: 'draft' | 'issued' | 'cancelled'): Tone {
+  return INVOICE_STATUS[status]
+}
