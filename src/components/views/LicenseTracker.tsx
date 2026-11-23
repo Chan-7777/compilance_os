@@ -9,11 +9,12 @@
 // licenceValidityLabel.
 // ============================================================================
 
-import { useState, useEffect, useCallback, useRef, type ReactNode, type RefObject } from 'react'
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { formatMoneyCompact } from '@/lib/money'
 import { localToday } from '@/lib/date'
+import { useFocusReturn } from '@/hooks/useFocusReturn'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { ds } from '@theme/ds'
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@/components/Tabs'
@@ -374,32 +375,6 @@ function EPCGFormPanel({ title, form, formError, saveState, onChange, onClearErr
       )}
     </FormPanel>
   )
-}
-
-/**
- * Keeps track of the control that opened a form, so closing the form gives focus back to
- * it, or to the header Add button when that control is gone (its row deleted, say).
- */
-function useFocusReturn(open: boolean, addRef: RefObject<HTMLSpanElement | null>) {
-  const openerRef = useRef<HTMLElement | null>(null)
-  const wasOpenRef = useRef(false)
-
-  useEffect(() => {
-    if (wasOpenRef.current && !open) {
-      const opener = openerRef.current
-      const target = opener && opener.isConnected ? opener : addRef.current?.querySelector('button')
-      target?.focus()
-      openerRef.current = null
-    }
-    wasOpenRef.current = open
-  }, [open, addRef])
-
-  const remember = (trigger: HTMLElement | null) => {
-    const active = document.activeElement
-    openerRef.current = trigger ?? (active instanceof HTMLElement && active !== document.body ? active : null)
-  }
-  const forget = () => { openerRef.current = null }
-  return { remember, forget }
 }
 
 // ── Main component ─────────────────────────────────────────────────────────────
