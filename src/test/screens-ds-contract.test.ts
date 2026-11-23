@@ -25,6 +25,7 @@ const VIEW_FILES: Partial<Record<ViewType, string[]>> = {
   'brc-firc': ['views/BRCFIRCTracker.tsx', 'ds/BRCFIRCView.tsx'],
   'igst-tracker': ['views/IGSTTracker.tsx', 'views/ShipmentPicker.tsx'],
   'license-tracker': ['views/LicenseTracker.tsx'],
+  masters: ['views/Masters.tsx'],
   rodtep: ['views/RoDTEPCalculator.tsx'],
 }
 

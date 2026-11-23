@@ -5,14 +5,30 @@
 // filled in, so editing or deleting a master here never changes an invoice
 // already saved or issued (there is no link to change; see migration
 // 20260924000001).
+//
+// The screen is built from the design-system components (PageShell, PageHeader,
+// Tabs, DataTable with phone cards, ConfirmDialog). The reads and writes are
+// src/lib/masters.ts, unchanged.
 // ============================================================================
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Plus } from 'lucide-react'
 import { useRun } from '@/hooks/useRun'
-import { Card, CardContent } from '@/components/Card'
-import { Button } from '@/components/Button'
-import { Badge } from '@/components/Badge'
-import { colors, spacing, borderRadius } from '@theme/index'
+import { Button as LegacyButton } from '@/components/Button'
+import { PAGE_TITLES } from '@/components/page-titles'
+import { ds } from '@theme/ds'
+import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@/components/Tabs'
+import { Badge } from '@/components/ds/Badge'
+import { Banner } from '@/components/ds/Banner'
+import { Button } from '@/components/ds/Button'
+import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
+import { ConfirmDialog } from '@/components/ds/Dialog'
+import { EmptyState } from '@/components/ds/EmptyState'
+import { DsIcon } from '@/components/ds/icons'
+import { Num } from '@/components/ds/Num'
+import { PageHeader } from '@/components/ds/PageHeader'
+import { PageShell } from '@/components/ds/PageShell'
+import { StateLoading } from '@/components/ds/Skeleton'
 import {
   INCOTERMS, NO_MASTERS, bankAccountToRow, buyerToRow, deleteMaster, loadMasters, productToRow, saveMaster, signatoryToRow,
   type MasterTable, type Masters as MasterData,
@@ -21,6 +37,13 @@ import {
 export interface MastersProps {
   companyId: string | null
 }
+
+const TITLE = PAGE_TITLES.masters
+const SUBTITLE = 'Save your buyers, products, banks and signatories once, then fill them into invoices.'
+const NO_COMPANY = 'Sign in to manage masters.'
+// The owner's wording: the second sentence of the old page text, unedited.
+const COPY_KEEPS =
+  'The invoice keeps its own copy: changing or deleting a master here never changes an invoice already saved or issued.'
 
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'JPY', 'AUD', 'CAD', 'SGD', 'CHF', 'INR']
 
@@ -33,19 +56,49 @@ type FieldDef =
 type Form = Record<string, string | boolean>
 type Mapped = { row: Record<string, unknown>; errors: string[] }
 
+/** A raw value of one ledger cell: null when the master has nothing there. */
+type Cell = string | number | boolean | null
+
+/** One ledger column. 'id' columns never wrap and carry the full value in a title; 'num' columns are figures. */
+interface ColumnDef {
+  key: string
+  header: string
+  kind?: 'id' | 'num' | 'default'
+  align?: 'right'
+}
+
+interface Item {
+  id: string
+  /** Names the record in the row actions and the delete dialog. */
+  title: string
+  /** Master -> form values for editing. */
+  form: Form
+  /** The raw value under each column key; the table and the phone cards both read it. */
+  cells: Record<string, Cell>
+}
+
 interface TabDef {
   table: MasterTable
   label: string
   noun: string
+  emptyBody: string
+  columns: ColumnDef[]
   fields: FieldDef[]
   toRow: (f: Form) => Mapped
-  /** Master -> form values for editing. */
-  items: (m: MasterData) => { id: string; form: Form; title: string; detail: string; isDefault?: boolean }[]
+  items: (m: MasterData) => Item[]
 }
 
 const TABS: TabDef[] = [
   {
     table: 'buyers', label: 'Buyers', noun: 'buyer',
+    emptyBody: 'Save each buyer once, then fill their details into an invoice with one pick.',
+    columns: [
+      { key: 'name', header: 'Name' },
+      { key: 'country', header: 'Country' },
+      { key: 'taxId', header: 'Tax ID', kind: 'id' },
+      { key: 'currency', header: 'Default currency' },
+      { key: 'incoterm', header: 'Default Incoterm' },
+    ],
     fields: [
       { key: 'name', label: 'Buyer name', kind: 'text', required: true },
       { key: 'country', label: 'Country', kind: 'text', required: true },
@@ -58,13 +111,20 @@ const TABS: TabDef[] = [
     toRow: f => buyerToRow(f as never),
     items: m => m.buyers.map(b => ({
       id: b.id, title: b.name,
-      detail: [b.country, b.taxId, b.currency, b.incoterm].filter(Boolean).join(' · '),
+      cells: { name: b.name, country: b.country, taxId: b.taxId, currency: b.currency, incoterm: b.incoterm },
       form: { name: b.name, country: b.country, address: b.address ?? '', taxId: b.taxId ?? '',
         paymentTerms: b.paymentTerms ?? '', currency: b.currency ?? '', incoterm: b.incoterm ?? '' },
     })),
   },
   {
     table: 'products', label: 'Products', noun: 'product',
+    emptyBody: 'Save each product with its HS code and unit, then fill it into an invoice line with one pick.',
+    columns: [
+      { key: 'description', header: 'Description' },
+      { key: 'hsCode', header: 'HS code', kind: 'num' },
+      { key: 'uom', header: 'Unit' },
+      { key: 'unitPrice', header: 'Default unit price', kind: 'num', align: 'right' },
+    ],
     fields: [
       { key: 'description', label: 'Description of goods', kind: 'text', required: true },
       { key: 'hsCode', label: 'HS code', kind: 'text', required: true, placeholder: '4 to 8 digits' },
@@ -74,12 +134,22 @@ const TABS: TabDef[] = [
     toRow: f => productToRow(f as never),
     items: m => m.products.map(p => ({
       id: p.id, title: p.description,
-      detail: [`HS ${p.hsCode}`, p.uom, p.unitPrice === null ? null : `@ ${p.unitPrice}`].filter(Boolean).join(' · '),
+      cells: { description: p.description, hsCode: p.hsCode, uom: p.uom, unitPrice: p.unitPrice },
       form: { description: p.description, hsCode: p.hsCode, uom: p.uom, unitPrice: p.unitPrice === null ? '' : String(p.unitPrice) },
     })),
   },
   {
     table: 'bank_accounts', label: 'Bank accounts', noun: 'bank account',
+    emptyBody: 'Save the bank account buyers pay into, and mark one as the default for new invoices.',
+    columns: [
+      { key: 'bankName', header: 'Bank' },
+      { key: 'accountNumber', header: 'Account number', kind: 'id' },
+      { key: 'branch', header: 'Branch' },
+      { key: 'ifsc', header: 'IFSC', kind: 'id' },
+      { key: 'swift', header: 'SWIFT / BIC', kind: 'id' },
+      { key: 'adCode', header: 'AD code', kind: 'id' },
+      { key: 'isDefault', header: 'Default', kind: 'default' },
+    ],
     fields: [
       { key: 'bankName', label: 'Bank', kind: 'text', required: true },
       { key: 'branch', label: 'Branch', kind: 'text' },
@@ -91,14 +161,21 @@ const TABS: TabDef[] = [
     ],
     toRow: f => bankAccountToRow(f as never),
     items: m => m.banks.map(k => ({
-      id: k.id, title: `${k.bankName} · ${k.accountNumber}`, isDefault: k.isDefault,
-      detail: [k.branch, k.ifsc, k.swift].filter(Boolean).join(' · '),
+      id: k.id, title: `${k.bankName} · ${k.accountNumber}`,
+      cells: { bankName: k.bankName, accountNumber: k.accountNumber, branch: k.branch, ifsc: k.ifsc, swift: k.swift,
+        adCode: k.adCode, isDefault: k.isDefault },
       form: { bankName: k.bankName, branch: k.branch ?? '', accountNumber: k.accountNumber, ifsc: k.ifsc ?? '',
         swift: k.swift ?? '', adCode: k.adCode ?? '', isDefault: k.isDefault },
     })),
   },
   {
     table: 'signatories', label: 'Signatories', noun: 'signatory',
+    emptyBody: 'Save the person who signs your invoices, and mark one as the default for new invoices.',
+    columns: [
+      { key: 'name', header: 'Name' },
+      { key: 'designation', header: 'Designation' },
+      { key: 'isDefault', header: 'Default', kind: 'default' },
+    ],
     fields: [
       { key: 'name', label: 'Name', kind: 'text', required: true },
       { key: 'designation', label: 'Designation', kind: 'text', placeholder: 'e.g. Director, Proprietor' },
@@ -106,7 +183,8 @@ const TABS: TabDef[] = [
     ],
     toRow: f => signatoryToRow(f as never),
     items: m => m.signatories.map(x => ({
-      id: x.id, title: x.name, isDefault: x.isDefault, detail: x.designation ?? '',
+      id: x.id, title: x.name,
+      cells: { name: x.name, designation: x.designation, isDefault: x.isDefault },
       form: { name: x.name, designation: x.designation ?? '', isDefault: x.isDefault },
     })),
   },
@@ -115,32 +193,85 @@ const TABS: TabDef[] = [
 const blankForm = (tab: TabDef): Form =>
   Object.fromEntries(tab.fields.map(f => [f.key, f.kind === 'check' ? false : '']))
 
-const inputStyle: React.CSSProperties = {
-  width: '100%', padding: '8px 10px', border: `1px solid ${colors.border}`, borderRadius: borderRadius.md,
-  fontSize: '0.85rem', boxSizing: 'border-box', fontFamily: 'inherit', backgroundColor: colors.white, color: colors.text,
+/** One ledger cell. An empty value is null, which the table and the card print as a dash. */
+function renderCell(col: ColumnDef, value: Cell | undefined): ReactNode {
+  if (col.kind === 'default') return value === true ? <Badge variant="neutral">Default</Badge> : null
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null
+  const text = String(value)
+  if (col.kind === 'id') {
+    return <span className="ds-id" title={text} style={{ maxWidth: '120px' }}>{text}</span>
+  }
+  if (col.kind === 'num') return <Num>{text}</Num>
+  return text
 }
-const labelStyle: React.CSSProperties = {
-  display: 'block', fontSize: '0.75rem', fontWeight: 600, color: colors.textMuted, marginBottom: 4,
+
+// The add / edit form below is the old markup in design-system tokens; 02.3-04 Task 2
+// moves it onto FormPanel.
+const fieldStyle: CSSProperties = {
+  width: '100%', padding: '8px 10px', border: `1px solid ${ds.colors.inputBorder}`, borderRadius: ds.radius.base,
+  fontSize: ds.fontSize.body, boxSizing: 'border-box', fontFamily: 'inherit', backgroundColor: ds.colors.surface, color: ds.colors.text,
 }
-const fluidGrid: React.CSSProperties = {
-  display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: spacing.sm,
+const fieldLabelStyle: CSSProperties = {
+  display: 'block', fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.strong, color: ds.colors.textMuted, marginBottom: ds.spacing.xs,
+}
+const fluidGrid: CSSProperties = {
+  display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: ds.spacing.sm,
 }
 
 export function Masters({ companyId }: MastersProps) {
   const [tabIndex, setTabIndex] = useState(0)
   const [data, setData] = useState<MasterData>(NO_MASTERS)
+  // The company the rows were last read for (an answer or a failure), so a company that has not
+  // answered yet reads as loading. A reload after a write keeps the rows it has.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const [retrying, setRetrying] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const loading = retrying || loadedFor !== companyId
   const [editing, setEditing] = useState<{ id: string | null; form: Form } | null>(null)
+  const [pendingDelete, setPendingDelete] = useState<{ tab: TabDef; item: Item } | null>(null)
   const { busy, message, setMessage, run } = useRun('Masters')
+  // Only the newest load may write state: a late answer after Retry, a company change or unmount is ignored.
+  const loadSeq = useRef(0)
   const tab = TABS[tabIndex]
 
-  const refresh = useCallback(() => {
+  /**
+   * Reads the masters. Never rejects and never touches the action message. A promise chain,
+   * not an async body, so the effect below sets no state while it runs.
+   */
+  const refresh = useCallback((): Promise<void> => {
     if (!companyId) return Promise.resolve()
-    return loadMasters(companyId).then(setData, (e: unknown) => setMessage({ kind: 'error', text: (e as Error).message }))
-  }, [companyId, setMessage])
+    const seq = ++loadSeq.current
+    return loadMasters(companyId)
+      .then(
+        (next): { next: MasterData | null; failure: string | null } => ({ next, failure: null }),
+        (error: unknown) => {
+          console.error('Masters load failed', error)
+          return { next: null, failure: error instanceof Error ? error.message : String(error) }
+        },
+      )
+      .then(({ next, failure }) => {
+        if (seq !== loadSeq.current) return
+        if (next) setData(next)
+        setLoadError(failure)
+        setLoadedFor(companyId)
+        setRetrying(false)
+      })
+  }, [companyId])
 
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => {
+    const seq = loadSeq
+    void refresh()
+    return () => { seq.current++ }
+  }, [refresh])
 
-  if (!companyId) return <Card><CardContent>Sign in to manage masters.</CardContent></Card>
+  if (!companyId) {
+    return (
+      <PageShell>
+        <PageHeader title={TITLE} subtitle={SUBTITLE} />
+        <Banner kind="info" text={NO_COMPANY} />
+      </PageShell>
+    )
+  }
 
   const save = () => {
     if (!editing) return
@@ -153,117 +284,157 @@ export function Masters({ companyId }: MastersProps) {
     }, `${tab.noun[0].toUpperCase()}${tab.noun.slice(1)} saved`)
   }
 
+  const confirmDelete = async () => {
+    if (!pendingDelete) return
+    const { tab: t, item } = pendingDelete
+    const result = await run(async () => {
+      await deleteMaster(t.table, item.id)
+      await refresh()
+    }, 'Deleted')
+    // A click that arrives while a run is in flight is skipped; the dialog stays for the run it belongs to.
+    if (result !== 'skipped') setPendingDelete(null)
+  }
+
   const items = tab.items(data)
 
-  return (
-    <div style={{ padding: spacing.lg, maxWidth: '1000px', margin: '0 auto' }}>
-      <h2 style={{ margin: `0 0 ${spacing.xs}` }}>Masters</h2>
-      <p style={{ fontSize: '0.875rem', color: colors.textMuted, margin: `0 0 ${spacing.md}` }}>
-        Save buyers, products, bank accounts and signatories once, then fill them into an invoice draft with one pick.
-        The invoice keeps its own copy: changing or deleting a master here never changes an invoice already saved or issued.
-      </p>
-
-      <div role="tablist" style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: spacing.md }}>
-        {TABS.map((t, i) => (
-          <Button key={t.table} role="tab" aria-selected={i === tabIndex} size="sm" variant={i === tabIndex ? 'primary' : 'outline'}
-            onClick={() => { setTabIndex(i); setEditing(null); setMessage(null) }}>
-            {t.label} ({t.items(data).length})
-          </Button>
-        ))}
-      </div>
-
-      {message && <Banner kind={message.kind === 'error' ? 'error' : 'ok'} text={message.text} />}
-
-      {editing ? (
-        <Card>
-          <CardContent>
-            <h3 style={{ margin: `0 0 ${spacing.sm}` }}>{editing.id ? `Edit ${tab.noun}` : `New ${tab.noun}`}</h3>
-            <div style={fluidGrid}>
-              {tab.fields.map(f => {
-                const value = editing.form[f.key]
-                const set = (v: string | boolean) => setEditing(e => e && { ...e, form: { ...e.form, [f.key]: v } })
-                if (f.kind === 'check') {
-                  return (
-                    <label key={f.key} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: '0.85rem', alignSelf: 'end', paddingBottom: 8 }}>
-                      <input type="checkbox" checked={value === true} onChange={e => set(e.target.checked)} />
-                      {f.label}
-                    </label>
-                  )
-                }
-                return (
-                  <label key={f.key} style={f.kind === 'area' ? { gridColumn: '1 / -1' } : undefined}>
-                    <span style={labelStyle}>{f.label}{f.kind === 'text' && f.required ? ' *' : ''}</span>
-                    {f.kind === 'area' ? (
-                      <textarea style={{ ...inputStyle, minHeight: 60, resize: 'vertical' }} value={String(value)} onChange={e => set(e.target.value)} />
-                    ) : f.kind === 'select' ? (
-                      <select style={inputStyle} value={String(value)} onChange={e => set(e.target.value)}>
-                        <option value="">{f.blank}</option>
-                        {[...f.options, ...(value && !f.options.includes(String(value)) ? [String(value)] : [])].map(o => <option key={o}>{o}</option>)}
-                      </select>
-                    ) : (
-                      <input style={inputStyle} value={String(value)} placeholder={f.placeholder} onChange={e => set(e.target.value)} />
-                    )}
-                  </label>
-                )
-              })}
-            </div>
-            <div style={{ display: 'flex', gap: spacing.sm, marginTop: spacing.md }}>
-              <Button variant="primary" loading={busy} disabled={busy} onClick={save}>Save</Button>
-              <Button variant="ghost" disabled={busy} onClick={() => { setEditing(null); setMessage(null) }}>Cancel</Button>
-            </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <Card>
-          <CardContent>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm }}>
-              <strong>{tab.label}</strong>
-              <Button size="sm" variant="primary" onClick={() => { setMessage(null); setEditing({ id: null, form: blankForm(tab) }) }}>
-                Add {tab.noun}
-              </Button>
-            </div>
-            {items.length === 0 ? (
-              <p style={{ margin: 0, color: colors.textMuted }}>No {tab.label.toLowerCase()} yet.</p>
-            ) : (
-              <div style={{ display: 'grid' }}>
-                {items.map((it, n) => (
-                  <div key={it.id} style={{
-                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap',
-                    padding: `${spacing.sm} 0`, borderTop: n ? `1px solid ${colors.border}` : 'none',
-                  }}>
-                    <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
-                        {it.title} {it.isDefault && <Badge variant="success" size="sm">default</Badge>}
-                      </div>
-                      {it.detail && <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>{it.detail}</div>}
-                    </div>
-                    <div style={{ display: 'flex', gap: 4 }}>
-                      <Button size="sm" variant="secondary" disabled={busy}
-                        onClick={() => { setMessage(null); setEditing({ id: it.id, form: it.form }) }}>Edit</Button>
-                      <Button size="sm" variant="ghost" disabled={busy} onClick={() => {
-                        if (window.confirm(`Delete ${it.title}? Invoices that used it keep their own copy.`)) {
-                          void run(async () => { await deleteMaster(tab.table, it.id); await refresh() }, 'Deleted')
-                        }
-                      }}>Delete</Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-    </div>
+  const rowActions = (it: Item): ReactNode => (
+    <>
+      <Button variant="ghost" size="sm" write disabled={busy} aria-label={`Edit ${it.title}`}
+        onClick={() => { setMessage(null); setEditing({ id: it.id, form: it.form }) }}>
+        Edit
+      </Button>
+      <Button variant="ghost" size="sm" write disabled={busy} aria-label={`Delete ${it.title}`}
+        onClick={() => setPendingDelete({ tab, item: it })}>
+        Delete
+      </Button>
+    </>
   )
-}
 
-function Banner({ kind, text }: { kind: 'error' | 'ok'; text: string }) {
-  const error = kind === 'error'
+  // The table and the phone cards are built from the same column list, so they show the same fields.
+  const columns: DataColumn<Item>[] = [
+    ...tab.columns.map(c => ({
+      key: c.key, header: c.header, nowrap: true, align: c.align,
+      render: (it: Item) => renderCell(c, it.cells[c.key]),
+    })),
+    { key: 'actions', header: 'Actions', nowrap: true, stickyEnd: true, render: rowActions },
+  ]
+  const [first, ...rest] = tab.columns
+  const defaultCol = tab.columns.find(c => c.kind === 'default')
+  const card: CardSpec<Item> = {
+    title: it => renderCell({ key: first.key, header: first.header }, it.cells[first.key]),
+    titleText: it => String(it.cells[first.key] ?? ''),
+    status: defaultCol ? it => renderCell(defaultCol, it.cells[defaultCol.key]) : undefined,
+    lines: rest
+      .filter(c => c.kind !== 'default')
+      .map(c => ({ label: c.header, render: (it: Item) => renderCell(c, it.cells[c.key]) })),
+    actions: rowActions,
+  }
+
+  const openAdd = () => { setMessage(null); setEditing({ id: null, form: blankForm(tab) }) }
+
+  const addAction = (
+    <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={openAdd}>
+      {`Add ${tab.noun}`}
+    </Button>
+  )
+
+  if (loadError !== null) {
+    return (
+      <PageShell>
+        <PageHeader title={TITLE} subtitle={SUBTITLE} />
+        <Banner kind="error" text={loadError} onRetry={() => { setLoadError(null); setRetrying(true); void refresh() }} retryLabel="Retry loading" />
+      </PageShell>
+    )
+  }
+
+  const form = editing && (
+    <section style={{ border: `1px solid ${ds.colors.divider}`, borderRadius: ds.radius.base, padding: ds.spacing.md, marginBottom: ds.spacing.md }}>
+      <h3 style={{ margin: `0 0 ${ds.spacing.sm}` }}>{editing.id ? `Edit ${tab.noun}` : `New ${tab.noun}`}</h3>
+      <div style={fluidGrid}>
+        {tab.fields.map(f => {
+          const value = editing.form[f.key]
+          const set = (v: string | boolean) => setEditing(e => e && { ...e, form: { ...e.form, [f.key]: v } })
+          if (f.kind === 'check') {
+            return (
+              <label key={f.key} style={{ display: 'flex', gap: ds.spacing.sm, alignItems: 'center', fontSize: ds.fontSize.body, alignSelf: 'end', paddingBottom: ds.spacing.sm }}>
+                <input type="checkbox" checked={value === true} onChange={e => set(e.target.checked)} />
+                {f.label}
+              </label>
+            )
+          }
+          return (
+            <label key={f.key} style={f.kind === 'area' ? { gridColumn: '1 / -1' } : undefined}>
+              <span style={fieldLabelStyle}>{f.label}{f.kind === 'text' && f.required ? ' *' : ''}</span>
+              {f.kind === 'area' ? (
+                <textarea style={{ ...fieldStyle, minHeight: 60, resize: 'vertical' }} value={String(value)} onChange={e => set(e.target.value)} />
+              ) : f.kind === 'select' ? (
+                <select style={fieldStyle} value={String(value)} onChange={e => set(e.target.value)}>
+                  <option value="">{f.blank}</option>
+                  {[...f.options, ...(value && !f.options.includes(String(value)) ? [String(value)] : [])].map(o => <option key={o}>{o}</option>)}
+                </select>
+              ) : (
+                <input style={fieldStyle} value={String(value)} placeholder={f.placeholder} onChange={e => set(e.target.value)} />
+              )}
+            </label>
+          )
+        })}
+      </div>
+      <div style={{ display: 'flex', gap: ds.spacing.sm, marginTop: ds.spacing.md }}>
+        <LegacyButton variant="primary" loading={busy} disabled={busy} onClick={save}>Save</LegacyButton>
+        <LegacyButton variant="ghost" disabled={busy} onClick={() => { setEditing(null); setMessage(null) }}>Cancel</LegacyButton>
+      </div>
+    </section>
+  )
+
+  const panel = (
+    <>
+      {form}
+      {loading ? (
+        <StateLoading />
+      ) : items.length === 0 ? (
+        <EmptyState
+          title={`No ${tab.label.toLowerCase()} yet`}
+          description={tab.emptyBody}
+          actionLabel={`Add ${tab.noun}`}
+          actionVariant="secondary"
+          actionWrite
+          onAction={openAdd}
+        />
+      ) : (
+        <DataTable label={tab.label} columns={columns} rows={items} rowKey={it => it.id} card={card} />
+      )}
+    </>
+  )
+
   return (
-    <div role={error ? 'alert' : 'status'} style={{
-      whiteSpace: 'pre-line', padding: '10px 14px', borderRadius: borderRadius.md, marginBottom: spacing.md, fontSize: '0.85rem',
-      background: error ? '#FEF2F2' : '#F0FDF4', color: error ? '#991B1B' : '#166534',
-      border: `1px solid ${error ? '#FECACA' : '#BBF7D0'}`,
-    }}>{text}</div>
+    <PageShell>
+      <PageHeader title={TITLE} subtitle={SUBTITLE} action={addAction} />
+      <Banner kind="info" text={COPY_KEEPS} />
+      {message && <Banner kind={message.kind} text={message.text} />}
+
+      <Tabs index={tabIndex} onChange={i => { setTabIndex(i); setEditing(null); setMessage(null) }}>
+        <TabList>
+          {TABS.map(t => (
+            <Tab key={t.table}>{loading ? t.label : `${t.label} (${t.items(data).length})`}</Tab>
+          ))}
+        </TabList>
+        <TabPanels>
+          {TABS.map((t, i) => (
+            <TabPanel key={t.table}>{i === tabIndex && panel}</TabPanel>
+          ))}
+        </TabPanels>
+      </Tabs>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={`Delete this ${pendingDelete?.tab.noun ?? 'record'}?`}
+        body={`This removes ${pendingDelete?.item.title ?? ''} from your ${pendingDelete?.tab.label.toLowerCase() ?? 'records'}. Invoices that used it keep their own copy. It can't be undone.`}
+        confirmLabel={`Delete ${pendingDelete?.tab.noun ?? 'record'}`}
+        keepLabel={`Keep ${pendingDelete?.tab.noun ?? 'record'}`}
+        pending={busy}
+        onConfirm={() => { void confirmDelete() }}
+        onKeep={() => setPendingDelete(null)}
+      />
+    </PageShell>
   )
 }
