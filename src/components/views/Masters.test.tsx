@@ -1,15 +1,14 @@
-// Characterization of the Masters screen as it stands at 7eb7179, before the restyle and
-// before the action wrapper moves into the shared useRun hook (02.3-01). Every path a user
-// can take is pinned by what they see and by the exact arguments of every write. The
-// lib's own validators run for real (importOriginal), so the messages shown are the
-// messages the lib produces; only the three network functions are replaced. The restyle
-// in 02.3-04 rewrites the selectors RED-first; this suite is what proves the saves,
-// validation messages, deletes and error paths still work after it.
+// The Masters screen on the design system (02.3-04). Every path a user can take is pinned
+// by what they see and by the exact arguments of every write. The lib's own validators run
+// for real (importOriginal), so the messages shown are the messages the lib produces; only
+// the three network functions are replaced. The suite began as the characterization of the
+// screen at 7eb7179 (02.3-01); 02.3-04 rewrote the layout cases RED-first.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, cleanup, waitFor } from '@testing-library/react'
+import { render, screen, cleanup, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { setViewport, resetViewport } from '@/test/viewport'
 import { isoDatesIn, pageText } from '@/test/rendered-dates'
+import { PAGE_TITLES } from '@/components/page-titles'
 import type { Buyer, Product, BankAccount, Signatory, Masters as MasterData } from '@/lib/masters'
 
 vi.mock('@/lib/masters', async importOriginal => {
@@ -23,6 +22,10 @@ import { Masters } from './Masters'
 const load = vi.mocked(loadMasters)
 const save = vi.mocked(saveMaster)
 const del = vi.mocked(deleteMaster)
+
+const SUBTITLE = 'Save your buyers, products, banks and signatories once, then fill them into invoices.'
+const COPY_KEEPS =
+  'The invoice keeps its own copy: changing or deleting a master here never changes an invoice already saved or issued.'
 
 const acme: Buyer = {
   id: 'b1', name: 'Acme GmbH', address: '1 Harbour Road', country: 'DE', taxId: 'DE123456789',
@@ -77,6 +80,13 @@ const tab = (name: string) => screen.getByRole('tab', { name })
 const button = (name: string) => screen.getByRole('button', { name })
 const buttons = (name: string) => screen.getAllByRole('button', { name })
 
+/** The header cells of the one table on screen. */
+const headers = () => within(screen.getByRole('table')).getAllByRole('columnheader').map(h => h.textContent)
+/** The body rows of the one table on screen, each as its cell texts without the Actions cell. */
+const bodyRows = () =>
+  within(screen.getByRole('table')).getAllByRole('row').slice(1).map(r =>
+    within(r).getAllByRole('cell').slice(0, -1).map(c => c.textContent))
+
 /** A promise the test settles itself, to hold a write in flight. */
 function deferred() {
   let resolve!: () => void
@@ -85,38 +95,96 @@ function deferred() {
   return { promise, resolve, reject }
 }
 
-describe('Masters, before the restyle (characterization)', () => {
-  it('asks to sign in and does not load anything without a company', () => {
+describe('Masters page frame', () => {
+  it('without a company: one h1, the subtitle, the sign-in note, no tabs and nothing loaded', () => {
     render(<Masters companyId={null} />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(PAGE_TITLES.masters)
+    expect(screen.getByText(SUBTITLE)).toBeInTheDocument()
     expect(screen.getByText('Sign in to manage masters.')).toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Masters' })).not.toBeInTheDocument()
     expect(load).not.toHaveBeenCalled()
   })
 
-  it('shows the four tabs with their counts and lists the buyers', async () => {
+  it('with a company: one h1 "Buyers, Products, Banks & Signatories", the subtitle (at most 90 characters), no "Masters" heading', async () => {
     await openScreen()
-    expect(load).toHaveBeenCalledWith('c1')
-    expect(tab('Buyers (2)')).toBeInTheDocument()
-    expect(tab('Products (2)')).toBeInTheDocument()
-    expect(tab('Bank accounts (2)')).toBeInTheDocument()
-    expect(tab('Signatories (1)')).toBeInTheDocument()
-    expect(screen.getByText('Acme GmbH')).toBeInTheDocument()
-    expect(screen.getByText('Globex Ltd')).toBeInTheDocument()
-    expect(screen.queryByText('default')).not.toBeInTheDocument()
+    expect(PAGE_TITLES.masters).toBe('Buyers, Products, Banks & Signatories')
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Buyers, Products, Banks & Signatories')
+    expect(SUBTITLE.length).toBeLessThanOrEqual(90)
+    expect(screen.getByText(SUBTITLE)).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Masters' })).not.toBeInTheDocument()
   })
 
-  it('marks the default bank account and lists each tab\'s own rows', async () => {
+  it('shows the copy-keeps note verbatim in an info banner', async () => {
+    await openScreen()
+    expect(screen.getByText(COPY_KEEPS)).toBeInTheDocument()
+  })
+
+  it('has one primary button on screen with no form open: the header Add', async () => {
+    await openScreen()
+    const primaries = Array.from(document.querySelectorAll('button[data-variant="primary"]'))
+    expect(primaries).toHaveLength(1)
+    expect(primaries[0]).toHaveTextContent('Add buyer')
+  })
+
+  it('prints no ISO date anywhere on the loaded screen', async () => {
+    await openScreen()
+    expect(isoDatesIn(pageText())).toEqual([])
+  })
+})
+
+describe('Masters tabs', () => {
+  it('shows the four tabs with their counts, Buyers selected first, and the header Add follows the tab', async () => {
     const user = await openScreen()
-    await user.click(tab('Bank accounts (2)'))
-    expect(screen.getByText('State Bank · 111222333')).toBeInTheDocument()
-    expect(screen.getByText('HDFC Bank · 444555666')).toBeInTheDocument()
-    expect(screen.getAllByText('default')).toHaveLength(1)
+    expect(load).toHaveBeenCalledWith('c1')
+    expect(tab('Buyers (2)')).toHaveAttribute('aria-selected', 'true')
+    expect(tab('Products (2)')).toHaveAttribute('aria-selected', 'false')
+    expect(tab('Bank accounts (2)')).toBeInTheDocument()
+    expect(tab('Signatories (1)')).toBeInTheDocument()
+    expect(button('Add buyer')).toBeInTheDocument()
     await user.click(tab('Products (2)'))
-    expect(screen.getByText('Cotton yarn')).toBeInTheDocument()
-    expect(screen.getByText('HS 520512 · KGS')).toBeInTheDocument()
-    expect(screen.getByText('HS 520811 · MTR · @ 0')).toBeInTheDocument()
+    expect(tab('Products (2)')).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('table', { name: 'Products' })).toBeInTheDocument()
+    expect(button('Add product')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add buyer' })).not.toBeInTheDocument()
+    await user.click(tab('Bank accounts (2)'))
+    expect(button('Add bank account')).toBeInTheDocument()
     await user.click(tab('Signatories (1)'))
-    expect(screen.getByText('R Shah')).toBeInTheDocument()
-    expect(screen.getByText('default')).toBeInTheDocument()
+    expect(button('Add signatory')).toBeInTheDocument()
+  })
+
+  it('mounts only the selected panel and moves focus with the arrow keys', async () => {
+    const user = await openScreen()
+    await user.click(tab('Products (2)'))
+    expect(screen.queryByText('Acme GmbH')).not.toBeInTheDocument()
+    expect(screen.getByText('Cotton yarn')).toBeInTheDocument()
+    tab('Products (2)').focus()
+    await user.keyboard('{ArrowRight}')
+    expect(tab('Bank accounts (2)')).toHaveFocus()
+  })
+
+  it('counts each tab by its rows, in the order the lib returns them, and prints no count sentence', async () => {
+    load.mockResolvedValue({ ...FIXTURES, buyers: [globex, acme] })
+    const user = userEvent.setup()
+    render(<Masters companyId="c1" />)
+    await screen.findByText('Acme GmbH')
+    expect(bodyRows().map(r => r[0])).toEqual(['Globex Ltd', 'Acme GmbH'])
+    expect(tab('Buyers (2)')).toBeInTheDocument()
+    for (const [name, n] of [['Products', 2], ['Bank accounts', 2], ['Signatories', 1]] as const) {
+      await user.click(tab(`${name} (${n})`))
+      expect(bodyRows()).toHaveLength(n)
+    }
+    expect(screen.queryByText(/\d+ (buyers|products|signatories)/)).not.toBeInTheDocument()
+  })
+
+  it('while the masters load: StateLoading, tab labels without counts, no "No ... yet"', async () => {
+    load.mockReturnValue(new Promise(() => {}))
+    render(<Masters companyId="c1" />)
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Buyers', 'Products', 'Bank accounts', 'Signatories'])
+    expect(screen.queryByText(/^No .* yet$/)).not.toBeInTheDocument()
   })
 
   it('closes the open form and clears a shown message when another tab is picked', async () => {
@@ -130,7 +198,224 @@ describe('Masters, before the restyle (characterization)', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(button('Add product')).toBeInTheDocument()
   })
+})
 
+describe('Masters failed load', () => {
+  it('shows only the header, the raw error and Retry loading: no tabs, counts, empty states or Add', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    load.mockRejectedValue(new Error('permission denied'))
+    render(<Masters companyId="c1" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('permission denied')
+    expect(button('Retry loading')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(PAGE_TITLES.masters)
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.queryByText(/^No .* yet$/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/\(\d+\)/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Add / })).not.toBeInTheDocument()
+    expect(log).toHaveBeenCalledWith('Masters load failed', expect.any(Error))
+  })
+
+  it('Retry loading pressed twice (fails, then succeeds) reads again each time and ends as one clean load', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    load
+      .mockRejectedValueOnce(new Error('permission denied'))
+      .mockRejectedValueOnce(new Error('still down'))
+      .mockResolvedValueOnce(FIXTURES)
+    const user = userEvent.setup()
+    render(<Masters companyId="c1" />)
+    await screen.findByText('permission denied')
+    await user.click(button('Retry loading'))
+    await screen.findByText('still down')
+    expect(load).toHaveBeenCalledTimes(2)
+    await user.click(button('Retry loading'))
+    expect(await screen.findByRole('tab', { name: 'Buyers (2)' })).toBeInTheDocument()
+    expect(load).toHaveBeenCalledTimes(3)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByText('Acme GmbH')).toBeInTheDocument()
+  })
+})
+
+describe('Masters ledgers', () => {
+  it('Buyers: Name, Country, Tax ID, Default currency, Default Incoterm, Actions; empty cells print a dash', async () => {
+    await openScreen()
+    expect(headers()).toEqual(['Name', 'Country', 'Tax ID', 'Default currency', 'Default Incoterm', 'Actions'])
+    expect(bodyRows()).toEqual([
+      ['Acme GmbH', 'DE', 'DE123456789', 'EUR', 'FOB'],
+      ['Globex Ltd', 'GB', '—', 'XYZ', '—'],
+    ])
+    const taxId = screen.getByText('DE123456789')
+    expect(taxId).toHaveClass('ds-id')
+    expect(taxId).toHaveAttribute('title', 'DE123456789')
+  })
+
+  it('Products: Description, HS code, Unit, Default unit price; 0 prints 0, none prints a dash, the price is unrounded', async () => {
+    load.mockResolvedValue({ ...FIXTURES, products: [yarn, fabric, { id: 'p3', description: 'Linen', hsCode: '530610', uom: 'MTR', unitPrice: 12.3456 }] })
+    const user = await openScreen()
+    await user.click(tab('Products (3)'))
+    expect(headers()).toEqual(['Description', 'HS code', 'Unit', 'Default unit price', 'Actions'])
+    expect(bodyRows()).toEqual([
+      ['Cotton yarn', '520512', 'KGS', '—'],
+      ['Cotton fabric', '520811', 'MTR', '0'],
+      ['Linen', '530610', 'MTR', '12.3456'],
+    ])
+    expect(screen.getByText('520512')).toHaveClass('ds-num')
+    expect(screen.getByText('12.3456')).toHaveClass('ds-num')
+  })
+
+  it('Bank accounts: the id columns, and a neutral Default badge on the default account only', async () => {
+    const user = await openScreen()
+    await user.click(tab('Bank accounts (2)'))
+    expect(headers()).toEqual(['Bank', 'Account number', 'Branch', 'IFSC', 'SWIFT / BIC', 'AD code', 'Default', 'Actions'])
+    expect(bodyRows()).toEqual([
+      ['State Bank', '111222333', 'Fort', 'SBIN0001234', 'SBININBB', '—', 'Default'],
+      ['HDFC Bank', '444555666', '—', '—', '—', '—', '—'],
+    ])
+    for (const id of ['111222333', 'SBIN0001234', 'SBININBB']) {
+      expect(screen.getByText(id)).toHaveClass('ds-id')
+      expect(screen.getByText(id)).toHaveAttribute('title', id)
+    }
+    const badges = Array.from(document.querySelectorAll('.ds-badge'))
+    expect(badges).toHaveLength(1)
+    expect(badges[0]).toHaveTextContent('Default')
+    expect(badges[0]).toHaveAttribute('data-variant', 'neutral')
+  })
+
+  it('Signatories: Name, Designation, Default, Actions', async () => {
+    const user = await openScreen()
+    await user.click(tab('Signatories (1)'))
+    expect(headers()).toEqual(['Name', 'Designation', 'Default', 'Actions'])
+    expect(bodyRows()).toEqual([['R Shah', 'Director', 'Default']])
+    expect(document.querySelector('.ds-badge')).toHaveAttribute('data-variant', 'neutral')
+  })
+
+  it('names each row action after its record, as ghost buttons', async () => {
+    await openScreen()
+    expect(button('Edit Acme GmbH')).toHaveAttribute('data-variant', 'ghost')
+    expect(button('Delete Acme GmbH')).toHaveAttribute('data-variant', 'ghost')
+    expect(button('Edit Globex Ltd')).toBeInTheDocument()
+  })
+
+  it('an empty tab shows its EmptyState with a secondary Add action', async () => {
+    load.mockResolvedValue({ ...FIXTURES, signatories: [] })
+    const user = userEvent.setup()
+    render(<Masters companyId="c1" />)
+    await user.click(await screen.findByRole('tab', { name: 'Signatories (0)' }))
+    expect(screen.getByRole('heading', { name: 'No signatories yet' })).toBeInTheDocument()
+    expect(screen.getByText('Save the person who signs your invoices, and mark one as the default for new invoices.')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    const adds = buttons('Add signatory')
+    expect(adds).toHaveLength(2)
+    expect(adds.map(a => a.getAttribute('data-variant')).sort()).toEqual(['primary', 'secondary'])
+  })
+
+  it('at 390px each tab is a list of cards, not a table, with the Default badge as status', async () => {
+    setViewport(390)
+    const user = await openScreen()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    const items = screen.getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent('Acme GmbH')
+    expect(within(items[0]).getByText('Tax ID')).toBeInTheDocument()
+    expect(within(items[0]).getByRole('button', { name: 'Edit Acme GmbH' })).toBeInTheDocument()
+    await user.click(tab('Bank accounts (2)'))
+    const banks = screen.getAllByRole('listitem')
+    expect(banks).toHaveLength(2)
+    expect(within(banks[0]).getByText('State Bank')).toBeInTheDocument()
+    expect(banks[0].querySelector('.ds-badge')).toHaveAttribute('data-variant', 'neutral')
+    expect(banks[1].querySelector('.ds-badge')).toBeNull()
+  })
+})
+
+describe('Masters delete dialog', () => {
+  it('opens a ds dialog naming the record, with Keep focused first, and never calls the native confirm', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const user = await openScreen()
+    await user.click(button('Delete Acme GmbH'))
+    const dialog = screen.getByRole('dialog', { name: 'Delete this buyer?' })
+    expect(dialog).toHaveTextContent('Acme GmbH')
+    expect(dialog).toHaveTextContent('Invoices that used it keep their own copy.')
+    expect(dialog).toHaveTextContent("It can't be undone.")
+    await waitFor(() => expect(button('Keep buyer')).toHaveFocus())
+    expect(button('Delete buyer')).toHaveAttribute('data-variant', 'danger')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it('Keep and Escape write nothing', async () => {
+    const user = await openScreen()
+    await user.click(button('Delete Acme GmbH'))
+    await user.click(button('Keep buyer'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await user.click(button('Delete Globex Ltd'))
+    expect(screen.getByRole('dialog', { name: 'Delete this buyer?' })).toHaveTextContent('Globex Ltd')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(del).not.toHaveBeenCalled()
+    expect(screen.queryByText('Deleted')).not.toBeInTheDocument()
+  })
+
+  it('Delete buyer deletes the named record, closes, shows "Deleted" and loads the list again', async () => {
+    const user = await openScreen()
+    await user.click(button('Delete Acme GmbH'))
+    await user.click(button('Delete buyer'))
+    expect(await screen.findByText('Deleted')).toBeInTheDocument()
+    expect(del).toHaveBeenCalledTimes(1)
+    expect(del).toHaveBeenCalledWith('buyers', 'b1')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('deletes a product, a bank account and a signatory by their own table and id', async () => {
+    const user = await openScreen()
+    await user.click(tab('Products (2)'))
+    await user.click(button('Delete Cotton fabric'))
+    expect(screen.getByRole('dialog', { name: 'Delete this product?' })).toBeInTheDocument()
+    await user.click(button('Delete product'))
+    await screen.findByText('Deleted')
+    expect(del).toHaveBeenLastCalledWith('products', 'p2')
+    await user.click(tab('Bank accounts (2)'))
+    await user.click(button('Delete HDFC Bank · 444555666'))
+    expect(screen.getByRole('dialog', { name: 'Delete this bank account?' })).toBeInTheDocument()
+    await user.click(button('Delete bank account'))
+    await waitFor(() => expect(del).toHaveBeenLastCalledWith('bank_accounts', 'k2'))
+    await user.click(tab('Signatories (1)'))
+    await user.click(button('Delete R Shah'))
+    await user.click(button('Delete signatory'))
+    await waitFor(() => expect(del).toHaveBeenLastCalledWith('signatories', 's1'))
+  })
+
+  it('while the delete runs, confirm shows loading and Keep and Escape do nothing', async () => {
+    const held = deferred()
+    del.mockReturnValue(held.promise)
+    const user = await openScreen()
+    await user.click(button('Delete Acme GmbH'))
+    await user.click(button('Delete buyer'))
+    await waitFor(() => expect(button('Delete buyer')).toHaveAttribute('aria-busy', 'true'))
+    await user.click(button('Keep buyer'))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'Delete this buyer?' })).toBeInTheDocument()
+    await user.click(button('Delete buyer'))
+    expect(del).toHaveBeenCalledTimes(1)
+    held.resolve()
+    expect(await screen.findByText('Deleted')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('a rejected delete closes the dialog, keeps the row and shows the raw text in the page banner', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    del.mockRejectedValue(new Error('row is still referenced'))
+    const user = await openScreen()
+    await user.click(button('Delete Acme GmbH'))
+    await user.click(button('Delete buyer'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('row is still referenced')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('Acme GmbH')).toBeInTheDocument()
+    expect(screen.queryByText('Deleted')).not.toBeInTheDocument()
+  })
+})
+
+// Task 2 rewrites these against the FormPanel; until then they drive the form as it was.
+describe('Masters add and edit form (old markup, kept until 02.3-04 Task 2)', () => {
   it('adds a buyer: exact write, "Buyer saved", form closed, list loaded again', async () => {
     const user = await openScreen()
     await user.click(button('Add buyer'))
@@ -138,7 +423,7 @@ describe('Masters, before the restyle (characterization)', () => {
     await user.type(screen.getByLabelText(/^Buyer name/), 'Acme GmbH')
     await user.type(screen.getByLabelText(/^Country/), 'DE')
     await user.click(button('Save'))
-    expect(await screen.findByRole('status')).toHaveTextContent('Buyer saved')
+    expect(await screen.findByText('Buyer saved')).toBeInTheDocument()
     expect(save).toHaveBeenCalledTimes(1)
     expect(save).toHaveBeenCalledWith('buyers', 'c1', null, {
       name: 'Acme GmbH', address: null, country: 'DE', tax_id: null, payment_terms: null, currency: null, incoterm: null,
@@ -149,7 +434,7 @@ describe('Masters, before the restyle (characterization)', () => {
 
   it('edits a buyer: the form is filled and the save carries that buyer\'s id', async () => {
     const user = await openScreen()
-    await user.click(buttons('Edit')[0])
+    await user.click(button('Edit Acme GmbH'))
     expect(screen.getByText('Edit buyer')).toBeInTheDocument()
     expect((screen.getByLabelText(/^Buyer name/) as HTMLInputElement).value).toBe('Acme GmbH')
     expect((screen.getByLabelText(/^Country/) as HTMLInputElement).value).toBe('DE')
@@ -157,7 +442,7 @@ describe('Masters, before the restyle (characterization)', () => {
     expect((screen.getByLabelText(/^Default currency/) as HTMLSelectElement).value).toBe('EUR')
     expect((screen.getByLabelText(/^Default Incoterm/) as HTMLSelectElement).value).toBe('FOB')
     await user.click(button('Save'))
-    expect(await screen.findByRole('status')).toHaveTextContent('Buyer saved')
+    expect(await screen.findByText('Buyer saved')).toBeInTheDocument()
     expect(save).toHaveBeenCalledTimes(1)
     expect(save).toHaveBeenCalledWith('buyers', 'c1', 'b1', {
       name: 'Acme GmbH', address: '1 Harbour Road', country: 'DE', tax_id: 'DE123456789',
@@ -167,7 +452,7 @@ describe('Masters, before the restyle (characterization)', () => {
 
   it('keeps a stored select value that is not among the options selected', async () => {
     const user = await openScreen()
-    await user.click(buttons('Edit')[1])
+    await user.click(button('Edit Globex Ltd'))
     const select = screen.getByLabelText(/^Default currency/) as HTMLSelectElement
     expect(select.value).toBe('XYZ')
     expect(Array.from(select.options).map(o => o.value)).toContain('XYZ')
@@ -184,6 +469,7 @@ describe('Masters, before the restyle (characterization)', () => {
   })
 
   it('shows the raw error text of a rejected save and keeps the typed values', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
     save.mockRejectedValue(new Error('duplicate key value violates unique constraint'))
     const user = await openScreen()
     await user.click(button('Add buyer'))
@@ -194,7 +480,7 @@ describe('Masters, before the restyle (characterization)', () => {
     expect(screen.getByText('New buyer')).toBeInTheDocument()
     expect((screen.getByLabelText(/^Buyer name/) as HTMLInputElement).value).toBe('Acme GmbH')
     expect((screen.getByLabelText(/^Country/) as HTMLInputElement).value).toBe('DE')
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.queryByText('Buyer saved')).not.toBeInTheDocument()
   })
 
   it('disables Save and Cancel while a save is held, and settles when it answers', async () => {
@@ -208,7 +494,7 @@ describe('Masters, before the restyle (characterization)', () => {
     await waitFor(() => expect(button('Save')).toBeDisabled())
     expect(button('Cancel')).toBeDisabled()
     held.resolve()
-    expect(await screen.findByRole('status')).toHaveTextContent('Buyer saved')
+    expect(await screen.findByText('Buyer saved')).toBeInTheDocument()
     expect(screen.queryByText('New buyer')).not.toBeInTheDocument()
   })
 
@@ -237,7 +523,7 @@ describe('Masters, before the restyle (characterization)', () => {
     await user.type(screen.getByLabelText(/^Unit \*/), 'PCS')
     await user.type(screen.getByLabelText(/^Default unit price/), '12.5')
     await user.click(button('Save'))
-    expect(await screen.findByRole('status')).toHaveTextContent('Product saved')
+    expect(await screen.findByText('Product saved')).toBeInTheDocument()
     expect(save).toHaveBeenCalledWith('products', 'c1', null, {
       description: 'Silk scarf', hs_code: '621410', uom: 'PCS', unit_price: 12.5,
     })
@@ -254,7 +540,6 @@ describe('Masters, before the restyle (characterization)', () => {
     await user.type(screen.getByLabelText(/^Account number/), '9100 2000')
     await user.click(screen.getByLabelText('Fill into new invoices'))
     await user.click(button('Save'))
-    // The default badge is also a status, so find the message by its text.
     expect(await screen.findByText('Bank account saved')).toBeInTheDocument()
     expect(save).toHaveBeenCalledWith('bank_accounts', 'c1', null, {
       bank_name: 'Axis Bank', branch: null, account_number: '91002000', ifsc: null, swift: null, ad_code: null, is_default: true,
@@ -273,47 +558,5 @@ describe('Masters, before the restyle (characterization)', () => {
     await user.click(button('Save'))
     expect(await screen.findByText('Signatory saved')).toBeInTheDocument()
     expect(save).toHaveBeenCalledWith('signatories', 'c1', null, { name: 'A Mehta', designation: 'Proprietor', is_default: false })
-  })
-
-  it('deletes nothing when the confirm is declined', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    const user = await openScreen()
-    await user.click(buttons('Delete')[0])
-    expect(confirm).toHaveBeenCalledWith('Delete Acme GmbH? Invoices that used it keep their own copy.')
-    expect(del).not.toHaveBeenCalled()
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
-  })
-
-  it('deletes through the native confirm: exact write, "Deleted", list loaded again', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    const user = await openScreen()
-    await user.click(buttons('Delete')[0])
-    expect(confirm).toHaveBeenCalledWith('Delete Acme GmbH? Invoices that used it keep their own copy.')
-    expect(await screen.findByRole('status')).toHaveTextContent('Deleted')
-    expect(del).toHaveBeenCalledTimes(1)
-    expect(del).toHaveBeenCalledWith('buyers', 'b1')
-    expect(load).toHaveBeenCalledTimes(2)
-  })
-
-  it('shows the raw error text of a rejected delete and keeps the row', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    del.mockRejectedValue(new Error('row is still referenced'))
-    const user = await openScreen()
-    await user.click(buttons('Delete')[0])
-    expect(await screen.findByRole('alert')).toHaveTextContent('row is still referenced')
-    expect(screen.getByText('Acme GmbH')).toBeInTheDocument()
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
-  })
-
-  it('known gap (02.3-04): a failed load also shows the empty sentence', async () => {
-    load.mockRejectedValue(new Error('permission denied'))
-    render(<Masters companyId="c1" />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('permission denied')
-    expect(screen.getByText('No buyers yet.')).toBeInTheDocument()
-  })
-
-  it('prints no ISO date anywhere on the loaded screen', async () => {
-    await openScreen()
-    expect(isoDatesIn(pageText())).toEqual([])
   })
 })
