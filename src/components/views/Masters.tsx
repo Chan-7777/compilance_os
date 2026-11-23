@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { useRun } from '@/hooks/useRun'
-import { Button as LegacyButton } from '@/components/Button'
+import { useFocusReturn } from '@/hooks/useFocusReturn'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { ds } from '@theme/ds'
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@/components/Tabs'
@@ -24,6 +24,8 @@ import { Button } from '@/components/ds/Button'
 import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
 import { ConfirmDialog } from '@/components/ds/Dialog'
 import { EmptyState } from '@/components/ds/EmptyState'
+import { SelectField, TextAreaField, TextField } from '@/components/ds/Field'
+import { FormPanel } from '@/components/ds/FormPanel'
 import { DsIcon } from '@/components/ds/icons'
 import { Num } from '@/components/ds/Num'
 import { PageHeader } from '@/components/ds/PageHeader'
@@ -205,18 +207,9 @@ function renderCell(col: ColumnDef, value: Cell | undefined): ReactNode {
   return text
 }
 
-// The add / edit form below is the old markup in design-system tokens; 02.3-04 Task 2
-// moves it onto FormPanel.
-const fieldStyle: CSSProperties = {
-  width: '100%', padding: '8px 10px', border: `1px solid ${ds.colors.inputBorder}`, borderRadius: ds.radius.base,
-  fontSize: ds.fontSize.body, boxSizing: 'border-box', fontFamily: 'inherit', backgroundColor: ds.colors.surface, color: ds.colors.text,
-}
-const fieldLabelStyle: CSSProperties = {
-  display: 'block', fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.strong, color: ds.colors.textMuted, marginBottom: ds.spacing.xs,
-}
-const fluidGrid: CSSProperties = {
-  display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: ds.spacing.sm,
-}
+// The Masters forms have no date field, so FormPanel's half-typed-date guard has nothing to watch.
+const NO_DATES: readonly string[] = []
+const FULL_ROW: CSSProperties = { gridColumn: '1 / -1' }
 
 export function Masters({ companyId }: MastersProps) {
   const [tabIndex, setTabIndex] = useState(0)
@@ -228,8 +221,13 @@ export function Masters({ companyId }: MastersProps) {
   const [loadError, setLoadError] = useState<string | null>(null)
   const loading = retrying || loadedFor !== companyId
   const [editing, setEditing] = useState<{ id: string | null; form: Form } | null>(null)
+  // A new key on every open, so the panel starts from the values it was opened with.
+  const [formKey, setFormKey] = useState(0)
   const [pendingDelete, setPendingDelete] = useState<{ tab: TabDef; item: Item } | null>(null)
   const { busy, message, setMessage, run } = useRun('Masters')
+  // The header Add button's wrapper: where focus lands when the control that opened a form is gone.
+  const addRef = useRef<HTMLSpanElement>(null)
+  const focus = useFocusReturn(editing !== null, addRef)
   // Only the newest load may write state: a late answer after Retry, a company change or unmount is ignored.
   const loadSeq = useRef(0)
   const tab = TABS[tabIndex]
@@ -273,6 +271,20 @@ export function Masters({ companyId }: MastersProps) {
     )
   }
 
+  const openForm = (id: string | null, values: Form, trigger: HTMLElement | null = null) => {
+    if (busy) return
+    focus.remember(trigger)
+    setMessage(null)
+    setEditing({ id, form: values })
+    setFormKey(k => k + 1)
+  }
+
+  const discard = () => {
+    if (busy) return
+    setEditing(null)
+    setMessage(null)
+  }
+
   const save = () => {
     if (!editing) return
     const { row, errors } = tab.toRow(editing.form)
@@ -300,7 +312,7 @@ export function Masters({ companyId }: MastersProps) {
   const rowActions = (it: Item): ReactNode => (
     <>
       <Button variant="ghost" size="sm" write disabled={busy} aria-label={`Edit ${it.title}`}
-        onClick={() => { setMessage(null); setEditing({ id: it.id, form: it.form }) }}>
+        onClick={e => openForm(it.id, it.form, e.currentTarget)}>
         Edit
       </Button>
       <Button variant="ghost" size="sm" write disabled={busy} aria-label={`Delete ${it.title}`}
@@ -330,12 +342,14 @@ export function Masters({ companyId }: MastersProps) {
     actions: rowActions,
   }
 
-  const openAdd = () => { setMessage(null); setEditing({ id: null, form: blankForm(tab) }) }
-
+  // The one primary action follows the open tab; it stays while a form is open.
   const addAction = (
-    <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />} onClick={openAdd}>
-      {`Add ${tab.noun}`}
-    </Button>
+    <span ref={addRef} style={{ display: 'contents' }}>
+      <Button variant="primary" write leftIcon={<DsIcon icon={Plus} size={16} />}
+        onClick={e => openForm(null, blankForm(tab), e.currentTarget)}>
+        {`Add ${tab.noun}`}
+      </Button>
+    </span>
   )
 
   if (loadError !== null) {
@@ -347,43 +361,63 @@ export function Masters({ companyId }: MastersProps) {
     )
   }
 
+  // An error shows inside the form while it is open (at 640px the form is a sheet and a page
+  // banner would sit behind it); the page banner carries everything else.
+  const formError = editing && message?.kind === 'error' ? message : null
+
   const form = editing && (
-    <section style={{ border: `1px solid ${ds.colors.divider}`, borderRadius: ds.radius.base, padding: ds.spacing.md, marginBottom: ds.spacing.md }}>
-      <h3 style={{ margin: `0 0 ${ds.spacing.sm}` }}>{editing.id ? `Edit ${tab.noun}` : `New ${tab.noun}`}</h3>
-      <div style={fluidGrid}>
-        {tab.fields.map(f => {
-          const value = editing.form[f.key]
-          const set = (v: string | boolean) => setEditing(e => e && { ...e, form: { ...e.form, [f.key]: v } })
-          if (f.kind === 'check') {
-            return (
-              <label key={f.key} style={{ display: 'flex', gap: ds.spacing.sm, alignItems: 'center', fontSize: ds.fontSize.body, alignSelf: 'end', paddingBottom: ds.spacing.sm }}>
-                <input type="checkbox" checked={value === true} onChange={e => set(e.target.checked)} />
-                {f.label}
-              </label>
-            )
-          }
-          return (
-            <label key={f.key} style={f.kind === 'area' ? { gridColumn: '1 / -1' } : undefined}>
-              <span style={fieldLabelStyle}>{f.label}{f.kind === 'text' && f.required ? ' *' : ''}</span>
-              {f.kind === 'area' ? (
-                <textarea style={{ ...fieldStyle, minHeight: 60, resize: 'vertical' }} value={String(value)} onChange={e => set(e.target.value)} />
-              ) : f.kind === 'select' ? (
-                <select style={fieldStyle} value={String(value)} onChange={e => set(e.target.value)}>
+    <FormPanel
+      key={formKey}
+      title={editing.id ? `Edit ${tab.noun}` : `Add ${tab.noun}`}
+      dateKeys={NO_DATES}
+      saveLabel={`Save ${tab.noun}`}
+      saveState={busy ? 'saving' : 'idle'}
+      onSave={save}
+      onDiscard={discard}
+    >
+      {({ id }) => (
+        <>
+          {formError && (
+            <div style={FULL_ROW}>
+              <Banner kind="error" text={formError.text} />
+            </div>
+          )}
+          {tab.fields.map(f => {
+            const value = editing.form[f.key]
+            const set = (v: string | boolean) => setEditing(e => e && { ...e, form: { ...e.form, [f.key]: v } })
+            if (f.kind === 'check') {
+              return (
+                <label key={f.key} className="ds-tap"
+                  style={{ ...FULL_ROW, justifyContent: 'flex-start', gap: ds.spacing.sm, fontSize: ds.fontSize.body }}>
+                  <input type="checkbox" style={{ accentColor: ds.colors.accent }} checked={value === true}
+                    onChange={e => set(e.target.checked)} />
+                  {f.label}
+                </label>
+              )
+            }
+            if (f.kind === 'area') {
+              return (
+                <div key={f.key} style={FULL_ROW}>
+                  <TextAreaField id={id(f.key)} label={f.label} value={String(value)} onChange={e => set(e.target.value)} />
+                </div>
+              )
+            }
+            if (f.kind === 'select') {
+              return (
+                <SelectField key={f.key} id={id(f.key)} label={f.label} value={String(value)} onChange={e => set(e.target.value)}>
                   <option value="">{f.blank}</option>
                   {[...f.options, ...(value && !f.options.includes(String(value)) ? [String(value)] : [])].map(o => <option key={o}>{o}</option>)}
-                </select>
-              ) : (
-                <input style={fieldStyle} value={String(value)} placeholder={f.placeholder} onChange={e => set(e.target.value)} />
-              )}
-            </label>
-          )
-        })}
-      </div>
-      <div style={{ display: 'flex', gap: ds.spacing.sm, marginTop: ds.spacing.md }}>
-        <LegacyButton variant="primary" loading={busy} disabled={busy} onClick={save}>Save</LegacyButton>
-        <LegacyButton variant="ghost" disabled={busy} onClick={() => { setEditing(null); setMessage(null) }}>Cancel</LegacyButton>
-      </div>
-    </section>
+                </SelectField>
+              )
+            }
+            return (
+              <TextField key={f.key} id={id(f.key)} label={f.label} required={f.required} placeholder={f.placeholder}
+                value={String(value)} onChange={e => set(e.target.value)} />
+            )
+          })}
+        </>
+      )}
+    </FormPanel>
   )
 
   const panel = (
@@ -398,7 +432,7 @@ export function Masters({ companyId }: MastersProps) {
           actionLabel={`Add ${tab.noun}`}
           actionVariant="secondary"
           actionWrite
-          onAction={openAdd}
+          onAction={() => openForm(null, blankForm(tab))}
         />
       ) : (
         <DataTable label={tab.label} columns={columns} rows={items} rowKey={it => it.id} card={card} />
@@ -410,7 +444,7 @@ export function Masters({ companyId }: MastersProps) {
     <PageShell>
       <PageHeader title={TITLE} subtitle={SUBTITLE} action={addAction} />
       <Banner kind="info" text={COPY_KEEPS} />
-      {message && <Banner kind={message.kind} text={message.text} />}
+      {message && !formError && <Banner kind={message.kind} text={message.text} />}
 
       <Tabs index={tabIndex} onChange={i => { setTabIndex(i); setEditing(null); setMessage(null) }}>
         <TabList>
