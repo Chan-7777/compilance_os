@@ -169,6 +169,16 @@ Which tone a status value gets is decided in one place, `statusTone()` in `src/c
 | RoDTEP claim | `credited` | success |
 | Any of the above | `rejected` | danger |
 
+Release B-3.2 added a second function beside `statusTone()`, `invoiceStatusTone(status)`, for the three invoice statuses only:
+
+| Screen | Status value | Tone |
+|---|---|---|
+| Invoices | `draft` | warning (amber: the exporter still has to finish and issue it) |
+| Invoices | `issued` | success (green) |
+| Invoices | `cancelled` | neutral (grey: cancelling is a normal outcome, not a failure) |
+
+It is a separate map because a generic `draft` stays neutral in `statusTone()`; recolouring it there would change every live screen that shows that word. Use `invoiceStatusTone` for an invoice's status and `statusTone` for everything else. A "Default" mark on a master record (the default bank account or signatory) is a neutral Badge, not a status colour.
+
 Add a new status value to `status-tone.ts`, not to the screen.
 
 ---
@@ -244,7 +254,7 @@ Every page has exactly one `h1` (D-21).
 
 All screen titles are written once, in `PAGE_TITLES` (`src/components/page-titles.ts`). It is keyed by `ViewType` and is exhaustive, so adding a view without a title is a compile error. The `TopBar` reads it for every view, and a screen that renders the ds `PageHeader` passes `PAGE_TITLES[view]` as its title. Never type a title as a literal in a screen.
 
-On views listed in `PAGE_HEADER_VIEWS` (`src/components/page-header-views.ts`), the `PageHeader` inside the view owns the `h1` and `TopBar` hides its own title through `titleVisible`. Today that set holds `brc-firc`, `igst-tracker`, `license-tracker` and `rodtep`. On every other view the top bar title is the `h1`, and a section title inside the view is an `h2`.
+On views listed in `PAGE_HEADER_VIEWS` (`src/components/page-header-views.ts`), the `PageHeader` inside the view owns the `h1` and `TopBar` hides its own title through `titleVisible`. Today that set holds `brc-firc`, `igst-tracker`, `invoices`, `license-tracker`, `masters` and `rodtep`. On every other view the top bar title is the `h1`, and a section title inside the view is an `h2`.
 
 When you move a view onto `PageHeader`:
 
@@ -270,6 +280,48 @@ When you move a view onto `PageHeader`:
 Dates: give each `DateInput` `onValidityChange={dateValidity('key')}` and `error={dateError('key')}`. A `DateInput` only hands over an ISO date or an empty string, so a half-typed or impossible date would be dropped silently on save. `FormPanel` refuses to save while any date field holds unparsed text, shows `Enter a date as dd/mm/yyyy.` under every such field, and moves focus to the first one in `dateKeys` order. Nothing is written.
 
 WR-01: the fields sit under a `Dialog` on a phone and under a section otherwise, so crossing 641px remounts every date field. The panel tags what it knows about unparsed text with the layout it was recorded under, so after a crossing a field that is now fine does not keep Save locked. The screen does not handle this and should not copy the date state out of the panel.
+
+### The date guard on its own (`useDateGuard`)
+
+The half-typed-date guard lives in `src/components/ds/useDateGuard.ts`, and `FormPanel` calls it. A form that is not a `FormPanel` calls it directly:
+
+```ts
+const { dateValidity, dateError, guard } = useDateGuard({ dateKeys, idOf })
+```
+
+`dateKeys` lists the date fields in form order, and `idOf(key)` gives the DOM id that takes focus when the guard refuses. Give each `DateInput` `onValidityChange={dateValidity('key')}` and `error={dateError('key')}`, as in `FormPanel`. Wrap every action that writes or prints from the form in `guard(() => ...)`: save, preview and issue alike. If one of those skips the guard, a half-typed date is dropped without a word. Pass `layout` only when the date fields remount at a layout change (`FormPanel` passes its phone flag); the invoice editor's fields are the same elements at every width, so it passes none.
+
+### In-page editors
+
+The invoice editor is a bordered section on the page with a focused `h2`, not a `FormPanel`. `FormPanel`'s panel turns into a fixed sheet at 640px, and the invoice form is too long and has too many field groups to work as a sheet. So when a form has several field groups, a line list, or a footer with more than one real action, build it as an in-page editor:
+
+- One `section` with `aria-labelledby` its `h2`, a 1px `divider` border, `ds.radius.base`, surface background. The `h2` has `tabIndex={-1}` and takes focus when the editor opens.
+- Field groups under `h3` titles in sentence case, built from `TextField`, `SelectField`, `TextAreaField` and `DateInput`.
+- A header action `Back to list` (ghost) instead of a Discard button in the footer. One primary button in the footer; the other actions are secondary.
+- Dates on `DateInput` behind `useDateGuard`, as above. `guard` wraps every footer action.
+- Notes are `Banner`s (`info` for a standing note, `warn` for a changed value), never a hand-coloured panel.
+- Asking before an irreversible action (Issue) uses `ConfirmDialog`, and nothing is saved before the user confirms.
+
+### Returning focus (`useFocusReturn`)
+
+`useFocusReturn(open, fallbackRef)` lives in `src/hooks/useFocusReturn.ts` and is shared by the AA and EPCG screen, Masters and the invoice editor. It remembers which control opened a form (`remember(trigger)`; `remember(null)` takes whatever has focus) and gives focus back to it when the form closes, or to the first button inside `fallbackRef` (the header Add button) when that control is gone. `remember` and `forget` are new functions on every render, so keep them out of dependency arrays.
+
+---
+
+## Actions and messages (useRun)
+
+`useRun(label)` in `src/hooks/useRun.ts` is the one wrapper for a screen's actions (a save, a delete, a print, a link). It returns `{ busy, message, setMessage, run }`.
+
+```ts
+const { busy, message, setMessage, run } = useRun('Invoices')
+await run(() => deleteInvoiceDraft(id), 'Deleted')
+```
+
+- **One run at a time.** `run(fn, okText?)` returns `'ok'`, `'failed'` or `'skipped'`. A run that starts while another is in flight is skipped and touches nothing, so a double click cannot write two rows. The guard is a ref, so two clicks in the same tick are both seen. A caller that closes a dialog after the run closes it unless the result was `'skipped'`.
+- **`okText`** is the success message (`Banner` kind `ok`). Leave it out when the screen shows the result itself.
+- **The message is for actions only.** A failure to load the list is the screen's own `loadError` state, shown as a `Banner` with `Retry loading` in place of the list, with a loading state (`StateLoading`) before it. Do not put a load failure in the `useRun` message, and do not show the empty-state sentence under a load error.
+- **Raw error text.** A failed run shows the error's own text in an `error` message and also calls `console.error('[label] action failed', error)`. Nothing is sanitised. Hiding the text would also hide useful validation messages, so whether to rewrite it is the owner's decision (it is on the backlog as an owner item). Do not add a private rewrite in a screen.
+- Disable the row actions while `busy` is true. Mark write controls with `write` so a read-only scope greys them.
 
 ---
 
@@ -338,10 +390,15 @@ The script scans every `.ts`, `.tsx` and `.css` file under `src` and counts, per
 - The baseline only goes down. After a batch of screens lowers the counts, run `npm run check:tokens -- --update-baseline` to write the lower numbers. The command refuses to write a higher number.
 - Run it before you commit UI work.
 - The files retrofitted in Release B-3.1 are held at zero by the `B-3.1 zero guard` in `src/check-tokens.test.ts`: `IGSTTracker`, `LicenseTracker`, `RoDTEPCalculator`, `ShipmentPicker`, `ErrorBoundary`, `page-titles.ts`, `ds/FormPanel`, `ds/ProgressBar` and `ds/use-confirm` must have no count in any category and no baseline entry. Edit one of them and the test names the one that broke.
+- Release B-3.2 added the `B-3.2 zero guard` in the same file: `Invoices.tsx`, `Masters.tsx`, `src/hooks/useRun.ts`, `src/hooks/useFocusReturn.ts`, `ds/useDateGuard.ts` and `ds/status-tone.ts` must have no count in any category and no baseline entry. The B-2 and B-3.1 guards are unchanged.
+
+### Masters: one column list for the table and the cards
+
+A ledger with a phone layout is built from one column list. `Masters.tsx` keeps one `ColumnDef` list per tab and a `cells` record per item, and builds both the `DataTable` columns and the phone `CardSpec` from them. Do not write the table and its cards as two separate pieces of markup: they drift, and a column added to one is missing from the other.
 
 ### Screen contract
 
-`src/test/screens-ds-contract.test.ts` holds every screen in `PAGE_HEADER_VIEWS` to the same rules: built from `PageShell` and `PageHeader`, title from `PAGE_TITLES`, and none of the offences in its rule list (a native browser dialog, locale date or number formatting, a native date input, a UTC-day "today", a monospace font, an inline `svg`, `rgb()` or a named white or black, the old four-card stats class, a page wrapper of 600px or more, a hand-built rupee template, a literal `h1`).
+`src/test/screens-ds-contract.test.ts` holds every screen in `PAGE_HEADER_VIEWS` to the same rules: built from `PageShell` and `PageHeader`, title from `PAGE_TITLES`, and none of the offences in its rule list (a native browser dialog, locale date or number formatting, a native date input, a UTC-day "today", a monospace font, an inline `svg`, `rgb()` or a named white or black, the old four-card stats class, a page wrapper of 600px or more, a hand-built rupee template, a literal `h1`, and a private `Banner` component: a screen takes `Banner` from the ds and does not define its own).
 
 When you add a screen to the design system, add one `VIEW_FILES` entry in that file, listing the source files of the screen (relative to `src/components`). The contract then applies to it with no other edit, and a failure names the view.
 
