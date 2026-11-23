@@ -1,5 +1,6 @@
-// Characterization of the Invoices screen (list and editor) as it stands at 7eb7179, before
-// the restyle and before the action wrapper moves onto the shared useRun hook (02.3-02).
+// Invoices screen (list and editor). Written at 7eb7179 as a characterization of the screen
+// before the restyle (02.3-02); the list cases were rewritten RED-first for the design-system
+// list in 02.3-05, and the editor cases are rewritten in 02.3-06.
 // Every path a user can take is pinned by what they see and by the exact arguments of every
 // write and every print. The lib's own apply helpers and invoiceDocumentFromRows run for
 // real, so the editor is filled and the printed document is built exactly as in the app;
@@ -14,6 +15,8 @@ import type { CompanyProfile } from '@/types'
 import type { InvoiceListItem, ShipmentOption } from '@/lib/invoices'
 import type { Masters as MasterData } from '@/lib/masters'
 import { invoiceDocumentFromRows, type InvoiceDocument } from '@/lib/invoice-documents'
+import { PAGE_TITLES } from '@/components/page-titles'
+import { isoDatesIn, pageText } from '@/test/rendered-dates'
 
 vi.mock('@/lib/invoices', () => ({
   listInvoices: vi.fn(),
@@ -56,6 +59,9 @@ const printProforma = vi.mocked(printProformaInvoice)
 const printPacking = vi.mocked(printPackingList)
 
 const GSTIN = '27AAACX0000X1Z5'
+const SUBTITLE = 'Multi-line commercial and proforma invoices with a matching packing list.'
+// The owner's wording, verbatim: the numbering note under the header.
+const NOTE = 'Use your own invoice number (the one that goes on GSTR-1 and the shipping bill); ComplianceOS never generates one. Issued invoices are frozen.'
 
 const profile: CompanyProfile = {
   name: 'Exports Ltd', size: 'small', gstin: GSTIN, iec: 'ABCDE12345', stateCode: '27',
@@ -136,11 +142,10 @@ const rowOf = (number: string) => {
   return row
 }
 
-/** Banner text only: the status badges also have role "status", so they are left out. */
+/** Message banners only: the numbering note is a status banner too, so it is left out. */
 function bannerTexts(): string[] {
-  const badgeWords = new Set(['draft', 'issued', 'cancelled'])
   return screen.queryAllByRole('status').concat(screen.queryAllByRole('alert'))
-    .map(el => el.textContent ?? '').filter(t => !badgeWords.has(t.trim()))
+    .map(el => el.textContent ?? '').filter(t => t.trim() !== NOTE)
 }
 
 /** A promise the test settles itself, to hold a write in flight. */
@@ -151,67 +156,219 @@ function deferred() {
   return { promise, resolve, reject }
 }
 
-describe('Invoices list, before the restyle (characterization)', () => {
-  it('asks to sign in and loads nothing without a company', () => {
+describe('Invoices page frame', () => {
+  it('without a company: one h1, the subtitle, the sign-in note, no action, nothing loaded', () => {
     render(<Invoices companyProfile={profile} companyId={null} />)
-    expect(screen.getByText('Sign in to create invoices.')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(PAGE_TITLES.invoices)
+    expect(screen.queryByRole('heading', { level: 2, name: 'Invoices' })).not.toBeInTheDocument()
+    expect(screen.getByText(SUBTITLE)).toBeInTheDocument()
+    expect(screen.getByText('Sign in to create invoices.').closest('[role="status"]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'New invoice' })).not.toBeInTheDocument()
     expect(list).not.toHaveBeenCalled()
   })
 
-  it('lists every invoice with its number, GSTIN, type, date, buyer and raw status word', async () => {
+  it('with a company: one h1 "Invoices", the subtitle (at most 90 characters), the numbering note verbatim in a status banner, no h2', async () => {
     await openList()
     expect(list).toHaveBeenCalledWith('c1')
-    expect(screen.getByRole('heading', { name: 'Invoices' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'New invoice' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(PAGE_TITLES.invoices)
+    expect(screen.queryByRole('heading', { level: 2, name: 'Invoices' })).not.toBeInTheDocument()
+    expect(SUBTITLE.length).toBeLessThanOrEqual(90)
+    expect(screen.getByText(SUBTITLE)).toBeInTheDocument()
+    expect(screen.getByText(NOTE).closest('[role="status"]')).not.toBeNull()
+  })
+
+  it('has one primary button on the page: the header New invoice', async () => {
+    await openList()
+    const primaries = Array.from(document.querySelectorAll('button[data-variant="primary"]'))
+    expect(primaries).toHaveLength(1)
+    expect(primaries[0]).toHaveTextContent('New invoice')
+  })
+
+  it('prints no ISO date anywhere on the loaded list (rows and shipment options)', async () => {
+    await openList()
+    expect(isoDatesIn(pageText())).toEqual([])
+  })
+})
+
+describe('Invoices loading, failure and empty states', () => {
+  it('while the invoices load: StateLoading, never "No invoices yet"', () => {
+    list.mockReturnValue(new Promise(() => {}))
+    render(<Invoices companyProfile={profile} companyId="c1" />)
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.queryByText('No invoices yet')).not.toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
+  it('a failed load shows only the header, the raw error and Retry loading: no empty state, no table, no action', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    list.mockRejectedValue(new Error('permission denied'))
+    render(<Invoices companyProfile={profile} companyId="c1" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('permission denied')
+    expect(button('Retry loading')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(PAGE_TITLES.invoices)
+    expect(screen.queryByText('No invoices yet')).not.toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New invoice' })).not.toBeInTheDocument()
+    expect(log).toHaveBeenCalledWith('Invoices load failed', expect.any(Error))
+  })
+
+  it('Retry loading reads again and shows the rows with no error left', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    list.mockRejectedValueOnce(new Error('permission denied'))
+    const user = userEvent.setup()
+    render(<Invoices companyProfile={profile} companyId="c1" />)
+    await screen.findByRole('alert')
+    await user.click(button('Retry loading'))
+    expect(await screen.findByText('EXP/26-27/014')).toBeInTheDocument()
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('an empty list shows the empty state with a secondary New invoice, and still one primary on the page', async () => {
+    list.mockResolvedValue([])
+    render(<Invoices companyProfile={profile} companyId="c1" />)
+    expect(await screen.findByRole('heading', { name: 'No invoices yet' })).toBeInTheDocument()
+    expect(screen.getByText('Create a commercial or proforma invoice with a matching packing list, then link it to a shipment.')).toBeInTheDocument()
+    const adds = screen.getAllByRole('button', { name: 'New invoice' })
+    expect(adds.map(a => a.getAttribute('data-variant')).sort()).toEqual(['primary', 'secondary'])
+    expect(document.querySelectorAll('button[data-variant="primary"]')).toHaveLength(1)
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    expect(screen.getByText(NOTE)).toBeInTheDocument()
+  })
+
+  it('the empty state New invoice opens the editor like the header one', async () => {
+    list.mockResolvedValue([])
+    const user = userEvent.setup()
+    render(<Invoices companyProfile={profile} companyId="c1" />)
+    await screen.findByRole('heading', { name: 'No invoices yet' })
+    const secondary = screen.getAllByRole('button', { name: 'New invoice' }).find(b => b.getAttribute('data-variant') === 'secondary')!
+    await user.click(secondary)
+    expect(await screen.findByRole('heading', { name: 'New draft — Commercial invoice' })).toBeInTheDocument()
+  })
+})
+
+describe('Invoices ledger', () => {
+  it('has the seven columns in order', async () => {
+    await openList()
+    expect(screen.getAllByRole('columnheader').map(h => h.textContent)).toEqual([
+      'Number', 'Type', 'Date', 'Buyer', 'Status', 'Shipment', 'Actions',
+    ])
+  })
+
+  it('lists every invoice with its number, GSTIN, type, date as 2 Nov 2026, buyer and a status Badge', async () => {
+    await openList()
+    const badge = (row: ReturnType<typeof within>, word: string) => row.getByText(word).closest('.ds-badge')
 
     const first = within(rowOf('EXP/26-27/014'))
     expect(first.getByText(GSTIN)).toBeInTheDocument()
     expect(first.getByText('Commercial')).toBeInTheDocument()
-    expect(first.getByText('2026-11-02')).toBeInTheDocument() // the date as stored; the list prints it raw today
+    expect(first.getByText('2 Nov 2026')).toBeInTheDocument()
     expect(first.getByText('Acme')).toBeInTheDocument()
-    expect(first.getByText('draft')).toBeInTheDocument()
+    expect(badge(first, 'Draft')).toHaveAttribute('data-variant', 'warning')
 
     const second = within(rowOf('EXP/26-27/010'))
-    expect(second.getAllByText('Proforma')).toHaveLength(2) // the type column and the print button
+    expect(second.getByText('Proforma')).toBeInTheDocument()
+    expect(second.getByText('20 Oct 2026')).toBeInTheDocument()
     expect(second.getByText('Globex')).toBeInTheDocument()
-    expect(second.getByText('issued')).toBeInTheDocument()
+    expect(badge(second, 'Issued')).toHaveAttribute('data-variant', 'success')
 
     const third = within(rowOf('EXP/26-27/009'))
     expect(third.getByText('Initech')).toBeInTheDocument()
-    expect(third.getByText('cancelled')).toBeInTheDocument()
-
-    const fourth = within(rowOf('unnumbered'))
-    expect(fourth.getByText('draft')).toBeInTheDocument()
-    expect(fourth.getAllByText('—')).toHaveLength(2) // no date, no buyer
+    expect(badge(third, 'Cancelled')).toHaveAttribute('data-variant', 'neutral')
   })
 
-  it('offers Edit and Delete on drafts only, Cancel on the issued invoice only, both print buttons on every row', async () => {
+  it('prints an unnumbered invoice as plain muted "unnumbered" (not italic) and a missing date or buyer as "—"', async () => {
     await openList()
-    for (const number of ['EXP/26-27/014', 'unnumbered']) {
-      const row = within(rowOf(number))
-      expect(row.getByRole('button', { name: 'Edit' })).toBeInTheDocument()
-      expect(row.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
-      expect(row.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
-      expect(row.getByRole('button', { name: 'Invoice' })).toBeInTheDocument()
-      expect(row.getByRole('button', { name: 'Packing list' })).toBeInTheDocument()
-    }
-    const issued = within(rowOf('EXP/26-27/010'))
-    expect(issued.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
-    expect(issued.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
-    expect(issued.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
-    expect(issued.getByRole('button', { name: 'Proforma' })).toBeInTheDocument()
-    expect(issued.queryByRole('button', { name: 'Invoice' })).not.toBeInTheDocument()
-    expect(issued.getByRole('button', { name: 'Packing list' })).toBeInTheDocument()
+    const row = rowOf('unnumbered')
+    const text = within(row).getByText('unnumbered')
+    expect(text.tagName).not.toBe('EM')
+    expect(row.querySelector('em')).toBeNull()
+    expect(text.style.fontStyle).not.toBe('italic')
+    expect(text).not.toHaveClass('ds-id')
+    expect(within(row).getByText('Draft').closest('.ds-badge')).toHaveAttribute('data-variant', 'warning')
+    expect(within(row).getAllByText('—')).toHaveLength(2) // no date, no buyer
+  })
 
-    const gone = within(rowOf('EXP/26-27/009'))
-    for (const name of ['Edit', 'Delete', 'Cancel']) expect(gone.queryByRole('button', { name })).not.toBeInTheDocument()
-    expect(gone.getByRole('button', { name: 'Invoice' })).toBeInTheDocument()
-    expect(gone.getByRole('button', { name: 'Packing list' })).toBeInTheDocument()
+  it('prints the number as a .ds-id span at most 160px wide with the full number in its title', async () => {
+    await openList()
+    const number = screen.getByText('EXP/26-27/014')
+    expect(number).toHaveClass('ds-id')
+    expect(number.style.maxWidth).toBe('160px')
+    expect(number).toHaveAttribute('title', 'EXP/26-27/014')
+  })
+
+  it('never slices a long number: the text is whole and the title holds it', async () => {
+    const long = 'EXP/2026-27/EXPORT/INVOICE/0000000000014'
+    list.mockResolvedValue([{ ...draft, invoiceNumber: long }])
+    render(<Invoices companyProfile={profile} companyId="c1" />)
+    const number = await screen.findByText(long)
+    expect(number.textContent).toBe(long)
+    expect(number).toHaveAttribute('title', long)
+  })
+
+  it('tells two invoices with the same number apart by the exporter GSTIN under the number', async () => {
+    const other = '29AAACX0000X1Z3'
+    list.mockResolvedValue([draft, { ...draft, id: 'i9', exporterGstin: other }])
+    render(<Invoices companyProfile={profile} companyId="c1" />)
+    const numbers = await screen.findAllByText('EXP/26-27/014')
+    expect(numbers).toHaveLength(2)
+    expect(within(numbers[0].closest('td')!).getByText(GSTIN)).toBeInTheDocument()
+    expect(within(numbers[1].closest('td')!).getByText(other)).toBeInTheDocument()
+  })
+
+  it('keeps the order the list returns and prints no count sentence', async () => {
+    await openList()
+    const firstCells = Array.from(document.querySelectorAll('tbody tr')).map(tr => tr.querySelector('td')!.textContent ?? '')
+    const expected = ['EXP/26-27/014', 'EXP/26-27/010', 'EXP/26-27/009', 'unnumbered']
+    expect(firstCells).toHaveLength(4)
+    firstCells.forEach((cell, n) => expect(cell.startsWith(expected[n])).toBe(true))
+    expect(screen.queryByText(/\d+ invoices?\b/i)).not.toBeInTheDocument()
+  })
+
+  it('uses the same row for a single invoice, with no count sentence', async () => {
+    list.mockResolvedValue([draft])
+    render(<Invoices companyProfile={profile} companyId="c1" />)
+    await screen.findByText('EXP/26-27/014')
+    expect(document.querySelectorAll('tbody tr')).toHaveLength(1)
+    expect(screen.queryByText(/\d+ invoices?\b/i)).not.toBeInTheDocument()
+  })
+})
+
+describe('Invoices row actions', () => {
+  const labels = (row: HTMLElement) => within(row).getAllByRole('button').map(b => b.getAttribute('aria-label'))
+  const visible = (row: HTMLElement) => within(row).getAllByRole('button').map(b => b.textContent)
+
+  it('offers each action by status with a name that carries the invoice', async () => {
+    await openList()
+    expect(labels(rowOf('EXP/26-27/014'))).toEqual([
+      'Edit draft EXP/26-27/014', 'Print invoice EXP/26-27/014', 'Print packing list EXP/26-27/014', 'Delete draft EXP/26-27/014',
+    ])
+    expect(visible(rowOf('EXP/26-27/014'))).toEqual(['Edit', 'Print invoice', 'Print packing list', 'Delete draft'])
+    expect(labels(rowOf('EXP/26-27/010'))).toEqual([
+      'Print proforma EXP/26-27/010', 'Print packing list EXP/26-27/010', 'Cancel invoice EXP/26-27/010',
+    ])
+    expect(visible(rowOf('EXP/26-27/010'))).toEqual(['Print proforma', 'Print packing list', 'Cancel invoice'])
+    expect(labels(rowOf('EXP/26-27/009'))).toEqual(['Print invoice EXP/26-27/009', 'Print packing list EXP/26-27/009'])
+    expect(labels(rowOf('unnumbered'))).toEqual([
+      'Edit draft without a number', 'Print invoice without a number', 'Print packing list without a number', 'Delete draft without a number',
+    ])
+  })
+
+  it('makes every row action a ghost size sm button', async () => {
+    await openList()
+    for (const number of ['EXP/26-27/014', 'EXP/26-27/010', 'EXP/26-27/009', 'unnumbered']) {
+      for (const b of within(rowOf(number)).getAllByRole('button')) {
+        expect(b).toHaveAttribute('data-variant', 'ghost')
+        expect(b).toHaveAttribute('data-size', 'sm')
+      }
+    }
   })
 
   it('prints a commercial invoice: fetches the saved document first, then prints it', async () => {
     const user = await openList()
-    await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Invoice' }))
+    await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Print invoice EXP/26-27/014' }))
     await waitFor(() => expect(printInvoice).toHaveBeenCalledTimes(1))
     expect(fetchDoc).toHaveBeenCalledWith('i1')
     expect(printInvoice).toHaveBeenCalledWith(DOCS.i1)
@@ -222,102 +379,39 @@ describe('Invoices list, before the restyle (characterization)', () => {
 
   it('prints a proforma with the proforma printer and a packing list with the packing printer', async () => {
     const user = await openList()
-    await user.click(within(rowOf('EXP/26-27/010')).getByRole('button', { name: 'Proforma' }))
+    await user.click(within(rowOf('EXP/26-27/010')).getByRole('button', { name: 'Print proforma EXP/26-27/010' }))
     await waitFor(() => expect(printProforma).toHaveBeenCalledTimes(1))
     expect(fetchDoc).toHaveBeenCalledWith('i2')
     expect(printProforma).toHaveBeenCalledWith(DOCS.i2)
     expect(printInvoice).not.toHaveBeenCalled()
 
-    await user.click(within(rowOf('EXP/26-27/010')).getByRole('button', { name: 'Packing list' }))
+    await user.click(within(rowOf('EXP/26-27/010')).getByRole('button', { name: 'Print packing list EXP/26-27/010' }))
     await waitFor(() => expect(printPacking).toHaveBeenCalledTimes(1))
     expect(fetchDoc).toHaveBeenLastCalledWith('i2')
     expect(printPacking).toHaveBeenCalledWith(DOCS.i2)
   })
 
-  it('shows a failed print as the raw error text', async () => {
+  it('shows a failed print as the raw error text and logs it with the screen label', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     printInvoice.mockImplementation(() => { throw new Error('Your browser blocked the print window.') })
     const user = await openList()
-    await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Invoice' }))
+    await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Print invoice EXP/26-27/014' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Your browser blocked the print window.')
+    expect(log).toHaveBeenCalledWith('[Invoices] action failed', expect.any(Error))
   })
 
-  it('links an invoice to a shipment and shows "Linked to shipment"', async () => {
+  it('opens Edit on a draft through fetchInvoiceDocument', async () => {
     const user = await openList()
-    await user.selectOptions(within(rowOf('EXP/26-27/014')).getByLabelText('Shipment'), 's1')
-    expect(await screen.findByText('Linked to shipment')).toBeInTheDocument()
-    expect(link).toHaveBeenCalledTimes(1)
-    expect(link).toHaveBeenCalledWith('i1', 's1')
-    expect(list).toHaveBeenCalledTimes(2)
-  })
-
-  it('unlinks with "No shipment" (null) and shows "Unlinked from shipment"', async () => {
-    const user = await openList()
-    const select = within(rowOf('EXP/26-27/010')).getByLabelText('Shipment')
-    expect(select).toHaveValue('s1')
-    await user.selectOptions(select, '')
-    expect(await screen.findByText('Unlinked from shipment')).toBeInTheDocument()
-    expect(link).toHaveBeenCalledTimes(1)
-    expect(link).toHaveBeenCalledWith('i2', null)
-  })
-
-  it('shows a rejected link as the raw error text', async () => {
-    link.mockRejectedValue(new Error('shipment not found'))
-    const user = await openList()
-    await user.selectOptions(within(rowOf('EXP/26-27/014')).getByLabelText('Shipment'), 's1')
-    expect(await screen.findByRole('alert')).toHaveTextContent('shipment not found')
-  })
-
-  it('writes nothing when the cancel reason is dismissed or blank', async () => {
-    const prompt = vi.spyOn(window, 'prompt')
-    const user = await openList()
-    const cancelButton = () => within(rowOf('EXP/26-27/010')).getByRole('button', { name: 'Cancel' })
-
-    prompt.mockReturnValue(null)
-    await user.click(cancelButton())
-    prompt.mockReturnValue('   ')
-    await user.click(cancelButton())
-
-    expect(prompt).toHaveBeenCalledTimes(2)
-    expect(prompt).toHaveBeenCalledWith('Reason for cancelling? The number stays reserved and cannot be reused.')
-    expect(cancel).not.toHaveBeenCalled()
-    expect(bannerTexts()).toEqual([])
-    expect(list).toHaveBeenCalledTimes(1)
-  })
-
-  it('cancels with the reason exactly as typed (not trimmed) and shows "Invoice cancelled"', async () => {
-    vi.spyOn(window, 'prompt').mockReturnValue(' damaged goods ')
-    const user = await openList()
-    await user.click(within(rowOf('EXP/26-27/010')).getByRole('button', { name: 'Cancel' }))
-    expect(await screen.findByText('Invoice cancelled')).toBeInTheDocument()
-    expect(cancel).toHaveBeenCalledTimes(1)
-    expect(cancel).toHaveBeenCalledWith('i2', ' damaged goods ')
-    expect(list).toHaveBeenCalledTimes(2)
-  })
-
-  it('writes nothing when the delete confirmation is declined', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    const user = await openList()
-    await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Delete' }))
-    expect(confirm).toHaveBeenCalledWith('Delete this draft?')
-    expect(del).not.toHaveBeenCalled()
-    expect(list).toHaveBeenCalledTimes(1)
-  })
-
-  it('deletes a draft when confirmed, loads the list again and shows no message', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    const user = await openList()
-    await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Delete' }))
-    await waitFor(() => expect(list).toHaveBeenCalledTimes(2))
-    expect(del).toHaveBeenCalledTimes(1)
-    expect(del).toHaveBeenCalledWith('i1')
-    expect(bannerTexts()).toEqual([])
+    await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Edit draft EXP/26-27/014' }))
+    expect(await screen.findByRole('heading', { name: 'Edit draft — Commercial invoice' })).toBeInTheDocument()
+    expect(fetchDoc).toHaveBeenCalledWith('i1')
   })
 
   it('disables every row control while an action runs', async () => {
     const hold = deferred()
     link.mockReturnValue(hold.promise)
     const user = await openList()
-    await user.selectOptions(within(rowOf('EXP/26-27/014')).getByLabelText('Shipment'), 's1')
+    await user.selectOptions(within(rowOf('EXP/26-27/014')).getByLabelText('Shipment for EXP/26-27/014'), 's1')
     await waitFor(() => expect(link).toHaveBeenCalledTimes(1))
 
     for (const number of ['EXP/26-27/014', 'EXP/26-27/010', 'EXP/26-27/009', 'unnumbered']) {
@@ -326,52 +420,244 @@ describe('Invoices list, before the restyle (characterization)', () => {
     }
     hold.resolve()
     expect(await screen.findByText('Linked to shipment')).toBeInTheDocument()
-    await waitFor(() => expect(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Edit' })).toBeEnabled())
+    await waitFor(() => expect(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Edit draft EXP/26-27/014' })).toBeEnabled())
+  })
+})
+
+describe('Invoices shipment select', () => {
+  it('is a bare ds-control select named for the invoice, at most 220px wide, with formatted shipment dates', async () => {
+    await openList()
+    const select = within(rowOf('EXP/26-27/014')).getByLabelText('Shipment for EXP/26-27/014')
+    expect(select.tagName).toBe('SELECT')
+    expect(select).toHaveClass('ds-control')
+    expect((select as HTMLSelectElement).style.maxWidth).toBe('220px')
+    expect(within(select).getAllByRole('option').map(o => o.textContent)).toEqual(['No shipment', 'Shipment to Hamburg · 30 Oct 2026'])
+    expect(within(rowOf('unnumbered')).getByLabelText('Shipment for unnumbered invoice')).toBeInTheDocument()
   })
 
-  it('shows cards instead of a table on a phone, with the same numbers and actions', async () => {
+  it('links an invoice to a shipment and shows "Linked to shipment"', async () => {
+    const user = await openList()
+    await user.selectOptions(within(rowOf('EXP/26-27/014')).getByLabelText('Shipment for EXP/26-27/014'), 's1')
+    expect(await screen.findByText('Linked to shipment')).toBeInTheDocument()
+    expect(link).toHaveBeenCalledTimes(1)
+    expect(link).toHaveBeenCalledWith('i1', 's1')
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('unlinks with "No shipment" (null) and shows "Unlinked from shipment"', async () => {
+    const user = await openList()
+    const select = within(rowOf('EXP/26-27/010')).getByLabelText('Shipment for EXP/26-27/010')
+    expect(select).toHaveValue('s1')
+    await user.selectOptions(select, '')
+    expect(await screen.findByText('Unlinked from shipment')).toBeInTheDocument()
+    expect(link).toHaveBeenCalledTimes(1)
+    expect(link).toHaveBeenCalledWith('i2', null)
+  })
+
+  it('shows a rejected link as the raw error in the page banner and the select still shows the saved shipment', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    link.mockRejectedValue(new Error('shipment not found'))
+    const user = await openList()
+    const select = within(rowOf('EXP/26-27/014')).getByLabelText('Shipment for EXP/26-27/014')
+    await user.selectOptions(select, 's1')
+    expect(await screen.findByRole('alert')).toHaveTextContent('shipment not found')
+    expect(select).toHaveValue('')
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Invoices delete-draft dialog', () => {
+  const openDialog = async (user: ReturnType<typeof userEvent.setup>, number = 'EXP/26-27/014') => {
+    await user.click(within(rowOf(number)).getByRole('button', { name: `Delete draft ${number}` }))
+    return screen.getByRole('dialog', { name: 'Delete this draft?' })
+  }
+
+  it('opens a ds dialog naming the draft, Keep focused first, and never calls the native confirm', async () => {
+    const confirm = vi.spyOn(window, 'confirm')
+    const user = await openList()
+    const dialog = await openDialog(user)
+    expect(dialog).toHaveTextContent("This removes draft EXP/26-27/014. It can't be undone.")
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Keep draft' })).toHaveFocus())
+    expect(within(dialog).getByRole('button', { name: 'Delete draft' })).toHaveAttribute('data-variant', 'danger')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it('names an unnumbered draft "without a number"', async () => {
+    const user = await openList()
+    const dialog = await openDialog(user, 'unnumbered')
+    expect(dialog).toHaveTextContent("This removes draft without a number. It can't be undone.")
+  })
+
+  it('Keep and Escape write nothing and close the dialog', async () => {
+    const user = await openList()
+    await openDialog(user)
+    await user.click(screen.getByRole('button', { name: 'Keep draft' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await openDialog(user)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(del).not.toHaveBeenCalled()
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(bannerTexts()).toEqual([])
+  })
+
+  it('deletes the named draft, closes, the row disappears and no message is shown', async () => {
+    list.mockReset()
+    list.mockResolvedValueOnce(ROWS).mockResolvedValueOnce(ROWS.filter(r => r.id !== 'i1'))
+    const user = await openList()
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Delete draft' }))
+    await waitFor(() => expect(screen.queryByText('EXP/26-27/014')).not.toBeInTheDocument())
+    expect(del).toHaveBeenCalledTimes(1)
+    expect(del).toHaveBeenCalledWith('i1')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(bannerTexts()).toEqual([])
+  })
+
+  it('while the delete runs the confirm shows loading and Keep and Escape do nothing', async () => {
+    const hold = deferred()
+    del.mockReturnValue(hold.promise)
+    const user = await openList()
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Delete draft' }))
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Delete draft' })).toHaveAttribute('aria-busy', 'true'))
+    await user.click(within(dialog).getByRole('button', { name: 'Keep draft' }))
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('dialog', { name: 'Delete this draft?' })).toBeInTheDocument()
+    hold.resolve()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(del).toHaveBeenCalledTimes(1)
+  })
+
+  it('a rejected delete closes the dialog, keeps the row and shows the raw error in the page banner', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    del.mockRejectedValue(new Error('draft already issued'))
+    const user = await openList()
+    const dialog = await openDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Delete draft' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('draft already issued')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText('EXP/26-27/014')).toBeInTheDocument()
+  })
+})
+
+describe('Invoices cancel-invoice dialog', () => {
+  const openDialog = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(within(rowOf('EXP/26-27/010')).getByRole('button', { name: 'Cancel invoice EXP/26-27/010' }))
+    return screen.getByRole('dialog', { name: 'Cancel this invoice?' })
+  }
+
+  it('opens a ds dialog naming the invoice with a reason field, Keep focused first, and never calls the native prompt', async () => {
+    const prompt = vi.spyOn(window, 'prompt')
+    const user = await openList()
+    const dialog = await openDialog(user)
+    expect(dialog).toHaveTextContent('This cancels invoice EXP/26-27/010. The number stays reserved and cannot be reused.')
+    expect(within(dialog).getByLabelText('Reason for cancelling')).toBeInTheDocument()
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Keep invoice' })).toHaveFocus())
+    expect(within(dialog).getByRole('button', { name: 'Cancel invoice' })).toHaveAttribute('data-variant', 'danger')
+    expect(prompt).not.toHaveBeenCalled()
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
+  it('keeps Cancel invoice disabled while the reason is empty or only spaces', async () => {
+    const user = await openList()
+    const dialog = await openDialog(user)
+    const confirm = within(dialog).getByRole('button', { name: 'Cancel invoice' })
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByLabelText('Reason for cancelling'), '   ')
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByLabelText('Reason for cancelling'), 'x')
+    expect(confirm).toBeEnabled()
+    expect(cancel).not.toHaveBeenCalled()
+  })
+
+  it('Keep and Escape write nothing', async () => {
+    const user = await openList()
+    await openDialog(user)
+    await user.click(screen.getByRole('button', { name: 'Keep invoice' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await openDialog(user)
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(cancel).not.toHaveBeenCalled()
+    expect(list).toHaveBeenCalledTimes(1)
+    expect(bannerTexts()).toEqual([])
+  })
+
+  it('cancels the named invoice with the reason exactly as typed (not trimmed) and shows "Invoice cancelled"', async () => {
+    const user = await openList()
+    const dialog = await openDialog(user)
+    await user.type(within(dialog).getByLabelText('Reason for cancelling'), ' damaged goods ')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel invoice' }))
+    expect(await screen.findByText('Invoice cancelled')).toBeInTheDocument()
+    expect(cancel).toHaveBeenCalledTimes(1)
+    expect(cancel).toHaveBeenCalledWith('i2', ' damaged goods ')
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('a rejected cancel closes the dialog and shows the raw error', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    cancel.mockRejectedValue(new Error('invoice already cancelled'))
+    const user = await openList()
+    const dialog = await openDialog(user)
+    await user.type(within(dialog).getByLabelText('Reason for cancelling'), 'damaged goods')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel invoice' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('invoice already cancelled')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('never calls a native prompt or confirm from the list', async () => {
+    const prompt = vi.spyOn(window, 'prompt')
+    const confirm = vi.spyOn(window, 'confirm')
+    const user = await openList()
+    const dialog = await openDialog(user)
+    await user.type(within(dialog).getByLabelText('Reason for cancelling'), 'damaged goods')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel invoice' }))
+    await screen.findByText('Invoice cancelled')
+    expect(prompt).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
+  })
+})
+
+describe('Invoices on a phone', () => {
+  it('shows one card per invoice instead of a table: number, Badge, Type, Date, Buyer, GSTIN, Shipment and the actions', async () => {
     setViewport(390)
     await openList()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
-    // number span -> its header row -> the card
-    const card = (number: string) => within(screen.getByText(number).closest('span')!.parentElement!.parentElement!)
+    const cards = within(screen.getByRole('list', { name: 'Invoices' })).getAllByRole('listitem')
+    expect(cards).toHaveLength(4)
 
-    const first = card('EXP/26-27/014')
-    expect(first.getByText('draft')).toBeInTheDocument()
+    const first = within(cards[0])
+    expect(first.getByText('EXP/26-27/014')).toHaveClass('ds-id')
+    expect(first.getByText('Draft').closest('.ds-badge')).toHaveAttribute('data-variant', 'warning')
+    expect(Array.from(cards[0].querySelectorAll('dt')).map(t => t.textContent)).toEqual(['Type', 'Date', 'Buyer', 'GSTIN', 'Shipment'])
+    expect(first.getByText('Commercial')).toBeInTheDocument()
+    expect(first.getByText('2 Nov 2026')).toBeInTheDocument()
+    expect(first.getByText('Acme')).toBeInTheDocument()
     expect(first.getByText(GSTIN)).toBeInTheDocument()
-    expect(first.getByText(/Commercial · 2026-11-02 · Acme/)).toBeInTheDocument()
-    for (const name of ['Edit', 'Invoice', 'Packing list', 'Delete']) expect(first.getByRole('button', { name })).toBeInTheDocument()
-    expect(first.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
-    expect(first.getByLabelText('Shipment')).toBeInTheDocument()
+    const select = first.getByLabelText('Shipment for EXP/26-27/014') as HTMLSelectElement
+    expect(select.style.width).toBe('100%')
+    expect(first.getAllByRole('button').map(b => b.getAttribute('aria-label'))).toEqual([
+      'Edit draft EXP/26-27/014', 'Print invoice EXP/26-27/014', 'Print packing list EXP/26-27/014', 'Delete draft EXP/26-27/014',
+    ])
 
-    const issued = card('EXP/26-27/010')
-    expect(issued.getByText('issued')).toBeInTheDocument()
-    expect(issued.getByRole('button', { name: 'Proforma' })).toBeInTheDocument()
-    expect(issued.getByRole('button', { name: 'Cancel' })).toBeInTheDocument()
+    const issued = within(cards[1])
+    expect(issued.getByText('Issued').closest('.ds-badge')).toHaveAttribute('data-variant', 'success')
+    expect(issued.getByRole('button', { name: 'Cancel invoice EXP/26-27/010' })).toBeInTheDocument()
 
-    const bare = card('unnumbered')
-    expect(bare.getByText(/Commercial · no date · no buyer/)).toBeInTheDocument()
+    const bare = within(cards[3])
+    expect(bare.getByText('unnumbered')).toBeInTheDocument()
+    expect(bare.getAllByText('—')).toHaveLength(3) // no date, no buyer, no GSTIN
+    expect(bare.getByLabelText('Shipment for unnumbered invoice')).toBeInTheDocument()
   })
 
-  it('shows the description and "No invoices yet." for an empty list', async () => {
-    list.mockResolvedValue([])
-    render(<Invoices companyProfile={profile} companyId="c1" />)
-    expect(await screen.findByText('No invoices yet.')).toBeInTheDocument()
-    expect(screen.getByText(/ComplianceOS never generates one/)).toBeInTheDocument()
-  })
-
-  it('known gap (02.3-05): a failed load shows the error and "No invoices yet." together', async () => {
-    list.mockRejectedValue(new Error('permission denied'))
-    render(<Invoices companyProfile={profile} companyId="c1" />)
-    expect(await screen.findByRole('alert')).toHaveTextContent('permission denied')
-    expect(screen.getByText('No invoices yet.')).toBeInTheDocument()
-  })
-
-  it('known gap (02.3-05): a shipment option prints a raw YYYY-MM-DD date', async () => {
+  it('prints no ISO date on the phone cards', async () => {
+    setViewport(390)
     await openList()
-    const select = within(rowOf('EXP/26-27/014')).getByLabelText('Shipment')
-    expect(within(select).getByRole('option', { name: 'No shipment' })).toBeInTheDocument()
-    expect(within(select).getByRole('option', { name: /2026-10-30/ })).toHaveTextContent('Shipment to Hamburg · 2026-10-30')
+    expect(isoDatesIn(pageText())).toEqual([])
   })
 })
 
@@ -405,7 +691,7 @@ async function openEditDraft() {
   mastersLoad.mockResolvedValue(MASTERS)
   const user = await openList()
   await act(async () => { await Promise.resolve() })
-  await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Edit' }))
+  await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Edit draft EXP/26-27/014' }))
   await screen.findByRole('heading', { name: 'Edit draft — Commercial invoice' })
   return user
 }
