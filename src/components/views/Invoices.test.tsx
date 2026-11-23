@@ -1,6 +1,6 @@
 // Invoices screen (list and editor). Written at 7eb7179 as a characterization of the screen
 // before the restyle (02.3-02); the list cases were rewritten RED-first for the design-system
-// list in 02.3-05, and the editor cases are rewritten in 02.3-06.
+// list in 02.3-05, and the editor cases are rewritten RED-first in 02.3-06.
 // Every path a user can take is pinned by what they see and by the exact arguments of every
 // write and every print. The lib's own apply helpers and invoiceDocumentFromRows run for
 // real, so the editor is filled and the printed document is built exactly as in the app;
@@ -677,13 +677,16 @@ const MASTERS: MasterData = {
   signatories: [{ id: 'sg1', name: 'R Shah', designation: 'Director', isDefault: true }],
 }
 
+const NEW_TITLE = 'New draft - Commercial invoice'
+const EDIT_TITLE = 'Edit draft - Commercial invoice'
+
 /** Open the list, wait for Masters to land (the defaults are read when the button is pressed), start a new draft. */
 async function openNewDraft(masters: MasterData = MASTERS) {
   mastersLoad.mockResolvedValue(masters)
   const user = await openList()
   await act(async () => { await Promise.resolve() })
   await user.click(screen.getByRole('button', { name: 'New invoice' }))
-  await screen.findByRole('heading', { name: 'New draft — Commercial invoice' })
+  await screen.findByRole('heading', { name: NEW_TITLE })
   return user
 }
 
@@ -693,14 +696,32 @@ async function openEditDraft() {
   const user = await openList()
   await act(async () => { await Promise.resolve() })
   await user.click(within(rowOf('EXP/26-27/014')).getByRole('button', { name: 'Edit draft EXP/26-27/014' }))
-  await screen.findByRole('heading', { name: 'Edit draft — Commercial invoice' })
+  await screen.findByRole('heading', { name: EDIT_TITLE })
   return user
 }
 
 const field = (label: string) => screen.getByLabelText(label)
 const button = (name: string) => screen.getByRole('button', { name })
+const FORMAT_ERROR = 'Enter a date as dd/mm/yyyy.'
 
-describe('Invoices editor, before the restyle (characterization)', () => {
+/** Replace a DateInput's text with what the user types (dd/mm/yyyy). */
+async function typeDate(user: ReturnType<typeof userEvent.setup>, label: string, text: string) {
+  await user.clear(field(label))
+  if (text) await user.type(field(label), text)
+}
+
+const HEADER_LABELS = [
+  'Document', 'Invoice number (your own series)', 'Invoice date', 'IRN (if e-invoiced)',
+  'Name', 'IEC', 'GSTIN', 'Address', 'State code',
+  'Bank', 'Branch', 'Account number', 'IFSC', 'SWIFT / BIC', 'AD code',
+  'Buyer name', 'Buyer address', 'Buyer country', 'Tax ID / EORI / VAT',
+  'Consignee name (blank = same as buyer)', 'Consignee address', 'Consignee country',
+  'Incoterm', 'Incoterm place', 'Port of loading', 'Port of discharge', 'Final destination', 'Country of origin',
+  'Payment terms', 'Currency', 'INR per 1 USD', 'Rate date',
+  'Name (printed under the signature)', 'Designation',
+]
+
+describe('Invoices editor', () => {
   // 06:00 UTC is the same calendar day in UTC and in IST. Only Date is faked, so user-event
   // and the async finds keep real timers.
   beforeEach(() => {
@@ -709,295 +730,504 @@ describe('Invoices editor, before the restyle (characterization)', () => {
   })
   afterEach(() => { vi.useRealTimers() })
 
-  it('opens a new commercial draft prefilled from the company profile and the default bank and signatory', async () => {
-    await openNewDraft()
-    expect(field('Invoice date')).toHaveValue('2026-11-17')
-    expect(field('Invoice number (your own series)')).toHaveValue('')
-    expect(field('Name')).toHaveValue('Exports Ltd')
-    expect(field('GSTIN')).toHaveValue(GSTIN)
-    expect(field('IEC')).toHaveValue('ABCDE12345')
-    expect(field('Address')).toHaveValue('12 Dock Road\nMumbai, Maharashtra\n400001')
-    expect(field('State code')).toHaveValue('27')
-    expect(field('Port of loading')).toHaveValue('Nhava Sheva')
-    expect(field('Incoterm')).toHaveValue('FOB')
-    expect(field('Currency')).toHaveValue('USD')
-    expect(field('Country of origin')).toHaveValue('India')
-    // applyDefaults: the default bank and signatory, not the other bank
-    expect(field('Bank')).toHaveValue('State Bank')
-    expect(field('Branch')).toHaveValue('Fort')
-    expect(field('Account number')).toHaveValue('111222333')
-    expect(field('IFSC')).toHaveValue('SBIN0001234')
-    expect(field('SWIFT / BIC')).toHaveValue('SBININBB')
-    expect(field('Name (printed under the signature)')).toHaveValue('R Shah')
-    expect(field('Designation')).toHaveValue('Director')
-    // one blank line
-    expect(field('Line 1 description')).toHaveValue('')
-    expect(screen.queryByLabelText('Line 2 description')).not.toBeInTheDocument()
-  })
-
-  it('opens a new draft with blank bank and signatory when Masters has none', async () => {
-    await openNewDraft({ buyers: [], products: [], banks: [], signatories: [] })
-    expect(field('Bank')).toHaveValue('')
-    expect(field('Name (printed under the signature)')).toHaveValue('')
-    for (const label of ['Fill bank', 'Fill buyer', 'Fill consignee', 'Fill signatory', 'Fill from product']) {
-      expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
-    }
-  })
-
-  it('saves a draft: exact arguments, "Draft saved", the list loaded again, the draft now has an id', async () => {
-    const user = await openNewDraft()
-    await user.type(field('Invoice number (your own series)'), 'EXP/26-27/020')
-    await user.type(field('Line 1 description'), 'Cotton yarn')
-    await user.click(button('Save draft'))
-
-    expect(await screen.findByText('Draft saved')).toBeInTheDocument()
-    expect(saveDraft).toHaveBeenCalledTimes(1)
-    const [companyId, id, header, lines, gstin] = saveDraft.mock.calls[0]
-    expect(companyId).toBe('c1')
-    expect(id).toBeNull()
-    expect(header).toMatchObject({
-      kind: 'commercial', invoiceNumber: 'EXP/26-27/020', invoiceDate: '2026-11-17',
-      exporterName: 'Exports Ltd', exporterGstin: GSTIN, exporterIec: 'ABCDE12345', exporterStateCode: '27',
-      exporterAddress: '12 Dock Road\nMumbai, Maharashtra\n400001',
-      exporterBankName: 'State Bank', exporterBankAccount: '111222333',
-      signatoryName: 'R Shah', signatoryDesignation: 'Director',
-      incoterm: 'FOB', portOfLoading: 'Nhava Sheva', originCountry: 'India', currency: 'USD',
+  describe('frame and fields', () => {
+    it('keeps the page header (one h1, the subtitle) with Back to list as its only action, not New invoice', async () => {
+      await openNewDraft()
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(PAGE_TITLES.invoices)
+      expect(screen.getByText(SUBTITLE)).toBeInTheDocument()
+      const back = button('Back to list')
+      expect(back).toHaveAttribute('data-variant', 'ghost')
+      expect(back.closest('header')).not.toBeNull()
+      expect(screen.queryByRole('button', { name: 'New invoice' })).not.toBeInTheDocument()
     })
-    expect(lines).toHaveLength(1)
-    expect(lines[0]).toMatchObject({ description: 'Cotton yarn' })
-    expect(gstin).toBe(GSTIN)
-    expect(list).toHaveBeenCalledTimes(2)
-    // the editor stays open on the saved draft; a second save updates that id
-    expect(screen.getByRole('heading', { name: 'Edit draft — Commercial invoice' })).toBeInTheDocument()
-    await user.click(button('Save draft'))
-    await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(2))
-    expect(saveDraft.mock.calls[1][1]).toBe('i-new')
+
+    it('opens one panel under a level-2 heading with a spaced hyphen, focused, no em dash', async () => {
+      await openNewDraft()
+      const h2 = screen.getByRole('heading', { level: 2, name: NEW_TITLE })
+      expect(h2).toHaveFocus()
+      expect(h2).toHaveAttribute('tabindex', '-1')
+      expect(h2.textContent).not.toContain('—')
+      const panel = h2.closest('section')
+      expect(panel).not.toBeNull()
+      expect(panel).toHaveAttribute('aria-labelledby', h2.id)
+      expect(document.querySelector('.ds-form-panel')).toBeNull()
+    })
+
+    it('names the document in the heading: Proforma invoice after switching Document', async () => {
+      const user = await openNewDraft()
+      await user.selectOptions(field('Document'), 'proforma')
+      expect(screen.getByRole('heading', { level: 2, name: 'New draft - Proforma invoice' })).toBeInTheDocument()
+    })
+
+    it('shows the field groups as level-3 sentence-case titles in today\'s order (Freight and insurance only for CFR, CPT, CIF, CIP)', async () => {
+      await openNewDraft()
+      expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual([
+        'Exporter (copied onto this invoice)', 'Bank for payment', 'Buyer and consignee', 'Shipment and terms',
+        'Currency and exchange rate', 'Authorised signatory', 'Lines',
+      ])
+      for (const h3 of screen.getAllByRole('heading', { level: 3 })) {
+        expect(h3.style.textTransform).toBe('')
+        expect(h3.style.letterSpacing).toBe('')
+      }
+    })
+
+    it('keeps every header field, each found by its label and each a ds control', async () => {
+      await openNewDraft()
+      for (const label of HEADER_LABELS) {
+        const control = field(label)
+        expect(control, label).toHaveClass('ds-control')
+      }
+    })
+
+    it('puts the number-style fields in the ds-num class (INR per 1, Freight, Insurance)', async () => {
+      const user = await openNewDraft()
+      expect(field('INR per 1 USD')).toHaveClass('ds-num')
+      await user.selectOptions(field('Incoterm'), 'CIF')
+      expect(field('Freight (USD)')).toHaveClass('ds-num')
+      expect(field('Insurance (USD)')).toHaveClass('ds-num')
+      expect(field('Freight (USD)')).toHaveAttribute('inputmode', 'decimal')
+    })
+
+    it('keeps the invoice number limited to 16 characters with its placeholder, never filled by the app', async () => {
+      await openNewDraft()
+      const number = field('Invoice number (your own series)')
+      expect(number).toHaveAttribute('maxlength', '16')
+      expect(number).toHaveAttribute('placeholder', 'e.g. EXP/26-27/014')
+      expect(number).toHaveValue('')
+    })
+
+    it('lays the header fields in a fluid grid on desktop and one column at 640px and under, panel padding 24px / 16px', async () => {
+      await openNewDraft()
+      const panel = () => screen.getByRole('heading', { level: 2, name: NEW_TITLE }).closest('section') as HTMLElement
+      expect(panel().style.padding).toBe('24px')
+      const grid = () => field('IEC').parentElement!.parentElement as HTMLElement
+      expect(grid()).toHaveAttribute('data-columns', 'fluid')
+      cleanup()
+      setViewport(390)
+      await openNewDraft()
+      expect(panel().style.padding).toBe('16px')
+      expect(grid()).toHaveAttribute('data-columns', '1')
+    })
   })
 
-  it('shows a rejected save as the raw error and keeps every typed value', async () => {
-    saveDraft.mockRejectedValue(new Error('Exporter GSTIN does not match'))
-    const user = await openNewDraft()
-    await user.type(field('Invoice number (your own series)'), 'EXP/26-27/020')
-    await user.type(field('Line 1 description'), 'Cotton yarn')
-    await user.click(button('Save draft'))
+  describe('new draft and defaults', () => {
+    it('opens a new commercial draft prefilled from the company profile and the default bank and signatory', async () => {
+      await openNewDraft()
+      expect(field('Invoice date')).toHaveValue('17/11/2026')
+      expect(field('Invoice number (your own series)')).toHaveValue('')
+      expect(field('Name')).toHaveValue('Exports Ltd')
+      expect(field('GSTIN')).toHaveValue(GSTIN)
+      expect(field('IEC')).toHaveValue('ABCDE12345')
+      expect(field('Address')).toHaveValue('12 Dock Road\nMumbai, Maharashtra\n400001')
+      expect(field('State code')).toHaveValue('27')
+      expect(field('Port of loading')).toHaveValue('Nhava Sheva')
+      expect(field('Incoterm')).toHaveValue('FOB')
+      expect(field('Currency')).toHaveValue('USD')
+      expect(field('Country of origin')).toHaveValue('India')
+      // applyDefaults: the default bank and signatory, not the other bank
+      expect(field('Bank')).toHaveValue('State Bank')
+      expect(field('Branch')).toHaveValue('Fort')
+      expect(field('Account number')).toHaveValue('111222333')
+      expect(field('IFSC')).toHaveValue('SBIN0001234')
+      expect(field('SWIFT / BIC')).toHaveValue('SBININBB')
+      expect(field('Name (printed under the signature)')).toHaveValue('R Shah')
+      expect(field('Designation')).toHaveValue('Director')
+      // one blank line
+      expect(field('Line 1 description')).toHaveValue('')
+      expect(screen.queryByLabelText('Line 2 description')).not.toBeInTheDocument()
+    })
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Exporter GSTIN does not match')
-    expect(screen.getByRole('heading', { name: 'New draft — Commercial invoice' })).toBeInTheDocument()
-    expect(field('Invoice number (your own series)')).toHaveValue('EXP/26-27/020')
-    expect(field('Line 1 description')).toHaveValue('Cotton yarn')
-    expect(list).toHaveBeenCalledTimes(1)
+    it('opens a new draft with blank bank and signatory when Masters has none', async () => {
+      await openNewDraft({ buyers: [], products: [], banks: [], signatories: [] })
+      expect(field('Bank')).toHaveValue('')
+      expect(field('Name (printed under the signature)')).toHaveValue('')
+      for (const label of ['Fill bank', 'Fill buyer', 'Fill consignee', 'Fill signatory', 'Fill from product']) {
+        expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+      }
+    })
+
+    it('without Masters or shipments (both fail to load) the pickers are absent, there is no banner and the form still saves', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      mastersLoad.mockRejectedValue(new Error('masters down'))
+      shipments.mockRejectedValue(new Error('shipments down'))
+      const user = await openList()
+      await act(async () => { await Promise.resolve() })
+      await user.click(button('New invoice'))
+      await screen.findByRole('heading', { name: NEW_TITLE })
+      for (const label of ['Fill bank', 'Fill buyer', 'Fill consignee', 'Fill signatory', 'Fill from product']) {
+        expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+      }
+      expect(bannerTexts()).toEqual([])
+      await user.type(field('Invoice number (your own series)'), 'EXP/26-27/021')
+      await user.click(button('Save draft'))
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      expect(saveDraft).toHaveBeenCalledTimes(1)
+    })
+
+    it('discards unsaved edits on Back to list: a new draft starts blank again', async () => {
+      const user = await openNewDraft()
+      await user.type(field('Invoice number (your own series)'), 'EXP/26-27/099')
+      await user.click(button('Back to list'))
+      await user.click(button('New invoice'))
+      await screen.findByRole('heading', { name: NEW_TITLE })
+      expect(field('Invoice number (your own series)')).toHaveValue('')
+      expect(saveDraft).not.toHaveBeenCalled()
+    })
   })
 
-  it('"Save & preview invoice" saves, fetches the saved document, then prints it', async () => {
-    const user = await openNewDraft()
-    await user.type(field('Line 1 description'), 'Cotton yarn')
-    await user.click(button('Save & preview invoice'))
+  describe('save, preview and dates', () => {
+    it('saves a draft: exact arguments, "Draft saved", the list loaded again, the draft now has an id', async () => {
+      const user = await openNewDraft()
+      await user.type(field('Invoice number (your own series)'), 'EXP/26-27/020')
+      await user.type(field('Line 1 description'), 'Cotton yarn')
+      await user.click(button('Save draft'))
 
-    await waitFor(() => expect(printInvoice).toHaveBeenCalledTimes(1))
-    expect(saveDraft).toHaveBeenCalledTimes(1)
-    expect(fetchDoc).toHaveBeenCalledWith('i-new')
-    expect(printInvoice).toHaveBeenCalledWith(DOCS['i-new'])
-    expect(saveDraft.mock.invocationCallOrder[0]).toBeLessThan(fetchDoc.mock.invocationCallOrder[0])
-    expect(fetchDoc.mock.invocationCallOrder[0]).toBeLessThan(printInvoice.mock.invocationCallOrder[0])
-    expect(printPacking).not.toHaveBeenCalled()
-    expect(bannerTexts()).toEqual([])
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      expect(saveDraft).toHaveBeenCalledTimes(1)
+      const [companyId, id, header, lines, gstin] = saveDraft.mock.calls[0]
+      expect(companyId).toBe('c1')
+      expect(id).toBeNull()
+      expect(header).toMatchObject({
+        kind: 'commercial', invoiceNumber: 'EXP/26-27/020', invoiceDate: '2026-11-17', fxRateDate: '',
+        exporterName: 'Exports Ltd', exporterGstin: GSTIN, exporterIec: 'ABCDE12345', exporterStateCode: '27',
+        exporterAddress: '12 Dock Road\nMumbai, Maharashtra\n400001',
+        exporterBankName: 'State Bank', exporterBankAccount: '111222333',
+        signatoryName: 'R Shah', signatoryDesignation: 'Director',
+        incoterm: 'FOB', portOfLoading: 'Nhava Sheva', originCountry: 'India', currency: 'USD',
+      })
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toMatchObject({ description: 'Cotton yarn' })
+      expect(gstin).toBe(GSTIN)
+      expect(list).toHaveBeenCalledTimes(2)
+      // the editor stays open on the saved draft; a second save updates that id
+      expect(screen.getByRole('heading', { name: EDIT_TITLE })).toBeInTheDocument()
+      await user.click(button('Save draft'))
+      await waitFor(() => expect(saveDraft).toHaveBeenCalledTimes(2))
+      expect(saveDraft.mock.calls[1][1]).toBe('i-new')
+    })
+
+    it('a double click on Save draft saves once', async () => {
+      const gate = deferred()
+      saveDraft.mockImplementation(async () => { await gate.promise; return 'i-new' })
+      const user = await openNewDraft()
+      await user.dblClick(button('Save draft'))
+      gate.resolve()
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      expect(saveDraft).toHaveBeenCalledTimes(1)
+    })
+
+    it('shows a rejected save as the raw error and keeps every typed value', async () => {
+      saveDraft.mockRejectedValue(new Error('Exporter GSTIN does not match'))
+      const user = await openNewDraft()
+      await user.type(field('Invoice number (your own series)'), 'EXP/26-27/020')
+      await user.type(field('Line 1 description'), 'Cotton yarn')
+      await user.click(button('Save draft'))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Exporter GSTIN does not match')
+      expect(screen.getByRole('heading', { name: NEW_TITLE })).toBeInTheDocument()
+      expect(field('Invoice number (your own series)')).toHaveValue('EXP/26-27/020')
+      expect(field('Line 1 description')).toHaveValue('Cotton yarn')
+      expect(list).toHaveBeenCalledTimes(1)
+    })
+
+    it('"Save & preview invoice" saves, fetches the saved document, then prints it', async () => {
+      const user = await openNewDraft()
+      await user.type(field('Line 1 description'), 'Cotton yarn')
+      await user.click(button('Save & preview invoice'))
+
+      await waitFor(() => expect(printInvoice).toHaveBeenCalledTimes(1))
+      expect(saveDraft).toHaveBeenCalledTimes(1)
+      expect(fetchDoc).toHaveBeenCalledWith('i-new')
+      expect(printInvoice).toHaveBeenCalledWith(DOCS['i-new'])
+      expect(saveDraft.mock.invocationCallOrder[0]).toBeLessThan(fetchDoc.mock.invocationCallOrder[0])
+      expect(fetchDoc.mock.invocationCallOrder[0]).toBeLessThan(printInvoice.mock.invocationCallOrder[0])
+      expect(printPacking).not.toHaveBeenCalled()
+      expect(bannerTexts()).toEqual([])
+    })
+
+    it('prints a saved proforma with the proforma printer', async () => {
+      fetchDoc.mockImplementation(async () => docFor({ ...draft, id: 'i-new', kind: 'proforma' }))
+      const user = await openNewDraft()
+      await user.click(button('Save & preview invoice'))
+      await waitFor(() => expect(printProforma).toHaveBeenCalledTimes(1))
+      expect(printInvoice).not.toHaveBeenCalled()
+    })
+
+    it('"Save & preview packing list" saves, fetches the saved document, then prints the packing list', async () => {
+      const user = await openNewDraft()
+      await user.type(field('Line 1 description'), 'Cotton yarn')
+      await user.click(button('Save & preview packing list'))
+
+      await waitFor(() => expect(printPacking).toHaveBeenCalledTimes(1))
+      expect(saveDraft).toHaveBeenCalledTimes(1)
+      expect(fetchDoc).toHaveBeenCalledWith('i-new')
+      expect(printPacking).toHaveBeenCalledWith(DOCS['i-new'])
+      expect(printInvoice).not.toHaveBeenCalled()
+    })
+
+    it('shows both dates as dd/mm/yyyy and saves them as ISO: typing 01/04/2026 in Rate date saves fxRateDate 2026-04-01', async () => {
+      const user = await openNewDraft()
+      expect(field('Invoice date')).toHaveAttribute('type', 'text')
+      expect(field('Invoice date')).toHaveAttribute('placeholder', 'dd/mm/yyyy')
+      expect(field('Rate date')).toHaveValue('')
+      await typeDate(user, 'Rate date', '01/04/2026')
+      expect(field('Rate date')).toHaveValue('01/04/2026')
+      await user.click(button('Save draft'))
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      expect(saveDraft.mock.calls[0][2]).toMatchObject({ invoiceDate: '2026-11-17', fxRateDate: '2026-04-01' })
+    })
+
+    it.each(['Save draft', 'Save & preview invoice', 'Save & preview packing list'])(
+      'a half-typed Rate date blocks %s: nothing is saved or printed, the error shows and Rate date has focus', async name => {
+      const user = await openNewDraft()
+      await user.type(field('Rate date'), '01/0')
+      await user.click(button(name))
+      expect(saveDraft).not.toHaveBeenCalled()
+      expect(fetchDoc).not.toHaveBeenCalled()
+      expect(printInvoice).not.toHaveBeenCalled()
+      expect(printProforma).not.toHaveBeenCalled()
+      expect(printPacking).not.toHaveBeenCalled()
+      expect(screen.getAllByText(FORMAT_ERROR)).toHaveLength(1)
+      expect(field('Rate date')).toHaveFocus()
+      expect(field('Rate date')).toHaveAttribute('aria-invalid', 'true')
+    })
+
+    it('flags both half-typed dates, focuses the first (Invoice date), and clears each error as the date is completed', async () => {
+      const user = await openNewDraft()
+      await typeDate(user, 'Invoice date', '1/1')
+      await user.type(field('Rate date'), '01/0')
+      await user.click(button('Save draft'))
+      expect(saveDraft).not.toHaveBeenCalled()
+      expect(screen.getAllByText(FORMAT_ERROR)).toHaveLength(2)
+      expect(field('Invoice date')).toHaveFocus()
+
+      await typeDate(user, 'Invoice date', '02/11/2026')
+      expect(screen.getAllByText(FORMAT_ERROR)).toHaveLength(1)
+      await user.type(field('Rate date'), '4/2026')
+      expect(field('Rate date')).toHaveValue('01/04/2026')
+      expect(screen.queryByText(FORMAT_ERROR)).not.toBeInTheDocument()
+
+      await user.click(button('Save draft'))
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      expect(saveDraft.mock.calls[0][2]).toMatchObject({ invoiceDate: '2026-11-02', fxRateDate: '2026-04-01' })
+    })
   })
 
-  it('prints a saved proforma with the proforma printer', async () => {
-    fetchDoc.mockImplementation(async () => docFor({ ...draft, id: 'i-new', kind: 'proforma' }))
-    const user = await openNewDraft()
-    await user.click(button('Save & preview invoice'))
-    await waitFor(() => expect(printProforma).toHaveBeenCalledTimes(1))
-    expect(printInvoice).not.toHaveBeenCalled()
+  describe('Masters pickers', () => {
+    it('"Fill bank" is a select whose first option is "Choose from Masters…" and whose value stays empty after it copies the bank', async () => {
+      const user = await openNewDraft()
+      const pick = screen.getByLabelText('Fill bank') as HTMLSelectElement
+      expect(pick.tagName).toBe('SELECT')
+      expect(pick).toHaveClass('ds-control')
+      expect(pick.options[0]).toHaveTextContent('Choose from Masters…')
+      expect(pick).toHaveValue('')
+      await user.selectOptions(pick, 'k2')
+      expect(field('Bank')).toHaveValue('HDFC Bank')
+      expect(pick).toHaveValue('')
+    })
+
+    it('edits a draft: loads it through fetchInvoiceDocument, fills the form and saves under the same id', async () => {
+      const user = await openEditDraft()
+      expect(screen.getByRole('heading', { level: 2, name: EDIT_TITLE })).toHaveFocus()
+      expect(fetchDoc).toHaveBeenCalledWith('i1')
+      expect(field('Invoice number (your own series)')).toHaveValue('EXP/26-27/014')
+      expect(field('Invoice date')).toHaveValue('02/11/2026')
+      expect(field('Rate date')).toHaveValue('01/11/2026')
+      expect(field('Buyer name')).toHaveValue('Acme')
+      expect(field('Buyer country')).toHaveValue('DE')
+      expect(field('INR per 1 USD')).toHaveValue('83.1')
+      expect(field('Line 1 description')).toHaveValue('Cotton yarn')
+      expect(field('Line 1 HS code')).toHaveValue('520512')
+      expect(field('Line 1 quantity')).toHaveValue('100')
+      expect(field('Line 1 unit price')).toHaveValue('2.5')
+
+      await user.click(button('Save draft'))
+      expect(await screen.findByText('Draft saved')).toBeInTheDocument()
+      expect(saveDraft).toHaveBeenCalledTimes(1)
+      expect(saveDraft.mock.calls[0][1]).toBe('i1')
+      expect(saveDraft.mock.calls[0][2]).toMatchObject({
+        invoiceNumber: 'EXP/26-27/014', invoiceDate: '2026-11-02', fxRateDate: '2026-11-01', buyerName: 'Acme', fxRateInr: '83.1',
+      })
+    })
+
+    it('Edit never refills the default bank and signatory', async () => {
+      await openEditDraft()
+      expect(field('Bank')).toHaveValue('')
+      expect(field('Name (printed under the signature)')).toHaveValue('')
+    })
+
+    it('"Fill buyer" copies the buyer and, when it changes the currency of a draft with a rate, clears the rate and says so', async () => {
+      const user = await openEditDraft()
+      await user.selectOptions(screen.getByLabelText('Fill buyer'), 'b1')
+
+      expect(field('Buyer name')).toHaveValue('Acme GmbH')
+      expect(field('Buyer address')).toHaveValue('1 Harbour Road')
+      expect(field('Buyer country')).toHaveValue('DE')
+      expect(field('Tax ID / EORI / VAT')).toHaveValue('DE123456789')
+      expect(field('Payment terms')).toHaveValue('30 days')
+      expect(field('Currency')).toHaveValue('EUR')
+      expect(field('INR per 1 EUR')).toHaveValue('')
+      expect(screen.getByText("Currency changed to EUR, the buyer's default. The exchange rate was cleared: enter INR per 1 EUR."))
+        .toBeInTheDocument()
+    })
+
+    it('"Fill buyer" on a draft with no rate changes the currency without the note', async () => {
+      const user = await openNewDraft()
+      await user.selectOptions(screen.getByLabelText('Fill buyer'), 'b1')
+      expect(field('Buyer name')).toHaveValue('Acme GmbH')
+      expect(field('Currency')).toHaveValue('EUR')
+      expect(screen.queryByText(/Currency changed to/)).not.toBeInTheDocument()
+    })
+
+    it('fills the consignee, a different bank and a line from Masters', async () => {
+      const user = await openNewDraft()
+      await user.selectOptions(screen.getByLabelText('Fill consignee'), 'b1')
+      expect(field('Consignee name (blank = same as buyer)')).toHaveValue('Acme GmbH')
+      expect(field('Consignee country')).toHaveValue('DE')
+      expect(field('Buyer name')).toHaveValue('')
+
+      await user.selectOptions(screen.getByLabelText('Fill bank'), 'k2')
+      expect(field('Bank')).toHaveValue('HDFC Bank')
+      expect(field('Account number')).toHaveValue('444555666')
+
+      await user.selectOptions(screen.getByLabelText('Fill from product'), 'p1')
+      expect(field('Line 1 description')).toHaveValue('Cotton yarn')
+      expect(field('Line 1 HS code')).toHaveValue('520512')
+      expect(field('Line 1 unit')).toHaveValue('KGS')
+      expect(field('Line 1 unit price')).toHaveValue('2.5')
+    })
+
+    it('fills the signatory from Masters', async () => {
+      const user = await openNewDraft({ ...MASTERS, signatories: [{ id: 'sg2', name: 'A Rao', designation: null, isDefault: false }] })
+      const pick = screen.getByLabelText('Fill signatory')
+      await user.selectOptions(pick, 'sg2')
+      expect(field('Name (printed under the signature)')).toHaveValue('A Rao')
+      expect(pick).toHaveValue('')
+    })
   })
 
-  it('"Save & preview packing list" saves, fetches the saved document, then prints the packing list', async () => {
-    const user = await openNewDraft()
-    await user.type(field('Line 1 description'), 'Cotton yarn')
-    await user.click(button('Save & preview packing list'))
+  describe('terms and lines', () => {
+    it('shows Freight for CFR only and Freight with Insurance for CIF, never for FOB', async () => {
+      const user = await openNewDraft()
+      const incoterm = field('Incoterm')
+      expect(screen.queryByLabelText('Freight (USD)')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Insurance (USD)')).not.toBeInTheDocument()
 
-    await waitFor(() => expect(printPacking).toHaveBeenCalledTimes(1))
-    expect(saveDraft).toHaveBeenCalledTimes(1)
-    expect(fetchDoc).toHaveBeenCalledWith('i-new')
-    expect(printPacking).toHaveBeenCalledWith(DOCS['i-new'])
-    expect(printInvoice).not.toHaveBeenCalled()
+      await user.selectOptions(incoterm, 'CFR')
+      expect(screen.getByLabelText('Freight (USD)')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Insurance (USD)')).not.toBeInTheDocument()
+
+      await user.selectOptions(incoterm, 'CIF')
+      expect(screen.getByLabelText('Freight (USD)')).toBeInTheDocument()
+      expect(screen.getByLabelText('Insurance (USD)')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 3, name: 'Freight and insurance' })).toBeInTheDocument()
+
+      await user.selectOptions(incoterm, 'FOB')
+      expect(screen.queryByLabelText('Freight (USD)')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Insurance (USD)')).not.toBeInTheDocument()
+    })
+
+    it('shows lines as cards at 1280px: Add line adds a card and Remove is disabled with one line left', async () => {
+      const user = await openNewDraft()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('Line 1')).toBeInTheDocument()
+      expect(button('Remove')).toBeDisabled()
+
+      await user.click(button('Add line'))
+      expect(screen.getByText('Line 2')).toBeInTheDocument()
+      expect(field('Line 2 description')).toHaveValue('')
+      const removes = screen.getAllByRole('button', { name: 'Remove' })
+      expect(removes).toHaveLength(2)
+      for (const remove of removes) expect(remove).toBeEnabled()
+
+      await user.type(field('Line 2 description'), 'Second line')
+      await user.click(removes[0])
+      expect(screen.queryByText('Line 2')).not.toBeInTheDocument()
+      expect(field('Line 1 description')).toHaveValue('Second line')
+      expect(button('Remove')).toBeDisabled()
+    })
+
+    it('shows lines as a table at 1440px: named inputs, Add line, Remove line n disabled with one line left', async () => {
+      setViewport(1440)
+      const user = await openNewDraft()
+      expect(screen.getByRole('table')).toBeInTheDocument()
+      expect(field('Line 1 description')).toBeInTheDocument()
+      expect(button('Remove line 1')).toBeDisabled()
+      expect(screen.getByLabelText('Line 1 fill from product')).toBeInTheDocument()
+
+      await user.click(button('Add line'))
+      expect(field('Line 2 description')).toBeInTheDocument()
+      expect(button('Remove line 1')).toBeEnabled()
+      expect(button('Remove line 2')).toBeEnabled()
+
+      await user.click(button('Remove line 2'))
+      expect(screen.queryByLabelText('Line 2 description')).not.toBeInTheDocument()
+      expect(button('Remove line 1')).toBeDisabled()
+    })
   })
 
-  it('writes nothing when the issue confirmation is declined', async () => {
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
-    const user = await openNewDraft()
-    await user.click(button('Issue'))
-    expect(confirm).toHaveBeenCalledWith('Issue this invoice? Once issued it can never be edited: corrections mean cancelling it and issuing a new one.')
-    expect(saveDraft).not.toHaveBeenCalled()
-    expect(issue).not.toHaveBeenCalled()
-    expect(screen.getByRole('heading', { name: 'New draft — Commercial invoice' })).toBeInTheDocument()
-    expect(bannerTexts()).toEqual([])
+  describe('issue (native confirm until 02.3-06 task 2)', () => {
+    it('writes nothing when the issue confirmation is declined', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      const user = await openNewDraft()
+      await user.click(button('Issue'))
+      expect(confirm).toHaveBeenCalledWith('Issue this invoice? Once issued it can never be edited: corrections mean cancelling it and issuing a new one.')
+      expect(saveDraft).not.toHaveBeenCalled()
+      expect(issue).not.toHaveBeenCalled()
+      expect(screen.getByRole('heading', { name: NEW_TITLE })).toBeInTheDocument()
+      expect(bannerTexts()).toEqual([])
+    })
+
+    it('issues when confirmed: saves, issues the saved id, returns to the list and shows "Invoice issued"', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      const user = await openNewDraft()
+      await user.type(field('Line 1 description'), 'Cotton yarn')
+      await user.click(button('Issue'))
+
+      expect(await screen.findByText('Invoice issued')).toBeInTheDocument()
+      expect(saveDraft).toHaveBeenCalledTimes(1)
+      expect(issue).toHaveBeenCalledTimes(1)
+      expect(issue).toHaveBeenCalledWith('i-new')
+      expect(saveDraft.mock.invocationCallOrder[0]).toBeLessThan(issue.mock.invocationCallOrder[0])
+      expect(screen.getByRole('heading', { name: 'Invoices' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: /draft/ })).not.toBeInTheDocument()
+      expect(list).toHaveBeenCalledTimes(3) // load, after the save, after the issue
+    })
+
+    it('keeps the editor and every typed value when the issue is rejected', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(true)
+      issue.mockRejectedValue(new Error('To issue, fill in invoice number, invoice date, exporter name, IEC, buyer name, buyer country and Incoterm.'))
+      const user = await openNewDraft()
+      await user.type(field('Invoice number (your own series)'), 'EXP/26-27/020')
+      await user.type(field('Line 1 description'), 'Cotton yarn')
+      await user.click(button('Issue'))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('To issue, fill in invoice number')
+      expect(issue).toHaveBeenCalledWith('i-new')
+      expect(screen.getByRole('heading', { name: EDIT_TITLE })).toBeInTheDocument()
+      expect(field('Invoice number (your own series)')).toHaveValue('EXP/26-27/020')
+      expect(field('Line 1 description')).toHaveValue('Cotton yarn')
+    })
   })
 
-  it('issues when confirmed: saves, issues the saved id, returns to the list and shows "Invoice issued"', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    const user = await openNewDraft()
-    await user.type(field('Line 1 description'), 'Cotton yarn')
-    await user.click(button('Issue'))
+  describe('leaving the editor', () => {
+    it('"Back to list" returns to the list and clears the message', async () => {
+      saveDraft.mockRejectedValue(new Error('Exporter GSTIN does not match'))
+      const user = await openNewDraft()
+      await user.click(button('Save draft'))
+      expect(await screen.findByRole('alert')).toBeInTheDocument()
 
-    expect(await screen.findByText('Invoice issued')).toBeInTheDocument()
-    expect(saveDraft).toHaveBeenCalledTimes(1)
-    expect(issue).toHaveBeenCalledTimes(1)
-    expect(issue).toHaveBeenCalledWith('i-new')
-    expect(saveDraft.mock.invocationCallOrder[0]).toBeLessThan(issue.mock.invocationCallOrder[0])
-    expect(screen.getByRole('heading', { name: 'Invoices' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: /draft/ })).not.toBeInTheDocument()
-    expect(list).toHaveBeenCalledTimes(3) // load, after the save, after the issue
-  })
-
-  it('keeps the editor and every typed value when the issue is rejected', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
-    issue.mockRejectedValue(new Error('To issue, fill in invoice number, invoice date, exporter name, IEC, buyer name, buyer country and Incoterm.'))
-    const user = await openNewDraft()
-    await user.type(field('Invoice number (your own series)'), 'EXP/26-27/020')
-    await user.type(field('Line 1 description'), 'Cotton yarn')
-    await user.click(button('Issue'))
-
-    expect(await screen.findByRole('alert')).toHaveTextContent('To issue, fill in invoice number')
-    expect(issue).toHaveBeenCalledWith('i-new')
-    expect(screen.getByRole('heading', { name: 'Edit draft — Commercial invoice' })).toBeInTheDocument()
-    expect(field('Invoice number (your own series)')).toHaveValue('EXP/26-27/020')
-    expect(field('Line 1 description')).toHaveValue('Cotton yarn')
-  })
-
-  it('edits a draft: loads it through fetchInvoiceDocument, fills the form and saves under the same id', async () => {
-    const user = await openEditDraft()
-    expect(fetchDoc).toHaveBeenCalledWith('i1')
-    expect(field('Invoice number (your own series)')).toHaveValue('EXP/26-27/014')
-    expect(field('Invoice date')).toHaveValue('2026-11-02')
-    expect(field('Buyer name')).toHaveValue('Acme')
-    expect(field('Buyer country')).toHaveValue('DE')
-    expect(field('INR per 1 USD')).toHaveValue('83.1')
-    expect(field('Line 1 description')).toHaveValue('Cotton yarn')
-    expect(field('Line 1 HS code')).toHaveValue('520512')
-    expect(field('Line 1 quantity')).toHaveValue('100')
-    expect(field('Line 1 unit price')).toHaveValue('2.5')
-
-    await user.click(button('Save draft'))
-    expect(await screen.findByText('Draft saved')).toBeInTheDocument()
-    expect(saveDraft).toHaveBeenCalledTimes(1)
-    expect(saveDraft.mock.calls[0][1]).toBe('i1')
-    expect(saveDraft.mock.calls[0][2]).toMatchObject({ invoiceNumber: 'EXP/26-27/014', buyerName: 'Acme', fxRateInr: '83.1' })
-  })
-
-  it('"Fill buyer" copies the buyer and, when it changes the currency of a draft with a rate, clears the rate and says so', async () => {
-    const user = await openEditDraft()
-    await user.selectOptions(screen.getByLabelText('Fill buyer'), 'b1')
-
-    expect(field('Buyer name')).toHaveValue('Acme GmbH')
-    expect(field('Buyer address')).toHaveValue('1 Harbour Road')
-    expect(field('Buyer country')).toHaveValue('DE')
-    expect(field('Tax ID / EORI / VAT')).toHaveValue('DE123456789')
-    expect(field('Payment terms')).toHaveValue('30 days')
-    expect(field('Currency')).toHaveValue('EUR')
-    expect(field('INR per 1 EUR')).toHaveValue('')
-    expect(screen.getByText("Currency changed to EUR, the buyer's default. The exchange rate was cleared: enter INR per 1 EUR."))
-      .toBeInTheDocument()
-  })
-
-  it('"Fill buyer" on a draft with no rate changes the currency without the note', async () => {
-    const user = await openNewDraft()
-    await user.selectOptions(screen.getByLabelText('Fill buyer'), 'b1')
-    expect(field('Buyer name')).toHaveValue('Acme GmbH')
-    expect(field('Currency')).toHaveValue('EUR')
-    expect(screen.queryByText(/Currency changed to/)).not.toBeInTheDocument()
-  })
-
-  it('fills the consignee, a different bank and a line from Masters', async () => {
-    const user = await openNewDraft()
-    await user.selectOptions(screen.getByLabelText('Fill consignee'), 'b1')
-    expect(field('Consignee name (blank = same as buyer)')).toHaveValue('Acme GmbH')
-    expect(field('Consignee country')).toHaveValue('DE')
-    expect(field('Buyer name')).toHaveValue('')
-
-    await user.selectOptions(screen.getByLabelText('Fill bank'), 'k2')
-    expect(field('Bank')).toHaveValue('HDFC Bank')
-    expect(field('Account number')).toHaveValue('444555666')
-
-    await user.selectOptions(screen.getByLabelText('Fill from product'), 'p1')
-    expect(field('Line 1 description')).toHaveValue('Cotton yarn')
-    expect(field('Line 1 HS code')).toHaveValue('520512')
-    expect(field('Line 1 unit')).toHaveValue('KGS')
-    expect(field('Line 1 unit price')).toHaveValue('2.5')
-  })
-
-  it('shows Freight for CFR only and Freight with Insurance for CIF, never for FOB', async () => {
-    const user = await openNewDraft()
-    const incoterm = field('Incoterm')
-    expect(screen.queryByLabelText('Freight (USD)')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Insurance (USD)')).not.toBeInTheDocument()
-
-    await user.selectOptions(incoterm, 'CFR')
-    expect(screen.getByLabelText('Freight (USD)')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Insurance (USD)')).not.toBeInTheDocument()
-
-    await user.selectOptions(incoterm, 'CIF')
-    expect(screen.getByLabelText('Freight (USD)')).toBeInTheDocument()
-    expect(screen.getByLabelText('Insurance (USD)')).toBeInTheDocument()
-
-    await user.selectOptions(incoterm, 'FOB')
-    expect(screen.queryByLabelText('Freight (USD)')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Insurance (USD)')).not.toBeInTheDocument()
-  })
-
-  it('shows lines as cards at 1280px: Add line adds a card and Remove is disabled with one line left', async () => {
-    const user = await openNewDraft()
-    expect(screen.queryByRole('table')).not.toBeInTheDocument()
-    expect(screen.getByText('Line 1')).toBeInTheDocument()
-    expect(button('Remove')).toBeDisabled()
-
-    await user.click(button('Add line'))
-    expect(screen.getByText('Line 2')).toBeInTheDocument()
-    expect(field('Line 2 description')).toHaveValue('')
-    const removes = screen.getAllByRole('button', { name: 'Remove' })
-    expect(removes).toHaveLength(2)
-    for (const remove of removes) expect(remove).toBeEnabled()
-
-    await user.type(field('Line 2 description'), 'Second line')
-    await user.click(removes[0])
-    expect(screen.queryByText('Line 2')).not.toBeInTheDocument()
-    expect(field('Line 1 description')).toHaveValue('Second line')
-    expect(button('Remove')).toBeDisabled()
-  })
-
-  it('shows lines as a table at 1440px: named inputs, Add line, Remove line n disabled with one line left', async () => {
-    setViewport(1440)
-    const user = await openNewDraft()
-    expect(screen.getByRole('table')).toBeInTheDocument()
-    expect(field('Line 1 description')).toBeInTheDocument()
-    expect(button('Remove line 1')).toBeDisabled()
-    expect(screen.getByLabelText('Line 1 fill from product')).toBeInTheDocument()
-
-    await user.click(button('Add line'))
-    expect(field('Line 2 description')).toBeInTheDocument()
-    expect(button('Remove line 1')).toBeEnabled()
-    expect(button('Remove line 2')).toBeEnabled()
-
-    await user.click(button('Remove line 2'))
-    expect(screen.queryByLabelText('Line 2 description')).not.toBeInTheDocument()
-    expect(button('Remove line 1')).toBeDisabled()
-  })
-
-  it('"Back to list" returns to the list and clears the message', async () => {
-    saveDraft.mockRejectedValue(new Error('Exporter GSTIN does not match'))
-    const user = await openNewDraft()
-    await user.click(button('Save draft'))
-    expect(await screen.findByRole('alert')).toBeInTheDocument()
-
-    await user.click(button('Back to list'))
-    expect(screen.getByRole('heading', { name: 'Invoices' })).toBeInTheDocument()
-    expect(screen.getByText('EXP/26-27/014')).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(bannerTexts()).toEqual([])
+      await user.click(button('Back to list'))
+      expect(screen.getByRole('heading', { name: 'Invoices' })).toBeInTheDocument()
+      expect(screen.getByText('EXP/26-27/014')).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(bannerTexts()).toEqual([])
+    })
   })
 
   // The date is the UTC day of now (new Date().toISOString()), whatever zone the user is in.
-  // Between 00:00 and 05:30 IST that is yesterday's date. Fixed in 02.3-06 with the local day.
+  // Between 00:00 and 05:30 IST that is yesterday's date. Fixed in 02.3-06 task 2 with the local day.
   describe('invoice date in India time', () => {
     const originalTz = process.env.TZ
     beforeAll(() => { process.env.TZ = 'Asia/Kolkata' })
@@ -1009,7 +1239,7 @@ describe('Invoices editor, before the restyle (characterization)', () => {
 
     it('known gap (02.3-06): the new draft Invoice date is the UTC day, one day behind in India at 00:30', async () => {
       await openNewDraft()
-      expect(field('Invoice date')).toHaveValue('2026-11-16')
+      expect(field('Invoice date')).toHaveValue('16/11/2026')
     })
   })
 })
