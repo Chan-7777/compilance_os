@@ -151,8 +151,13 @@ const EMPTY_TITLE = 'No invoices yet'
 const EMPTY_BODY = 'Create a commercial or proforma invoice with a matching packing list, then link it to a shipment.'
 const STATUS_LABEL: Record<InvoiceListItem['status'], string> = { draft: 'Draft', issued: 'Issued', cancelled: 'Cancelled' }
 
+const UNNUMBERED_DRAFT = 'this unnumbered draft'
+
 /** How a row action and a dialog name an invoice. */
-const nameOf = (inv: InvoiceListItem) => inv.invoiceNumber ?? 'without a number'
+const nameOf = (inv: InvoiceListItem) => inv.invoiceNumber ?? UNNUMBERED_DRAFT
+
+/** How the Edit and Delete labels and the delete dialog name a draft. */
+const draftName = (inv: InvoiceListItem) => (inv.invoiceNumber ? `draft ${inv.invoiceNumber}` : UNNUMBERED_DRAFT)
 
 /**
  * "Fill from master" dropdown. It copies values into the draft and resets, so
@@ -330,7 +335,7 @@ function InvoiceEditor({
           {masters.banks.length > 0 && (
             <div style={{ gridColumn: FULL_ROW }}>
               <MasterPick id={id('pick-bank')} label="Fill bank" items={masters.banks}
-                text={k => `${k.bankName} · ${k.accountNumber}${k.isDefault ? ' (default)' : ''}`}
+                text={k => `${k.bankName} · ${k.accountNumber}${k.isDefault ? ' - Default' : ''}`}
                 onPick={k => setEditing(e => e && { ...e, header: applyBank(e.header, k) })} />
             </div>
           )}
@@ -509,7 +514,7 @@ function InvoiceEditor({
                             const p = masters.products.find(x => x.id === e.target.value)
                             if (p) setLine(i, applyProduct(l, p))
                           }}>
-                            <option value="">Choose…</option>
+                            <option value="">Choose from Masters…</option>
                             {masters.products.map(p => <option key={p.id} value={p.id}>{p.description} · HS {p.hsCode}</option>)}
                           </select>
                         </td>
@@ -744,11 +749,13 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
 
   const rowActions = (inv: InvoiceListItem) => {
     const name = nameOf(inv)
+    // A print label reads "Print invoice EXP/26-27/014" or "Print invoice for this unnumbered draft".
+    const printName = inv.invoiceNumber ?? `for ${UNNUMBERED_DRAFT}`
     const printLabel = inv.kind === 'proforma' ? 'Print proforma' : 'Print invoice'
     return (
       <>
         {inv.status === 'draft' && (
-          <Button size="sm" variant="ghost" write disabled={busy} aria-label={`Edit draft ${name}`} onClick={e => {
+          <Button size="sm" variant="ghost" write disabled={busy} aria-label={`Edit ${draftName(inv)}`} onClick={e => {
             remember(e.currentTarget)
             void run(async () => {
               const doc = await fetchInvoiceDocument(inv.id)
@@ -757,10 +764,10 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
             })
           }}>Edit</Button>
         )}
-        <Button size="sm" variant="ghost" disabled={busy} aria-label={`${printLabel} ${name}`} onClick={() => run(() => printSaved(inv.id, 'invoice'))}>
+        <Button size="sm" variant="ghost" disabled={busy} aria-label={`${printLabel} ${printName}`} onClick={() => run(() => printSaved(inv.id, 'invoice'))}>
           {printLabel}
         </Button>
-        <Button size="sm" variant="ghost" disabled={busy} aria-label={`Print packing list ${name}`} onClick={() => run(() => printSaved(inv.id, 'packing'))}>
+        <Button size="sm" variant="ghost" disabled={busy} aria-label={`Print packing list ${printName}`} onClick={() => run(() => printSaved(inv.id, 'packing'))}>
           Print packing list
         </Button>
         {inv.status === 'issued' && (
@@ -769,7 +776,7 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
           </Button>
         )}
         {inv.status === 'draft' && (
-          <Button size="sm" variant="ghost" write disabled={busy} aria-label={`Delete draft ${name}`} onClick={() => setPendingDelete(inv)}>
+          <Button size="sm" variant="ghost" write disabled={busy} aria-label={`Delete ${draftName(inv)}`} onClick={() => setPendingDelete(inv)}>
             Delete draft
           </Button>
         )}
@@ -830,7 +837,7 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Delete this draft?"
-        body={`This removes draft ${pendingDelete ? nameOf(pendingDelete) : ''}. It can't be undone.`}
+        body={`This removes ${pendingDelete ? draftName(pendingDelete) : ''}. It can't be undone.`}
         confirmLabel="Delete draft"
         keepLabel="Keep draft"
         pending={busy}

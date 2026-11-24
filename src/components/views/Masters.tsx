@@ -33,7 +33,7 @@ import { PageShell } from '@/components/ds/PageShell'
 import { StateLoading } from '@/components/ds/Skeleton'
 import {
   INCOTERMS, NO_MASTERS, bankAccountToRow, buyerToRow, deleteMaster, loadMasters, productToRow, saveMaster, signatoryToRow,
-  type MasterTable, type Masters as MasterData,
+  type BankAccountInput, type BuyerInput, type MasterTable, type Masters as MasterData, type ProductInput, type SignatoryInput,
 } from '@/lib/masters'
 
 export interface MastersProps {
@@ -57,6 +57,29 @@ type FieldDef =
 
 type Form = Record<string, string | boolean>
 type Mapped = { row: Record<string, unknown>; errors: string[] }
+
+// The form always holds every key of its tab, so a missing key reads as empty or false.
+const str = (f: Form, key: string): string => {
+  const v = f[key]
+  return typeof v === 'string' ? v : ''
+}
+const flag = (f: Form, key: string): boolean => f[key] === true
+
+// One typed mapper per tab: the compiler checks every field name against the lib's input type.
+const buyerInput = (f: Form): BuyerInput => ({
+  name: str(f, 'name'), address: str(f, 'address'), country: str(f, 'country'), taxId: str(f, 'taxId'),
+  paymentTerms: str(f, 'paymentTerms'), currency: str(f, 'currency'), incoterm: str(f, 'incoterm'),
+})
+const productInput = (f: Form): ProductInput => ({
+  description: str(f, 'description'), hsCode: str(f, 'hsCode'), uom: str(f, 'uom'), unitPrice: str(f, 'unitPrice'),
+})
+const bankAccountInput = (f: Form): BankAccountInput => ({
+  bankName: str(f, 'bankName'), branch: str(f, 'branch'), accountNumber: str(f, 'accountNumber'),
+  ifsc: str(f, 'ifsc'), swift: str(f, 'swift'), adCode: str(f, 'adCode'), isDefault: flag(f, 'isDefault'),
+})
+const signatoryInput = (f: Form): SignatoryInput => ({
+  name: str(f, 'name'), designation: str(f, 'designation'), isDefault: flag(f, 'isDefault'),
+})
 
 /** A raw value of one ledger cell: null when the master has nothing there. */
 type Cell = string | number | boolean | null
@@ -110,7 +133,7 @@ const TABS: TabDef[] = [
       { key: 'currency', label: 'Default currency', kind: 'select', options: CURRENCIES, blank: 'No default' },
       { key: 'incoterm', label: 'Default Incoterm', kind: 'select', options: INCOTERMS, blank: 'No default' },
     ],
-    toRow: f => buyerToRow(f as never),
+    toRow: f => buyerToRow(buyerInput(f)),
     items: m => m.buyers.map(b => ({
       id: b.id, title: b.name,
       cells: { name: b.name, country: b.country, taxId: b.taxId, currency: b.currency, incoterm: b.incoterm },
@@ -133,7 +156,7 @@ const TABS: TabDef[] = [
       { key: 'uom', label: 'Unit', kind: 'text', required: true, placeholder: 'KGS' },
       { key: 'unitPrice', label: 'Default unit price', kind: 'text', placeholder: 'optional' },
     ],
-    toRow: f => productToRow(f as never),
+    toRow: f => productToRow(productInput(f)),
     items: m => m.products.map(p => ({
       id: p.id, title: p.description,
       cells: { description: p.description, hsCode: p.hsCode, uom: p.uom, unitPrice: p.unitPrice },
@@ -161,7 +184,7 @@ const TABS: TabDef[] = [
       { key: 'adCode', label: 'AD code', kind: 'text' },
       { key: 'isDefault', label: 'Fill into new invoices', kind: 'check' },
     ],
-    toRow: f => bankAccountToRow(f as never),
+    toRow: f => bankAccountToRow(bankAccountInput(f)),
     items: m => m.banks.map(k => ({
       id: k.id, title: `${k.bankName} · ${k.accountNumber}`,
       cells: { bankName: k.bankName, accountNumber: k.accountNumber, branch: k.branch, ifsc: k.ifsc, swift: k.swift,
@@ -183,7 +206,7 @@ const TABS: TabDef[] = [
       { key: 'designation', label: 'Designation', kind: 'text', placeholder: 'e.g. Director, Proprietor' },
       { key: 'isDefault', label: 'Fill into new invoices', kind: 'check' },
     ],
-    toRow: f => signatoryToRow(f as never),
+    toRow: f => signatoryToRow(signatoryInput(f)),
     items: m => m.signatories.map(x => ({
       id: x.id, title: x.name,
       cells: { name: x.name, designation: x.designation, isDefault: x.isDefault },
@@ -201,7 +224,7 @@ function renderCell(col: ColumnDef, value: Cell | undefined): ReactNode {
   if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null
   const text = String(value)
   if (col.kind === 'id') {
-    return <span className="ds-id" title={text} style={{ maxWidth: '120px' }}>{text}</span>
+    return <span className="ds-id" title={text} style={{ maxWidth: '160px' }}>{text}</span>
   }
   if (col.kind === 'num') return <Num>{text}</Num>
   return text

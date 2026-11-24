@@ -364,8 +364,15 @@ describe('Invoices row actions', () => {
     expect(visible(rowOf('EXP/26-27/010'))).toEqual(['Print proforma', 'Print packing list', 'Cancel invoice'])
     expect(labels(rowOf('EXP/26-27/009'))).toEqual(['Print invoice EXP/26-27/009', 'Print packing list EXP/26-27/009'])
     expect(labels(rowOf('unnumbered'))).toEqual([
-      'Edit draft without a number', 'Print invoice without a number', 'Print packing list without a number', 'Delete draft without a number',
+      'Edit this unnumbered draft', 'Print invoice for this unnumbered draft', 'Print packing list for this unnumbered draft', 'Delete this unnumbered draft',
     ])
+  })
+
+  it('never says "without a number" in a row action label', async () => {
+    await openList()
+    for (const number of ['EXP/26-27/014', 'EXP/26-27/010', 'EXP/26-27/009', 'unnumbered']) {
+      for (const label of labels(rowOf(number))) expect(label).not.toMatch(/without a number/)
+    }
   })
 
   it('makes every row action a ghost size sm button', async () => {
@@ -480,8 +487,8 @@ describe('Invoices shipment select', () => {
 
 describe('Invoices delete-draft dialog', () => {
   const openDialog = async (user: ReturnType<typeof userEvent.setup>, number = 'EXP/26-27/014') => {
-    const name = number === 'unnumbered' ? 'without a number' : number
-    await user.click(within(rowOf(number)).getByRole('button', { name: `Delete draft ${name}` }))
+    const name = number === 'unnumbered' ? 'Delete this unnumbered draft' : `Delete draft ${number}`
+    await user.click(within(rowOf(number)).getByRole('button', { name }))
     return screen.getByRole('dialog', { name: 'Delete this draft?' })
   }
 
@@ -496,10 +503,11 @@ describe('Invoices delete-draft dialog', () => {
     expect(del).not.toHaveBeenCalled()
   })
 
-  it('names an unnumbered draft "without a number"', async () => {
+  it('names an unnumbered draft "this unnumbered draft"', async () => {
     const user = await openList()
     const dialog = await openDialog(user, 'unnumbered')
-    expect(dialog).toHaveTextContent("This removes draft without a number. It can't be undone.")
+    expect(dialog).toHaveTextContent("This removes this unnumbered draft. It can't be undone.")
+    expect(dialog.textContent).not.toMatch(/without a number/)
   })
 
   it('Keep and Escape write nothing and close the dialog', async () => {
@@ -1034,6 +1042,10 @@ describe('Invoices editor', () => {
       expect(pick).toHaveClass('ds-control')
       expect(pick.options[0]).toHaveTextContent('Choose from Masters…')
       expect(pick).toHaveValue('')
+      // The default bank reads " - Default" after a spaced hyphen; the other bank has no suffix.
+      expect(Array.from(pick.options).map(o => o.textContent)).toEqual([
+        'Choose from Masters…', 'State Bank · 111222333 - Default', 'HDFC Bank · 444555666',
+      ])
       await user.selectOptions(pick, 'k2')
       expect(field('Bank')).toHaveValue('HDFC Bank')
       expect(pick).toHaveValue('')
@@ -1267,7 +1279,7 @@ describe('Invoices editor', () => {
       expect(field('Line 1 unit')).not.toHaveClass('ds-num')
       const select = field('Line 1 fill from product') as HTMLSelectElement
       expect(select).toHaveClass('ds-control')
-      expect(select.options[0]).toHaveTextContent('Choose…')
+      expect(select.options[0]).toHaveTextContent('Choose from Masters…')
       const remove = button('Remove line 1')
       expect(remove).toHaveTextContent('Remove')
       expect(remove).toBeDisabled()

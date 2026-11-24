@@ -248,6 +248,13 @@ describe('Masters ledgers', () => {
     expect(taxId).toHaveAttribute('title', 'DE123456789')
   })
 
+  it('an id cell is capped at 160px (the Invoices id width) and keeps the full value in its title', async () => {
+    await openScreen()
+    const taxId = screen.getByText('DE123456789')
+    expect(taxId.style.maxWidth).toBe('160px')
+    expect(taxId).toHaveAttribute('title', 'DE123456789')
+  })
+
   it('Products: Description, HS code, Unit, Default unit price; 0 prints 0, none prints a dash, the price is unrounded', async () => {
     load.mockResolvedValue({ ...FIXTURES, products: [yarn, fabric, { id: 'p3', description: 'Linen', hsCode: '530610', uom: 'MTR', unitPrice: 12.3456 }] })
     const user = await openScreen()
