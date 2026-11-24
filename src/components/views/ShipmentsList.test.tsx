@@ -6,7 +6,7 @@ import {
   gateBadge,
   sanctionsBadge,
   riskBand,
-} from './ShipmentsList'
+} from './ShipmentsList.helpers'
 
 // Pure helpers behind the Shipments list (02.4-04). The component itself is tested
 // through Shipments.test.tsx, where it renders with the real panels.

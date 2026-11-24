@@ -16,78 +16,14 @@ import { CountryChip } from '@/components/ds/Chip'
 import { DataTable } from '@/components/ds/DataTable'
 import type { CardSpec, DataColumn } from '@/components/ds/DataTable'
 import { DsIcon } from '@/components/ds/icons'
-import { DateText, Num } from '@/components/ds/Num'
-import type { Tone } from '@/components/ds/status-tone'
-import { REGULATORY_DB } from '@/data/regulatory-db'
-import { PRODUCT_CATEGORIES } from '@/data/products'
+import { DateText, Money, Num } from '@/components/ds/Num'
 import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
-import { calculateRiskScore } from '@/utils/risk-scoring'
-import type { CompanyProfile, CountryCode, Shipment } from '@/types'
-
-// One risk number everywhere (FIX-16): the destination risk the Gate and the deal pack
-// compute for this product and market. The stored shipments.risk_score is never shown.
-export const RISK_TITLE = 'Risk of this product and destination market, not a rating of your own compliance'
-
-export interface BadgeSpec {
-  label: string
-  tone: Tone
-}
-
-/** 'in_progress' -> 'In progress': underscores to spaces, first letter upper case. */
-export function shipmentStatusLabel(status: string): string {
-  const words = status.replace(/_/g, ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
-
-export function shipmentStatusTone(status: string): Tone {
-  switch (status) {
-    case 'delivered':
-      return 'success'
-    case 'preparing':
-      return 'warning'
-    default:
-      return 'neutral'
-  }
-}
-
-/** The gate badge, only when a gate status is set. */
-export function gateBadge(gateStatus: string | undefined): BadgeSpec | null {
-  if (!gateStatus) return null
-  if (gateStatus === 'approved') return { label: 'Gate approved', tone: 'success' }
-  if (gateStatus === 'blocked') return { label: 'Gate blocked', tone: 'danger' }
-  return { label: 'Gate pending', tone: 'warning' }
-}
-
-/** The sanctions badge, only for a flag or a block; clear and unset show nothing. */
-export function sanctionsBadge(risk: string | undefined): BadgeSpec | null {
-  if (risk === 'block') return { label: 'Sanctions block', tone: 'danger' }
-  if (risk === 'flag') return { label: 'Sanctions flag', tone: 'warning' }
-  return null
-}
-
-/** High from 60, Medium from 30, Low below that; a missing or zero score has no band. */
-export function riskBand(score: number | undefined): BadgeSpec | null {
-  if (!score || score <= 0) return null
-  if (score >= 60) return { label: 'High', tone: 'danger' }
-  if (score >= 30) return { label: 'Medium', tone: 'warning' }
-  return { label: 'Low', tone: 'success' }
-}
-
-/** The id the opener names in aria-controls and the opened detail carries. */
-export const shipmentDetailId = (id: string): string => `shipment-detail-${id}`
-
-/** Product label, destination and risk as the row and the opened summary both print them. */
-export function describeShipment(shipment: Shipment, companyProfile: CompanyProfile) {
-  const country = REGULATORY_DB[shipment.country as CountryCode]
-  const product = PRODUCT_CATEGORIES.find(p => p.id === shipment.product)
-  return {
-    country,
-    countryName: country?.name || shipment.country,
-    product,
-    productLabel: product?.label || shipment.product,
-    risk: calculateRiskScore(shipment.product, shipment.country, companyProfile).score,
-  }
-}
+import {
+  RISK_TITLE, describeShipment, gateBadge, riskBand, sanctionsBadge,
+  shipmentDetailId, shipmentStatusLabel, shipmentStatusTone,
+} from './ShipmentsList.helpers'
+import { useMobile } from '@/hooks/useMobile'
+import type { CompanyProfile, Shipment } from '@/types'
 
 const badgeRowStyle = {
   display: 'flex',
@@ -234,5 +170,77 @@ export function ShipmentsList({ shipments, companyProfile, expandedId, onToggle,
       expandedKey={expandedId}
       renderExpanded={renderDetail}
     />
+  )
+}
+
+const summaryLabelStyle = {
+  fontSize: ds.fontSize.caption,
+  fontWeight: ds.fontWeight.strong,
+  color: ds.colors.textMuted,
+  marginBottom: ds.spacing.xs,
+} as const
+
+function SummaryItem({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
+  return (
+    <div>
+      <div style={summaryLabelStyle} title={title}>{label}</div>
+      <div style={{ fontSize: ds.fontSize.body }}>{children}</div>
+    </div>
+  )
+}
+
+interface ShipmentDetailProps {
+  shipment: Shipment
+  companyProfile: CompanyProfile
+  /** The D-26 panels, below the summary, exactly as they were. */
+  children?: ReactNode
+}
+
+/** The opened shipment: a white section with a 1px divider border, the summary grid, then the panels. */
+export function ShipmentDetail({ shipment, companyProfile, children }: ShipmentDetailProps) {
+  const phone = useMobile(641)
+  const { country, product, productLabel, countryName, risk } = describeShipment(shipment, companyProfile)
+  return (
+    <section
+      id={shipmentDetailId(shipment.id)}
+      style={{
+        backgroundColor: ds.colors.surface,
+        border: `1px solid ${ds.colors.divider}`,
+        borderRadius: ds.radius.base,
+        padding: phone ? ds.spacing.md : ds.spacing.lg,
+      }}
+    >
+      <div
+        data-summary-grid=""
+        style={{
+          display: 'grid',
+          gridTemplateColumns: phone ? 'minmax(0, 1fr)' : 'repeat(3, minmax(0, 1fr))',
+          gap: ds.spacing.md,
+          marginBottom: ds.spacing.md,
+        }}
+      >
+        <SummaryItem label="Product">{productLabel}</SummaryItem>
+        <SummaryItem label="Destination">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: ds.spacing.sm }}>
+            <CountryChip code={shipment.country} name={country?.name} />
+            <span style={{ overflowWrap: 'anywhere' }}>{countryName}</span>
+          </span>
+        </SummaryItem>
+        <SummaryItem label="Ship date"><DateText value={shipment.date} /></SummaryItem>
+        <SummaryItem label="Status"><StatusBadge shipment={shipment} /></SummaryItem>
+        <SummaryItem label="Destination risk" title={RISK_TITLE}>
+          <Num title={RISK_TITLE}>{`${risk}/100`}</Num>
+        </SummaryItem>
+        <SummaryItem label="HS code">
+          <span className="ds-id">{shipment.hsCode || product?.hsPrefix?.join(', ') || 'N/A'}</span>
+        </SummaryItem>
+        {shipment.shipmentValue ? (
+          <SummaryItem label="Shipment value">
+            <Money amount={shipment.shipmentValue} currency={shipment.valueCurrency} />
+          </SummaryItem>
+        ) : null}
+      </div>
+      {children}
+    </section>
   )
 }

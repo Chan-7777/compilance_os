@@ -5,7 +5,7 @@ import type { Shipment, CountryCode, GateCheckResult } from '@/types'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 import { calculateRiskScore } from '@/utils/risk-scoring'
 import userEvent from '@testing-library/user-event'
-import { riskBand } from './ShipmentsList'
+import { riskBand } from './ShipmentsList.helpers'
 
 // Only the network calls the tests drive are replaced; the rest of the module stays real.
 vi.mock('@/lib/api', async () => {
@@ -991,26 +991,26 @@ describe('Shipments', () => {
         status: 'in_progress', hsCode: '72081000', shipmentValue: 48500, valueCurrency: 'USD',
       }
 
-      it('shows Product, Destination, Ship Date, Status, Destination risk (N/100) and HS Code', () => {
+      it('shows Product, Destination, Ship date, Status, Destination risk (N/100) and HS code', () => {
         render(<Shipments {...defaultProps} />)
-        expect(screen.queryByText('Ship Date')).not.toBeInTheDocument()
+        expect(screen.queryByText('Ship date')).not.toBeInTheDocument()
         fireEvent.click(rowOf('Steel Export Batch 1'))
         const detail = within(document.querySelector('#shipment-detail-ship-1') as HTMLElement)
-        for (const label of ['Product', 'Destination', 'Ship Date', 'Status', 'HS Code']) {
+        for (const label of ['Product', 'Destination', 'Ship date', 'Status', 'HS code']) {
           expect(detail.getByText(label)).toBeInTheDocument()
         }
         // the column header plus the opened summary
         expect(screen.getAllByText('Destination risk')).toHaveLength(2)
         const score = calculateRiskScore('steel', 'EU', profile).score
         expect(screen.getByText(`${score}/100`)).toBeInTheDocument()
-        expect(screen.queryByText('Shipment Value')).not.toBeInTheDocument()
+        expect(screen.queryByText('Shipment value')).not.toBeInTheDocument()
       })
 
       it('a shipment with an HS code and a value also shows Shipment Value in its own currency', async () => {
         render(<Shipments {...defaultProps} shipments={[full]} />)
         fireEvent.click(rowOf('Sum Lot'))
         await waitFor(() => expect(loadShipmentFacts).toHaveBeenCalledWith('sum1'))
-        expect(screen.getByText('Shipment Value')).toBeInTheDocument()
+        expect(screen.getByText('Shipment value')).toBeInTheDocument()
         expect(screen.getByText('USD 48,500')).toBeInTheDocument()
         expect(screen.getByText('72081000')).toBeInTheDocument()
       })
@@ -1024,13 +1024,43 @@ describe('Shipments', () => {
         expect(screen.queryByText('in progress')).not.toBeInTheDocument()
       })
 
-      it('known gap (02.4-04): the opened summary prints the raw ISO date and lower-case status', () => {
+      it('the opened summary prints the formatted date and the sentence-case status as well (DS-03)', () => {
         render(<Shipments {...defaultProps} />)
         fireEvent.click(rowOf('Steel Export Batch 1'))
-        // the row is formatted now; the summary is still raw until Task 2
-        expect(screen.getAllByText('2025-03-15')).toHaveLength(1)
-        expect(screen.getAllByText('in progress')).toHaveLength(1)
-        expect(screen.getAllByText('15 Mar 2025')).toHaveLength(1)
+        expect(screen.queryByText('2025-03-15')).not.toBeInTheDocument()
+        expect(screen.queryByText('in progress')).not.toBeInTheDocument()
+        expect(screen.getAllByText('15 Mar 2025')).toHaveLength(2) // the row and the summary
+        expect(screen.getAllByText('In progress')).toHaveLength(2)
+      })
+
+      it('the frame: one section with the detail id, summary labels in sentence case, HS code as an id', () => {
+        render(<Shipments {...defaultProps} shipments={[full]} />)
+        fireEvent.click(rowOf('Sum Lot'))
+        const detail = document.querySelector('#shipment-detail-sum1') as HTMLElement
+        expect(detail.tagName).toBe('SECTION')
+        expect(within(detail).getByText('72081000')).toHaveClass('ds-id')
+        expect(detail.style.border).not.toContain('15, 118, 110') // no teal border
+        for (const label of ['Product', 'Destination', 'Ship date', 'Status', 'Destination risk', 'HS code', 'Shipment value']) {
+          expect(within(detail).getByText(label).textContent).toBe(label)
+        }
+      })
+
+      it('the summary grid has three columns at 1280 and one at 390', () => {
+        const original = window.innerWidth
+        try {
+          window.innerWidth = 1280
+          const { unmount } = render(<Shipments {...defaultProps} shipments={[full]} />)
+          fireEvent.click(rowOf('Sum Lot'))
+          const grid = () => document.querySelector('#shipment-detail-sum1 [data-summary-grid]') as HTMLElement
+          expect(grid().style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))')
+          unmount()
+          window.innerWidth = 390
+          render(<Shipments {...defaultProps} shipments={[full]} />)
+          fireEvent.click(rowOf('Sum Lot'))
+          expect(grid().style.gridTemplateColumns).toBe('minmax(0, 1fr)')
+        } finally {
+          window.innerWidth = original
+        }
       })
     })
 
@@ -1489,11 +1519,10 @@ describe('Shipments', () => {
 
       // The list and the opened shipment print the shipment date as YYYY-MM-DD; DS-03 in
       // 02.4-04 changes that to the one display format ('15 Mar 2025').
-      it('known gap (02.4-04): an opened shipment prints a raw ISO date', () => {
+      it('an opened shipment prints no raw ISO date (DS-03)', () => {
         render(<Shipments {...defaultProps} />)
         fireEvent.click(rowOf('Steel Export Batch 1'))
-        expect(isoDatesIn(pageText()).length).toBeGreaterThanOrEqual(1)
-        expect(isoDatesIn(pageText())).toContain('2025-03-15')
+        expect(isoDatesIn(pageText())).toEqual([])
       })
     })
   })

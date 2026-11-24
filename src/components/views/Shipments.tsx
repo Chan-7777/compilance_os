@@ -9,8 +9,7 @@ import { Button } from '@/components/Button'
 import { Banner } from '@/components/Banner'
 import type { BannerMessage } from '@/components/Banner'
 import { colors, spacing, borderRadius, fontFamily } from '@theme/index'
-import { CountryChip } from '@/components/ds/Chip'
-import { ShipmentsList, RISK_TITLE, shipmentDetailId } from './ShipmentsList'
+import { ShipmentsList, ShipmentDetail } from './ShipmentsList'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { PRODUCT_CATEGORIES } from '@/data/products'
 import { runGateCheck, generateCoOApplicationSheet, generateDealPack, classifyProductHSCode, calculateLandedCost, generateCustomsPayload, processInvoiceOCR, submitTReDSFinancing, checkHSMismatch } from '@/lib/api'
@@ -21,7 +20,6 @@ import { buildLCTemplateHtml } from '@/lib/lc-template'
 import { formatMoney } from '@/lib/money'
 import { isBeforeCustoms, sortShipmentsForList } from '@/lib/shipment-stage'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
-import { calculateRiskScore } from '@/utils/risk-scoring'
 import { loadShipmentFacts, productDescriptionFor } from '@/lib/shipment-facts'
 import type { ShipmentFacts } from '@/lib/shipment-facts'
 
@@ -238,20 +236,6 @@ export function Shipments({
     justifyContent: 'flex-end',
   }
 
-  const getStatusVariant = (status: Shipment['status']) => {
-    switch (status) {
-      case 'delivered':
-        return 'success' as const
-      case 'in_transit':
-      case 'in_progress':
-        return 'info' as const
-      case 'preparing':
-        return 'warning' as const
-      default:
-        return 'default' as const
-    }
-  }
-
   const getGateVariant = (status?: string) => {
     switch (status) {
       case 'approved':
@@ -261,17 +245,6 @@ export function Shipments({
       default:
         return 'warning' as const
     }
-  }
-
-  const formatStatus = (status: string) => {
-    return status.replace(/_/g, ' ')
-  }
-
-  const getRiskColor = (score?: number) => {
-    if (!score) return colors.textMuted
-    if (score >= 60) return colors.risk.high
-    if (score >= 30) return colors.risk.medium
-    return colors.risk.low
   }
 
   const isFormValid = formData.name && formData.product && formData.country && formData.date
@@ -847,58 +820,12 @@ export function Shipments({
   // under the row or card of the shipment that is open.
   const renderDetail = (shipment: Shipment) => {
     const country = REGULATORY_DB[shipment.country as CountryCode]
-    const product = PRODUCT_CATEGORIES.find(p => p.id === shipment.product)
-    const destinationRisk = calculateRiskScore(shipment.product, shipment.country, companyProfile).score
     // True only once the invoice was looked up and nothing describes the product.
     const noHsDescription = !!shipment.hsCode && shipment.id in shipmentFacts
       && productDescriptionFor(shipment, shipmentFacts[shipment.id]) === null
 
     return (
-      <div id={shipmentDetailId(shipment.id)} style={{
-        padding: spacing.lg,
-        backgroundColor: colors.surface,
-        border: `1px solid ${colors.primary}`,
-        borderTop: 'none',
-        borderBottomLeftRadius: borderRadius.lg,
-        borderBottomRightRadius: borderRadius.lg,
-      }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md, marginBottom: spacing.md }}>
-          <div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Product</div>
-            <div style={{ fontWeight: 500 }}>{product?.label || shipment.product}</div>
-          </div>
-          <div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Destination</div>
-            <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: spacing.xs }}><CountryChip code={shipment.country} name={country?.name} /> {country?.name || shipment.country}</div>
-          </div>
-          <div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Ship Date</div>
-            <div style={{ fontWeight: 500 }}>{shipment.date}</div>
-          </div>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md, marginBottom: spacing.md }}>
-          <div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Status</div>
-            <Badge variant={getStatusVariant(shipment.status)}>{formatStatus(shipment.status)}</Badge>
-          </div>
-          <div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }} title={RISK_TITLE}>Destination risk</div>
-            <div style={{ fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: getRiskColor(destinationRisk) }}>
-              {`${destinationRisk}/100`}
-            </div>
-          </div>
-          <div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>HS Code</div>
-            <div style={{ fontWeight: 500, fontFamily: "'JetBrains Mono', monospace" }}>{shipment.hsCode || product?.hsPrefix?.join(', ') || 'N/A'}</div>
-          </div>
-        </div>
-        {shipment.shipmentValue && (
-          <div style={{ marginBottom: spacing.md }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Shipment Value</div>
-            <div style={{ fontWeight: 600, fontSize: '1.1rem' }}>{formatMoney(shipment.shipmentValue, shipment.valueCurrency)}</div>
-          </div>
-        )}
-
+      <ShipmentDetail shipment={shipment} companyProfile={companyProfile}>
         {/* ── Landed Cost Panel ── */}
         {shipment.hsCode && shipment.shipmentValue && (
           <div style={{ marginBottom: spacing.md, padding: spacing.md, backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}` }}>
@@ -1233,7 +1160,7 @@ export function Shipments({
             )}
           </div>
         )}
-      </div>
+      </ShipmentDetail>
     )
   }
 
