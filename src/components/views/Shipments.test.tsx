@@ -737,5 +737,276 @@ describe('Shipments', () => {
       expect(screen.getByText('A'.repeat(80))).toHaveStyle({ overflowWrap: 'anywhere' })
     })
   })
+
+  // Pins today's behaviour on the unchanged screen so the 02.4 restyle (plans 04 and 05)
+  // can change it knowingly. A case named 'known gap (02.4-NN)' is flipped on purpose by
+  // that plan; every other case here must keep passing after the restyle.
+  describe('Characterization before the 02.4 restyle', () => {
+    const DRAFT_KEY = 'cos_shipment_draft'
+    const profile = defaultProps.companyProfile
+
+    // Spies are restored one by one: vi.restoreAllMocks would also strip the matchMedia
+    // mock from src/test/setup.ts that every render of this screen needs.
+    const spies: Array<{ mockRestore: () => void }> = []
+    beforeEach(() => {
+      localStorage.clear()
+      vi.mocked(loadShipmentFacts).mockReset()
+      vi.mocked(loadShipmentFacts).mockResolvedValue(null)
+    })
+    afterEach(() => {
+      localStorage.clear()
+      while (spies.length) spies.pop()!.mockRestore()
+    })
+
+    const rowOf = (name: string) => screen.getByText(name).closest('[role="button"]') as HTMLElement
+    const openForm = () => fireEvent.click(screen.getByRole('button', { name: /new shipment/i }))
+    const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    const fillRequired = () => {
+      type('Shipment Name', 'Lot A')
+      type('Product', 'steel')
+      type('Destination', 'EU')
+      type('Date', '2026-11-01')
+    }
+    const createButton = () => screen.getByRole('button', { name: 'Create Shipment' })
+    const storedDraft = () => JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null')
+
+    describe('accordion', () => {
+      it('opening a row sets aria-expanded and calls onSelectShipment with its id', () => {
+        const onSelectShipment = vi.fn()
+        render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
+        expect(rowOf('Steel Export Batch 1')).toHaveAttribute('aria-expanded', 'false')
+        fireEvent.click(rowOf('Steel Export Batch 1'))
+        expect(rowOf('Steel Export Batch 1')).toHaveAttribute('aria-expanded', 'true')
+        expect(onSelectShipment).toHaveBeenCalledTimes(1)
+        expect(onSelectShipment).toHaveBeenCalledWith('ship-1')
+      })
+
+      it('only one shipment is open at a time; the same row again closes it', () => {
+        const onSelectShipment = vi.fn()
+        render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
+        fireEvent.click(rowOf('Steel Export Batch 1'))
+        fireEvent.click(rowOf('Textiles to UAE'))
+        expect(rowOf('Steel Export Batch 1')).toHaveAttribute('aria-expanded', 'false')
+        expect(rowOf('Textiles to UAE')).toHaveAttribute('aria-expanded', 'true')
+        expect(onSelectShipment).toHaveBeenLastCalledWith('ship-2')
+        fireEvent.click(rowOf('Textiles to UAE'))
+        expect(rowOf('Textiles to UAE')).toHaveAttribute('aria-expanded', 'false')
+        // onSelectShipment fires on every toggle, closing included
+        expect(onSelectShipment).toHaveBeenCalledTimes(3)
+        expect(onSelectShipment).toHaveBeenLastCalledWith('ship-2')
+      })
+
+      it('Enter and Space on a focused row toggle it and call onSelectShipment', () => {
+        const onSelectShipment = vi.fn()
+        render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
+        const row = rowOf('Steel Export Batch 1')
+        expect(row).toHaveAttribute('tabindex', '0')
+        row.focus()
+        fireEvent.keyDown(row, { key: 'Enter' })
+        expect(row).toHaveAttribute('aria-expanded', 'true')
+        fireEvent.keyDown(row, { key: ' ' })
+        expect(row).toHaveAttribute('aria-expanded', 'false')
+        fireEvent.keyDown(row, { key: ' ' })
+        expect(row).toHaveAttribute('aria-expanded', 'true')
+        fireEvent.keyDown(row, { key: 'Enter' })
+        expect(row).toHaveAttribute('aria-expanded', 'false')
+        expect(onSelectShipment).toHaveBeenCalledTimes(4)
+        expect(onSelectShipment).toHaveBeenCalledWith('ship-1')
+      })
+
+      it('another key does nothing', () => {
+        const onSelectShipment = vi.fn()
+        render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
+        fireEvent.keyDown(rowOf('Steel Export Batch 1'), { key: 'a' })
+        expect(rowOf('Steel Export Batch 1')).toHaveAttribute('aria-expanded', 'false')
+        expect(onSelectShipment).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('opened summary', () => {
+      const full: Shipment = {
+        id: 'sum1', name: 'Sum Lot', product: 'steel', country: 'EU', date: '2026-10-01',
+        status: 'in_progress', hsCode: '72081000', shipmentValue: 48500, valueCurrency: 'USD',
+      }
+
+      it('shows Product, Destination, Ship Date, Status, Destination risk (N/100) and HS Code', () => {
+        render(<Shipments {...defaultProps} />)
+        expect(screen.queryByText('Ship Date')).not.toBeInTheDocument()
+        fireEvent.click(rowOf('Steel Export Batch 1'))
+        for (const label of ['Product', 'Destination', 'Ship Date', 'Status', 'HS Code']) {
+          expect(screen.getByText(label)).toBeInTheDocument()
+        }
+        // list row of each shipment plus the opened summary
+        expect(screen.getAllByText('Destination risk')).toHaveLength(3)
+        const score = calculateRiskScore('steel', 'EU', profile).score
+        expect(screen.getByText(`${score}/100`)).toBeInTheDocument()
+        expect(screen.queryByText('Shipment Value')).not.toBeInTheDocument()
+      })
+
+      it('a shipment with an HS code and a value also shows Shipment Value in its own currency', async () => {
+        render(<Shipments {...defaultProps} shipments={[full]} />)
+        fireEvent.click(rowOf('Sum Lot'))
+        await waitFor(() => expect(loadShipmentFacts).toHaveBeenCalledWith('sum1'))
+        expect(screen.getByText('Shipment Value')).toBeInTheDocument()
+        expect(screen.getByText('USD 48,500')).toBeInTheDocument()
+        expect(screen.getByText('72081000')).toBeInTheDocument()
+      })
+
+      it('known gap (02.4-04): the row prints the raw ISO date and lower-case status', () => {
+        render(<Shipments {...defaultProps} />)
+        expect(screen.getAllByText('2025-03-15')).toHaveLength(1)
+        expect(screen.getAllByText('in progress')).toHaveLength(1)
+        expect(screen.getAllByText('pending')).toHaveLength(1)
+        expect(screen.queryByText('15 Mar 2025')).not.toBeInTheDocument()
+      })
+
+      it('known gap (02.4-04): the opened summary prints the raw ISO date and lower-case status', () => {
+        render(<Shipments {...defaultProps} />)
+        fireEvent.click(rowOf('Steel Export Batch 1'))
+        // once in the row, once in the summary
+        expect(screen.getAllByText('2025-03-15')).toHaveLength(2)
+        expect(screen.getAllByText('in progress')).toHaveLength(2)
+        expect(screen.queryByText('15 Mar 2025')).not.toBeInTheDocument()
+      })
+    })
+
+    describe('add form: draft', () => {
+      it('typing a Shipment Name writes the draft to localStorage', () => {
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
+        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+        type('Shipment Name', 'Typed Lot')
+        expect(storedDraft()).toMatchObject({ name: 'Typed Lot' })
+        expect(screen.getByText('Draft saved')).toBeInTheDocument()
+      })
+
+      it('Cancel closes the form and keeps the typed values and the draft; reopening shows Draft saved', () => {
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        type('Shipment Name', 'Kept Lot')
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+        expect(screen.queryByLabelText('Shipment Name')).not.toBeInTheDocument()
+        expect(storedDraft()).toMatchObject({ name: 'Kept Lot' })
+        openForm()
+        expect(screen.getByText('Draft saved')).toBeInTheDocument()
+        expect(screen.getByLabelText('Shipment Name')).toHaveValue('Kept Lot')
+      })
+
+      it('a stored draft is restored on mount and shown as Draft saved', () => {
+        localStorage.setItem(DRAFT_KEY, JSON.stringify({
+          name: 'Restored Lot', product: 'steel', description: '', country: 'EU', date: '2026-09-09',
+          hsCode: '7208', shipmentValue: '1200', buyerName: 'Acme',
+        }))
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        expect(screen.getByText('Draft saved')).toBeInTheDocument()
+        expect(screen.getByLabelText('Shipment Name')).toHaveValue('Restored Lot')
+        expect(screen.getByLabelText('HS Code')).toHaveValue('7208')
+        expect(screen.getByLabelText('Buyer Name')).toHaveValue('Acme')
+      })
+
+      it('Discard draft removes the key, empties the fields and leaves the form open', () => {
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        type('Shipment Name', 'Doomed Lot')
+        type('Date', '2026-11-01')
+        type('Buyer Name', 'Someone')
+        fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }))
+        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+        expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
+        expect(screen.getByLabelText('Shipment Name')).toHaveValue('')
+        expect(screen.getByLabelText('Date')).toHaveValue('')
+        expect(screen.getByLabelText('Buyer Name')).toHaveValue('')
+        // defaults come back: the selected product and the first selected destination
+        expect(screen.getByLabelText('Product')).toHaveValue('steel')
+        expect(screen.getByLabelText('Destination')).toHaveValue('EU')
+      })
+
+      it('a corrupt stored draft is ignored and shows no Draft saved', () => {
+        localStorage.setItem(DRAFT_KEY, '{not valid json')
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
+        expect(screen.getByLabelText('Shipment Name')).toHaveValue('')
+      })
+    })
+
+    describe('add form: create and cancel', () => {
+      it('Create with only the required fields sends undefined for the optional ones, removes the draft and closes', () => {
+        const onAddShipment = vi.fn()
+        render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
+        openForm()
+        fillRequired()
+        expect(localStorage.getItem(DRAFT_KEY)).not.toBeNull()
+        fireEvent.click(createButton())
+        expect(onAddShipment).toHaveBeenCalledTimes(1)
+        expect(onAddShipment.mock.calls[0][0]).toStrictEqual({
+          name: 'Lot A', product: 'steel', country: 'EU', date: '2026-11-01',
+          hsCode: undefined, shipmentValue: undefined, buyerName: undefined,
+        })
+        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+        expect(screen.queryByLabelText('Shipment Name')).not.toBeInTheDocument()
+        expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
+      })
+
+      it('Create with the optional fields sends the HS code, the parsed value and the buyer', () => {
+        const onAddShipment = vi.fn()
+        render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
+        openForm()
+        fillRequired()
+        type('HS Code', '7208.51')
+        type('Shipment Value (INR)', '48500.5')
+        type('Buyer Name', 'Acme Imports GmbH')
+        fireEvent.click(createButton())
+        expect(onAddShipment).toHaveBeenCalledTimes(1)
+        expect(onAddShipment.mock.calls[0][0]).toStrictEqual({
+          name: 'Lot A', product: 'steel', country: 'EU', date: '2026-11-01',
+          hsCode: '7208.51', shipmentValue: 48500.5, buyerName: 'Acme Imports GmbH',
+        })
+        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+      })
+
+      it('after Create the form opens empty again', () => {
+        render(<Shipments {...defaultProps} onAddShipment={vi.fn()} />)
+        openForm()
+        fillRequired()
+        fireEvent.click(createButton())
+        openForm()
+        expect(screen.getByLabelText('Shipment Name')).toHaveValue('')
+        expect(screen.getByLabelText('Date')).toHaveValue('')
+        expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
+      })
+
+      it('Cancel on an untouched form closes it, writes no shipment and no draft', () => {
+        const onAddShipment = vi.fn()
+        render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
+        openForm()
+        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+        expect(screen.queryByLabelText('Shipment Name')).not.toBeInTheDocument()
+        expect(onAddShipment).not.toHaveBeenCalled()
+        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+      })
+
+      it('Create Shipment stays disabled until name, product, destination and date are all set', () => {
+        const onAddShipment = vi.fn()
+        render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
+        openForm()
+        expect(createButton()).toBeDisabled()
+        fillRequired()
+        expect(createButton()).toBeEnabled()
+        for (const [label, restore] of [
+          ['Shipment Name', 'Lot A'], ['Product', 'steel'], ['Destination', 'EU'], ['Date', '2026-11-01'],
+        ] as const) {
+          type(label, '')
+          expect(createButton()).toBeDisabled()
+          fireEvent.click(createButton())
+          expect(onAddShipment).not.toHaveBeenCalled()
+          type(label, restore)
+          expect(createButton()).toBeEnabled()
+        }
+      })
+    })
+  })
 })
 
