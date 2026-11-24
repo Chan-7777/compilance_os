@@ -1079,6 +1079,8 @@ function App() {
             onAddShipment={handleAddShipment}
             onSelectShipment={handleSelectShipment}
             onGateResult={handleGateResult}
+            loadStatus={shipmentsStatus}
+            onRetryLoad={() => { void loadShipments() }}
           />
         )
       case 'settings':

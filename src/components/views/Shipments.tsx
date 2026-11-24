@@ -3,15 +3,16 @@
 // ============================================================================
 
 import { useState, useEffect } from 'react'
-import { useMobile } from '@/hooks/useMobile'
 import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { Banner } from '@/components/ds/Banner'
 import type { BannerMessage } from '@/components/ds/Banner'
 import { colors, spacing, borderRadius, fontFamily } from '@theme/index'
 import { ShipmentsList, ShipmentDetail } from './ShipmentsList'
+import { ShipmentsPage } from './ShipmentsPage'
+import { ShipmentForm } from './ShipmentForm'
+import type { LoadStatus } from './Dashboard'
 import { REGULATORY_DB } from '@/data/regulatory-db'
-import { PRODUCT_CATEGORIES } from '@/data/products'
 import { runGateCheck, generateCoOApplicationSheet, generateDealPack, classifyProductHSCode, calculateLandedCost, generateCustomsPayload, processInvoiceOCR, submitTReDSFinancing, checkHSMismatch } from '@/lib/api'
 import type { HSMismatchResult } from '@/lib/api'
 import type { Shipment, CountryCode, GateCheckResult, GateStatus, LandedCostResult, CompanyProfile } from '@/types'
@@ -33,6 +34,10 @@ export interface ShipmentsProps {
   onSelectShipment: (id: string) => void
   /** Stores a gate result on the shipment. Resolves false when it could not be saved. */
   onGateResult?: (id: string, status: GateStatus) => Promise<boolean>
+  /** Whether the shipments are still loading or failed to load (default 'ready'). */
+  loadStatus?: LoadStatus
+  /** Reloads the shipments after a failed load. */
+  onRetryLoad?: () => void
 }
 
 export function Shipments({
@@ -44,8 +49,9 @@ export function Shipments({
   onAddShipment,
   onSelectShipment,
   onGateResult,
+  loadStatus = 'ready',
+  onRetryLoad,
 }: ShipmentsProps) {
-  const isMobile = useMobile()
   const [showForm, setShowForm] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [formData, setFormData] = useState<{
@@ -153,87 +159,6 @@ export function Shipments({
       shipmentValue: '',
       buyerName: '',
     })
-  }
-
-  const containerStyle: React.CSSProperties = {
-    padding: isMobile ? spacing.md : spacing.lg,
-    maxWidth: '100%',
-    boxSizing: 'border-box',
-  }
-
-  const headerStyle: React.CSSProperties = {
-    display: 'flex',
-    flexDirection: isMobile ? 'column' : 'row',
-    justifyContent: 'space-between',
-    alignItems: isMobile ? 'flex-start' : 'center',
-    gap: spacing.md,
-    marginBottom: spacing.xl,
-  }
-
-  const titleStyle: React.CSSProperties = {
-    fontSize: '1.5rem',
-    fontWeight: 700,
-    margin: 0,
-    color: colors.text,
-  }
-
-  const formStyle: React.CSSProperties = {
-    padding: spacing.lg,
-    backgroundColor: colors.surface,
-    borderRadius: borderRadius.lg,
-    marginBottom: spacing.lg,
-  }
-
-  const formGridStyle: React.CSSProperties = {
-    display: 'grid',
-    gridTemplateColumns: 'repeat(2, 1fr)',
-    gap: spacing.md,
-    marginBottom: spacing.md,
-  }
-
-  const ocrDropZoneStyle: React.CSSProperties = {
-    gridColumn: '1 / -1',
-    border: `2px dashed ${isProcessingOCR ? colors.primary : colors.border}`,
-    borderRadius: borderRadius.md,
-    padding: spacing.xl,
-    textAlign: 'center',
-    backgroundColor: isProcessingOCR ? `${colors.primary}11` : colors.surface,
-    cursor: isProcessingOCR ? 'wait' : 'pointer',
-    transition: 'all 0.2s',
-    marginBottom: spacing.lg,
-  }
-
-  const formFieldStyle: React.CSSProperties = {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: spacing.xs,
-  }
-
-  const labelStyle: React.CSSProperties = {
-    fontSize: '0.75rem',
-    fontWeight: 600,
-    textTransform: 'uppercase',
-    letterSpacing: '0.5px',
-    color: colors.textMuted,
-  }
-
-  const inputStyle: React.CSSProperties = {
-    padding: spacing.sm,
-    border: `1px solid ${colors.border}`,
-    borderRadius: borderRadius.md,
-    fontSize: '0.875rem',
-    outline: 'none',
-  }
-
-  const selectStyle: React.CSSProperties = {
-    ...inputStyle,
-    backgroundColor: colors.white,
-  }
-
-  const formActionsStyle: React.CSSProperties = {
-    display: 'flex',
-    gap: spacing.sm,
-    justifyContent: 'flex-end',
   }
 
   const getGateVariant = (status?: string) => {
@@ -1158,22 +1083,7 @@ export function Shipments({
     )
   }
 
-  return (
-    <div style={containerStyle}>
-      <div style={headerStyle}>
-        <h2 style={titleStyle}>Shipments</h2>
-        <Button variant="primary" onClick={() => setShowForm(true)}>
-          + New Shipment
-        </Button>
-      </div>
-
-      {message && (
-        <div style={{ position: 'sticky', top: 0, zIndex: 5 }}>
-          <Banner {...message} onRetry={messageRetry ?? undefined} />
-        </div>
-      )}
-
-      {/* Finance This Order — always visible entry point */}
+  const financePanel = (
       <div style={{ marginBottom: spacing.lg }}>
         <button
           onClick={() => setShowFinancePanel(o => !o)}
@@ -1267,250 +1177,57 @@ export function Shipments({
           </div>
         )}
       </div>
+  )
 
-      {/* Add Shipment Form */}
-      {showForm && (
-        <div style={formStyle}>
-          {hasDraft && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.md, fontSize: '0.8rem', color: colors.textMuted }}>
-              <span style={{ color: colors.surfaces.successText, fontWeight: 500 }}>Draft saved</span>
-              <button
-                onClick={discardDraft}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: colors.risk.high, fontSize: '0.8rem', padding: 0, textDecoration: 'underline' }}
-              >
-                Discard draft
-              </button>
-            </div>
-          )}
-          <div
-            style={ocrDropZoneStyle}
-            onDrop={handleDropOCR}
-            onDragOver={(e) => { e.preventDefault(); e.stopPropagation() }}
-          >
-            {isProcessingOCR ? (
-              <div style={{ color: colors.primary, fontWeight: 600 }}>
-                Processing Invoice (OCR)...
-              </div>
-            ) : (
-              <div style={{ color: colors.textMuted }}>
-                <div style={{ display: 'flex', justifyContent: 'center', marginBottom: spacing.xs }}>
-                  <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.textSubtle }}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                </div>
-                <strong>Drag & Drop Commercial Invoice or Bill of Lading here</strong>
-                <p style={{ margin: 0, fontSize: '0.8rem', marginTop: spacing.xs }}>
-                  Autofill shipment details with Document AI
-                </p>
-              </div>
-            )}
-          </div>
-          <div style={formGridStyle}>
-            <div style={formFieldStyle}>
-              <label style={labelStyle} htmlFor="shipment-name">
-                Shipment Name
-              </label>
-              <input
-                id="shipment-name"
-                type="text"
-                style={inputStyle}
-                value={formData.name}
-                onChange={e => updateFormData(d => ({ ...d, name: e.target.value }))}
-                placeholder="e.g., Steel Export Batch 1"
-              />
-            </div>
-            <div style={formFieldStyle}>
-              <label style={labelStyle} htmlFor="shipment-product">
-                Product
-              </label>
-              <select
-                id="shipment-product"
-                style={selectStyle}
-                value={formData.product}
-                onChange={e => updateFormData(d => ({ ...d, product: e.target.value }))}
-              >
-                <option value="">Select product</option>
-                {PRODUCT_CATEGORIES.map(p => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div style={formFieldStyle}>
-              <label style={labelStyle} htmlFor="shipment-country">
-                Destination
-              </label>
-              <select
-                id="shipment-country"
-                style={selectStyle}
-                value={formData.country}
-                onChange={e => updateFormData(d => ({ ...d, country: e.target.value }))}
-              >
-                <option value="">Select destination</option>
-                {selectedCountries.map(c => (
-                  <option key={c} value={c}>
-                    {REGULATORY_DB[c]?.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div style={formFieldStyle}>
-              <label style={labelStyle} htmlFor="shipment-date">
-                Date
-              </label>
-              <input
-                id="shipment-date"
-                type="date"
-                style={inputStyle}
-                value={formData.date}
-                onChange={e => updateFormData(d => ({ ...d, date: e.target.value }))}
-              />
-            </div>
-            <div style={{ ...formFieldStyle, gridColumn: '1 / -1' }}>
-              <label style={labelStyle} htmlFor="shipment-description">
-                Natural Product Description (Triggers AI Classification)
-              </label>
-              <div style={{ display: 'flex', gap: spacing.sm }}>
-                <input
-                  id="shipment-description"
-                  type="text"
-                  style={{ ...inputStyle, flex: 1 }}
-                  value={formData.description}
-                  onChange={e => updateFormData(d => ({ ...d, description: e.target.value }))}
-                  placeholder='e.g., "Men&apos;s 100% cotton woven long sleeve shirt"'
-                />
-                <Button
-                  variant="secondary"
-                  onClick={handleSuggestHSCode}
-                  disabled={!formData.description || !formData.country || isClassifying}
-                >
-                  {isClassifying ? 'Classifying...' : (
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                      Suggest HS Code
-                    </span>
-                  )}
-                </Button>
-              </div>
-            </div>
-            <div style={formFieldStyle}>
-              <label style={labelStyle} htmlFor="shipment-hs-code">
-                HS Code
-              </label>
-              <input
-                id="shipment-hs-code"
-                type="text"
-                style={{
-                  ...inputStyle,
-                  backgroundColor: isClassifying ? `${colors.primary}10` : colors.white,
-                  borderColor: isClassifying ? colors.primary : colors.border,
-                  transition: 'all 0.3s'
-                }}
-                value={formData.hsCode}
-                onChange={e => updateFormData(d => ({ ...d, hsCode: e.target.value }))}
-                placeholder="e.g., 7208.51"
-              />
-              <span style={{ fontSize: '0.7rem', color: colors.textMuted }}>
-                DB + AI classification (hs-lookup)
-              </span>
-              {/* HS suggestion picker */}
-              {hsSuggestions.length > 0 && (
-                <div style={{
-                  marginTop: spacing.xs, border: `1px solid ${colors.border}`,
-                  borderRadius: borderRadius.sm, overflow: 'hidden', backgroundColor: colors.white,
-                }}>
-                  <div style={{ padding: '4px 8px', fontSize: '0.7rem', fontWeight: 600, color: colors.textMuted, backgroundColor: colors.surface }}>
-                    {hsSuggestions.length} suggestions — click to select
-                  </div>
-                  {hsSuggestions.map((s, i) => (
-                    <div
-                      key={i}
-                      onClick={() => {
-                        updateFormData(prev => ({ ...prev, hsCode: s.hsCode }))
-                        setHsSuggestions([])
-                      }}
-                      style={{
-                        padding: '6px 8px', cursor: 'pointer', display: 'flex', gap: spacing.sm,
-                        alignItems: 'flex-start', borderTop: i > 0 ? `1px solid ${colors.border}` : 'none',
-                        backgroundColor: formData.hsCode === s.hsCode ? `${colors.primary}10` : 'transparent',
-                      }}
-                      onMouseEnter={e => (e.currentTarget.style.backgroundColor = `${colors.primary}08`)}
-                      onMouseLeave={e => (e.currentTarget.style.backgroundColor = formData.hsCode === s.hsCode ? `${colors.primary}10` : 'transparent')}
-                    >
-                      <span style={{ fontWeight: 700, fontFamily: 'monospace', color: colors.primary, minWidth: 60, fontSize: '0.85rem' }}>
-                        {s.hsCode}
-                      </span>
-                      <span style={{ fontSize: '0.8rem', color: colors.text, flex: 1 }}>{s.name}</span>
-                      <span style={{
-                        fontSize: '0.65rem', fontWeight: 600, padding: '1px 6px', borderRadius: 99,
-                        backgroundColor: s.confidence === 'high' ? colors.surfaces.successBg : colors.surfaces.warningBg,
-                        color: s.confidence === 'high' ? colors.surfaces.successText : colors.surfaces.warningText,
-                        whiteSpace: 'nowrap',
-                      }}>
-                        {s.confidence}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            <div style={formFieldStyle}>
-              <label style={labelStyle} htmlFor="shipment-value">
-                Shipment Value (INR)
-              </label>
-              <input
-                id="shipment-value"
-                type="number"
-                style={inputStyle}
-                value={formData.shipmentValue}
-                onChange={e => updateFormData(d => ({ ...d, shipmentValue: e.target.value }))}
-                placeholder="e.g., 500000"
-              />
-            </div>
-            <div style={formFieldStyle}>
-              <label style={labelStyle} htmlFor="buyer-name">
-                Buyer Name
-              </label>
-              <input
-                id="buyer-name"
-                type="text"
-                style={inputStyle}
-                value={formData.buyerName}
-                onChange={e => updateFormData(d => ({ ...d, buyerName: e.target.value }))}
-                placeholder="e.g., Acme Imports GmbH"
-              />
-            </div>
-          </div>
-          <div style={formActionsStyle}>
-            <Button variant="ghost" onClick={() => setShowForm(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" disabled={!isFormValid} onClick={handleSubmit}>
-              Create Shipment
-            </Button>
-          </div>
-        </div>
-      )}
+  const formNode = showForm ? (
+    <ShipmentForm
+      values={formData}
+      onChange={updateFormData}
+      selectedCountries={selectedCountries}
+      valid={!!isFormValid}
+      hasDraft={hasDraft}
+      onDiscardDraft={discardDraft}
+      isProcessingOCR={isProcessingOCR}
+      onDropOCR={handleDropOCR}
+      isClassifying={isClassifying}
+      onSuggestHSCode={handleSuggestHSCode}
+      suggestions={hsSuggestions}
+      onPickSuggestion={s => {
+        updateFormData(prev => ({ ...prev, hsCode: s.hsCode }))
+        setHsSuggestions([])
+      }}
+      sheetMessage={message}
+      sheetMessageRetry={messageRetry}
+      onSave={handleSubmit}
+      onDiscard={() => setShowForm(false)}
+    />
+  ) : null
 
-      {/* Shipment List */}
-      {shipments.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: spacing['2xl'], color: colors.textMuted }}>
-          <p>No shipments yet</p>
-          <Button variant="primary" onClick={() => setShowForm(true)}>
-            Create your first shipment
-          </Button>
-        </div>
-      ) : (
-        <ShipmentsList
-          shipments={sortShipmentsForList(shipments)}
-          companyProfile={companyProfile}
-          expandedId={expandedId}
-          onToggle={id => {
-            setExpandedId(expandedId === id ? null : id)
-            onSelectShipment(id)
-          }}
-          renderDetail={renderDetail}
-        />
-      )}
-    </div>
+  const listNode = (
+    <ShipmentsList
+      shipments={sortShipmentsForList(shipments)}
+      companyProfile={companyProfile}
+      expandedId={expandedId}
+      onToggle={id => {
+        setExpandedId(expandedId === id ? null : id)
+        onSelectShipment(id)
+      }}
+      renderDetail={renderDetail}
+    />
+  )
+
+  return (
+    <ShipmentsPage
+      loadStatus={loadStatus}
+      onRetryLoad={onRetryLoad}
+      message={message}
+      messageRetry={messageRetry}
+      showForm={showForm}
+      onOpenForm={() => setShowForm(true)}
+      shipmentCount={shipments.length}
+      form={formNode}
+      finance={financePanel}
+      list={listNode}
+    />
   )
 }

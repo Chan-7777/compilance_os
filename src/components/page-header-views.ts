@@ -5,4 +5,4 @@ import type { ViewType } from '@/types'
  * drops its own title, so the page has exactly one h1. Each Phase 2.2 batch adds
  * its restyled views here when their container starts rendering PageHeader.
  */
-export const PAGE_HEADER_VIEWS: ReadonlySet<ViewType> = new Set<ViewType>(['brc-firc', 'igst-tracker', 'invoices', 'license-tracker', 'masters', 'rodtep'])
+export const PAGE_HEADER_VIEWS: ReadonlySet<ViewType> = new Set<ViewType>(['brc-firc', 'igst-tracker', 'invoices', 'license-tracker', 'masters', 'rodtep', 'shipments'])

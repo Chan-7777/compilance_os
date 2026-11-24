@@ -140,10 +140,10 @@ describe('App top bar title (D-21)', () => {
     await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
     const nav = screen.getByRole('navigation')
     fireEvent.click(within(nav).getByRole('button', { name: /BRC \/ FIRC/i }))
-    fireEvent.click(within(nav).getByRole('button', { name: /Shipments/i }))
+    fireEvent.click(within(nav).getByRole('button', { name: /Risk Score/i }))
     const bar = await screen.findByTestId('top-bar')
     await waitFor(() => expect(within(bar).getAllByRole('heading', { level: 1 })).toHaveLength(1))
-    expect(within(bar).getByRole('heading', { level: 1 })).toHaveTextContent('Shipments')
+    expect(within(bar).getByRole('heading', { level: 1 })).toHaveTextContent('Compliance Risk Analysis')
   })
 })
 

@@ -100,18 +100,18 @@ describe('Shipments', () => {
   describe('Add Shipment', () => {
     it('renders add shipment button', () => {
       render(<Shipments {...defaultProps} />)
-      expect(screen.getByRole('button', { name: /new shipment/i })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Add shipment' })).toBeInTheDocument()
     })
 
     it('shows add shipment form when button clicked', () => {
       render(<Shipments {...defaultProps} />)
 
-      fireEvent.click(screen.getByRole('button', { name: /new shipment/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
 
       expect(screen.getByLabelText(/shipment name/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/^product$/i)).toBeInTheDocument()
       expect(screen.getByLabelText(/destination/i)).toBeInTheDocument()
-      expect(screen.getByLabelText(/date/i)).toBeInTheDocument()
+      expect(screen.getByLabelText('Date')).toBeInTheDocument()
     })
 
     it('calls onAddShipment with form data', () => {
@@ -119,7 +119,7 @@ describe('Shipments', () => {
       render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
 
       // Open form
-      fireEvent.click(screen.getByRole('button', { name: /new shipment/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
 
       // Fill form
       fireEvent.change(screen.getByLabelText(/shipment name/i), {
@@ -131,12 +131,12 @@ describe('Shipments', () => {
       fireEvent.change(screen.getByLabelText(/destination/i), {
         target: { value: 'EU' },
       })
-      fireEvent.change(screen.getByLabelText(/date/i), {
-        target: { value: '2025-05-01' },
+      fireEvent.change(screen.getByLabelText('Date'), {
+        target: { value: '01/05/2025' },
       })
 
       // Submit
-      fireEvent.click(screen.getByRole('button', { name: /create/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Save shipment' }))
 
       expect(onAddShipment).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -223,7 +223,9 @@ describe('Shipments', () => {
 
     it('shows call to action in empty state', () => {
       render(<Shipments {...defaultProps} shipments={[]} />)
-      expect(screen.getByRole('button', { name: /create.*first/i })).toBeInTheDocument()
+      // the header action (primary) and the empty state's own (secondary), both 'Add shipment'
+      const adds = screen.getAllByRole('button', { name: 'Add shipment' })
+      expect(adds.map(b => b.getAttribute('data-variant'))).toEqual(['primary', 'secondary'])
     })
   })
 
@@ -231,9 +233,9 @@ describe('Shipments', () => {
     it('disables create button when form incomplete', () => {
       render(<Shipments {...defaultProps} />)
 
-      fireEvent.click(screen.getByRole('button', { name: /new shipment/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
 
-      const createButton = screen.getByRole('button', { name: /create/i })
+      const createButton = screen.getByRole('button', { name: 'Save shipment' })
       expect(createButton).toBeDisabled()
     })
   })
@@ -918,15 +920,19 @@ describe('Shipments', () => {
     })
 
     const rowOf = (name: string) => screen.getByRole('button', { name })
-    const openForm = () => fireEvent.click(screen.getByRole('button', { name: /new shipment/i }))
-    const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    const openForm = () => fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+    // The Date field is a text input in dd/mm/yyyy; the tests give ISO and this converts.
+    const type = (label: string, value: string) => {
+      const text = label === 'Date' ? value.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1') : value
+      fireEvent.change(screen.getByLabelText(label), { target: { value: text } })
+    }
     const fillRequired = () => {
-      type('Shipment Name', 'Lot A')
+      type('Shipment name', 'Lot A')
       type('Product', 'steel')
       type('Destination', 'EU')
       type('Date', '2026-11-01')
     }
-    const createButton = () => screen.getByRole('button', { name: 'Create Shipment' })
+    const createButton = () => screen.getByRole('button', { name: 'Save shipment' })
     const storedDraft = () => JSON.parse(localStorage.getItem('cos_shipment_draft') ?? 'null')
 
     describe('accordion', () => {
@@ -1070,7 +1076,7 @@ describe('Shipments', () => {
         openForm()
         expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
         expect(localStorage.getItem('cos_shipment_draft')).toBeNull()
-        type('Shipment Name', 'Typed Lot')
+        type('Shipment name', 'Typed Lot')
         expect(storedDraft()).toMatchObject({ name: 'Typed Lot' })
         expect(screen.getByText('Draft saved')).toBeInTheDocument()
       })
@@ -1078,13 +1084,13 @@ describe('Shipments', () => {
       it('Cancel closes the form and keeps the typed values and the draft; reopening shows Draft saved', () => {
         render(<Shipments {...defaultProps} />)
         openForm()
-        type('Shipment Name', 'Kept Lot')
-        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-        expect(screen.queryByLabelText('Shipment Name')).not.toBeInTheDocument()
+        type('Shipment name', 'Kept Lot')
+        fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+        expect(screen.queryByLabelText('Shipment name')).not.toBeInTheDocument()
         expect(storedDraft()).toMatchObject({ name: 'Kept Lot' })
         openForm()
         expect(screen.getByText('Draft saved')).toBeInTheDocument()
-        expect(screen.getByLabelText('Shipment Name')).toHaveValue('Kept Lot')
+        expect(screen.getByLabelText('Shipment name')).toHaveValue('Kept Lot')
       })
 
       it('a stored draft is restored on mount and shown as Draft saved', () => {
@@ -1095,23 +1101,23 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} />)
         openForm()
         expect(screen.getByText('Draft saved')).toBeInTheDocument()
-        expect(screen.getByLabelText('Shipment Name')).toHaveValue('Restored Lot')
-        expect(screen.getByLabelText('HS Code')).toHaveValue('7208')
-        expect(screen.getByLabelText('Buyer Name')).toHaveValue('Acme')
+        expect(screen.getByLabelText('Shipment name')).toHaveValue('Restored Lot')
+        expect(screen.getByLabelText('HS code')).toHaveValue('7208')
+        expect(screen.getByLabelText('Buyer name')).toHaveValue('Acme')
       })
 
       it('Discard draft removes the key, empties the fields and leaves the form open', () => {
         render(<Shipments {...defaultProps} />)
         openForm()
-        type('Shipment Name', 'Doomed Lot')
+        type('Shipment name', 'Doomed Lot')
         type('Date', '2026-11-01')
-        type('Buyer Name', 'Someone')
-        fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }))
+        type('Buyer name', 'Someone')
+        fireEvent.click(screen.getByRole('button', { name: 'Discard saved draft' }))
         expect(localStorage.getItem('cos_shipment_draft')).toBeNull()
         expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
-        expect(screen.getByLabelText('Shipment Name')).toHaveValue('')
+        expect(screen.getByLabelText('Shipment name')).toHaveValue('')
         expect(screen.getByLabelText('Date')).toHaveValue('')
-        expect(screen.getByLabelText('Buyer Name')).toHaveValue('')
+        expect(screen.getByLabelText('Buyer name')).toHaveValue('')
         // defaults come back: the selected product and the first selected destination
         expect(screen.getByLabelText('Product')).toHaveValue('steel')
         expect(screen.getByLabelText('Destination')).toHaveValue('EU')
@@ -1122,7 +1128,7 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} />)
         openForm()
         expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
-        expect(screen.getByLabelText('Shipment Name')).toHaveValue('')
+        expect(screen.getByLabelText('Shipment name')).toHaveValue('')
       })
     })
 
@@ -1140,7 +1146,7 @@ describe('Shipments', () => {
           hsCode: undefined, shipmentValue: undefined, buyerName: undefined,
         })
         expect(localStorage.getItem('cos_shipment_draft')).toBeNull()
-        expect(screen.queryByLabelText('Shipment Name')).not.toBeInTheDocument()
+        expect(screen.queryByLabelText('Shipment name')).not.toBeInTheDocument()
         expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
       })
 
@@ -1149,9 +1155,9 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
         openForm()
         fillRequired()
-        type('HS Code', '7208.51')
-        type('Shipment Value (INR)', '48500.5')
-        type('Buyer Name', 'Acme Imports GmbH')
+        type('HS code', '7208.51')
+        type('Shipment value (INR)', '48500.5')
+        type('Buyer name', 'Acme Imports GmbH')
         fireEvent.click(createButton())
         expect(onAddShipment).toHaveBeenCalledTimes(1)
         expect(onAddShipment.mock.calls[0][0]).toStrictEqual({
@@ -1167,7 +1173,7 @@ describe('Shipments', () => {
         fillRequired()
         fireEvent.click(createButton())
         openForm()
-        expect(screen.getByLabelText('Shipment Name')).toHaveValue('')
+        expect(screen.getByLabelText('Shipment name')).toHaveValue('')
         expect(screen.getByLabelText('Date')).toHaveValue('')
         expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
       })
@@ -1176,8 +1182,8 @@ describe('Shipments', () => {
         const onAddShipment = vi.fn()
         render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
         openForm()
-        fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-        expect(screen.queryByLabelText('Shipment Name')).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+        expect(screen.queryByLabelText('Shipment name')).not.toBeInTheDocument()
         expect(onAddShipment).not.toHaveBeenCalled()
         expect(localStorage.getItem('cos_shipment_draft')).toBeNull()
       })
@@ -1190,7 +1196,7 @@ describe('Shipments', () => {
         fillRequired()
         expect(createButton()).toBeEnabled()
         for (const [label, restore] of [
-          ['Shipment Name', 'Lot A'], ['Product', 'steel'], ['Destination', 'EU'], ['Date', '2026-11-01'],
+          ['Shipment name', 'Lot A'], ['Product', 'steel'], ['Destination', 'EU'], ['Date', '2026-11-01'],
         ] as const) {
           type(label, '')
           expect(createButton()).toBeDisabled()
@@ -1208,7 +1214,7 @@ describe('Shipments', () => {
       const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
       return { promise, resolve, reject }
     }
-    const DESCRIPTION_LABEL = 'Natural Product Description (Triggers AI Classification)'
+    const DESCRIPTION_LABEL = 'Product description (triggers AI classification)'
     const suggestButton = () => screen.getByRole('button', { name: /suggest hs code|classifying/i })
     const suggestions = [
       { hsCode: '7208.51', name: 'Hot-rolled flat steel', confidence: 'high', reason: 'matches' },
@@ -1228,7 +1234,7 @@ describe('Shipments', () => {
         expect(classifyProductHSCode).not.toHaveBeenCalled()
       })
 
-      it('calls the classifier once, shows Classifying... while pending, then lists the suggestions; choosing one fills the HS code and clears the list', async () => {
+      it('calls the classifier once, shows Classifying… while pending, then lists the suggestions; choosing one fills the HS code and clears the list', async () => {
         const pending = deferred<Awaited<ReturnType<typeof classifyProductHSCode>>>()
         vi.mocked(classifyProductHSCode).mockReturnValue(pending.promise)
         render(<Shipments {...defaultProps} />)
@@ -1237,21 +1243,21 @@ describe('Shipments', () => {
         fireEvent.click(suggestButton())
         expect(classifyProductHSCode).toHaveBeenCalledTimes(1)
         expect(classifyProductHSCode).toHaveBeenCalledWith('Hot rolled steel sheet', 'EU', 'steel')
-        expect(screen.getByRole('button', { name: 'Classifying...' })).toBeDisabled()
+        expect(screen.getByRole('button', { name: 'Classifying…' })).toHaveAttribute('aria-disabled', 'true')
         pending.resolve({ hs_code: '7208.51', confidence: 0.9, description: 'Hot-rolled flat steel', suggestions })
-        expect(await screen.findByText('2 suggestions — click to select')).toBeInTheDocument()
+        expect(await screen.findByText('2 suggestions - choose one')).toBeInTheDocument()
         // the top suggestion is already in the field before the user chooses
-        expect(screen.getByLabelText('HS Code')).toHaveValue('7208.51')
+        expect(screen.getByLabelText('HS code')).toHaveValue('7208.51')
         expect(screen.getByText('Hot-rolled flat steel')).toBeInTheDocument()
         fireEvent.click(screen.getByText('Hot-rolled flat steel, thinner'))
-        expect(screen.getByLabelText('HS Code')).toHaveValue('7208.52')
-        expect(screen.queryByText(/suggestions — click to select/)).not.toBeInTheDocument()
-        expect(suggestButton()).toHaveTextContent('Suggest HS Code')
+        expect(screen.getByLabelText('HS code')).toHaveValue('7208.52')
+        expect(screen.queryByText(/choose one/)).not.toBeInTheDocument()
+        expect(suggestButton()).toHaveTextContent('Suggest HS code')
       })
 
       // The heading prints the count as is; the restyle uses the shared plural helper and
       // 'choose one' (UIC-07). Today's heading only appears for two or more suggestions.
-      it('known gap (02.4-05): the heading is "{n} suggestions — click to select"', async () => {
+      it('the heading is "{n} suggestions - choose one" through the plural helper', async () => {
         vi.mocked(classifyProductHSCode).mockResolvedValue({
           hs_code: '7208.51', confidence: 0.9, description: 'x',
           suggestions: [...suggestions, { hsCode: '7208.53', name: 'Third option', confidence: 'low', reason: 'far' }],
@@ -1260,13 +1266,12 @@ describe('Shipments', () => {
         openForm()
         type(DESCRIPTION_LABEL, 'Hot rolled steel sheet')
         fireEvent.click(suggestButton())
-        expect(await screen.findByText('3 suggestions — click to select')).toBeInTheDocument()
-        expect(screen.queryByText(/choose one/)).not.toBeInTheDocument()
+        expect(await screen.findByText('3 suggestions - choose one')).toBeInTheDocument()
       })
 
       // One result never opens the list today (the screen needs two or more), so the
       // singular heading cannot be seen yet; UIC-07 in 02.4-05 shows '1 suggestion - choose one'.
-      it('known gap (02.4-05): a single result fills the HS code and opens no list', async () => {
+      it('a single result fills the HS code and opens no list', async () => {
         vi.mocked(classifyProductHSCode).mockResolvedValue({
           hs_code: '7208.51', confidence: 0.9, description: 'x', suggestions: [suggestions[0]],
         })
@@ -1274,7 +1279,7 @@ describe('Shipments', () => {
         openForm()
         type(DESCRIPTION_LABEL, 'Hot rolled steel sheet')
         fireEvent.click(suggestButton())
-        await waitFor(() => expect(screen.getByLabelText('HS Code')).toHaveValue('7208.51'))
+        await waitFor(() => expect(screen.getByLabelText('HS code')).toHaveValue('7208.51'))
         expect(screen.queryByText(/suggestion/)).not.toBeInTheDocument()
       })
 
@@ -1295,7 +1300,7 @@ describe('Shipments', () => {
     })
 
     describe('OCR drop', () => {
-      const ZONE_TEXT = 'Drag & Drop Commercial Invoice or Bill of Lading here'
+      const ZONE_TEXT = 'Drop a commercial invoice or bill of lading here'
       const pdf = () => new File(['%PDF-1.4'], 'invoice.pdf', { type: 'application/pdf' })
       const drop = (el: HTMLElement, file: File) => fireEvent.drop(el, { dataTransfer: { files: [file] } })
       type OcrResponse = Awaited<ReturnType<typeof processInvoiceOCR>>
@@ -1314,18 +1319,18 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} />)
         openForm()
         drop(screen.getByText(ZONE_TEXT), pdf())
-        expect(await screen.findByText('Processing Invoice (OCR)...')).toBeInTheDocument()
+        expect(await screen.findByText('Processing invoice (OCR)…')).toBeInTheDocument()
         await waitFor(() => expect(processInvoiceOCR).toHaveBeenCalledTimes(1))
         expect(processInvoiceOCR).toHaveBeenCalledWith(btoa('%PDF-1.4'), 'invoice.pdf')
         pending.resolve(ocrOk())
         expect(await screen.findByText('OCR Extraction Complete: Form auto-populated!')).toBeInTheDocument()
-        expect(screen.queryByText('Processing Invoice (OCR)...')).not.toBeInTheDocument()
+        expect(screen.queryByText('Processing invoice (OCR)…')).not.toBeInTheDocument()
         expect(screen.getByText(ZONE_TEXT)).toBeInTheDocument()
-        expect(screen.getByLabelText('Shipment Name')).toHaveValue('OCR Lot')
+        expect(screen.getByLabelText('Shipment name')).toHaveValue('OCR Lot')
         expect(screen.getByLabelText('Product')).toHaveValue('steel')
         expect(screen.getByLabelText('Destination')).toHaveValue('EU')
-        expect(screen.getByLabelText('Shipment Value (INR)')).toHaveValue(12345)
-        expect(screen.getByLabelText('HS Code')).toHaveValue('7304.19')
+        expect(screen.getByLabelText('Shipment value (INR)')).toHaveValue(12345)
+        expect(screen.getByLabelText('HS code')).toHaveValue('7304.19')
         expect(screen.getByLabelText(DESCRIPTION_LABEL)).toHaveValue('Seamless tubes')
         // the extracted fields are also kept as the draft
         expect(storedDraft()).toMatchObject({ name: 'OCR Lot', hsCode: '7304.19', shipmentValue: '12345' })
@@ -1338,7 +1343,7 @@ describe('Shipments', () => {
         openForm()
         drop(screen.getByText(ZONE_TEXT), pdf())
         await waitFor(() => expect(processInvoiceOCR).toHaveBeenCalledTimes(1))
-        drop(screen.getByText('Processing Invoice (OCR)...'), pdf())
+        drop(screen.getByText('Processing invoice (OCR)…'), pdf())
         await new Promise(r => setTimeout(r, 30))
         expect(processInvoiceOCR).toHaveBeenCalledTimes(1)
         pending.resolve(ocrOk())
@@ -1362,7 +1367,7 @@ describe('Shipments', () => {
         const alert = await screen.findByRole('alert')
         expect(alert).toHaveTextContent('Please upload a PDF or Image file.')
         expect(processInvoiceOCR).not.toHaveBeenCalled()
-        expect(screen.queryByText('Processing Invoice (OCR)...')).not.toBeInTheDocument()
+        expect(screen.queryByText('Processing invoice (OCR)…')).not.toBeInTheDocument()
       })
 
       it('a drop with no file does nothing', () => {
@@ -1385,7 +1390,7 @@ describe('Shipments', () => {
         expect(alert).not.toHaveTextContent('SECRET_NAME')
         expect(spy).toHaveBeenCalled()
         expect(screen.getByText(ZONE_TEXT)).toBeInTheDocument()
-        expect(screen.getByLabelText('Shipment Name')).toHaveValue('')
+        expect(screen.getByLabelText('Shipment name')).toHaveValue('')
       })
 
       it('a response with warnings shows the completion line and each OCR Warning line as an error message', async () => {
@@ -1397,7 +1402,7 @@ describe('Shipments', () => {
         expect(alert).toHaveTextContent('OCR Extraction Complete: Form auto-populated!')
         expect(alert).toHaveTextContent('OCR Warning: Low scan quality')
         expect(alert).toHaveTextContent('OCR Warning: Currency not found')
-        expect(screen.getByLabelText('Shipment Name')).toHaveValue('OCR Lot')
+        expect(screen.getByLabelText('Shipment name')).toHaveValue('OCR Lot')
       })
     })
 
@@ -1422,8 +1427,8 @@ describe('Shipments', () => {
         openForm()
         type(DESCRIPTION_LABEL, 'Hot rolled steel sheet')
         fireEvent.click(suggestButton())
-        await screen.findByText('2 suggestions — click to select')
-        fireEvent.drop(screen.getByText('Drag & Drop Commercial Invoice or Bill of Lading here'), {
+        await screen.findByText('2 suggestions - choose one')
+        fireEvent.drop(screen.getByText('Drop a commercial invoice or bill of lading here'), {
           dataTransfer: { files: [new File(['%PDF-1.4'], 'invoice.pdf', { type: 'application/pdf' })] },
         })
         await screen.findByText('OCR Extraction Complete: Form auto-populated!')
@@ -1442,11 +1447,11 @@ describe('Shipments', () => {
     describe('every action stays (D-26)', () => {
       // The buttons of the page with one fully populated, pre-Customs shipment open and
       // the add form closed. 02.4-04 and 02.4-05 re-assert this list; only
-      // '+ New Shipment' (and, with the form open, 'Create Shipment') are renamed on purpose.
+      // '+ New Shipment' (now 'Add shipment') and, with the form open, 'Create Shipment' ('Save shipment') are renamed on purpose.
       // Taken from the <button> elements only: the list row (a div role="button") is the
       // accordion pinned above.
       const ACTION_BUTTON_NAMES = [
-        '+ New Shipment',
+        'Add shipment',
         'Action Lot', // the shipment's own opener (02.4-04): the row is a button now
         'Calculate Landed Cost',
         'Check HS Code',
@@ -1547,5 +1552,190 @@ describe('Shipments', () => {
       })
     })
   })
-})
+  describe('Page frame, load states and form (02.4-05)', () => {
+    const original = window.innerWidth
+    afterEach(() => { window.innerWidth = original; localStorage.clear() })
+    const primaries = (root: ParentNode = document) =>
+      Array.from(root.querySelectorAll('button[data-variant="primary"]')).map(b => (b.textContent ?? '').trim())
+    const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    const NOTES = () => ({ dataTransfer: { files: [new File(['x'], 'notes.txt', { type: 'text/plain' })] } })
+    const ZONE = 'Drop a commercial invoice or bill of lading here'
 
+    it('one h1 Shipments, a short subtitle, no h2 Shipments and one primary on the closed page', () => {
+      window.innerWidth = 1280
+      render(<Shipments {...defaultProps} />)
+      expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Shipments')
+      expect(screen.queryByRole('heading', { level: 2, name: 'Shipments' })).not.toBeInTheDocument()
+      const subtitle = screen.getByText('Track each export shipment and run its pre-shipment compliance check.')
+      expect(subtitle.textContent!.length).toBeLessThanOrEqual(90)
+      expect(primaries()).toEqual(['Add shipment'])
+    })
+
+    it('loading shows the loading state and never "No shipments yet"', () => {
+      render(<Shipments {...defaultProps} shipments={[]} loadStatus="loading" />)
+      expect(document.querySelector('[aria-busy="true"]')).not.toBeNull()
+      expect(screen.queryByText('No shipments yet')).not.toBeInTheDocument()
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+    })
+
+    it('failed shows the alert with Retry loading, no Add button, no empty state, and keeps Finance This Order', () => {
+      const onRetryLoad = vi.fn()
+      render(<Shipments {...defaultProps} shipments={[]} loadStatus="failed" onRetryLoad={onRetryLoad} />)
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your shipments.")
+      fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+      expect(onRetryLoad).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('button', { name: 'Add shipment' })).not.toBeInTheDocument()
+      expect(screen.queryByText('No shipments yet')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /Finance This Order/ })).toBeInTheDocument()
+    })
+
+    it('the empty state has the description and goes away while the form is open', () => {
+      render(<Shipments {...defaultProps} shipments={[]} />)
+      expect(screen.getByText('No shipments yet')).toBeInTheDocument()
+      expect(screen.getByText(/estimate landed cost and prepare the deal pack/)).toBeInTheDocument()
+      fireEvent.click(screen.getAllByRole('button', { name: 'Add shipment' })[1])
+      expect(screen.queryByText('No shipments yet')).not.toBeInTheDocument()
+    })
+
+    it('order: header, form, Finance This Order, list', () => {
+      window.innerWidth = 1280
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      const h1 = screen.getByRole('heading', { level: 1 })
+      const form = screen.getByRole('heading', { level: 2, name: 'Add shipment' })
+      const finance = screen.getByRole('button', { name: /Finance This Order/ })
+      const table = screen.getByRole('table', { name: 'Shipments' })
+      const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+      expect(follows(h1, form) && follows(form, finance) && follows(finance, table)).toBe(true)
+    })
+
+    it('a message sits under the header in a sticky wrapper', async () => {
+      window.innerWidth = 1280
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      fireEvent.drop(screen.getByText(ZONE), NOTES())
+      const alert = await screen.findByRole('alert')
+      expect(alert).toHaveTextContent('Please upload a PDF or Image file.')
+      expect((alert.parentElement as HTMLElement).style.position).toBe('sticky')
+    })
+
+    it('at 390 the message sits inside the sheet, not at page level', async () => {
+      window.innerWidth = 390
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      const dialog = screen.getByRole('dialog', { name: 'Add shipment' })
+      fireEvent.drop(within(dialog).getByText(ZONE), NOTES())
+      await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('Please upload a PDF or Image file.'))
+      expect(screen.getAllByRole('alert')).toHaveLength(1)
+    })
+
+    it('focus: the form heading takes focus; closing returns it to the header button', () => {
+      window.innerWidth = 1280
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      expect(screen.getByRole('heading', { level: 2, name: 'Add shipment' })).toHaveFocus()
+      fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }))
+      expect(screen.getByRole('button', { name: 'Add shipment' })).toHaveFocus()
+    })
+
+    it('at 1280 the form is a section with the fields in order; at 390 a dialog', () => {
+      window.innerWidth = 1280
+      const { unmount } = render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      const labels = ['Shipment name', 'Product', 'Destination', 'Date', 'Product description (triggers AI classification)', 'HS code', 'Shipment value (INR)', 'Buyer name']
+      const nodes = labels.map(l => screen.getByLabelText(l))
+      for (let i = 0; i < nodes.length - 1; i++) {
+        expect(nodes[i].compareDocumentPosition(nodes[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      }
+      unmount()
+      window.innerWidth = 390
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      expect(screen.getByRole('dialog', { name: 'Add shipment' })).toBeInTheDocument()
+    })
+
+    it('Save is disabled with the hint until the four required fields are set', () => {
+      window.innerWidth = 1280
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      const hint = 'Shipment name, product, destination and date are needed to save.'
+      expect(screen.getByRole('button', { name: 'Save shipment' })).toBeDisabled()
+      expect(screen.getByText(hint)).toBeInTheDocument()
+      fill('Shipment name', 'Lot Z'); fill('Product', 'steel'); fill('Destination', 'EU'); fill('Date', '15/03/2025')
+      expect(screen.getByRole('button', { name: 'Save shipment' })).toBeEnabled()
+      expect(screen.queryByText(hint)).not.toBeInTheDocument()
+    })
+
+    it('Save sends the ISO date once, closes the form, clears the draft and shows no message', () => {
+      window.innerWidth = 1280
+      const onAddShipment = vi.fn()
+      render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      fill('Shipment name', 'Lot Z'); fill('Product', 'steel'); fill('Destination', 'EU'); fill('Date', '15/03/2025')
+      const save = screen.getByRole('button', { name: 'Save shipment' })
+      fireEvent.click(save)
+      fireEvent.click(save)
+      expect(onAddShipment).toHaveBeenCalledTimes(1)
+      expect(onAddShipment.mock.calls[0][0]).toMatchObject({ name: 'Lot Z', product: 'steel', country: 'EU', date: '2025-03-15' })
+      expect(screen.queryByRole('heading', { level: 2, name: 'Add shipment' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(localStorage.getItem('cos_shipment_draft')).toBeNull()
+    })
+
+    it('a date that is not a date blocks Save with the format message', () => {
+      window.innerWidth = 1280
+      const onAddShipment = vi.fn()
+      render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      fill('Shipment name', 'Lot Z'); fill('Product', 'steel'); fill('Destination', 'EU')
+      fill('Date', '15/03/2025')
+      fill('Date', '31/02/2025') // ten characters that are not a date
+      fireEvent.click(screen.getByRole('button', { name: 'Save shipment' }))
+      expect(onAddShipment).not.toHaveBeenCalled()
+      expect(screen.getByText('Enter a date as dd/mm/yyyy.')).toBeInTheDocument()
+    })
+
+    it('suggestions are real buttons with aria-pressed and confidence badges; choosing moves focus to the HS code', async () => {
+      window.innerWidth = 1280
+      vi.mocked(classifyProductHSCode).mockResolvedValue({
+        hs_code: '7208.51', confidence: 0.9, description: 'x',
+        suggestions: [
+          { hsCode: '7208.51', name: 'Hot-rolled flat', confidence: 'high', reason: 'a' },
+          { hsCode: '7208.52', name: 'Hot-rolled thinner', confidence: 'medium', reason: 'b' },
+        ],
+      })
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      fill('Product description (triggers AI classification)', 'Hot rolled steel')
+      fireEvent.click(screen.getByRole('button', { name: 'Suggest HS code' }))
+      const first = await screen.findByRole('button', { name: /7208\.51/ })
+      expect(first).toHaveAttribute('aria-pressed', 'true')
+      const second = screen.getByRole('button', { name: /7208\.52/ })
+      expect(second).toHaveAttribute('aria-pressed', 'false')
+      expect(within(first).getByText('High')).toHaveAttribute('data-variant', 'success')
+      expect(within(second).getByText('Medium')).toHaveAttribute('data-variant', 'warning')
+      fireEvent.click(second)
+      await waitFor(() => expect(screen.getByLabelText('HS code')).toHaveFocus())
+      expect(screen.getByLabelText('HS code')).toHaveValue('7208.52')
+    })
+
+    it('one primary per area: the page and the form at 1280', () => {
+      window.innerWidth = 1280
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      expect(primaries()).toEqual(['Add shipment', 'Save shipment'])
+    })
+
+    it('no raw ISO date with the form open and a draft restored', () => {
+      window.innerWidth = 1280
+      localStorage.setItem('cos_shipment_draft', JSON.stringify({ name: 'D', product: 'steel', description: '', country: 'EU', date: '2026-10-01', hsCode: '', shipmentValue: '', buyerName: '' }))
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      expect(screen.getByText('Draft saved')).toBeInTheDocument()
+      expect(isoDatesIn(pageText())).toEqual([])
+    })
+  })
+})
