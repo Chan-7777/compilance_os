@@ -109,9 +109,9 @@
       "fontWeight": 13
     },
     "src/components/views/Shipments.tsx": {
-      "radius": 3,
-      "fontSize": 95,
-      "fontWeight": 20
+      "radius": 2,
+      "fontSize": 71,
+      "fontWeight": 11
     },
     "src/components/views/Upgrade.tsx": {
       "fontSize": 11,

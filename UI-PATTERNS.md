@@ -147,6 +147,8 @@ Wrap write areas in `ReadOnlyScope`. A control with the `write` prop is greyed (
 
 One primary button per area. Variants: `primary` (solid teal), `secondary`, `outline`, `ghost`, `danger`. `cta` is accepted as an alias of `primary`. A loading or write-locked button does not call `onClick` and cannot submit a form.
 
+Hover and pressed colours are a background-image layer in `ds.css`, so they win over the inline fill without an important flag and the hover shows. A caller's `className` is merged after `ds-btn`, so a button can carry `tap-44` and still get the ds styling.
+
 ### Badges
 
 Badges are for status only, using the four status tones. No decorative pills (D-05).
@@ -254,7 +256,7 @@ Every page has exactly one `h1` (D-21).
 
 All screen titles are written once, in `PAGE_TITLES` (`src/components/page-titles.ts`). It is keyed by `ViewType` and is exhaustive, so adding a view without a title is a compile error. The `TopBar` reads it for every view, and a screen that renders the ds `PageHeader` passes `PAGE_TITLES[view]` as its title. Never type a title as a literal in a screen.
 
-On views listed in `PAGE_HEADER_VIEWS` (`src/components/page-header-views.ts`), the `PageHeader` inside the view owns the `h1` and `TopBar` hides its own title through `titleVisible`. Today that set holds `brc-firc`, `igst-tracker`, `invoices`, `license-tracker`, `masters` and `rodtep`. On every other view the top bar title is the `h1`, and a section title inside the view is an `h2`.
+On views listed in `PAGE_HEADER_VIEWS` (`src/components/page-header-views.ts`), the `PageHeader` inside the view owns the `h1` and `TopBar` hides its own title through `titleVisible`. Today that set holds `brc-firc`, `igst-tracker`, `invoices`, `license-tracker`, `masters`, `rodtep` and `shipments`. On every other view the top bar title is the `h1`, and a section title inside the view is an `h2`.
 
 When you move a view onto `PageHeader`:
 
@@ -274,7 +276,8 @@ When you move a view onto `PageHeader`:
 | `dateKeys` | The date fields of the form, in form order. On Save the first unparsed one takes focus |
 | `saveState` | `idle`, `saving`, `saved` or `failed`. While `saving` the fields are disabled |
 | `saveLabel` | The primary button's name. Default `Save record`; say what it saves, for example `Save claim` |
-| `onSave`, `onDiscard` | The caller's save, and the close |
+| `saveDisabled` | Holds Save back (the primary gets `disabled`) until the form's required fields are set. Validation stays the caller's. Show a hint line saying why, as Shipments does (`Shipment name, product, destination and date are needed to save.`) |
+| `onSave`, `onDiscard` | The caller's save, and the close. `Discard changes` closes the form and keeps what was typed (and any saved draft) |
 | `children` | A function that receives `{ id, phone, saving, dateValidity, dateError }` and returns the fields as grid items |
 
 Dates: give each `DateInput` `onValidityChange={dateValidity('key')}` and `error={dateError('key')}`. A `DateInput` only hands over an ISO date or an empty string, so a half-typed or impossible date would be dropped silently on save. `FormPanel` refuses to save while any date field holds unparsed text, shows `Enter a date as dd/mm/yyyy.` under every such field, and moves focus to the first one in `dateKeys` order. Nothing is written.
@@ -307,6 +310,18 @@ The invoice editor is a bordered section on the page with a focused `h2`, not a 
 `useFocusReturn(open, fallbackRef)` lives in `src/hooks/useFocusReturn.ts` and is shared by the AA and EPCG screen, Masters and the invoice editor. It remembers which control opened a form (`remember(trigger)`; `remember(null)` takes whatever has focus) and gives focus back to it when the form closes, or to the first button inside `fallbackRef` (the header Add button) when that control is gone. `remember` and `forget` are new functions on every render, so keep them out of dependency arrays.
 
 ---
+
+## Expandable rows
+
+`DataTable` takes `expandedKey` and `renderExpanded`. One key is open at a time. In the table the open row's detail is a second row under it with one cell across every column; on a phone it sits inside the same list item as the card. The opener is a real button (the row's name) with `aria-expanded` and `aria-controls` naming the detail id, so Enter and Space work and focus stays on it. Shipments uses this for its list; the detail is a `section` with the id `shipment-detail-{id}`.
+
+## Counts and nouns
+
+`plural(n, one, many?)` in `src/lib/plural.ts` returns the count with the noun: `1 suggestion`, `3 suggestions`. Use it instead of an optional-plural form such as `bill(s)`.
+
+## Keeping legacy panels while the chrome moves (D-26)
+
+Shipments is split so its page, list and form are on the design system while its in-card panels (landed cost, HS mismatch, gate, deal pack, ICEGATE, TReDS) keep their old styling until Phase 4. `ShipmentsPage.tsx`, `ShipmentsList.tsx` and `ShipmentForm.tsx` are zero-token files held by the screen contract; `Shipments.tsx` keeps the panels and a baseline entry that only goes down. Move chrome into new files and let the old file shrink; do not restyle a panel on the way.
 
 ## Actions and messages (useRun)
 
@@ -391,6 +406,7 @@ The script scans every `.ts`, `.tsx` and `.css` file under `src` and counts, per
 - Run it before you commit UI work.
 - The files retrofitted in Release B-3.1 are held at zero by the `B-3.1 zero guard` in `src/check-tokens.test.ts`: `IGSTTracker`, `LicenseTracker`, `RoDTEPCalculator`, `ShipmentPicker`, `ErrorBoundary`, `page-titles.ts`, `ds/FormPanel`, `ds/ProgressBar` and `ds/use-confirm` must have no count in any category and no baseline entry. Edit one of them and the test names the one that broke.
 - Release B-3.2 added the `B-3.2 zero guard` in the same file: `Invoices.tsx`, `Masters.tsx`, `src/hooks/useRun.ts`, `src/hooks/useFocusReturn.ts`, `ds/useDateGuard.ts` and `ds/status-tone.ts` must have no count in any category and no baseline entry. The B-2 and B-3.1 guards are unchanged.
+- Release B-3.3 added the `B-3.3 zero guard`: `ShipmentsPage.tsx`, `ShipmentsList.tsx`, `ShipmentForm.tsx` and `src/lib/plural.ts` must have no count in any category and no baseline entry. The earlier guards are unchanged.
 
 ### Masters: one column list for the table and the cards
 

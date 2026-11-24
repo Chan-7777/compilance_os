@@ -364,4 +364,21 @@ describe('the real tree', () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
     expect(B32_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
   })
+
+  // Release B-3.3 (02.4-06): the new Shipments files and the plural helper stay at zero.
+  const B33_FILES = [
+    'src/components/views/ShipmentsPage.tsx',
+    'src/components/views/ShipmentsList.tsx',
+    'src/components/views/ShipmentForm.tsx',
+    'src/lib/plural.ts',
+  ]
+
+  it('B-3.3 zero guard: the new Shipments files and the plural helper exist, have zero counts in every category and no baseline entry', () => {
+    const missing = B33_FILES.filter(f => !existsSync(join(ROOT, f)))
+    expect(missing).toEqual([])
+    const nonZero = B33_FILES.filter(f => real.counts[f] !== undefined).map(f => `${f} ${JSON.stringify(real.counts[f])}`)
+    expect(nonZero).toEqual([])
+    const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
+    expect(B33_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
+  })
 })
