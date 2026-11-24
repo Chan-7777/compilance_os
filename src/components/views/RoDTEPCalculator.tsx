@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { formatMoney, formatMoneyCompact } from '@/lib/money'
 import { localToday } from '@/lib/date'
+import { plural } from '@/lib/plural'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { Badge } from '@/components/ds/Badge'
 import { Banner } from '@/components/ds/Banner'
@@ -366,7 +367,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
 
   const rateCell = (s: ShipmentRodtep): ReactNode =>
     s.line_rodtep ? (
-      `${s.line_rodtep.lines.length} invoice lines, rate per line${s.line_rodtep.complete ? '' : ' (some lines have no figure)'}`
+      `${plural(s.line_rodtep.lines.length, 'invoice line')}, rate per line${s.line_rodtep.complete ? '' : ' (some lines have no figure)'}`
     ) : (
       <span style={{ display: 'inline-flex', alignItems: 'center', flexWrap: 'wrap', gap: ds.spacing.sm }}>
         <Num>{s.rodtep_rate}%</Num>

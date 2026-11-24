@@ -414,6 +414,39 @@ describe('RoDTEP Recovery: the claim rows', () => {
     expect(a.getByText('₹5,000')).toBeInTheDocument()
   })
 
+  it('reads the rate basis in the singular for a shipment with one invoice line', async () => {
+    h.api.fetchShipmentLineFigures.mockResolvedValue(new Map([
+      ['s-a', {
+        primaryHs: '72081000',
+        rodtep: {
+          amountInr: 5000, claimable: true, complete: true,
+          lines: [{ line: {}, ratePct: 2, matchType: 'exact', amountInr: 5000, claimable: true }],
+        },
+      }],
+    ]) as never)
+    await renderScreen([A])
+    const a = within(rowOf('SB-1001'))
+    expect(a.getByText('1 invoice line, rate per line')).toBeInTheDocument()
+  })
+
+  it('reads the rate basis in the plural for a shipment with two complete invoice lines', async () => {
+    h.api.fetchShipmentLineFigures.mockResolvedValue(new Map([
+      ['s-a', {
+        primaryHs: '72081000',
+        rodtep: {
+          amountInr: 9000, claimable: true, complete: true,
+          lines: [
+            { line: {}, ratePct: 2, matchType: 'exact', amountInr: 5000, claimable: true },
+            { line: {}, ratePct: 2, matchType: 'exact', amountInr: 4000, claimable: true },
+          ],
+        },
+      }],
+    ]) as never)
+    await renderScreen([A])
+    const a = within(rowOf('SB-1001'))
+    expect(a.getByText('2 invoice lines, rate per line')).toBeInTheDocument()
+  })
+
   it('says a claim after the scheme window is not covered, instead of a filing date', async () => {
     await renderScreen()
     const e = within(rowOf('SB-1005'))

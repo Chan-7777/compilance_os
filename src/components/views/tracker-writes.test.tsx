@@ -1056,7 +1056,7 @@ describe('IGSTTracker loading and failed states', () => {
     release()
     await screen.findByText('SB-111')
     expect(statValue('Total IGST paid')).toBe('₹18,000')
-    expect(statSub('Total IGST paid')).toBe('1 bills')
+    expect(statSub('Total IGST paid')).toBe('1 bill')
     expect(statValue('Pending refund')).toBe('₹18,000')
     expect(statSub('Pending refund')).toBe('1 pending')
     expect(statValue('Sanctioned')).toBe('₹0')
@@ -1065,6 +1065,57 @@ describe('IGSTTracker loading and failed states', () => {
     expect(statSub('Credited to bank')).toBe('0 claims')
     expect(document.querySelectorAll('.ds-stats__cell [data-part="value"]')).toHaveLength(4)
     expect(screen.queryByText('–')).toBeNull()
+  })
+
+  it('reads the stat sub-lines in the singular at one bill, one order and one claim', async () => {
+    results.igst_claims = ok([{ ...igstRow, refund_status: 'sanctioned' }])
+    const first = render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('SB-111')
+    expect(statSub('Total IGST paid')).toBe('1 bill')
+    expect(statSub('Pending refund')).toBe('1 pending')
+    expect(statSub('Sanctioned')).toBe('1 order')
+    expect(statSub('Credited to bank')).toBe('0 claims')
+    first.unmount()
+
+    results.igst_claims = ok([{ ...igstRow, refund_status: 'credited' }])
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('SB-111')
+    expect(statSub('Total IGST paid')).toBe('1 bill')
+    expect(statSub('Pending refund')).toBe('0 pending')
+    expect(statSub('Sanctioned')).toBe('0 orders')
+    expect(statSub('Credited to bank')).toBe('1 claim')
+  })
+
+  it('reads the stat sub-lines in the plural at two bills, two orders and two claims', async () => {
+    results.igst_claims = ok([
+      { ...igstRow, id: 'a', shipping_bill_no: 'SB-A', refund_status: 'sanctioned' },
+      { ...igstRow, id: 'b', shipping_bill_no: 'SB-B', refund_status: 'sanctioned' },
+    ])
+    const first = render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('SB-A')
+    expect(statSub('Total IGST paid')).toBe('2 bills')
+    expect(statSub('Pending refund')).toBe('2 pending')
+    expect(statSub('Sanctioned')).toBe('2 orders')
+    first.unmount()
+
+    results.igst_claims = ok([
+      { ...igstRow, id: 'a', shipping_bill_no: 'SB-A', refund_status: 'credited' },
+      { ...igstRow, id: 'b', shipping_bill_no: 'SB-B', refund_status: 'credited' },
+    ])
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('SB-A')
+    expect(statSub('Total IGST paid')).toBe('2 bills')
+    expect(statSub('Credited to bank')).toBe('2 claims')
+  })
+
+  it('reads the stat sub-lines at none as 0 bills, 0 pending, 0 orders, 0 claims', async () => {
+    results.igst_claims = ok([])
+    render(<IGSTTracker companyId="co-1" />)
+    await screen.findByText('No IGST claims yet')
+    expect(statSub('Total IGST paid')).toBe('0 bills')
+    expect(statSub('Pending refund')).toBe('0 pending')
+    expect(statSub('Sanctioned')).toBe('0 orders')
+    expect(statSub('Credited to bank')).toBe('0 claims')
   })
 
   it('shows the totals in lakh and crore form, in neutral colour, and the full amount in the table', async () => {

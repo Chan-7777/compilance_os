@@ -10,6 +10,7 @@ import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react'
 import { Plus } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { formatMoneyCompact } from '@/lib/money'
+import { plural } from '@/lib/plural'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { ShipmentPicker, useCompanyShipments, type ShipmentOption } from './ShipmentPicker'
 import { ds } from '@theme/ds'
@@ -428,10 +429,10 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
 
   // While claims load every stat waits: the strip prints the en dash, never ₹0.
   const stats: StatItem[] = [
-    { label: 'Total IGST paid', values: [compact(totalPaid)], sub: `${claims.length} bills` },
+    { label: 'Total IGST paid', values: [compact(totalPaid)], sub: plural(claims.length, 'bill') },
     { label: 'Pending refund', values: [compact(totalPending)], sub: `${claims.filter(c => c.refund_status !== 'credited').length} pending` },
-    { label: 'Sanctioned', values: [compact(totalSanctioned)], sub: `${claims.filter(c => c.refund_status === 'sanctioned').length} orders` },
-    { label: 'Credited to bank', values: [compact(totalCredited)], sub: `${claims.filter(c => c.refund_status === 'credited').length} claims` },
+    { label: 'Sanctioned', values: [compact(totalSanctioned)], sub: plural(claims.filter(c => c.refund_status === 'sanctioned').length, 'order') },
+    { label: 'Credited to bank', values: [compact(totalCredited)], sub: plural(claims.filter(c => c.refund_status === 'credited').length, 'claim') },
   ].map(s => ({ ...s, waiting: loading }))
 
   const rowActions = (c: IGSTClaim): ReactNode => (
