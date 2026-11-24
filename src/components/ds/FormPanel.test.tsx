@@ -20,9 +20,16 @@ interface HarnessProps {
   onDiscard?: () => void
   saveState?: SaveState
   saveLabel?: string
+  saveDisabled?: boolean
 }
 
-function Harness({ onSave = vi.fn(), onDiscard = vi.fn(), saveState = 'idle', saveLabel }: HarnessProps) {
+function Harness({
+  onSave = vi.fn(),
+  onDiscard = vi.fn(),
+  saveState = 'idle',
+  saveLabel,
+  saveDisabled,
+}: HarnessProps) {
   const [dates, setDates] = useState({ start: '', end: '' })
   return (
     <FormPanel
@@ -30,6 +37,7 @@ function Harness({ onSave = vi.fn(), onDiscard = vi.fn(), saveState = 'idle', sa
       dateKeys={DATE_KEYS}
       saveState={saveState}
       saveLabel={saveLabel}
+      saveDisabled={saveDisabled}
       onSave={onSave}
       onDiscard={onDiscard}
     >
@@ -231,6 +239,74 @@ describe('FormPanel viewport crossing (WR-01)', () => {
     cross(1280)
     const region = await screen.findByRole('region', { name: 'Add claim' })
     await user.click(within(region).getByRole('button', { name: 'Save record' }))
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('FormPanel saveDisabled', () => {
+  it('default (omitted or false): Save is enabled and calls onSave', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    const { rerender } = render(<Harness onSave={onSave} />)
+    const save = screen.getByRole('button', { name: 'Save record' })
+    expect(save).toBeEnabled()
+    await user.click(save)
+    expect(onSave).toHaveBeenCalledTimes(1)
+    rerender(<Harness onSave={onSave} saveDisabled={false} />)
+    expect(screen.getByRole('button', { name: 'Save record' })).toBeEnabled()
+  })
+
+  it('true at 1280: the primary is disabled, never calls onSave, Discard still works', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    const onDiscard = vi.fn()
+    render(<Harness onSave={onSave} onDiscard={onDiscard} saveDisabled saveLabel="Create Shipment" />)
+    const save = screen.getByRole('button', { name: 'Create Shipment' })
+    expect(save).toBeDisabled()
+    await user.click(save)
+    expect(onSave).not.toHaveBeenCalled()
+    const discard = screen.getByRole('button', { name: 'Discard changes' })
+    expect(discard).toBeEnabled()
+    await user.click(discard)
+    expect(onDiscard).toHaveBeenCalledTimes(1)
+  })
+
+  it('true at 390 (the sheet): the same, inside the dialog', async () => {
+    setViewport(390)
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    const onDiscard = vi.fn()
+    render(<Harness onSave={onSave} onDiscard={onDiscard} saveDisabled />)
+    const dialog = await screen.findByRole('dialog', { name: 'Add claim' })
+    const save = within(dialog).getByRole('button', { name: 'Save record' })
+    expect(save).toBeDisabled()
+    await user.click(save)
+    expect(onSave).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('button', { name: 'Discard changes' }))
+    expect(onDiscard).toHaveBeenCalledTimes(1)
+  })
+
+  it('true while saving: still disabled and loading', () => {
+    setViewport(1280)
+    render(<Harness saveState="saving" saveDisabled />)
+    const save = screen.getByRole('button', { name: 'Save record' })
+    expect(save).toBeDisabled()
+    expect(save).toHaveAttribute('data-loading', 'true')
+    expect(save).toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('flipping true to false enables the button and Save works', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn()
+    const { rerender } = render(<Harness onSave={onSave} saveDisabled />)
+    expect(screen.getByRole('button', { name: 'Save record' })).toBeDisabled()
+    rerender(<Harness onSave={onSave} saveDisabled={false} />)
+    const save = screen.getByRole('button', { name: 'Save record' })
+    expect(save).toBeEnabled()
+    await user.click(save)
     expect(onSave).toHaveBeenCalledTimes(1)
   })
 })

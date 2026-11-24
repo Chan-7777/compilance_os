@@ -41,6 +41,11 @@ export interface FormPanelProps<K extends string = string> {
   saveState: SaveState
   /** The primary button's name. Default 'Save record'. */
   saveLabel?: string
+  /**
+   * Holds Save back (the primary gets the disabled attribute) until the form's required
+   * fields are set. Default false. Validation stays the caller's: this only mirrors it.
+   */
+  saveDisabled?: boolean
   onSave: () => void
   onDiscard: () => void
   /** The form fields, as grid items of a one- or two-column grid. */
@@ -54,6 +59,7 @@ export function FormPanel<K extends string = string>({
   dateKeys,
   saveState,
   saveLabel = 'Save record',
+  saveDisabled = false,
   onSave,
   onDiscard,
   children,
@@ -101,7 +107,7 @@ export function FormPanel<K extends string = string>({
       <Button variant="ghost" disabled={saving} onClick={onDiscard}>
         Discard changes
       </Button>
-      <Button variant="primary" write loading={saving} onClick={trySave}>
+      <Button variant="primary" write loading={saving} disabled={saveDisabled} onClick={trySave}>
         {saveLabel}
       </Button>
     </>
