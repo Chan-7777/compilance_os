@@ -59,6 +59,8 @@
   font-size: var(--ds-fs-body);
   font-weight: 600;
   cursor: pointer;
+  position: relative;
+  isolation: isolate;
 }
 
 .ds-btn[data-size=sm] { min-height: 32px; }
@@ -69,19 +71,44 @@
   cursor: not-allowed;
 }
 
-.ds-btn[data-variant=primary]:hover:not(:disabled):not([aria-disabled=true]) {
+/* Hover and pressed colours. The ds Button paints its fill as an inline backgroundColor,
+   which beats any stylesheet `background` on the button itself, so the colour goes on a
+   ::before overlay instead: it fills the button, sits above the button's own fill and
+   under its label (z-index -1 inside the button's isolated stacking context), and exists
+   only while the button is hovered or pressed and not disabled or aria-disabled. */
+.ds-btn[data-variant=primary]:hover:not(:disabled):not([aria-disabled=true])::before,
+.ds-btn[data-variant=primary]:active:not(:disabled):not([aria-disabled=true])::before,
+.ds-btn[data-variant=secondary]:hover:not(:disabled):not([aria-disabled=true])::before,
+.ds-btn[data-variant=secondary]:active:not(:disabled):not([aria-disabled=true])::before,
+.ds-btn[data-variant=ghost]:hover:not(:disabled):not([aria-disabled=true])::before,
+.ds-btn[data-variant=ghost]:active:not(:disabled):not([aria-disabled=true])::before,
+.ds-btn[data-variant=danger]:hover:not(:disabled):not([aria-disabled=true])::before,
+.ds-btn[data-variant=danger]:active:not(:disabled):not([aria-disabled=true])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.ds-btn[data-variant=primary]:hover:not(:disabled):not([aria-disabled=true])::before {
   background: var(--ds-accent-hover);
 }
-.ds-btn[data-variant=primary]:active:not(:disabled):not([aria-disabled=true]) {
+.ds-btn[data-variant=primary]:active:not(:disabled):not([aria-disabled=true])::before {
   background: var(--ds-accent-pressed);
 }
-.ds-btn[data-variant=secondary]:hover:not(:disabled):not([aria-disabled=true]),
-.ds-btn[data-variant=ghost]:hover:not(:disabled):not([aria-disabled=true]) {
+.ds-btn[data-variant=secondary]:hover:not(:disabled):not([aria-disabled=true])::before,
+.ds-btn[data-variant=ghost]:hover:not(:disabled):not([aria-disabled=true])::before {
   background: var(--ds-surface-muted);
 }
-.ds-btn[data-variant=secondary]:active:not(:disabled):not([aria-disabled=true]),
-.ds-btn[data-variant=ghost]:active:not(:disabled):not([aria-disabled=true]) {
+.ds-btn[data-variant=secondary]:active:not(:disabled):not([aria-disabled=true])::before,
+.ds-btn[data-variant=ghost]:active:not(:disabled):not([aria-disabled=true])::before {
   background: var(--ds-divider);
+}
+.ds-btn[data-variant=danger]:hover:not(:disabled):not([aria-disabled=true])::before,
+.ds-btn[data-variant=danger]:active:not(:disabled):not([aria-disabled=true])::before {
+  background: var(--ds-destructive-hover);
 }
 
 /* Input, select and textarea. */

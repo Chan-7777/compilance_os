@@ -75,6 +75,28 @@ describe('ds Button looks', () => {
   })
 })
 
+describe('ds Button className and fill (02.4-02)', () => {
+  it('keeps ds-btn and adds the caller class after it', () => {
+    render(<Button className="tap-44">Save</Button>)
+    const btn = screen.getByRole('button', { name: 'Save' })
+    expect(btn.className).toBe('ds-btn tap-44')
+    expect(btn).toHaveClass('ds-btn')
+    expect(btn).toHaveClass('tap-44')
+  })
+
+  it('with no className renders class ds-btn exactly as before', () => {
+    render(<Button>Save</Button>)
+    expect(screen.getByRole('button', { name: 'Save' }).className).toBe('ds-btn')
+  })
+
+  it.each(ALL_VARIANTS)('%s never sets a background image inline (the hover overlay must not be fought)', (variant) => {
+    render(<Button variant={variant}>Go</Button>)
+    const btn = screen.getByRole('button', { name: 'Go' })
+    expect(btn.style.backgroundImage).toBe('')
+    expect(btn.getAttribute('style') ?? '').not.toMatch(/background-image|gradient/)
+  })
+})
+
 describe('ds Button loading (EP-17)', () => {
   it('shows a ds-spin spinner, aria-busy and aria-disabled, stays focusable, ignores two clicks', async () => {
     const onClick = vi.fn()

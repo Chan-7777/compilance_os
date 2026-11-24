@@ -64,6 +64,7 @@ export function Button({
   type = 'button',
   onClick,
   style,
+  className,
   'aria-describedby': describedBy,
   ...props
 }: ButtonProps) {
@@ -100,7 +101,7 @@ export function Button({
   return (
     <button
       type={type}
-      className="ds-btn"
+      className={className ? `ds-btn ${className}` : 'ds-btn'}
       data-variant={canonical}
       data-size={size}
       data-loading={loading}

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { dsCssVars } from '@theme/ds'
+import { ds, dsCssVars } from '@theme/ds'
 
 // jsdom cannot evaluate a media query cascade, so this checks the CSS text
 // (same approach as src/index.css.test.ts). The ds.css file ships only in the
@@ -281,6 +281,60 @@ describe('buttons and controls', () => {
       expect(s, s).toMatch(/:not\(:disabled\)/)
       expect(s, s).toMatch(/:not\(\[aria-disabled=true\]\)/)
     }
+  })
+
+  // The ds Button paints its fill as an inline backgroundColor, which beats a stylesheet
+  // `background` on :hover. So the hover and pressed colour is painted on a ::before overlay
+  // that sits above the button's own fill (z-index -1 inside an isolated stacking context),
+  // with no !important, no gradient and no shadow (02.4-02).
+  describe('hover and pressed colours show over the inline fill', () => {
+    const GUARDS = ':not(:disabled):not([aria-disabled=true])'
+    const COLOURS: Array<[string, string, string]> = [
+      ['primary', '--ds-accent-hover', '--ds-accent-pressed'],
+      ['secondary', '--ds-surface-muted', '--ds-divider'],
+      ['ghost', '--ds-surface-muted', '--ds-divider'],
+      // The plan adds one colour only, so danger keeps the hover colour while pressed.
+      ['danger', '--ds-destructive-hover', '--ds-destructive-hover'],
+    ]
+
+    it.each(COLOURS)('%s has a guarded hover rule and a guarded pressed rule on the overlay', (variant, hover, pressed) => {
+      const sel = (state: string) => `.ds-btn[data-variant=${variant}]:${state}${GUARDS}::before`
+      const hoverBody = rule(sel('hover'))
+      const pressedBody = rule(sel('active'))
+      expect(hoverBody).toMatch(new RegExp(String.raw`background:\s*var\(${hover}\)`))
+      expect(pressedBody).toMatch(new RegExp(String.raw`background:\s*var\(${pressed}\)`))
+    })
+
+    it('the overlay fills the button, sits under its content and follows its corners', () => {
+      const selectors = [...new Set(parsed.rules.flatMap(r => r.selectors).filter(x => x.endsWith('::before') && x.includes('.ds-btn')))]
+      expect(selectors.length).toBe(8)
+      const shared = parsed.rules.find(r => r.selectors.length === 8 && r.selectors.every(x => selectors.includes(x)))
+      expect(shared, 'one shared layout rule for the overlay').toBeDefined()
+      const body = (shared as Rule).body
+      expect(body).toMatch(/content:\s*''/)
+      expect(body).toMatch(/position:\s*absolute/)
+      expect(body).toMatch(/inset:\s*0/)
+      expect(body).toMatch(/z-index:\s*-1/)
+      expect(body).toMatch(/border-radius:\s*inherit/)
+      expect(body).toMatch(/pointer-events:\s*none/)
+      const base = rule('.ds-btn')
+      expect(base).toMatch(/position:\s*relative/)
+      expect(base).toMatch(/isolation:\s*isolate/)
+    })
+
+    it('every overlay selector carries both inactive guards', () => {
+      const selectors = parsed.rules.flatMap(r => r.selectors).filter(x => x.includes('.ds-btn') && x.endsWith('::before'))
+      expect(selectors.length).toBeGreaterThan(0)
+      for (const x of selectors) {
+        expect(x, x).toMatch(/:not\(:disabled\)/)
+        expect(x, x).toMatch(/:not\(\[aria-disabled=true\]\)/)
+      }
+    })
+
+    it('exposes the danger hover colour as a ds custom property from the token', () => {
+      expect(ds.colors.destructiveHover).toBe('#991B1B')
+      expect((dsCssVars as Record<string, string>)['--ds-destructive-hover']).toBe(ds.colors.destructiveHover)
+    })
   })
 
   it('uses the accent hover and pressed colours for primary', () => {

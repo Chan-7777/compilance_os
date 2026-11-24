@@ -27,6 +27,8 @@ export const ds = {
     accentPressed: '#134E4A',
     onAccent: '#FFFFFF',
     destructive: '#B91C1C',
+    // Hover colour of a destructive button; the ds.css overlay paints it (02.4-02).
+    destructiveHover: '#991B1B',
     // Selected option card border (D-23).
     selected: '#1E293B',
     // Overlay scrim; callers append an alpha pair, e.g. `${scrim}66`.
@@ -126,6 +128,7 @@ export const dsCssVars: CSSProperties = {
   '--ds-on-accent': ds.colors.onAccent,
   '--ds-selected': ds.colors.selected,
   '--ds-destructive': ds.colors.destructive,
+  '--ds-destructive-hover': ds.colors.destructiveHover,
   '--ds-nav-surface': ds.nav.surface,
   '--ds-nav-border': ds.nav.border,
   '--ds-nav-hover': ds.nav.hoverBg,
