@@ -10,9 +10,9 @@ import { Banner } from '@/components/Banner'
 import type { BannerMessage } from '@/components/Banner'
 import { colors, spacing, borderRadius, fontFamily } from '@theme/index'
 import { CountryChip } from '@/components/ds/Chip'
+import { ShipmentsList, RISK_TITLE, shipmentDetailId } from './ShipmentsList'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { PRODUCT_CATEGORIES } from '@/data/products'
-import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
 import { runGateCheck, generateCoOApplicationSheet, generateDealPack, classifyProductHSCode, calculateLandedCost, generateCustomsPayload, processInvoiceOCR, submitTReDSFinancing, checkHSMismatch } from '@/lib/api'
 import type { HSMismatchResult } from '@/lib/api'
 import type { Shipment, CountryCode, GateCheckResult, GateStatus, LandedCostResult, CompanyProfile } from '@/types'
@@ -48,8 +48,6 @@ export function Shipments({
   onGateResult,
 }: ShipmentsProps) {
   const isMobile = useMobile()
-  // Shipment rows become wrapping cards under 640px.
-  const isPhone = useMobile(640)
   const [showForm, setShowForm] = useState(false)
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const [formData, setFormData] = useState<{
@@ -181,51 +179,6 @@ export function Shipments({
     color: colors.text,
   }
 
-  const shipmentListStyle: React.CSSProperties = {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: spacing.md,
-  }
-
-  const shipmentCardStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    ...(isPhone && { flexWrap: 'wrap' as const, minWidth: 0 }),
-    gap: spacing.md,
-    padding: spacing.md,
-    backgroundColor: colors.white,
-    border: `1px solid ${colors.border}`,
-    borderRadius: borderRadius.lg,
-    cursor: 'pointer',
-    transition: 'all 0.2s',
-  }
-
-  const shipmentContentStyle: React.CSSProperties = {
-    flex: 1,
-    ...(isPhone && { minWidth: 0 }),
-  }
-
-  const shipmentNameStyle: React.CSSProperties = {
-    fontWeight: 600,
-    marginBottom: spacing.xs,
-    ...(isPhone && { overflowWrap: 'anywhere' as const }),
-  }
-
-  const shipmentMetaStyle: React.CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: spacing.sm,
-    fontSize: '0.875rem',
-    color: colors.textMuted,
-    ...(isPhone && { flexWrap: 'wrap' as const, minWidth: 0, overflowWrap: 'anywhere' as const }),
-  }
-
-  const riskScoreStyle: React.CSSProperties = {
-    fontSize: '1.5rem',
-    fontWeight: 700,
-    fontFamily: "'JetBrains Mono', monospace",
-  }
-
   const formStyle: React.CSSProperties = {
     padding: spacing.lg,
     backgroundColor: colors.surface,
@@ -319,14 +272,6 @@ export function Shipments({
     if (score >= 60) return colors.risk.high
     if (score >= 30) return colors.risk.medium
     return colors.risk.low
-  }
-
-  // One risk number everywhere (FIX-16): the destination risk the Gate and the deal pack
-  // compute for this product and market. The stored shipments.risk_score is never shown.
-  const RISK_TITLE = 'Risk of this product and destination market, not a rating of your own compliance'
-  const riskLabelStyle: React.CSSProperties = {
-    fontSize: '0.625rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em',
-    color: colors.textMuted, lineHeight: 1.2,
   }
 
   const isFormValid = formData.name && formData.product && formData.country && formData.date
@@ -898,6 +843,400 @@ export function Shipments({
     )
   }
 
+  // The opened shipment: summary and every D-26 panel. The list (ShipmentsList) renders this
+  // under the row or card of the shipment that is open.
+  const renderDetail = (shipment: Shipment) => {
+    const country = REGULATORY_DB[shipment.country as CountryCode]
+    const product = PRODUCT_CATEGORIES.find(p => p.id === shipment.product)
+    const destinationRisk = calculateRiskScore(shipment.product, shipment.country, companyProfile).score
+    // True only once the invoice was looked up and nothing describes the product.
+    const noHsDescription = !!shipment.hsCode && shipment.id in shipmentFacts
+      && productDescriptionFor(shipment, shipmentFacts[shipment.id]) === null
+
+    return (
+      <div id={shipmentDetailId(shipment.id)} style={{
+        padding: spacing.lg,
+        backgroundColor: colors.surface,
+        border: `1px solid ${colors.primary}`,
+        borderTop: 'none',
+        borderBottomLeftRadius: borderRadius.lg,
+        borderBottomRightRadius: borderRadius.lg,
+      }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md, marginBottom: spacing.md }}>
+          <div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Product</div>
+            <div style={{ fontWeight: 500 }}>{product?.label || shipment.product}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Destination</div>
+            <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: spacing.xs }}><CountryChip code={shipment.country} name={country?.name} /> {country?.name || shipment.country}</div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Ship Date</div>
+            <div style={{ fontWeight: 500 }}>{shipment.date}</div>
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md, marginBottom: spacing.md }}>
+          <div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Status</div>
+            <Badge variant={getStatusVariant(shipment.status)}>{formatStatus(shipment.status)}</Badge>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }} title={RISK_TITLE}>Destination risk</div>
+            <div style={{ fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: getRiskColor(destinationRisk) }}>
+              {`${destinationRisk}/100`}
+            </div>
+          </div>
+          <div>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>HS Code</div>
+            <div style={{ fontWeight: 500, fontFamily: "'JetBrains Mono', monospace" }}>{shipment.hsCode || product?.hsPrefix?.join(', ') || 'N/A'}</div>
+          </div>
+        </div>
+        {shipment.shipmentValue && (
+          <div style={{ marginBottom: spacing.md }}>
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Shipment Value</div>
+            <div style={{ fontWeight: 600, fontSize: '1.1rem' }}>{formatMoney(shipment.shipmentValue, shipment.valueCurrency)}</div>
+          </div>
+        )}
+
+        {/* ── Landed Cost Panel ── */}
+        {shipment.hsCode && shipment.shipmentValue && (
+          <div style={{ marginBottom: spacing.md, padding: spacing.md, backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}` }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent }}><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>Landed Cost Breakdown</h4>
+              </div>
+              <Button
+                variant="primary"
+                className="tap-44"
+                onClick={() => handleCalculateLandedCost(shipment)}
+                disabled={landedCostLoading[shipment.id] || !shipment.valueCurrency?.trim()}
+              >
+                {landedCostLoading[shipment.id] ? 'Calculating...' : (
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                    Calculate Landed Cost
+                  </span>
+                )}
+              </Button>
+            </div>
+
+            {!shipment.valueCurrency?.trim() && (
+              <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginBottom: spacing.sm }}>
+                Set the shipment's currency to calculate landed cost.
+              </div>
+            )}
+
+            {landedCostFailed[shipment.id] && (
+              <Banner kind="error" text="Landed cost is unavailable right now." onRetry={() => { void handleCalculateLandedCost(shipment) }} />
+            )}
+
+            {landedCosts[shipment.id] && (() => {
+              const lc = landedCosts[shipment.id]
+              // Printed in the currency the function returned for these figures.
+              const fmt = (n: number) => formatMoney(n, lc.currency, { maximumFractionDigits: 0 })
+              return (
+                <div style={{ display: 'grid', gap: spacing.sm }}>
+                  {/* Product Value */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surface, borderRadius: borderRadius.sm }}>
+                    <span style={{ fontWeight: 500 }}>Product Value</span>
+                    <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{formatMoney(shipment.shipmentValue!, shipment.valueCurrency, { maximumFractionDigits: 0 })}</span>
+                  </div>
+                  {/* Duties */}
+                  {lc.duties.map((d, i) => (
+                    <div key={`d-${i}`} style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surfaces.warningBg, borderRadius: borderRadius.sm }}>
+                      <span>{d.description}</span>
+                      <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{fmt(d.amount)}</span>
+                    </div>
+                  ))}
+                  {/* Taxes */}
+                  {lc.taxes.map((t, i) => (
+                    <div key={`t-${i}`} style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surfaces.infoBg, borderRadius: borderRadius.sm }}>
+                      <span>{t.description}</span>
+                      <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{fmt(t.amount)}</span>
+                    </div>
+                  ))}
+                  {/* Fees */}
+                  {lc.fees.map((f, i) => (
+                    <div key={`f-${i}`} style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surfaces.neutralBg, borderRadius: borderRadius.sm }}>
+                      <span>{f.description}</span>
+                      <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{fmt(f.amount)}</span>
+                    </div>
+                  ))}
+                  {/* Grand Total */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.md, backgroundColor: colors.surfaces.successBg, borderRadius: borderRadius.md, border: `1px solid ${colors.status.success}44`, marginTop: spacing.xs }}>
+                    <span style={{ fontWeight: 700, fontSize: '1.05rem' }}>Total Landed Cost</span>
+                    <span style={{ fontWeight: 700, fontSize: '1.15rem', fontFamily: "'JetBrains Mono', monospace", color: colors.surfaces.successText }}>{fmt(lc.grand_total)}</span>
+                  </div>
+                  {/* Zonos Data Attribution */}
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: spacing.sm,
+                    padding: spacing.sm,
+                    backgroundColor: colors.surface,
+                    borderRadius: borderRadius.sm,
+                    border: `1px solid ${colors.border}`,
+                    color: colors.textMuted,
+                  }}>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent, flexShrink: 0 }}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                    <div>
+                      <strong style={{ display: 'block', fontSize: '0.85rem' }}>Powered by Zonos</strong>
+                      <span style={{ fontSize: '0.75rem', color: colors.textMuted }}>
+                        Duty and tax estimates based on Zonos classification data. Verify final amounts with your freight forwarder before invoicing.
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )
+            })()}
+          </div>
+        )}
+        {country?.cbam?.active && (
+          <div style={{ padding: spacing.sm, backgroundColor: `${colors.risk.high}11`, border: `1px solid ${colors.risk.high}33`, borderRadius: borderRadius.md, fontSize: '0.875rem', marginBottom: spacing.sm }}>
+            <strong>CBAM Notice:</strong> This destination has active CBAM requirements. Ensure carbon emissions data is prepared.
+          </div>
+        )}
+        {country?.packaging && country.packaging.length > 0 && (
+          <div style={{ fontSize: '0.875rem', color: colors.textMuted, marginBottom: spacing.sm }}>
+            <strong>Packaging:</strong> {country.packaging.join(' · ')}
+          </div>
+        )}
+
+        {/* Pre-Shipment Compliance Gate Panel */}
+        {isBeforeCustoms(shipment) ? renderGateCheckPanel(shipment) : renderStoredGate(shipment)}
+
+        {/* HS Code Mismatch Detector */}
+        {shipment.hsCode && (
+          <div style={{ marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}` }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 600 }}>HS Code Mismatch Check</h4>
+                <span style={{ fontSize: '0.72rem', color: colors.textMuted, fontWeight: 400 }}>— AI-powered CESTAT analysis</span>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="tap-44"
+                onClick={() => handleCheckHSMismatch(shipment)}
+                disabled={hsMismatchLoading[shipment.id] || noHsDescription}
+              >
+                {hsMismatchLoading[shipment.id] ? 'Analysing…' : hsMismatchResults[shipment.id] ? 'Re-check' : 'Check HS Code'}
+              </Button>
+            </div>
+
+            {noHsDescription && (
+              <div style={{ fontSize: '0.8rem', color: colors.textMuted, padding: `${spacing.sm} 0` }}>
+                Add a product description on the shipment's invoice to run this check.
+              </div>
+            )}
+
+            {hsMismatchFailed[shipment.id] && (
+              <Banner kind="error" text="This check is unavailable right now." onRetry={() => { void handleCheckHSMismatch(shipment) }} />
+            )}
+
+            {hsMismatchLoading[shipment.id] && (
+              <div style={{ fontSize: '0.8rem', color: colors.textMuted, padding: `${spacing.sm} 0` }}>
+                Consulting CESTAT classification database…
+              </div>
+            )}
+
+            {hsMismatchResults[shipment.id] && (() => {
+              const r = hsMismatchResults[shipment.id]
+              const riskColor = r.risk === 'high' ? colors.risk.high : r.risk === 'medium' ? colors.risk.medium : r.risk === 'low' ? colors.risk.low : colors.status.success
+              const riskBg = r.risk === 'high' ? colors.surfaces.dangerBg : r.risk === 'medium' ? colors.surfaces.warningBg : r.risk === 'low' ? `${colors.risk.low}15` : colors.surfaces.successBg
+              return (
+                <div>
+                  {/* Verdict banner */}
+                  <div style={{ padding: spacing.sm, borderRadius: borderRadius.md, backgroundColor: riskBg, border: `1px solid ${riskColor}33`, marginBottom: spacing.sm }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
+                      <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: riskColor, flexShrink: 0 }} />
+                      <span style={{ fontWeight: 600, color: riskColor, fontSize: '0.85rem', textTransform: 'uppercase' as const, letterSpacing: '0.04em' }}>
+                        {r.mismatch ? `Mismatch — ${r.risk} risk` : 'Code looks correct'}
+                      </span>
+                      <span style={{ marginLeft: 'auto', fontSize: '0.75rem', color: colors.textMuted }}>
+                        {r.confidence}% confidence
+                      </span>
+                    </div>
+                    <div style={{ marginTop: spacing.xs, fontSize: '0.8rem', color: colors.text }}>{r.summary}</div>
+                  </div>
+
+                  {/* Current code */}
+                  <div style={{ fontSize: '0.78rem', color: colors.textMuted, marginBottom: spacing.xs }}>
+                    <strong>Declared:</strong> {r.currentCode.code} — {r.currentCode.description}
+                  </div>
+
+                  {/* Findings */}
+                  {r.findings.length > 0 && (
+                    <div style={{ marginBottom: spacing.sm }}>
+                      {r.findings.map((f, i) => (
+                        <div key={i} style={{ display: 'flex', gap: '6px', fontSize: '0.78rem', color: colors.text, padding: '3px 0' }}>
+                          <span style={{ color: riskColor, flexShrink: 0 }}>→</span>
+                          <span>{f}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Suggested codes */}
+                  {r.suggestedCodes.length > 0 && (
+                    <div style={{ marginBottom: spacing.sm }}>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 600, color: colors.textMuted, textTransform: 'uppercase' as const, letterSpacing: '0.5px', marginBottom: spacing.xs }}>
+                        Suggested codes
+                      </div>
+                      {r.suggestedCodes.map((sc, i) => (
+                        <div key={i} style={{ fontSize: '0.78rem', padding: '4px 0', borderBottom: `1px solid ${colors.border}`, display: 'flex', gap: spacing.sm, alignItems: 'flex-start' }}>
+                          <code style={{ fontFamily: 'monospace', fontWeight: 600, color: colors.primary, flexShrink: 0 }}>{sc.code}</code>
+                          <div>
+                            <div>{sc.description}</div>
+                            <div style={{ color: colors.textMuted, fontSize: '0.72rem' }}>{sc.reason}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Penalty risk */}
+                  {r.mismatch && r.penaltyRisk && (
+                    <div style={{ fontSize: '0.75rem', color: colors.risk.high, padding: `${spacing.xs} ${spacing.sm}`, backgroundColor: colors.surfaces.dangerBg, borderRadius: borderRadius.sm, marginTop: spacing.xs }}>
+                      <strong>Penalty risk:</strong> {r.penaltyRisk}
+                    </div>
+                  )}
+                </div>
+              )
+            })()}
+          </div>
+        )}
+
+        {/* Bank-Ready Deal Pack */}
+        <div style={{ marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.surface, borderRadius: borderRadius.md, border: `1px solid ${colors.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md }}>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: spacing.xs }}>Bank-Ready Export Deal Pack</div>
+            <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>
+              One-click PDF — compliance score, checklist, FTA eligibility & CBAM status for lenders
+            </div>
+          </div>
+          <Button variant="primary" onClick={() => handleGenerateDealPack(shipment)}>
+            Download Deal Pack
+          </Button>
+        </div>
+
+        {/* ICEGATE Customs Filing Panel */}
+        <div style={{ marginTop: spacing.lg, paddingTop: spacing.md, borderTop: `1px solid ${colors.border}` }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: spacing.md }}>
+            <div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent }}><path d="M4 22V4c0-.5.2-1 .6-1.4C5 2.2 5.5 2 6 2h12c.5 0 1 .2 1.4.6.4.4.6.9.6 1.4v18"/><path d="M18 22H6"/><path d="M8 6h8"/><path d="M8 10h8"/><path d="M8 14h8"/><path d="M8 18h8"/></svg>
+                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>ICEGATE Export Filing</h4>
+              </div>
+              <p style={{ margin: `${spacing.xs} 0 0`, fontSize: '0.875rem', color: colors.textMuted }}>
+                Generate compliant JSON schema payload for Indian Customs (DGFT / ICEGATE).
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              onClick={() => handleFileToCustoms(shipment)}
+              disabled={filingLoading[shipment.id]}
+              style={{
+                backgroundColor: colors.accent,
+                color: 'white',
+                borderColor: colors.accent,
+              }}
+            >
+              {filingLoading[shipment.id] ? 'Generating Payload...' : (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
+                  Generate Filing Payload
+                </span>
+              )}
+            </Button>
+          </div>
+
+          {filingFailed[shipment.id] && (
+            <Banner kind="error" text="The customs draft could not be prepared right now." onRetry={() => { void handleFileToCustoms(shipment) }} />
+          )}
+
+          {filingResults[shipment.id] && (
+            <div style={{ marginTop: spacing.md, backgroundColor: colors.sidebar, borderRadius: borderRadius.md, padding: spacing.md, overflow: 'hidden' }}>
+              {filingResults[shipment.id].sample !== false && (
+                <div style={{ marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.8rem' }}>
+                  <strong style={{ display: 'block', color: colors.status.pending }}>Sample - not for filing</strong>
+                  {Array.isArray(filingResults[shipment.id].missing) && filingResults[shipment.id].missing.length > 0 && (
+                    <span>Missing: {filingResults[shipment.id].missing.join(', ')}</span>
+                  )}
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.8rem', fontFamily: 'monospace' }}>
+                <span>Status: <strong style={{ color: filingResults[shipment.id].status === 'submitted' ? colors.status.success : colors.status.pending }}>
+                  {filingResults[shipment.id].status === 'submitted' ? 'SUBMITTED' : 'DRAFT — NOT SUBMITTED'}
+                </strong></span>
+                {filingResults[shipment.id].reference_number
+                  ? <span>Ref: {filingResults[shipment.id].reference_number}</span>
+                  : <span>No ICEGATE reference issued</span>}
+              </div>
+              {filingResults[shipment.id].note && (
+                <div style={{ marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.75rem' }}>
+                  {filingResults[shipment.id].note}
+                </div>
+              )}
+              <pre style={{
+                margin: 0,
+                padding: spacing.sm,
+                backgroundColor: colors.surfaces.neutralBg,
+                borderRadius: borderRadius.sm,
+                color: colors.text,
+                fontFamily: fontFamily.code,
+                fontSize: '0.8rem',
+                maxHeight: '200px',
+                overflowY: 'auto',
+              }}>
+                {JSON.stringify(filingResults[shipment.id].payload, null, 2)}
+              </pre>
+            </div>
+          )}
+        </div>
+
+        {/* TReDS Financing Panel: only for a filing ICEGATE accepted, never for a draft */}
+        {filingResults[shipment.id]?.status === 'submitted' && (
+          <div style={{ marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.surfaces.successBg, borderRadius: borderRadius.md, border: `1px solid ${colors.status.success}44` }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: colors.surfaces.successText }}>Prepare TReDS Financing Request</h4>
+                <p style={{ margin: `${spacing.xs} 0 0`, fontSize: '0.875rem', color: colors.surfaces.successText }}>
+                  {"Your shipment is submitted to Customs. Generate a TReDS request to submit via your bank's RXIL or Invoicemart portal."}
+                </p>
+              </div>
+              {!tredsResults[shipment.id] ? (
+                <Button
+                  variant="primary"
+                  onClick={() => handleSubmitTReDS(shipment)}
+                  disabled={tredsLoading[shipment.id]}
+                  style={{ backgroundColor: colors.status.success, borderColor: colors.status.success }}
+                >
+                  {tredsLoading[shipment.id] ? 'Preparing...' : 'Generate TReDS Request'}
+                </Button>
+              ) : (
+                <div style={{ textAlign: 'right' }}>
+                  <Badge key="treds-badge-success" variant="info">Request Recorded</Badge>
+                  <div style={{ fontSize: '0.75rem', color: colors.surfaces.successText, marginTop: spacing.xs }}>
+                    FU: {tredsResults[shipment.id].reference_id}
+                  </div>
+                </div>
+              )}
+            </div>
+            {tredsResults[shipment.id] && (
+              <div style={{ marginTop: spacing.sm, padding: spacing.sm, backgroundColor: colors.white, borderRadius: borderRadius.sm, border: `1px solid ${colors.status.success}33`, fontSize: '0.875rem', color: colors.surfaces.successText }}>
+                {tredsResults[shipment.id].message}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div style={containerStyle}>
       <div style={headerStyle}>
@@ -1240,499 +1579,16 @@ export function Shipments({
           </Button>
         </div>
       ) : (
-        <div style={shipmentListStyle}>
-          {sortShipmentsForList(shipments).map(shipment => {
-            const country = REGULATORY_DB[shipment.country as CountryCode]
-            const product = PRODUCT_CATEGORIES.find(p => p.id === shipment.product)
-            const isExpanded = expandedId === shipment.id
-            const destinationRisk = calculateRiskScore(shipment.product, shipment.country, companyProfile).score
-            // True only once the invoice was looked up and nothing describes the product.
-            const noHsDescription = !!shipment.hsCode && shipment.id in shipmentFacts
-              && productDescriptionFor(shipment, shipmentFacts[shipment.id]) === null
-
-            return (
-              <div key={shipment.id}>
-                <div
-                  style={{
-                    ...shipmentCardStyle,
-                    borderColor: isExpanded ? colors.primary : colors.border,
-                    borderBottomLeftRadius: isExpanded ? 0 : borderRadius.lg,
-                    borderBottomRightRadius: isExpanded ? 0 : borderRadius.lg,
-                  }}
-                  onClick={() => {
-                    setExpandedId(isExpanded ? null : shipment.id)
-                    onSelectShipment(shipment.id)
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      setExpandedId(isExpanded ? null : shipment.id)
-                      onSelectShipment(shipment.id)
-                    }
-                  }}
-                  aria-expanded={isExpanded}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center' }}><CountryChip code={shipment.country} name={country?.name} /></span>
-                  <div style={shipmentContentStyle}>
-                    <div style={shipmentNameStyle}>{shipment.name}</div>
-                    {isPhone && (
-                      <div style={{ marginBottom: spacing.xs }}>
-                        <div style={riskLabelStyle} title={RISK_TITLE}>Destination risk</div>
-                        <div style={{ ...riskScoreStyle, fontSize: '1.1rem', color: getRiskColor(destinationRisk) }}>
-                          {destinationRisk}
-                        </div>
-                      </div>
-                    )}
-                    <div style={shipmentMetaStyle}>
-                      <span>{product?.label || shipment.product}</span>
-                      <span>→</span>
-                      <span>{country?.name || shipment.country}</span>
-                      <span>•</span>
-                      <span>{shipment.date}</span>
-                      <Badge variant={getStatusVariant(shipment.status)} size="sm">
-                        {formatStatus(shipment.status)}
-                      </Badge>
-                      {shipment.gateStatus && (
-                        <Badge variant={getGateVariant(shipment.gateStatus)} size="sm">
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                            {shipment.gateStatus}
-                          </span>
-                        </Badge>
-                      )}
-                      {/* Sanctions auto-screen badge — shown as soon as shipment is saved */}
-                      {shipment.sanctionsRisk && shipment.sanctionsRisk !== 'clear' && (
-                        <Badge
-                          variant={shipment.sanctionsRisk === 'block' ? 'danger' : 'warning'}
-                          size="sm"
-                        >
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            {shipment.sanctionsRisk === 'block' ? (
-                              <>
-                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
-                                SANCTIONS BLOCK
-                              </>
-                            ) : (
-                              <>
-                                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                                SANCTIONS FLAG
-                              </>
-                            )}
-                          </span>
-                        </Badge>
-                      )}
-                      {/* CBAM badge — shown for EU shipments with covered HS codes */}
-                      {shipment.hsCode && isCBAMScope(shipment.hsCode, shipment.country) && (
-                        <Badge variant="info" size="sm">
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><path d="M2 12h20"/></svg>
-                            CBAM: {getCBAMSector(shipment.hsCode)}
-                          </span>
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-                    {!isPhone && (
-                      <div style={{ textAlign: 'right' }}>
-                        <div style={riskLabelStyle} title={RISK_TITLE}>Destination risk</div>
-                        <div style={{ ...riskScoreStyle, color: getRiskColor(destinationRisk) }}>
-                          {destinationRisk}
-                        </div>
-                      </div>
-                    )}
-                    <span style={{ fontSize: '0.75rem', color: colors.textMuted, transition: 'transform 0.2s', transform: isExpanded ? 'rotate(180deg)' : 'rotate(0deg)' }}>
-                      ▼
-                    </span>
-                  </div>
-                </div>
-                {isExpanded && (
-                  <div style={{
-                    padding: spacing.lg,
-                    backgroundColor: colors.surface,
-                    border: `1px solid ${colors.primary}`,
-                    borderTop: 'none',
-                    borderBottomLeftRadius: borderRadius.lg,
-                    borderBottomRightRadius: borderRadius.lg,
-                  }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md, marginBottom: spacing.md }}>
-                      <div>
-                        <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Product</div>
-                        <div style={{ fontWeight: 500 }}>{product?.label || shipment.product}</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Destination</div>
-                        <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: spacing.xs }}><CountryChip code={shipment.country} name={country?.name} /> {country?.name || shipment.country}</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Ship Date</div>
-                        <div style={{ fontWeight: 500 }}>{shipment.date}</div>
-                      </div>
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md, marginBottom: spacing.md }}>
-                      <div>
-                        <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Status</div>
-                        <Badge variant={getStatusVariant(shipment.status)}>{formatStatus(shipment.status)}</Badge>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }} title={RISK_TITLE}>Destination risk</div>
-                        <div style={{ fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: getRiskColor(destinationRisk) }}>
-                          {`${destinationRisk}/100`}
-                        </div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>HS Code</div>
-                        <div style={{ fontWeight: 500, fontFamily: "'JetBrains Mono', monospace" }}>{shipment.hsCode || product?.hsPrefix?.join(', ') || 'N/A'}</div>
-                      </div>
-                    </div>
-                    {shipment.shipmentValue && (
-                      <div style={{ marginBottom: spacing.md }}>
-                        <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', color: colors.textMuted, marginBottom: spacing.xs }}>Shipment Value</div>
-                        <div style={{ fontWeight: 600, fontSize: '1.1rem' }}>{formatMoney(shipment.shipmentValue, shipment.valueCurrency)}</div>
-                      </div>
-                    )}
-
-                    {/* ── Landed Cost Panel ── */}
-                    {shipment.hsCode && shipment.shipmentValue && (
-                      <div style={{ marginBottom: spacing.md, padding: spacing.md, backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}` }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent }}><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                            <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>Landed Cost Breakdown</h4>
-                          </div>
-                          <Button
-                            variant="primary"
-                            className="tap-44"
-                            onClick={() => handleCalculateLandedCost(shipment)}
-                            disabled={landedCostLoading[shipment.id] || !shipment.valueCurrency?.trim()}
-                          >
-                            {landedCostLoading[shipment.id] ? 'Calculating...' : (
-                              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                                Calculate Landed Cost
-                              </span>
-                            )}
-                          </Button>
-                        </div>
-
-                        {!shipment.valueCurrency?.trim() && (
-                          <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginBottom: spacing.sm }}>
-                            Set the shipment's currency to calculate landed cost.
-                          </div>
-                        )}
-
-                        {landedCostFailed[shipment.id] && (
-                          <Banner kind="error" text="Landed cost is unavailable right now." onRetry={() => { void handleCalculateLandedCost(shipment) }} />
-                        )}
-
-                        {landedCosts[shipment.id] && (() => {
-                          const lc = landedCosts[shipment.id]
-                          // Printed in the currency the function returned for these figures.
-                          const fmt = (n: number) => formatMoney(n, lc.currency, { maximumFractionDigits: 0 })
-                          return (
-                            <div style={{ display: 'grid', gap: spacing.sm }}>
-                              {/* Product Value */}
-                              <div style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surface, borderRadius: borderRadius.sm }}>
-                                <span style={{ fontWeight: 500 }}>Product Value</span>
-                                <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{formatMoney(shipment.shipmentValue!, shipment.valueCurrency, { maximumFractionDigits: 0 })}</span>
-                              </div>
-                              {/* Duties */}
-                              {lc.duties.map((d, i) => (
-                                <div key={`d-${i}`} style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surfaces.warningBg, borderRadius: borderRadius.sm }}>
-                                  <span>{d.description}</span>
-                                  <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{fmt(d.amount)}</span>
-                                </div>
-                              ))}
-                              {/* Taxes */}
-                              {lc.taxes.map((t, i) => (
-                                <div key={`t-${i}`} style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surfaces.infoBg, borderRadius: borderRadius.sm }}>
-                                  <span>{t.description}</span>
-                                  <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{fmt(t.amount)}</span>
-                                </div>
-                              ))}
-                              {/* Fees */}
-                              {lc.fees.map((f, i) => (
-                                <div key={`f-${i}`} style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surfaces.neutralBg, borderRadius: borderRadius.sm }}>
-                                  <span>{f.description}</span>
-                                  <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{fmt(f.amount)}</span>
-                                </div>
-                              ))}
-                              {/* Grand Total */}
-                              <div style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.md, backgroundColor: colors.surfaces.successBg, borderRadius: borderRadius.md, border: `1px solid ${colors.status.success}44`, marginTop: spacing.xs }}>
-                                <span style={{ fontWeight: 700, fontSize: '1.05rem' }}>Total Landed Cost</span>
-                                <span style={{ fontWeight: 700, fontSize: '1.15rem', fontFamily: "'JetBrains Mono', monospace", color: colors.surfaces.successText }}>{fmt(lc.grand_total)}</span>
-                              </div>
-                              {/* Zonos Data Attribution */}
-                              <div style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: spacing.sm,
-                                padding: spacing.sm,
-                                backgroundColor: colors.surface,
-                                borderRadius: borderRadius.sm,
-                                border: `1px solid ${colors.border}`,
-                                color: colors.textMuted,
-                              }}>
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent, flexShrink: 0 }}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                                <div>
-                                  <strong style={{ display: 'block', fontSize: '0.85rem' }}>Powered by Zonos</strong>
-                                  <span style={{ fontSize: '0.75rem', color: colors.textMuted }}>
-                                    Duty and tax estimates based on Zonos classification data. Verify final amounts with your freight forwarder before invoicing.
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          )
-                        })()}
-                      </div>
-                    )}
-                    {country?.cbam?.active && (
-                      <div style={{ padding: spacing.sm, backgroundColor: `${colors.risk.high}11`, border: `1px solid ${colors.risk.high}33`, borderRadius: borderRadius.md, fontSize: '0.875rem', marginBottom: spacing.sm }}>
-                        <strong>CBAM Notice:</strong> This destination has active CBAM requirements. Ensure carbon emissions data is prepared.
-                      </div>
-                    )}
-                    {country?.packaging && country.packaging.length > 0 && (
-                      <div style={{ fontSize: '0.875rem', color: colors.textMuted, marginBottom: spacing.sm }}>
-                        <strong>Packaging:</strong> {country.packaging.join(' · ')}
-                      </div>
-                    )}
-
-                    {/* Pre-Shipment Compliance Gate Panel */}
-                    {isBeforeCustoms(shipment) ? renderGateCheckPanel(shipment) : renderStoredGate(shipment)}
-
-                    {/* HS Code Mismatch Detector */}
-                    {shipment.hsCode && (
-                      <div style={{ marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}` }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                            <h4 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 600 }}>HS Code Mismatch Check</h4>
-                            <span style={{ fontSize: '0.72rem', color: colors.textMuted, fontWeight: 400 }}>— AI-powered CESTAT analysis</span>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="tap-44"
-                            onClick={() => handleCheckHSMismatch(shipment)}
-                            disabled={hsMismatchLoading[shipment.id] || noHsDescription}
-                          >
-                            {hsMismatchLoading[shipment.id] ? 'Analysing…' : hsMismatchResults[shipment.id] ? 'Re-check' : 'Check HS Code'}
-                          </Button>
-                        </div>
-
-                        {noHsDescription && (
-                          <div style={{ fontSize: '0.8rem', color: colors.textMuted, padding: `${spacing.sm} 0` }}>
-                            Add a product description on the shipment's invoice to run this check.
-                          </div>
-                        )}
-
-                        {hsMismatchFailed[shipment.id] && (
-                          <Banner kind="error" text="This check is unavailable right now." onRetry={() => { void handleCheckHSMismatch(shipment) }} />
-                        )}
-
-                        {hsMismatchLoading[shipment.id] && (
-                          <div style={{ fontSize: '0.8rem', color: colors.textMuted, padding: `${spacing.sm} 0` }}>
-                            Consulting CESTAT classification database…
-                          </div>
-                        )}
-
-                        {hsMismatchResults[shipment.id] && (() => {
-                          const r = hsMismatchResults[shipment.id]
-                          const riskColor = r.risk === 'high' ? colors.risk.high : r.risk === 'medium' ? colors.risk.medium : r.risk === 'low' ? colors.risk.low : colors.status.success
-                          const riskBg = r.risk === 'high' ? colors.surfaces.dangerBg : r.risk === 'medium' ? colors.surfaces.warningBg : r.risk === 'low' ? `${colors.risk.low}15` : colors.surfaces.successBg
-                          return (
-                            <div>
-                              {/* Verdict banner */}
-                              <div style={{ padding: spacing.sm, borderRadius: borderRadius.md, backgroundColor: riskBg, border: `1px solid ${riskColor}33`, marginBottom: spacing.sm }}>
-                                <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
-                                  <div style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: riskColor, flexShrink: 0 }} />
-                                  <span style={{ fontWeight: 600, color: riskColor, fontSize: '0.85rem', textTransform: 'uppercase' as const, letterSpacing: '0.04em' }}>
-                                    {r.mismatch ? `Mismatch — ${r.risk} risk` : 'Code looks correct'}
-                                  </span>
-                                  <span style={{ marginLeft: 'auto', fontSize: '0.75rem', color: colors.textMuted }}>
-                                    {r.confidence}% confidence
-                                  </span>
-                                </div>
-                                <div style={{ marginTop: spacing.xs, fontSize: '0.8rem', color: colors.text }}>{r.summary}</div>
-                              </div>
-
-                              {/* Current code */}
-                              <div style={{ fontSize: '0.78rem', color: colors.textMuted, marginBottom: spacing.xs }}>
-                                <strong>Declared:</strong> {r.currentCode.code} — {r.currentCode.description}
-                              </div>
-
-                              {/* Findings */}
-                              {r.findings.length > 0 && (
-                                <div style={{ marginBottom: spacing.sm }}>
-                                  {r.findings.map((f, i) => (
-                                    <div key={i} style={{ display: 'flex', gap: '6px', fontSize: '0.78rem', color: colors.text, padding: '3px 0' }}>
-                                      <span style={{ color: riskColor, flexShrink: 0 }}>→</span>
-                                      <span>{f}</span>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-
-                              {/* Suggested codes */}
-                              {r.suggestedCodes.length > 0 && (
-                                <div style={{ marginBottom: spacing.sm }}>
-                                  <div style={{ fontSize: '0.72rem', fontWeight: 600, color: colors.textMuted, textTransform: 'uppercase' as const, letterSpacing: '0.5px', marginBottom: spacing.xs }}>
-                                    Suggested codes
-                                  </div>
-                                  {r.suggestedCodes.map((sc, i) => (
-                                    <div key={i} style={{ fontSize: '0.78rem', padding: '4px 0', borderBottom: `1px solid ${colors.border}`, display: 'flex', gap: spacing.sm, alignItems: 'flex-start' }}>
-                                      <code style={{ fontFamily: 'monospace', fontWeight: 600, color: colors.primary, flexShrink: 0 }}>{sc.code}</code>
-                                      <div>
-                                        <div>{sc.description}</div>
-                                        <div style={{ color: colors.textMuted, fontSize: '0.72rem' }}>{sc.reason}</div>
-                                      </div>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-
-                              {/* Penalty risk */}
-                              {r.mismatch && r.penaltyRisk && (
-                                <div style={{ fontSize: '0.75rem', color: colors.risk.high, padding: `${spacing.xs} ${spacing.sm}`, backgroundColor: colors.surfaces.dangerBg, borderRadius: borderRadius.sm, marginTop: spacing.xs }}>
-                                  <strong>Penalty risk:</strong> {r.penaltyRisk}
-                                </div>
-                              )}
-                            </div>
-                          )
-                        })()}
-                      </div>
-                    )}
-
-                    {/* Bank-Ready Deal Pack */}
-                    <div style={{ marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.surface, borderRadius: borderRadius.md, border: `1px solid ${colors.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md }}>
-                      <div>
-                        <div style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: spacing.xs }}>Bank-Ready Export Deal Pack</div>
-                        <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>
-                          One-click PDF — compliance score, checklist, FTA eligibility & CBAM status for lenders
-                        </div>
-                      </div>
-                      <Button variant="primary" onClick={() => handleGenerateDealPack(shipment)}>
-                        Download Deal Pack
-                      </Button>
-                    </div>
-
-                    {/* ICEGATE Customs Filing Panel */}
-                    <div style={{ marginTop: spacing.lg, paddingTop: spacing.md, borderTop: `1px solid ${colors.border}` }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: spacing.md }}>
-                        <div>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent }}><path d="M4 22V4c0-.5.2-1 .6-1.4C5 2.2 5.5 2 6 2h12c.5 0 1 .2 1.4.6.4.4.6.9.6 1.4v18"/><path d="M18 22H6"/><path d="M8 6h8"/><path d="M8 10h8"/><path d="M8 14h8"/><path d="M8 18h8"/></svg>
-                            <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>ICEGATE Export Filing</h4>
-                          </div>
-                          <p style={{ margin: `${spacing.xs} 0 0`, fontSize: '0.875rem', color: colors.textMuted }}>
-                            Generate compliant JSON schema payload for Indian Customs (DGFT / ICEGATE).
-                          </p>
-                        </div>
-                        <Button
-                          variant="secondary"
-                          onClick={() => handleFileToCustoms(shipment)}
-                          disabled={filingLoading[shipment.id]}
-                          style={{
-                            backgroundColor: colors.accent,
-                            color: 'white',
-                            borderColor: colors.accent,
-                          }}
-                        >
-                          {filingLoading[shipment.id] ? 'Generating Payload...' : (
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                              Generate Filing Payload
-                            </span>
-                          )}
-                        </Button>
-                      </div>
-
-                      {filingFailed[shipment.id] && (
-                        <Banner kind="error" text="The customs draft could not be prepared right now." onRetry={() => { void handleFileToCustoms(shipment) }} />
-                      )}
-
-                      {filingResults[shipment.id] && (
-                        <div style={{ marginTop: spacing.md, backgroundColor: colors.sidebar, borderRadius: borderRadius.md, padding: spacing.md, overflow: 'hidden' }}>
-                          {filingResults[shipment.id].sample !== false && (
-                            <div style={{ marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.8rem' }}>
-                              <strong style={{ display: 'block', color: colors.status.pending }}>Sample - not for filing</strong>
-                              {Array.isArray(filingResults[shipment.id].missing) && filingResults[shipment.id].missing.length > 0 && (
-                                <span>Missing: {filingResults[shipment.id].missing.join(', ')}</span>
-                              )}
-                            </div>
-                          )}
-                          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.8rem', fontFamily: 'monospace' }}>
-                            <span>Status: <strong style={{ color: filingResults[shipment.id].status === 'submitted' ? colors.status.success : colors.status.pending }}>
-                              {filingResults[shipment.id].status === 'submitted' ? 'SUBMITTED' : 'DRAFT — NOT SUBMITTED'}
-                            </strong></span>
-                            {filingResults[shipment.id].reference_number
-                              ? <span>Ref: {filingResults[shipment.id].reference_number}</span>
-                              : <span>No ICEGATE reference issued</span>}
-                          </div>
-                          {filingResults[shipment.id].note && (
-                            <div style={{ marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.75rem' }}>
-                              {filingResults[shipment.id].note}
-                            </div>
-                          )}
-                          <pre style={{
-                            margin: 0,
-                            padding: spacing.sm,
-                            backgroundColor: colors.surfaces.neutralBg,
-                            borderRadius: borderRadius.sm,
-                            color: colors.text,
-                            fontFamily: fontFamily.code,
-                            fontSize: '0.8rem',
-                            maxHeight: '200px',
-                            overflowY: 'auto',
-                          }}>
-                            {JSON.stringify(filingResults[shipment.id].payload, null, 2)}
-                          </pre>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* TReDS Financing Panel: only for a filing ICEGATE accepted, never for a draft */}
-                    {filingResults[shipment.id]?.status === 'submitted' && (
-                      <div style={{ marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.surfaces.successBg, borderRadius: borderRadius.md, border: `1px solid ${colors.status.success}44` }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                          <div>
-                            <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: colors.surfaces.successText }}>Prepare TReDS Financing Request</h4>
-                            <p style={{ margin: `${spacing.xs} 0 0`, fontSize: '0.875rem', color: colors.surfaces.successText }}>
-                              {"Your shipment is submitted to Customs. Generate a TReDS request to submit via your bank's RXIL or Invoicemart portal."}
-                            </p>
-                          </div>
-                          {!tredsResults[shipment.id] ? (
-                            <Button
-                              variant="primary"
-                              onClick={() => handleSubmitTReDS(shipment)}
-                              disabled={tredsLoading[shipment.id]}
-                              style={{ backgroundColor: colors.status.success, borderColor: colors.status.success }}
-                            >
-                              {tredsLoading[shipment.id] ? 'Preparing...' : 'Generate TReDS Request'}
-                            </Button>
-                          ) : (
-                            <div style={{ textAlign: 'right' }}>
-                              <Badge key="treds-badge-success" variant="info">Request Recorded</Badge>
-                              <div style={{ fontSize: '0.75rem', color: colors.surfaces.successText, marginTop: spacing.xs }}>
-                                FU: {tredsResults[shipment.id].reference_id}
-                              </div>
-                            </div>
-                          )}
-                        </div>
-                        {tredsResults[shipment.id] && (
-                          <div style={{ marginTop: spacing.sm, padding: spacing.sm, backgroundColor: colors.white, borderRadius: borderRadius.sm, border: `1px solid ${colors.status.success}33`, fontSize: '0.875rem', color: colors.surfaces.successText }}>
-                            {tredsResults[shipment.id].message}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
-        </div>
+        <ShipmentsList
+          shipments={sortShipmentsForList(shipments)}
+          companyProfile={companyProfile}
+          expandedId={expandedId}
+          onToggle={id => {
+            setExpandedId(expandedId === id ? null : id)
+            onSelectShipment(id)
+          }}
+          renderDetail={renderDetail}
+        />
       )}
     </div>
   )

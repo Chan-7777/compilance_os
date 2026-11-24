@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { Shipments } from './Shipments'
 import type { Shipment, CountryCode, GateCheckResult } from '@/types'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 import { calculateRiskScore } from '@/utils/risk-scoring'
+import userEvent from '@testing-library/user-event'
+import { riskBand } from './ShipmentsList'
 
 // Only the network calls the tests drive are replaced; the rest of the module stays real.
 vi.mock('@/lib/api', async () => {
@@ -153,15 +155,17 @@ describe('Shipments', () => {
       expect(screen.getByText(/steel export batch 1/i)).toBeInTheDocument()
     })
 
-    it('displays shipment status', () => {
+    it('displays shipment status as a sentence-case word', () => {
       render(<Shipments {...defaultProps} />)
-      expect(screen.getByText(/in progress/i)).toBeInTheDocument()
-      expect(screen.getByText(/pending/i)).toBeInTheDocument()
+      expect(screen.getByText('In progress')).toBeInTheDocument()
+      expect(screen.getByText('Pending')).toBeInTheDocument()
     })
 
-    it('displays shipment date', () => {
+    it('displays shipment date in the one display format, never the raw ISO string', () => {
       render(<Shipments {...defaultProps} />)
-      expect(screen.getByText(/2025-03-15/)).toBeInTheDocument()
+      expect(screen.getByText('15 Mar 2025')).toBeInTheDocument()
+      expect(screen.getByText('1 Apr 2025')).toBeInTheDocument()
+      expect(screen.queryByText(/2025-03-15/)).not.toBeInTheDocument()
     })
 
     it('displays the computed destination risk for each shipment, not the stored score', () => {
@@ -170,7 +174,8 @@ describe('Shipments', () => {
       const uae = String(calculateRiskScore('textiles', 'UAE', defaultProps.companyProfile).score)
       expect(screen.getAllByText(eu).length).toBeGreaterThan(0)
       expect(screen.getAllByText(uae).length).toBeGreaterThan(0)
-      expect(screen.getAllByText('Destination risk')).toHaveLength(2)
+      // one column header; the label is not repeated on every row
+      expect(screen.getAllByText('Destination risk')).toHaveLength(1)
     })
 
     it('displays country information', () => {
@@ -402,7 +407,7 @@ describe('Shipments', () => {
 
     it('the list row shows the computed score under "Destination risk" and never the stored one', () => {
       render(<Shipments {...defaultProps} shipments={[stored]} />)
-      expect(screen.queryByText('Destination risk') !== null).toBe(true)
+      expect(screen.getByRole('columnheader', { name: 'Destination risk' })).toBeInTheDocument()
       expect(screen.queryByText(String(computed)) !== null).toBe(true)
       expect(screen.queryByText('36')).not.toBeInTheDocument()
     })
@@ -410,6 +415,7 @@ describe('Shipments', () => {
     it('the expanded row has a "Destination risk" heading with N/100 and no "Risk Score" heading', () => {
       render(<Shipments {...defaultProps} shipments={[stored]} />)
       fireEvent.click(screen.getByText(stored.name))
+      // the column header and the summary label
       expect(screen.getAllByText('Destination risk')).toHaveLength(2)
       expect(screen.getByText(`${computed}/100`)).toBeInTheDocument()
       expect(screen.queryByText('36/100')).not.toBeInTheDocument()
@@ -421,19 +427,18 @@ describe('Shipments', () => {
       expect(screen.getByText(String(computed))).toBeInTheDocument()
     })
 
-    it('at 390px the number and its label sit in the name block', () => {
+    it('at 390px the card has a Destination risk line holding the computed score', () => {
       const original = window.innerWidth
       window.innerWidth = 390
       render(<Shipments {...defaultProps} shipments={[stored]} />)
-      const nameBlock = screen.getByText('Risk Lot').parentElement as HTMLElement
-      expect(nameBlock).toContainElement(screen.getByText(String(computed)))
-      expect(nameBlock).toContainElement(screen.getByText('Destination risk'))
+      const label = screen.getByText('Destination risk')
+      expect(label.parentElement).toContainElement(screen.getByText(String(computed)))
       window.innerWidth = original
     })
 
     it('says what the number is not: a rating of the destination, not of the exporter', () => {
       render(<Shipments {...defaultProps} shipments={[stored]} />)
-      expect(screen.getByText('Destination risk')).toHaveAttribute('title', expect.stringMatching(/not a rating of your own compliance/i))
+      expect(screen.getByText(String(computed))).toHaveAttribute('title', expect.stringMatching(/not a rating of your own compliance/i))
     })
   })
 
@@ -699,46 +704,193 @@ describe('Shipments', () => {
     })
   })
 
-  describe('Phone cards (FIX-11, FIX-23)', () => {
+  describe('Shipments table (02.4-04)', () => {
     const original = window.innerWidth
-    const row = (name: string) => screen.getByText(name).closest('[role="button"]') as HTMLElement
+    afterEach(() => { window.innerWidth = original })
+    const bodyRows = () => within(screen.getByRole('table', { name: 'Shipments' })).getAllByRole('row').slice(1)
+    // sortShipmentsForList puts the pending Textiles shipment before the in-progress Steel one
+    const rowNamed = (name: string) => bodyRows().find(r => within(r).queryByRole('button', { name }))!
+
+    it('at 1280px the table has the six columns in order and no Actions column', () => {
+      window.innerWidth = 1280
+      render(<Shipments {...defaultProps} />)
+      const heads = within(screen.getByRole('table', { name: 'Shipments' })).getAllByRole('columnheader').map(h => h.textContent)
+      expect(heads).toEqual(['Shipment', 'Destination', 'Date', 'Status', 'Checks', 'Destination risk'])
+      expect(screen.queryByRole('columnheader', { name: /actions/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('columnheader', { name: /value|buyer|hs/i })).not.toBeInTheDocument()
+    })
+
+    it('the Shipment column is first, at least 200px, and Checks at least 160px wide', () => {
+      render(<Shipments {...defaultProps} />)
+      expect(screen.getByRole('columnheader', { name: 'Shipment' })).toHaveStyle({ minWidth: '200px' })
+      expect(screen.getByRole('columnheader', { name: 'Checks' })).toHaveStyle({ minWidth: '160px' })
+      expect(screen.getByRole('columnheader', { name: 'Destination risk' })).toHaveStyle({ textAlign: 'right' })
+    })
+
+    it('the table sits in the scrolling ds-table-wrap frame', () => {
+      render(<Shipments {...defaultProps} />)
+      expect(screen.getByRole('table', { name: 'Shipments' }).closest('.ds-table-wrap')).not.toBeNull()
+    })
+
+    it('one body row per shipment, product label under the name, country chip and name', () => {
+      render(<Shipments {...defaultProps} />)
+      expect(bodyRows()).toHaveLength(2)
+      const row = rowNamed('Steel Export Batch 1')
+      expect(within(row).getByText('Steel & Iron Products')).toBeInTheDocument()
+      expect(within(row).getByText('European Union')).toBeInTheDocument()
+      expect(within(row).getByText('15 Mar 2025')).toBeInTheDocument()
+      expect(within(row).getByText('In progress')).toBeInTheDocument()
+    })
+
+    it('an unknown product prints its raw id and an unknown country its code', () => {
+      render(<Shipments {...defaultProps} shipments={[{ ...mockShipments[0], product: 'gadgets', country: 'ZZ' }]} />)
+      const row = bodyRows()[0]
+      expect(within(row).getByText('gadgets')).toBeInTheDocument()
+      expect(within(row).getAllByText('ZZ').length).toBeGreaterThan(0)
+    })
+
+    it('the Destination risk cell holds the computed score, its band word and the title', () => {
+      render(<Shipments {...defaultProps} />)
+      const score = calculateRiskScore('steel', 'EU', defaultProps.companyProfile).score
+      const band = riskBand(score)
+      expect(band).not.toBeNull()
+      const cell = rowNamed('Steel Export Batch 1').querySelectorAll('td')[5] as HTMLElement
+      expect(within(cell).getByText(String(score))).toHaveAttribute('title', expect.stringMatching(/not a rating of your own compliance/i))
+      expect(within(cell).getByText(band!.label)).toHaveAttribute('data-variant', band!.tone)
+    })
+
+    it('Checks: gate, sanctions and CBAM badges print their words and tones', () => {
+      const s: Shipment = { ...mockShipments[0], id: 'chk', name: 'Checked Lot', gateStatus: 'approved', sanctionsRisk: 'flag', hsCode: '72081000' }
+      render(<Shipments {...defaultProps} shipments={[s]} />)
+      const cell = bodyRows()[0].querySelectorAll('td')[4] as HTMLElement
+      expect(within(cell).getByText('Gate approved')).toHaveAttribute('data-variant', 'success')
+      expect(within(cell).getByText('Sanctions flag')).toHaveAttribute('data-variant', 'warning')
+      expect(within(cell).getByText(/^CBAM: /)).toHaveAttribute('data-variant', 'neutral')
+    })
+
+    it('Checks: a blocked gate and a sanctions block read danger', () => {
+      const s: Shipment = { ...mockShipments[1], id: 'blk', name: 'Blocked Lot', gateStatus: 'blocked', sanctionsRisk: 'block' }
+      render(<Shipments {...defaultProps} shipments={[s]} />)
+      const cell = bodyRows()[0].querySelectorAll('td')[4] as HTMLElement
+      expect(within(cell).getByText('Gate blocked')).toHaveAttribute('data-variant', 'danger')
+      expect(within(cell).getByText('Sanctions block')).toHaveAttribute('data-variant', 'danger')
+    })
+
+    it('Checks: a shipment with none prints the no-value dash', () => {
+      render(<Shipments {...defaultProps} shipments={[mockShipments[1]]} />)
+      const cell = bodyRows()[0].querySelectorAll('td')[4] as HTMLElement
+      expect(cell.textContent).toBe('—')
+    })
+
+    it('no inline svg inside a badge, no upper-case badge text and no down-triangle glyph', () => {
+      const s: Shipment = { ...mockShipments[0], gateStatus: 'blocked', sanctionsRisk: 'block', hsCode: '72081000' }
+      render(<Shipments {...defaultProps} shipments={[s]} />)
+      const badges = Array.from(document.querySelectorAll('.ds-badge'))
+      expect(badges.length).toBeGreaterThan(2)
+      for (const b of badges) {
+        expect(b.querySelector('svg')).toBeNull()
+        expect((b.textContent ?? '').replace('CBAM', '')).not.toMatch(/[A-Z]{3,}/) // CBAM is the regulation's name
+      }
+      // the list only: the Finance toggle's own glyph is page chrome (02.4-05)
+      expect(screen.getByRole('table', { name: 'Shipments' }).textContent).not.toContain('▼')
+    })
+
+    it('a long name stays whole in the opener and may wrap', () => {
+      window.innerWidth = 1280
+      render(<Shipments {...defaultProps} shipments={[{ ...mockShipments[0], name: 'B'.repeat(80) }]} />)
+      expect(screen.getByRole('button', { name: 'B'.repeat(80) })).toHaveStyle({ whiteSpace: 'normal' })
+    })
+  })
+
+  describe('Shipment cards at 640px and under (02.4-04)', () => {
+    const original = window.innerWidth
     const s: Shipment = { id: 'p1', name: 'Phone Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', riskScore: 65, gateStatus: 'approved' }
-    // The list shows the computed destination risk, whatever score is stored.
     const score = String(calculateRiskScore('steel', 'EU', defaultProps.companyProfile).score)
+    beforeEach(() => { window.innerWidth = 390 })
     afterEach(() => { window.innerWidth = original })
 
-    it('at 390px the row wraps and the risk score sits in the name block', () => {
-      window.innerWidth = 390
+    it('there is no table; one list item per shipment', () => {
+      render(<Shipments {...defaultProps} />)
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(within(screen.getByRole('list', { name: 'Shipments' })).getAllByRole('listitem')).toHaveLength(2)
+    })
+
+    it('the card title is the opener and the lines read Product, Destination, Date, Destination risk, Checks', () => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
-      expect(row('Phone Lot')).toHaveStyle({ flexWrap: 'wrap' })
-      const nameBlock = screen.getByText('Phone Lot').parentElement as HTMLElement
-      expect(nameBlock).toContainElement(screen.getByText(score))
+      const item = screen.getByRole('listitem')
+      expect(within(item).getByRole('button', { name: 'Phone Lot' })).toHaveAttribute('aria-expanded', 'false')
+      const labels = Array.from(item.querySelectorAll('dt')).map(d => d.textContent)
+      expect(labels).toEqual(['Product', 'Destination', 'Date', 'Destination risk', 'Checks'])
+      expect(within(item).getByText(score)).toBeInTheDocument()
+      expect(within(item).getByText('1 Oct 2026')).toBeInTheDocument()
+      expect(within(item).getByText('Gate approved')).toBeInTheDocument()
     })
 
-    it('at desktop width the layout is unchanged: no wrap, risk score outside the name block', () => {
-      window.innerWidth = 1280
+    it('the card status badge is on the top line', () => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
-      expect(row('Phone Lot')).not.toHaveStyle({ flexWrap: 'wrap' })
-      const nameBlock = screen.getByText('Phone Lot').parentElement as HTMLElement
-      expect(nameBlock).not.toContainElement(screen.getByText(score))
+      expect(within(screen.getByRole('listitem')).getByText('Pending')).toHaveAttribute('data-variant', 'neutral')
     })
 
-    it('the phone card shows the same fields in the same order as the desktop row', () => {
-      const text = (w: number) => {
-        window.innerWidth = w
-        const { unmount } = render(<Shipments {...defaultProps} shipments={[s]} />)
-        const meta = screen.getByText('→').parentElement as HTMLElement
-        const out = Array.from(meta.children).map(c => c.textContent)
-        unmount()
-        return out
-      }
-      expect(text(390)).toEqual(text(1280))
-    })
-
-    it('long identifiers may wrap', () => {
-      window.innerWidth = 390
+    it('a long name is cut in the card title and keeps its full text in the title attribute', () => {
       render(<Shipments {...defaultProps} shipments={[{ ...s, name: 'A'.repeat(80) }]} />)
-      expect(screen.getByText('A'.repeat(80))).toHaveStyle({ overflowWrap: 'anywhere' })
+      const title = screen.getByRole('button', { name: 'A'.repeat(80) }).closest('.ds-id') as HTMLElement
+      expect(title).toHaveAttribute('title', 'A'.repeat(80))
+    })
+
+    it('the opened detail sits inside the same list item as its card', () => {
+      render(<Shipments {...defaultProps} shipments={[s]} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Phone Lot' }))
+      expect(screen.getByRole('listitem').querySelector('#shipment-detail-p1')).not.toBeNull()
+    })
+
+    it('the needs-action order holds in the cards', () => {
+      const mk = (id: string, over: Partial<Shipment>): Shipment => ({
+        id, name: `Card ${id}`, product: 'steel', country: 'EU', date: '2026-10-01', status: 'in_progress', gateStatus: 'approved', ...over,
+      })
+      render(<Shipments {...defaultProps} shipments={[mk('ok', {}), mk('blk', { gateStatus: 'blocked' })]} />)
+      const names = within(screen.getByRole('list', { name: 'Shipments' })).getAllByRole('button').map(b => b.textContent)
+      expect(names).toEqual(['Card blk', 'Card ok'])
+    })
+  })
+
+  describe('Opener and accordion (02.4-04)', () => {
+    it('the opener is a real button with aria-expanded and aria-controls naming the detail id', () => {
+      window.innerWidth = 1280
+      render(<Shipments {...defaultProps} />)
+      const opener = screen.getByRole('button', { name: 'Steel Export Batch 1' })
+      expect(opener.tagName).toBe('BUTTON')
+      expect(opener).toHaveAttribute('aria-expanded', 'false')
+      expect(opener).toHaveAttribute('aria-controls', 'shipment-detail-ship-1')
+    })
+
+    it('opening puts one full-width row directly under that row, holding the detail', () => {
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Steel Export Batch 1' }))
+      const rows = within(screen.getByRole('table', { name: 'Shipments' })).getAllByRole('row')
+      // header, ship-2 (pending sorts first), ship-1, its detail
+      expect(rows).toHaveLength(4)
+      expect(within(rows[2]).getByRole('button', { name: 'Steel Export Batch 1' })).toBeInTheDocument()
+      const cell = rows[3].querySelector('td') as HTMLElement
+      expect(cell).toHaveAttribute('colspan', '6')
+      expect(cell.querySelector('#shipment-detail-ship-1')).not.toBeNull()
+    })
+
+    it('opening another shipment closes the first; the open one closes on a second click', () => {
+      render(<Shipments {...defaultProps} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Steel Export Batch 1' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Textiles to UAE' }))
+      expect(document.querySelector('#shipment-detail-ship-1')).toBeNull()
+      expect(document.querySelector('#shipment-detail-ship-2')).not.toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Textiles to UAE' }))
+      expect(document.querySelector('#shipment-detail-ship-2')).toBeNull()
+    })
+
+    it('the opener keeps focus after it is used', async () => {
+      const user = userEvent.setup()
+      render(<Shipments {...defaultProps} />)
+      const opener = screen.getByRole('button', { name: 'Steel Export Batch 1' })
+      await user.click(opener)
+      expect(screen.getByRole('button', { name: 'Steel Export Batch 1' })).toHaveFocus()
     })
   })
 
@@ -765,7 +917,7 @@ describe('Shipments', () => {
       while (spies.length) spies.pop()!.mockRestore()
     })
 
-    const rowOf = (name: string) => screen.getByText(name).closest('[role="button"]') as HTMLElement
+    const rowOf = (name: string) => screen.getByRole('button', { name })
     const openForm = () => fireEvent.click(screen.getByRole('button', { name: /new shipment/i }))
     const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } })
     const fillRequired = () => {
@@ -803,28 +955,31 @@ describe('Shipments', () => {
         expect(onSelectShipment).toHaveBeenLastCalledWith('ship-2')
       })
 
-      it('Enter and Space on a focused row toggle it and call onSelectShipment', () => {
+      it('Enter and Space on the focused opener toggle it and call onSelectShipment', async () => {
+        const user = userEvent.setup()
         const onSelectShipment = vi.fn()
         render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
         const row = rowOf('Steel Export Batch 1')
-        expect(row).toHaveAttribute('tabindex', '0')
         row.focus()
-        fireEvent.keyDown(row, { key: 'Enter' })
+        await user.keyboard('{Enter}')
         expect(row).toHaveAttribute('aria-expanded', 'true')
-        fireEvent.keyDown(row, { key: ' ' })
+        await user.keyboard(' ')
         expect(row).toHaveAttribute('aria-expanded', 'false')
-        fireEvent.keyDown(row, { key: ' ' })
+        await user.keyboard(' ')
         expect(row).toHaveAttribute('aria-expanded', 'true')
-        fireEvent.keyDown(row, { key: 'Enter' })
+        await user.keyboard('{Enter}')
         expect(row).toHaveAttribute('aria-expanded', 'false')
         expect(onSelectShipment).toHaveBeenCalledTimes(4)
         expect(onSelectShipment).toHaveBeenCalledWith('ship-1')
+        expect(row).toHaveFocus()
       })
 
-      it('another key does nothing', () => {
+      it('another key does nothing', async () => {
+        const user = userEvent.setup()
         const onSelectShipment = vi.fn()
         render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
-        fireEvent.keyDown(rowOf('Steel Export Batch 1'), { key: 'a' })
+        rowOf('Steel Export Batch 1').focus()
+        await user.keyboard('a')
         expect(rowOf('Steel Export Batch 1')).toHaveAttribute('aria-expanded', 'false')
         expect(onSelectShipment).not.toHaveBeenCalled()
       })
@@ -840,11 +995,12 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} />)
         expect(screen.queryByText('Ship Date')).not.toBeInTheDocument()
         fireEvent.click(rowOf('Steel Export Batch 1'))
+        const detail = within(document.querySelector('#shipment-detail-ship-1') as HTMLElement)
         for (const label of ['Product', 'Destination', 'Ship Date', 'Status', 'HS Code']) {
-          expect(screen.getByText(label)).toBeInTheDocument()
+          expect(detail.getByText(label)).toBeInTheDocument()
         }
-        // list row of each shipment plus the opened summary
-        expect(screen.getAllByText('Destination risk')).toHaveLength(3)
+        // the column header plus the opened summary
+        expect(screen.getAllByText('Destination risk')).toHaveLength(2)
         const score = calculateRiskScore('steel', 'EU', profile).score
         expect(screen.getByText(`${score}/100`)).toBeInTheDocument()
         expect(screen.queryByText('Shipment Value')).not.toBeInTheDocument()
@@ -859,21 +1015,22 @@ describe('Shipments', () => {
         expect(screen.getByText('72081000')).toBeInTheDocument()
       })
 
-      it('known gap (02.4-04): the row prints the raw ISO date and lower-case status', () => {
+      it('the row prints the formatted date and the sentence-case status', () => {
         render(<Shipments {...defaultProps} />)
-        expect(screen.getAllByText('2025-03-15')).toHaveLength(1)
-        expect(screen.getAllByText('in progress')).toHaveLength(1)
-        expect(screen.getAllByText('pending')).toHaveLength(1)
-        expect(screen.queryByText('15 Mar 2025')).not.toBeInTheDocument()
+        expect(screen.getAllByText('15 Mar 2025')).toHaveLength(1)
+        expect(screen.getAllByText('In progress')).toHaveLength(1)
+        expect(screen.getAllByText('Pending')).toHaveLength(1)
+        expect(screen.queryByText('2025-03-15')).not.toBeInTheDocument()
+        expect(screen.queryByText('in progress')).not.toBeInTheDocument()
       })
 
       it('known gap (02.4-04): the opened summary prints the raw ISO date and lower-case status', () => {
         render(<Shipments {...defaultProps} />)
         fireEvent.click(rowOf('Steel Export Batch 1'))
-        // once in the row, once in the summary
-        expect(screen.getAllByText('2025-03-15')).toHaveLength(2)
-        expect(screen.getAllByText('in progress')).toHaveLength(2)
-        expect(screen.queryByText('15 Mar 2025')).not.toBeInTheDocument()
+        // the row is formatted now; the summary is still raw until Task 2
+        expect(screen.getAllByText('2025-03-15')).toHaveLength(1)
+        expect(screen.getAllByText('in progress')).toHaveLength(1)
+        expect(screen.getAllByText('15 Mar 2025')).toHaveLength(1)
       })
     })
 
@@ -1260,6 +1417,7 @@ describe('Shipments', () => {
       // accordion pinned above.
       const ACTION_BUTTON_NAMES = [
         '+ New Shipment',
+        'Action Lot', // the shipment's own opener (02.4-04): the row is a button now
         'Calculate Landed Cost',
         'Check HS Code',
         'Download Deal Pack',
