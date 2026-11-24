@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { Dashboard } from './Dashboard'
 import type { RiskResult, Alert, CompanyProfile } from '@/types'
+import { isoDatesIn, pageText } from '@/test/rendered-dates'
 
 describe('Dashboard', () => {
   const mockProfile: CompanyProfile = { name: 'Test Corp', size: 'small' }
@@ -99,6 +100,24 @@ describe('Dashboard', () => {
     it('displays recent updates list', () => {
       render(<Dashboard {...defaultProps} />)
       expect(screen.getByText(/Recent regulatory updates/i)).toBeInTheDocument()
+    })
+
+    it('prints the regulatory update dates as 31 Dec 2025 and 1 Jun 2025, never as YYYY-MM-DD', () => {
+      render(<Dashboard {...defaultProps} />)
+      expect(screen.getByText('31 Dec 2025')).toBeInTheDocument()
+      expect(screen.getByText('1 Jun 2025')).toBeInTheDocument()
+      expect(isoDatesIn(pageText())).toEqual([])
+    })
+
+    it('prints the no-value dash for an update with a missing or invalid date, never Invalid Date', () => {
+      const alerts: Alert[] = [
+        { ...mockAlerts[1], id: 3, date: '', message: 'No date update' },
+        { ...mockAlerts[1], id: 4, date: 'not a date', message: 'Bad date update' },
+      ]
+      render(<Dashboard {...defaultProps} alerts={alerts} />)
+      expect(screen.getByText('No date update').nextElementSibling).toHaveTextContent('—')
+      expect(screen.getByText('Bad date update').nextElementSibling).toHaveTextContent('—')
+      expect(document.body.textContent).not.toMatch(/Invalid Date/)
     })
 
     it('renders markets card', () => {

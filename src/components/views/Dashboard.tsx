@@ -8,6 +8,7 @@ import { Button } from '@/components/Button'
 import { EmptyState } from '@/components/EmptyState'
 import { CountryChip } from '@/components/ds/Chip'
 import { formatMoneyCompact } from '@/lib/money'
+import { formatDate } from '@/lib/date'
 import { J } from '@/components/JargonTip'
 import { colors, spacing, borderRadius, shadow, fontFamily } from '@theme/index'
 import { PRODUCT_CATEGORIES } from '@/data/products'
@@ -411,7 +412,7 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
                       {alert.severity === 'critical' ? 'Urgent' : alert.severity === 'warning' ? 'Review' : 'Info'}
                     </Badge>
                     <span style={{ flex: 1, color: colors.text, fontSize: '0.8rem' }}>{alert.message}</span>
-                    <span style={{ color: colors.textMuted, fontSize: '0.72rem', flexShrink: 0 }}>{alert.date}</span>
+                    <span style={{ color: colors.textMuted, fontSize: '0.72rem', flexShrink: 0 }}>{formatDate(alert.date)}</span>
                   </div>
                 ))}
               </div>
