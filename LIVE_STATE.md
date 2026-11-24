@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 16 Nov 2026, 7:04 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 24 Nov 2026, 5:27 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -35,8 +35,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 16 Nov 2026, 7:02 pm (1h ago) |
-| Deployment | https://compilance-mmppmkaph-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 24 Nov 2026, 5:26 pm (1h ago) |
+| Deployment | https://compilance-b24nd77z8-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -50,26 +50,26 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 
 | Function | Code last changed | Last recorded deploy | Status |
 |---|---|---|---|
-| `climatiq-emissions` | 61d ago | 53d ago | live |
-| `compliance-ai` | 40d ago | 46d ago | STALE - local code is newer |
-| `contract-review` | 40d ago | 53d ago | STALE - local code is newer |
-| `customs-filing` | 18d ago | 18d ago | live |
-| `document-ocr` | 40d ago | 53d ago | STALE - local code is newer |
-| `document-review` | 40d ago | 53d ago | STALE - local code is newer |
-| `fetch-regulatory-feeds` | 244d ago | 53d ago | live |
-| `hs-checklist` | 40d ago | 53d ago | STALE - local code is newer |
-| `hs-lookup` | 243d ago | 53d ago | live |
-| `hs-mismatch-check` | 40d ago | 53d ago | STALE - local code is newer |
-| `label-vision` | 237d ago | 53d ago | live |
-| `razorpay-create-link` | 18d ago | 18d ago | live |
-| `razorpay-webhook` | 159d ago | 53d ago | live |
-| `regulatory-alerts` | 244d ago | 53d ago | live |
-| `sanctions-check` | 159d ago | 48d ago | live |
-| `treds-financing` | 67d ago | 48d ago | live |
-| `whatsapp-alert` | 67d ago | 48d ago | live |
-| `whatsapp-vendor-outreach` | 262d ago | 53d ago | live |
-| `zonos-classify` | 262d ago | 53d ago | live |
-| `zonos-landed-cost` | 262d ago | 53d ago | live |
+| `climatiq-emissions` | 69d ago | 61d ago | live |
+| `compliance-ai` | 48d ago | 54d ago | STALE - local code is newer |
+| `contract-review` | 48d ago | 61d ago | STALE - local code is newer |
+| `customs-filing` | 26d ago | 26d ago | live |
+| `document-ocr` | 48d ago | 61d ago | STALE - local code is newer |
+| `document-review` | 48d ago | 61d ago | STALE - local code is newer |
+| `fetch-regulatory-feeds` | 252d ago | 61d ago | live |
+| `hs-checklist` | 48d ago | 61d ago | STALE - local code is newer |
+| `hs-lookup` | 251d ago | 61d ago | live |
+| `hs-mismatch-check` | 48d ago | 61d ago | STALE - local code is newer |
+| `label-vision` | 245d ago | 61d ago | live |
+| `razorpay-create-link` | 26d ago | 26d ago | live |
+| `razorpay-webhook` | 167d ago | 61d ago | live |
+| `regulatory-alerts` | 252d ago | 61d ago | live |
+| `sanctions-check` | 167d ago | 56d ago | live |
+| `treds-financing` | 74d ago | 56d ago | live |
+| `whatsapp-alert` | 74d ago | 56d ago | live |
+| `whatsapp-vendor-outreach` | 270d ago | 61d ago | live |
+| `zonos-classify` | 270d ago | 61d ago | live |
+| `zonos-landed-cost` | 270d ago | 61d ago | live |
 
 ## Migrations
 
@@ -100,7 +100,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `286030b` - docs(02.2-16): Release B-3.1.2 entry in HANDOFF, committed and awaiting the owner's go (1h ago).
+Branch `recover-untracked-edge-functions` at `6cfe638` - docs(02.4-06): HANDOFF entry for Release B-3.2, awaiting owner go (1h ago).
 
 **8 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 

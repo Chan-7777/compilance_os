@@ -3686,7 +3686,7 @@ OWNER LIVE REVIEW (16 Nov 2026): owner's reply, verbatim: "ok". Release B-3.1.2 
   Rollback target, unused: https://compilance-7hd2qke5d-chandans-projects-8e0b4ca0.vercel.app (B-3.1.1;
   index-CjylZTOX.js).
 
-## Release B-3.2 (2026-11-24): Invoices, Masters and Shipments on the design system - COMMITTED, awaiting owner go
+## Release B-3.2 (2026-11-24): Invoices, Masters and Shipments on the design system - LIVE, awaiting owner ok
 
 Phases 02.3 (eight plans) and 02.4 (six plans). PREPARED at 687a758, export `%TEMP%\cos-release-687a758`, reference `%TEMP%\cos-release-687a758-ref`, assets index-DTYb4B93.js and index-BN-KAIOV.css. FRONTEND ONLY: no edge function, migration, secret, env var, database write, push or new dependency. The uncommitted supabase/functions edits and untracked files are not in it.
 
@@ -3704,6 +3704,8 @@ Phases 02.3 (eight plans) and 02.4 (six plans). PREPARED at 687a758, export `%TE
 - NOT in this release: AA expired-but-active counting and the RoDTEP day count (separate quick fix, money rigor).
 
 **Gates (on HEAD 687a758):** tsc clean; full suite 133 files, 3411 tests pass (plus the new zero guard); token check passes (Shipments.tsx fontSize 95 to 71, fontWeight 20 to 11, radius 3 to 2; new files at zero); ESLint ratchet not above base 7eb7179; reference and export builds pass; protected files, package files, index.html, public and vercel.json unchanged since 7eb7179.
+
+**LIVE (2026-11-24, HEAD 687a758, owner said go):** www.complianceos.co.in and complianceos.co.in both serve index-BN-KAIOV.css and index-DTYb4B93.js; byte compare 18 of 18 identical; /?demo and /?demo=brc 200 with noindex; / 200; /cbam-check 200. Signed-in live checks 1 to 7: Claude in Chrome extension was not connected, so they are "owner checked, not independently probed".
 
 **Owner steps:** reply `go`, `preview` or `hold`. After the deploy look at the live app and reply `ok` or `roll back`. Rollback target https://compilance-mmppmkaph-chandans-projects-8e0b4ca0.vercel.app (index-DOnqagsP.js, index-BWrmIJYg.css).
 
