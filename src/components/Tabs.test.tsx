@@ -31,6 +31,29 @@ describe('Tabs', () => {
       renderTabs()
       expect(screen.getByRole('tablist')).toBeInTheDocument()
     })
+
+    // Masters at 390px: four tabs with counts are wider than the phone. They wrap to a second
+    // row instead of running past the screen edge (a scroll container would clip the underline).
+    it('wraps the tabs onto another row when they do not fit', () => {
+      renderTabs()
+      expect(screen.getByRole('tablist')).toHaveStyle({ flexWrap: 'wrap' })
+    })
+
+    it('gives every tab the phone tap-target class (44px at 640px and under)', () => {
+      renderTabs()
+      for (const tab of screen.getAllByRole('tab')) expect(tab).toHaveClass('ds-tap')
+    })
+
+    it('keeps a caller className next to the tap-target class', () => {
+      render(
+        <Tabs>
+          <TabList>
+            <Tab className="extra">One</Tab>
+          </TabList>
+        </Tabs>
+      )
+      expect(screen.getByRole('tab')).toHaveClass('ds-tap', 'extra')
+    })
   })
 
   describe('Tab Selection', () => {

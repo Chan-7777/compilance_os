@@ -258,6 +258,17 @@ describe('Invoices ledger', () => {
     ])
   })
 
+  // Seen live at 1280/1440px: with overflow-wrap anywhere and no floor, the pinned actions squeezed
+  // the Buyer column to 65px and the name broke every few letters. The column keeps 160px and the
+  // name breaks between words; the table scrolls inside its wrap instead.
+  it('keeps the Buyer column at least 160px wide and breaks the name between words', async () => {
+    await openList()
+    const header = screen.getAllByRole('columnheader').find(h => h.textContent === 'Buyer')!
+    expect(header).toHaveStyle({ minWidth: '160px' })
+    const name = within(rowOf('EXP/26-27/014')).getByText('Acme')
+    expect(name.style.overflowWrap).toBe('break-word')
+  })
+
   it('lists every invoice with its number, GSTIN, type, date as 2 Nov 2026, buyer and a status Badge', async () => {
     await openList()
     const badge = (row: ReturnType<typeof within>, word: string) => row.getByText(word).closest('.ds-badge')

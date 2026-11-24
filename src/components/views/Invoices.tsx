@@ -723,7 +723,7 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
   )
 
   const buyerCell = (inv: InvoiceListItem) =>
-    inv.buyerName ? <span style={{ overflowWrap: 'anywhere' }}>{inv.buyerName}</span> : null
+    inv.buyerName ? <span style={{ overflowWrap: 'break-word' }}>{inv.buyerName}</span> : null
 
   const shipmentSelect = (inv: InvoiceListItem, fullWidth: boolean) => (
     <select
@@ -782,7 +782,8 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
     { key: 'number', header: 'Number', nowrap: true, render: numberCell },
     { key: 'type', header: 'Type', nowrap: true, render: typeText },
     { key: 'date', header: 'Date', nowrap: true, render: inv => <DateText value={inv.invoiceDate} /> },
-    { key: 'buyer', header: 'Buyer', render: buyerCell },
+    // 160px floor: without it the pinned actions squeezed Buyer to 65px at 1280/1440 (seen live).
+    { key: 'buyer', header: 'Buyer', minWidth: '160px', render: buyerCell },
     { key: 'status', header: 'Status', nowrap: true, render: statusBadge },
     { key: 'shipment', header: 'Shipment', render: inv => shipmentSelect(inv, false) },
     {

@@ -139,8 +139,11 @@ export function TabList({ children, className = '' }: TabListProps) {
     }
   }, [count, setTabCount])
 
+  // Tabs that do not fit wrap onto another row (Masters at 390px). A scroll container would
+  // clip the selected tab's underline, which overlaps the list border by its negative margin.
   const style: React.CSSProperties = {
     display: 'flex',
+    flexWrap: 'wrap',
     gap: ds.spacing.xs,
     ...variantListStyles[variant],
   }
@@ -282,7 +285,7 @@ export function Tab({ children, disabled = false, className = '' }: TabProps) {
       disabled={disabled}
       onClick={handleClick}
       onKeyDown={handleKeyDown}
-      className={className}
+      className={className ? `ds-tap ${className}` : 'ds-tap'}
       style={{ ...baseStyle, ...variantSelectedStyles[variant] }}
     >
       {children}
