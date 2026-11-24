@@ -365,6 +365,25 @@ describe('Masters delete dialog', () => {
     expect(load).toHaveBeenCalledTimes(2)
   })
 
+  // Review WR-01/WR-02: on desktop the form sits inline above the list. Deleting the record the
+  // form is editing would leave the form on a deleted id: Save then updates nothing, says
+  // "Buyer saved", and for banks and signatories clears the company's default first. A failed
+  // delete would also show inside the form as if the save had failed. So no row is deleted
+  // while a form is open; Discard (or Save) first.
+  it('row Delete buttons are disabled while the add or edit form is open, and come back when it closes', async () => {
+    const user = await openScreen()
+    await user.click(button('Edit Acme GmbH'))
+    expect(button('Delete Acme GmbH')).toBeDisabled()
+    expect(button('Delete Globex Ltd')).toBeDisabled()
+    expect(button('Edit Globex Ltd')).toBeEnabled()
+    await user.click(button('Discard changes'))
+    expect(button('Delete Acme GmbH')).toBeEnabled()
+
+    await user.click(button('Add buyer'))
+    expect(button('Delete Globex Ltd')).toBeDisabled()
+    expect(del).not.toHaveBeenCalled()
+  })
+
   it('deletes a product, a bank account and a signatory by their own table and id', async () => {
     const user = await openScreen()
     await user.click(tab('Products (2)'))

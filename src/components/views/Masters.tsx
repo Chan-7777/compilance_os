@@ -315,7 +315,10 @@ export function Masters({ companyId }: MastersProps) {
         onClick={e => openForm(it.id, it.form, e.currentTarget)}>
         Edit
       </Button>
-      <Button variant="ghost" size="sm" write disabled={busy} aria-label={`Delete ${it.title}`}
+      {/* No delete while a form is open: deleting the record being edited would leave the form on a
+          deleted id (Save then writes nothing yet says saved, and clears the default bank or
+          signatory), and a failed delete would show inside the form. Review WR-01/WR-02. */}
+      <Button variant="ghost" size="sm" write disabled={busy || editing !== null} aria-label={`Delete ${it.title}`}
         onClick={() => setPendingDelete({ tab, item: it })}>
         Delete
       </Button>
