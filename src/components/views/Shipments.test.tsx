@@ -5,14 +5,18 @@ import type { Shipment, CountryCode, GateCheckResult } from '@/types'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 import { calculateRiskScore } from '@/utils/risk-scoring'
 
-// Only the two network calls the gate tests drive are replaced; the rest of the
-// module stays real.
+// Only the network calls the tests drive are replaced; the rest of the module stays real.
 vi.mock('@/lib/api', async () => {
   const actual = await vi.importActual<typeof import('@/lib/api')>('@/lib/api')
-  return { ...actual, runGateCheck: vi.fn(), checkHSMismatch: vi.fn(), calculateLandedCost: vi.fn(), generateCustomsPayload: vi.fn() }
+  return {
+    ...actual,
+    runGateCheck: vi.fn(), checkHSMismatch: vi.fn(), calculateLandedCost: vi.fn(), generateCustomsPayload: vi.fn(),
+    classifyProductHSCode: vi.fn(), processInvoiceOCR: vi.fn(),
+  }
 })
 
-import { runGateCheck, checkHSMismatch, calculateLandedCost, generateCustomsPayload } from '@/lib/api'
+import { runGateCheck, checkHSMismatch, calculateLandedCost, generateCustomsPayload, classifyProductHSCode, processInvoiceOCR } from '@/lib/api'
+import { isoDatesIn, pageText } from '@/test/rendered-dates'
 
 // The shipment's issued invoice is read through the shared loader; tests supply it.
 vi.mock('@/lib/shipment-facts', async () => {
@@ -742,7 +746,6 @@ describe('Shipments', () => {
   // can change it knowingly. A case named 'known gap (02.4-NN)' is flipped on purpose by
   // that plan; every other case here must keep passing after the restyle.
   describe('Characterization before the 02.4 restyle', () => {
-    const DRAFT_KEY = 'cos_shipment_draft'
     const profile = defaultProps.companyProfile
 
     // Spies are restored one by one: vi.restoreAllMocks would also strip the matchMedia
@@ -752,6 +755,10 @@ describe('Shipments', () => {
       localStorage.clear()
       vi.mocked(loadShipmentFacts).mockReset()
       vi.mocked(loadShipmentFacts).mockResolvedValue(null)
+      vi.mocked(classifyProductHSCode).mockReset()
+      vi.mocked(processInvoiceOCR).mockReset()
+      vi.mocked(runGateCheck).mockReset()
+      vi.mocked(generateCustomsPayload).mockReset()
     })
     afterEach(() => {
       localStorage.clear()
@@ -768,7 +775,7 @@ describe('Shipments', () => {
       type('Date', '2026-11-01')
     }
     const createButton = () => screen.getByRole('button', { name: 'Create Shipment' })
-    const storedDraft = () => JSON.parse(localStorage.getItem(DRAFT_KEY) ?? 'null')
+    const storedDraft = () => JSON.parse(localStorage.getItem('cos_shipment_draft') ?? 'null')
 
     describe('accordion', () => {
       it('opening a row sets aria-expanded and calls onSelectShipment with its id', () => {
@@ -875,7 +882,7 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} />)
         openForm()
         expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
-        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+        expect(localStorage.getItem('cos_shipment_draft')).toBeNull()
         type('Shipment Name', 'Typed Lot')
         expect(storedDraft()).toMatchObject({ name: 'Typed Lot' })
         expect(screen.getByText('Draft saved')).toBeInTheDocument()
@@ -894,7 +901,7 @@ describe('Shipments', () => {
       })
 
       it('a stored draft is restored on mount and shown as Draft saved', () => {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify({
+        localStorage.setItem('cos_shipment_draft', JSON.stringify({
           name: 'Restored Lot', product: 'steel', description: '', country: 'EU', date: '2026-09-09',
           hsCode: '7208', shipmentValue: '1200', buyerName: 'Acme',
         }))
@@ -913,7 +920,7 @@ describe('Shipments', () => {
         type('Date', '2026-11-01')
         type('Buyer Name', 'Someone')
         fireEvent.click(screen.getByRole('button', { name: 'Discard draft' }))
-        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+        expect(localStorage.getItem('cos_shipment_draft')).toBeNull()
         expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
         expect(screen.getByLabelText('Shipment Name')).toHaveValue('')
         expect(screen.getByLabelText('Date')).toHaveValue('')
@@ -924,7 +931,7 @@ describe('Shipments', () => {
       })
 
       it('a corrupt stored draft is ignored and shows no Draft saved', () => {
-        localStorage.setItem(DRAFT_KEY, '{not valid json')
+        localStorage.setItem('cos_shipment_draft', '{not valid json')
         render(<Shipments {...defaultProps} />)
         openForm()
         expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
@@ -938,14 +945,14 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
         openForm()
         fillRequired()
-        expect(localStorage.getItem(DRAFT_KEY)).not.toBeNull()
+        expect(localStorage.getItem('cos_shipment_draft')).not.toBeNull()
         fireEvent.click(createButton())
         expect(onAddShipment).toHaveBeenCalledTimes(1)
         expect(onAddShipment.mock.calls[0][0]).toStrictEqual({
           name: 'Lot A', product: 'steel', country: 'EU', date: '2026-11-01',
           hsCode: undefined, shipmentValue: undefined, buyerName: undefined,
         })
-        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+        expect(localStorage.getItem('cos_shipment_draft')).toBeNull()
         expect(screen.queryByLabelText('Shipment Name')).not.toBeInTheDocument()
         expect(screen.queryByText('Draft saved')).not.toBeInTheDocument()
       })
@@ -964,7 +971,7 @@ describe('Shipments', () => {
           name: 'Lot A', product: 'steel', country: 'EU', date: '2026-11-01',
           hsCode: '7208.51', shipmentValue: 48500.5, buyerName: 'Acme Imports GmbH',
         })
-        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+        expect(localStorage.getItem('cos_shipment_draft')).toBeNull()
       })
 
       it('after Create the form opens empty again', () => {
@@ -985,7 +992,7 @@ describe('Shipments', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
         expect(screen.queryByLabelText('Shipment Name')).not.toBeInTheDocument()
         expect(onAddShipment).not.toHaveBeenCalled()
-        expect(localStorage.getItem(DRAFT_KEY)).toBeNull()
+        expect(localStorage.getItem('cos_shipment_draft')).toBeNull()
       })
 
       it('Create Shipment stays disabled until name, product, destination and date are all set', () => {
@@ -1005,6 +1012,330 @@ describe('Shipments', () => {
           type(label, restore)
           expect(createButton()).toBeEnabled()
         }
+      })
+    })
+
+    function deferred<T>() {
+      let resolve!: (v: T) => void
+      let reject!: (e: unknown) => void
+      const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+      return { promise, resolve, reject }
+    }
+    const DESCRIPTION_LABEL = 'Natural Product Description (Triggers AI Classification)'
+    const suggestButton = () => screen.getByRole('button', { name: /suggest hs code|classifying/i })
+    const suggestions = [
+      { hsCode: '7208.51', name: 'Hot-rolled flat steel', confidence: 'high', reason: 'matches' },
+      { hsCode: '7208.52', name: 'Hot-rolled flat steel, thinner', confidence: 'medium', reason: 'close' },
+    ]
+
+    describe('Suggest HS code', () => {
+      it('is disabled with no description, and with a description but no destination', () => {
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        expect(suggestButton()).toBeDisabled()
+        type(DESCRIPTION_LABEL, 'Seamless steel tubes')
+        expect(suggestButton()).toBeEnabled()
+        type('Destination', '')
+        expect(suggestButton()).toBeDisabled()
+        fireEvent.click(suggestButton())
+        expect(classifyProductHSCode).not.toHaveBeenCalled()
+      })
+
+      it('calls the classifier once, shows Classifying... while pending, then lists the suggestions; choosing one fills the HS code and clears the list', async () => {
+        const pending = deferred<Awaited<ReturnType<typeof classifyProductHSCode>>>()
+        vi.mocked(classifyProductHSCode).mockReturnValue(pending.promise)
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        type(DESCRIPTION_LABEL, 'Hot rolled steel sheet')
+        fireEvent.click(suggestButton())
+        expect(classifyProductHSCode).toHaveBeenCalledTimes(1)
+        expect(classifyProductHSCode).toHaveBeenCalledWith('Hot rolled steel sheet', 'EU', 'steel')
+        expect(screen.getByRole('button', { name: 'Classifying...' })).toBeDisabled()
+        pending.resolve({ hs_code: '7208.51', confidence: 0.9, description: 'Hot-rolled flat steel', suggestions })
+        expect(await screen.findByText('2 suggestions — click to select')).toBeInTheDocument()
+        // the top suggestion is already in the field before the user chooses
+        expect(screen.getByLabelText('HS Code')).toHaveValue('7208.51')
+        expect(screen.getByText('Hot-rolled flat steel')).toBeInTheDocument()
+        fireEvent.click(screen.getByText('Hot-rolled flat steel, thinner'))
+        expect(screen.getByLabelText('HS Code')).toHaveValue('7208.52')
+        expect(screen.queryByText(/suggestions — click to select/)).not.toBeInTheDocument()
+        expect(suggestButton()).toHaveTextContent('Suggest HS Code')
+      })
+
+      // The heading prints the count as is; the restyle uses the shared plural helper and
+      // 'choose one' (UIC-07). Today's heading only appears for two or more suggestions.
+      it('known gap (02.4-05): the heading is "{n} suggestions — click to select"', async () => {
+        vi.mocked(classifyProductHSCode).mockResolvedValue({
+          hs_code: '7208.51', confidence: 0.9, description: 'x',
+          suggestions: [...suggestions, { hsCode: '7208.53', name: 'Third option', confidence: 'low', reason: 'far' }],
+        })
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        type(DESCRIPTION_LABEL, 'Hot rolled steel sheet')
+        fireEvent.click(suggestButton())
+        expect(await screen.findByText('3 suggestions — click to select')).toBeInTheDocument()
+        expect(screen.queryByText(/choose one/)).not.toBeInTheDocument()
+      })
+
+      // One result never opens the list today (the screen needs two or more), so the
+      // singular heading cannot be seen yet; UIC-07 in 02.4-05 shows '1 suggestion - choose one'.
+      it('known gap (02.4-05): a single result fills the HS code and opens no list', async () => {
+        vi.mocked(classifyProductHSCode).mockResolvedValue({
+          hs_code: '7208.51', confidence: 0.9, description: 'x', suggestions: [suggestions[0]],
+        })
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        type(DESCRIPTION_LABEL, 'Hot rolled steel sheet')
+        fireEvent.click(suggestButton())
+        await waitFor(() => expect(screen.getByLabelText('HS Code')).toHaveValue('7208.51'))
+        expect(screen.queryByText(/suggestion/)).not.toBeInTheDocument()
+      })
+
+      it('a failed classification shows a fixed message and logs the detail', async () => {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        spies.push(spy)
+        vi.mocked(classifyProductHSCode).mockRejectedValue(new Error('hs-lookup 500 SECRET_NAME'))
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        type(DESCRIPTION_LABEL, 'Hot rolled steel sheet')
+        fireEvent.click(suggestButton())
+        const alert = await screen.findByRole('alert')
+        expect(alert).toHaveTextContent('HS classification failed. Please try again.')
+        expect(alert).not.toHaveTextContent('SECRET_NAME')
+        expect(spy).toHaveBeenCalled()
+        expect(suggestButton()).toBeEnabled()
+      })
+    })
+
+    describe('OCR drop', () => {
+      const ZONE_TEXT = 'Drag & Drop Commercial Invoice or Bill of Lading here'
+      const pdf = () => new File(['%PDF-1.4'], 'invoice.pdf', { type: 'application/pdf' })
+      const drop = (el: HTMLElement, file: File) => fireEvent.drop(el, { dataTransfer: { files: [file] } })
+      type OcrResponse = Awaited<ReturnType<typeof processInvoiceOCR>>
+      const ocrOk = (over: Partial<OcrResponse> = {}): OcrResponse => ({
+        success: true,
+        data: {
+          name: 'OCR Lot', product: 'steel', description: 'Seamless tubes', country: 'EU', origin: 'IN',
+          value: 12345, currency: 'USD', weight: 100, hsCode: '7304.19',
+        },
+        ...over,
+      })
+
+      it('a PDF drop shows Processing, calls processInvoiceOCR once with the file, fills the form and says it is done', async () => {
+        const pending = deferred<OcrResponse>()
+        vi.mocked(processInvoiceOCR).mockReturnValue(pending.promise)
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        drop(screen.getByText(ZONE_TEXT), pdf())
+        expect(await screen.findByText('Processing Invoice (OCR)...')).toBeInTheDocument()
+        await waitFor(() => expect(processInvoiceOCR).toHaveBeenCalledTimes(1))
+        expect(processInvoiceOCR).toHaveBeenCalledWith(btoa('%PDF-1.4'), 'invoice.pdf')
+        pending.resolve(ocrOk())
+        expect(await screen.findByText('OCR Extraction Complete: Form auto-populated!')).toBeInTheDocument()
+        expect(screen.queryByText('Processing Invoice (OCR)...')).not.toBeInTheDocument()
+        expect(screen.getByText(ZONE_TEXT)).toBeInTheDocument()
+        expect(screen.getByLabelText('Shipment Name')).toHaveValue('OCR Lot')
+        expect(screen.getByLabelText('Product')).toHaveValue('steel')
+        expect(screen.getByLabelText('Destination')).toHaveValue('EU')
+        expect(screen.getByLabelText('Shipment Value (INR)')).toHaveValue(12345)
+        expect(screen.getByLabelText('HS Code')).toHaveValue('7304.19')
+        expect(screen.getByLabelText(DESCRIPTION_LABEL)).toHaveValue('Seamless tubes')
+        // the extracted fields are also kept as the draft
+        expect(storedDraft()).toMatchObject({ name: 'OCR Lot', hsCode: '7304.19', shipmentValue: '12345' })
+      })
+
+      it('a second drop while the first is processing is ignored', async () => {
+        const pending = deferred<OcrResponse>()
+        vi.mocked(processInvoiceOCR).mockReturnValue(pending.promise)
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        drop(screen.getByText(ZONE_TEXT), pdf())
+        await waitFor(() => expect(processInvoiceOCR).toHaveBeenCalledTimes(1))
+        drop(screen.getByText('Processing Invoice (OCR)...'), pdf())
+        await new Promise(r => setTimeout(r, 30))
+        expect(processInvoiceOCR).toHaveBeenCalledTimes(1)
+        pending.resolve(ocrOk())
+        expect(await screen.findByText('OCR Extraction Complete: Form auto-populated!')).toBeInTheDocument()
+        expect(processInvoiceOCR).toHaveBeenCalledTimes(1)
+      })
+
+      it('an image file is accepted too', async () => {
+        vi.mocked(processInvoiceOCR).mockResolvedValue(ocrOk())
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        drop(screen.getByText(ZONE_TEXT), new File(['x'], 'scan.png', { type: 'image/png' }))
+        await waitFor(() => expect(processInvoiceOCR).toHaveBeenCalledTimes(1))
+        expect(vi.mocked(processInvoiceOCR).mock.calls[0][1]).toBe('scan.png')
+      })
+
+      it('a text file shows the file-type message and calls nothing', async () => {
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        drop(screen.getByText(ZONE_TEXT), new File(['hello'], 'notes.txt', { type: 'text/plain' }))
+        const alert = await screen.findByRole('alert')
+        expect(alert).toHaveTextContent('Please upload a PDF or Image file.')
+        expect(processInvoiceOCR).not.toHaveBeenCalled()
+        expect(screen.queryByText('Processing Invoice (OCR)...')).not.toBeInTheDocument()
+      })
+
+      it('a drop with no file does nothing', () => {
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        fireEvent.drop(screen.getByText(ZONE_TEXT), { dataTransfer: { files: [] } })
+        expect(processInvoiceOCR).not.toHaveBeenCalled()
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      })
+
+      it('a rejected OCR shows the fixed failure message, logs the error and frees the zone', async () => {
+        const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+        spies.push(spy)
+        vi.mocked(processInvoiceOCR).mockRejectedValue(new Error('document-ocr 500 SECRET_NAME'))
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        drop(screen.getByText(ZONE_TEXT), pdf())
+        const alert = await screen.findByRole('alert')
+        expect(alert).toHaveTextContent('OCR failed. Please try again or fill the form by hand.')
+        expect(alert).not.toHaveTextContent('SECRET_NAME')
+        expect(spy).toHaveBeenCalled()
+        expect(screen.getByText(ZONE_TEXT)).toBeInTheDocument()
+        expect(screen.getByLabelText('Shipment Name')).toHaveValue('')
+      })
+
+      it('a response with warnings shows the completion line and each OCR Warning line as an error message', async () => {
+        vi.mocked(processInvoiceOCR).mockResolvedValue(ocrOk({ warnings: ['Low scan quality', 'Currency not found'] }))
+        render(<Shipments {...defaultProps} />)
+        openForm()
+        drop(screen.getByText(ZONE_TEXT), pdf())
+        const alert = await screen.findByRole('alert')
+        expect(alert).toHaveTextContent('OCR Extraction Complete: Form auto-populated!')
+        expect(alert).toHaveTextContent('OCR Warning: Low scan quality')
+        expect(alert).toHaveTextContent('OCR Warning: Currency not found')
+        expect(screen.getByLabelText('Shipment Name')).toHaveValue('OCR Lot')
+      })
+    })
+
+    describe('no browser dialogs', () => {
+      it('window.confirm, prompt and alert are never called through open, add, HS suggest, OCR and a gate run', async () => {
+        const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+        const prompt = vi.spyOn(window, 'prompt').mockReturnValue('x')
+        const alert = vi.spyOn(window, 'alert').mockImplementation(() => {})
+        spies.push(confirm, prompt, alert)
+        vi.mocked(classifyProductHSCode).mockResolvedValue({ hs_code: '7208.51', confidence: 0.9, description: 'x', suggestions })
+        vi.mocked(processInvoiceOCR).mockResolvedValue({
+          success: true,
+          data: { name: 'OCR Lot', product: 'steel', description: 'd', country: 'EU', origin: 'IN', value: 1, currency: 'USD', weight: 1, hsCode: '7304' },
+        })
+        vi.mocked(runGateCheck).mockResolvedValue(gateResult('approved'))
+        const gateShip: Shipment = { id: 'nd1', name: 'No Dialog Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', gateStatus: 'pending' }
+        const onAddShipment = vi.fn()
+        const onGateResult = vi.fn().mockResolvedValue(true)
+        render(<Shipments {...defaultProps} shipments={[gateShip]} onAddShipment={onAddShipment} onGateResult={onGateResult} />)
+
+        fireEvent.click(rowOf('No Dialog Lot'))
+        openForm()
+        type(DESCRIPTION_LABEL, 'Hot rolled steel sheet')
+        fireEvent.click(suggestButton())
+        await screen.findByText('2 suggestions — click to select')
+        fireEvent.drop(screen.getByText('Drag & Drop Commercial Invoice or Bill of Lading here'), {
+          dataTransfer: { files: [new File(['%PDF-1.4'], 'invoice.pdf', { type: 'application/pdf' })] },
+        })
+        await screen.findByText('OCR Extraction Complete: Form auto-populated!')
+        type('Date', '2026-11-01')
+        fireEvent.click(createButton())
+        expect(onAddShipment).toHaveBeenCalledTimes(1)
+        fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
+        await waitFor(() => expect(onGateResult).toHaveBeenCalledWith('nd1', 'approved'))
+
+        expect(confirm).not.toHaveBeenCalled()
+        expect(prompt).not.toHaveBeenCalled()
+        expect(alert).not.toHaveBeenCalled()
+      })
+    })
+
+    describe('every action stays (D-26)', () => {
+      // The buttons of the page with one fully populated, pre-Customs shipment open and
+      // the add form closed. 02.4-04 and 02.4-05 re-assert this list; only
+      // '+ New Shipment' (and, with the form open, 'Create Shipment') are renamed on purpose.
+      // Taken from the <button> elements only: the list row (a div role="button") is the
+      // accordion pinned above.
+      const ACTION_BUTTON_NAMES = [
+        '+ New Shipment',
+        'Calculate Landed Cost',
+        'Check HS Code',
+        'Download Deal Pack',
+        'Finance This Order',
+        'Generate Filing Payload',
+        'Run Compliance Check',
+      ]
+      const buttonNames = () =>
+        screen.getAllByRole('button')
+          .filter(b => b.tagName === 'BUTTON')
+          .map(b => (b.textContent ?? '').replace(/\s+/g, ' ').trim())
+          // The Finance toggle also holds its subtitle and a chevron; the name pinned is the heading.
+          .map(n => (n.startsWith('Finance This Order') ? 'Finance This Order' : n))
+          .sort()
+      const populated: Shipment = {
+        id: 'act1', name: 'Action Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending',
+        gateStatus: 'pending', hsCode: '7304', shipmentValue: 1000, valueCurrency: 'USD',
+      }
+
+      it('an opened, fully populated shipment offers every pipeline action and the page-level buttons', async () => {
+        render(<Shipments {...defaultProps} shipments={[populated]} />)
+        fireEvent.click(rowOf('Action Lot'))
+        await waitFor(() => expect(loadShipmentFacts).toHaveBeenCalledWith('act1'))
+        expect(buttonNames()).toEqual([...ACTION_BUTTON_NAMES].sort())
+        expect(screen.getByRole('button', { name: 'Calculate Landed Cost' })).toBeEnabled()
+      })
+
+      it('the Finance panel offers the LC template and the ECGC link', () => {
+        render(<Shipments {...defaultProps} />)
+        fireEvent.click(screen.getByRole('button', { name: /finance this order/i }))
+        expect(screen.getByRole('button', { name: 'Download LC Template' })).toBeInTheDocument()
+        expect(screen.getByRole('link', { name: /get a quote from ECGC/i })).toHaveAttribute('href', 'https://www.ecgc.in')
+        expect(screen.getByText('Export Invoice Financing')).toBeInTheDocument()
+      })
+
+      it('a gate result that requires a Certificate of Origin offers the CoO application worksheet', async () => {
+        vi.mocked(runGateCheck).mockResolvedValue({
+          ...gateResult('pending'),
+          coo_requirement: { required: true, issuing_authority: 'EPC', document_type: 'Non-preferential CoO' } as GateCheckResult['coo_requirement'],
+        })
+        render(<Shipments {...defaultProps} shipments={[{ ...populated, hsCode: undefined, shipmentValue: undefined }]} />)
+        fireEvent.click(rowOf('Action Lot'))
+        expect(screen.queryByRole('button', { name: /coo application worksheet/i })).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
+        expect(await screen.findByRole('button', { name: /coo application worksheet/i })).toBeInTheDocument()
+      })
+
+      it('a gate result with no CoO requirement offers no worksheet button', async () => {
+        vi.mocked(runGateCheck).mockResolvedValue(gateResult('pending'))
+        render(<Shipments {...defaultProps} shipments={[{ ...populated, hsCode: undefined, shipmentValue: undefined }]} />)
+        fireEvent.click(rowOf('Action Lot'))
+        fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
+        await screen.findByText('Certificate of Origin')
+        expect(screen.queryByRole('button', { name: /coo application worksheet/i })).not.toBeInTheDocument()
+      })
+
+      it('a submitted filing offers the TReDS request button', async () => {
+        vi.mocked(generateCustomsPayload).mockResolvedValue({
+          status: 'submitted', reference_number: 'SB-2026-1', live_submission: false, icegate_job_number: 1,
+          draft_job_number: 1, icegate_response: null, payload: {}, sample: false, missing: [],
+          schema_version: 'CACHE01 v1.1 (Jan 2026)', note: '', timestamp: '2026-10-29T00:00:00Z',
+        })
+        render(<Shipments {...defaultProps} shipments={[populated]} />)
+        fireEvent.click(rowOf('Action Lot'))
+        expect(screen.queryByRole('button', { name: /generate treds request/i })).not.toBeInTheDocument()
+        fireEvent.click(screen.getByRole('button', { name: /generate filing payload/i }))
+        expect(await screen.findByRole('button', { name: 'Generate TReDS Request' })).toBeInTheDocument()
+      })
+
+      // The list and the opened shipment print the shipment date as YYYY-MM-DD; DS-03 in
+      // 02.4-04 changes that to the one display format ('15 Mar 2025').
+      it('known gap (02.4-04): an opened shipment prints a raw ISO date', () => {
+        render(<Shipments {...defaultProps} />)
+        fireEvent.click(rowOf('Steel Export Batch 1'))
+        expect(isoDatesIn(pageText()).length).toBeGreaterThanOrEqual(1)
+        expect(isoDatesIn(pageText())).toContain('2025-03-15')
       })
     })
   })
