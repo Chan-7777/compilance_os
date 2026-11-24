@@ -4,10 +4,10 @@
 
 import { useState, useEffect } from 'react'
 import { useMobile } from '@/hooks/useMobile'
-import { Badge } from '@/components/Badge'
-import { Button } from '@/components/Button'
-import { Banner } from '@/components/Banner'
-import type { BannerMessage } from '@/components/Banner'
+import { Badge } from '@/components/ds/Badge'
+import { Button } from '@/components/ds/Button'
+import { Banner } from '@/components/ds/Banner'
+import type { BannerMessage } from '@/components/ds/Banner'
 import { colors, spacing, borderRadius, fontFamily } from '@theme/index'
 import { ShipmentsList, ShipmentDetail } from './ShipmentsList'
 import { REGULATORY_DB } from '@/data/regulatory-db'
@@ -578,7 +578,7 @@ export function Shipments({
                 <div style={{ fontSize: '0.75rem', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: colors.textMuted, marginBottom: spacing.xs }}>
                   Gate Result
                 </div>
-                <Badge variant={getGateVariant(gate.gate_status)} size="sm">
+                <Badge variant={getGateVariant(gate.gate_status)}>
                   {gate.gate_status.toUpperCase()}
                 </Badge>
               </div>
@@ -835,7 +835,7 @@ export function Shipments({
                 <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>Landed Cost Breakdown</h4>
               </div>
               <Button
-                variant="primary"
+                variant="secondary"
                 className="tap-44"
                 onClick={() => handleCalculateLandedCost(shipment)}
                 disabled={landedCostLoading[shipment.id] || !shipment.valueCurrency?.trim()}
@@ -1045,7 +1045,7 @@ export function Shipments({
               One-click PDF — compliance score, checklist, FTA eligibility & CBAM status for lenders
             </div>
           </div>
-          <Button variant="primary" onClick={() => handleGenerateDealPack(shipment)}>
+          <Button variant="secondary" onClick={() => handleGenerateDealPack(shipment)}>
             Download Deal Pack
           </Button>
         </div>
@@ -1066,11 +1066,6 @@ export function Shipments({
               variant="secondary"
               onClick={() => handleFileToCustoms(shipment)}
               disabled={filingLoading[shipment.id]}
-              style={{
-                backgroundColor: colors.accent,
-                color: 'white',
-                borderColor: colors.accent,
-              }}
             >
               {filingLoading[shipment.id] ? 'Generating Payload...' : (
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
@@ -1137,10 +1132,9 @@ export function Shipments({
               </div>
               {!tredsResults[shipment.id] ? (
                 <Button
-                  variant="primary"
+                  variant="secondary"
                   onClick={() => handleSubmitTReDS(shipment)}
                   disabled={tredsLoading[shipment.id]}
-                  style={{ backgroundColor: colors.status.success, borderColor: colors.status.success }}
                 >
                   {tredsLoading[shipment.id] ? 'Preparing...' : 'Generate TReDS Request'}
                 </Button>

@@ -1475,6 +1475,25 @@ describe('Shipments', () => {
         expect(screen.getByRole('button', { name: 'Calculate Landed Cost' })).toBeEnabled()
       })
 
+      it('one primary in an opened detail: Run Compliance Check; the other three actions are secondary (02.4-04)', async () => {
+        render(<Shipments {...defaultProps} shipments={[populated]} />)
+        fireEvent.click(rowOf('Action Lot'))
+        await waitFor(() => expect(loadShipmentFacts).toHaveBeenCalledWith('act1'))
+        const detail = within(document.querySelector('#shipment-detail-act1') as HTMLElement)
+        const variantOf = (name: string) => detail.getByRole('button', { name }).getAttribute('data-variant')
+        expect(variantOf('Run Compliance Check')).toBe('primary')
+        expect(variantOf('Calculate Landed Cost')).toBe('secondary')
+        expect(variantOf('Download Deal Pack')).toBe('secondary')
+        expect(variantOf('Check HS Code')).toBe('ghost')
+        expect(variantOf('Generate Filing Payload')).toBe('secondary')
+        expect(detail.getByRole('button', { name: 'Generate Filing Payload' }).style.backgroundColor).not.toBe('rgb(13, 148, 136)')
+        expect(detail.getByRole('button', { name: 'Generate Filing Payload' }).style.color).not.toBe('white')
+        expect(detail.getAllByRole('button').filter(b => b.getAttribute('data-variant') === 'primary')).toHaveLength(1)
+        for (const b of detail.getAllByRole('button').filter(b => b.getAttribute('data-variant'))) {
+          expect(b).toHaveClass('ds-btn')
+        }
+      })
+
       it('the Finance panel offers the LC template and the ECGC link', () => {
         render(<Shipments {...defaultProps} />)
         fireEvent.click(screen.getByRole('button', { name: /finance this order/i }))
@@ -1514,7 +1533,9 @@ describe('Shipments', () => {
         fireEvent.click(rowOf('Action Lot'))
         expect(screen.queryByRole('button', { name: /generate treds request/i })).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /generate filing payload/i }))
-        expect(await screen.findByRole('button', { name: 'Generate TReDS Request' })).toBeInTheDocument()
+        const treds = await screen.findByRole('button', { name: 'Generate TReDS Request' })
+        expect(treds).toHaveAttribute('data-variant', 'secondary')
+        expect(treds.style.backgroundColor).not.toBe('rgb(22, 163, 74)')
       })
 
       // The list and the opened shipment print the shipment date as YYYY-MM-DD; DS-03 in
