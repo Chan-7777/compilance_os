@@ -288,6 +288,112 @@ describe('DataTable stickyEnd column (limitation a)', () => {
   })
 })
 
+describe('expansion (accordion under a row)', () => {
+  function ExpandedNode({ id }: { id: string }) {
+    return <div data-testid="expanded">Detail for {id}</div>
+  }
+
+  function renderExpandedTable(expandedKey?: string | null, withRender = true) {
+    return render(
+      <DataTable
+        label="Receipts"
+        columns={COLUMNS}
+        rows={ROWS}
+        rowKey={(r) => r.id}
+        card={CARD}
+        expandedKey={expandedKey}
+        renderExpanded={withRender ? (r) => <ExpandedNode id={r.id} /> : undefined}
+      />,
+    )
+  }
+
+  it('table: the expansion row follows the matching row and spans every column', () => {
+    setViewport(1280)
+    renderExpandedTable('BRC-002')
+    const table = screen.getByRole('table', { name: 'Receipts' })
+    const rows = within(table).getAllByRole('row')
+    // header + 2 data rows + 1 expansion row
+    expect(rows).toHaveLength(4)
+    expect(rows[2]).toHaveTextContent('BRC-002')
+    const cells = within(rows[3]).getAllByRole('cell')
+    expect(cells).toHaveLength(1)
+    expect(cells[0]).toHaveAttribute('colspan', String(COLUMNS.length))
+    expect(within(cells[0]).getByTestId('expanded')).toHaveTextContent('Detail for BRC-002')
+  })
+
+  it.each([
+    ['null', null, true],
+    ['undefined', undefined, true],
+    ['a key that matches no row', 'BRC-999', true],
+    ['renderExpanded omitted', 'BRC-002', false],
+  ])('table: %s renders exactly today (header + data rows only)', (_name, key, withRender) => {
+    setViewport(1280)
+    const { container } = renderExpandedTable(key as string | null | undefined, withRender)
+    expect(screen.getAllByRole('row')).toHaveLength(3)
+    expect(screen.queryByTestId('expanded')).toBeNull()
+    const plain = render(
+      <DataTable label="Receipts" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} card={CARD} />,
+    )
+    expect(container.innerHTML).toBe(plain.container.innerHTML)
+  })
+
+  it('table: only the matching row expands and changing the key moves the expansion', () => {
+    setViewport(1280)
+    const { rerender } = renderExpandedTable('BRC-001')
+    expect(screen.getAllByTestId('expanded')).toHaveLength(1)
+    expect(screen.getAllByRole('row')[2]).toHaveTextContent('Detail for BRC-001')
+    rerender(
+      <DataTable
+        label="Receipts"
+        columns={COLUMNS}
+        rows={ROWS}
+        rowKey={(r) => r.id}
+        card={CARD}
+        expandedKey="BRC-002"
+        renderExpanded={(r) => <ExpandedNode id={r.id} />}
+      />,
+    )
+    expect(screen.getAllByTestId('expanded')).toHaveLength(1)
+    const rows = screen.getAllByRole('row')
+    expect(rows).toHaveLength(4)
+    expect(rows[3]).toHaveTextContent('Detail for BRC-002')
+  })
+
+  it('table: the expansion row is not a column header', () => {
+    setViewport(1280)
+    renderExpandedTable('BRC-001')
+    expect(screen.getAllByRole('columnheader')).toHaveLength(COLUMNS.length)
+  })
+
+  it('card: the node renders inside the matching li after the card, and other items hold none', () => {
+    setViewport(390)
+    renderExpandedTable('BRC-002')
+    const items = screen.getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(within(items[0]).queryByTestId('expanded')).toBeNull()
+    const expanded = within(items[1]).getByTestId('expanded')
+    expect(expanded).toHaveTextContent('Detail for BRC-002')
+    const card = within(items[1]).getByRole('article')
+    expect(card.compareDocumentPosition(expanded) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it.each([
+    ['null', null, true],
+    ['undefined', undefined, true],
+    ['a key that matches no row', 'BRC-999', true],
+    ['renderExpanded omitted', 'BRC-002', false],
+  ])('card: %s renders exactly today', (_name, key, withRender) => {
+    setViewport(390)
+    const { container } = renderExpandedTable(key as string | null | undefined, withRender)
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.queryByTestId('expanded')).toBeNull()
+    const plain = render(
+      <DataTable label="Receipts" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} card={CARD} />,
+    )
+    expect(container.innerHTML).toBe(plain.container.innerHTML)
+  })
+})
+
 describe('RecordCard label column (limitation c)', () => {
   it('never wraps or shrinks the label, and lets the value side shrink and wrap', () => {
     render(

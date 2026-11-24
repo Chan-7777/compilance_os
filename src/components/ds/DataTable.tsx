@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { Fragment, type CSSProperties, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { useMobile } from '@/hooks/useMobile'
 import { RecordCard } from './RecordCard'
@@ -44,6 +44,15 @@ interface DataTableProps<T> {
   rows: T[]
   rowKey: (row: T) => string
   card: CardSpec<T>
+  /**
+   * For list screens whose rows open a detail in place: the rowKey of the row that is
+   * open. With renderExpanded, that row's detail renders directly under it (a full-width
+   * table row, or inside the same list item under the card). Null, undefined or a key
+   * that matches no row renders exactly as before.
+   */
+  expandedKey?: string | null
+  /** Builds the detail node for the open row; brings its own padding. */
+  renderExpanded?: (row: T) => ReactNode
 }
 
 const wrapStyle: CSSProperties = {
@@ -91,10 +100,28 @@ function tdStyle<T>(col: DataColumn<T>): CSSProperties {
   }
 }
 
-export function DataTable<T>({ label, columns, rows, rowKey, card }: DataTableProps<T>) {
+// The detail cell brings no padding of its own (the node does); only the divider
+// that closes the open row.
+const expandedCellStyle: CSSProperties = {
+  padding: 0,
+  borderBottom: `1px solid ${ds.colors.divider}`,
+}
+
+export function DataTable<T>({
+  label,
+  columns,
+  rows,
+  rowKey,
+  card,
+  expandedKey,
+  renderExpanded,
+}: DataTableProps<T>) {
   const mobile = useMobile(641)
 
   if (rows.length === 0) return null
+
+  const isOpen = (row: T) =>
+    renderExpanded !== undefined && expandedKey != null && expandedKey === rowKey(row)
 
   if (mobile) {
     return (
@@ -108,6 +135,7 @@ export function DataTable<T>({ label, columns, rows, rowKey, card }: DataTablePr
               lines={card.lines.map((line) => ({ label: line.label, value: line.render(row) }))}
               actions={card.actions?.(row)}
             />
+            {isOpen(row) ? renderExpanded?.(row) : null}
           </li>
         ))}
       </ul>
@@ -128,13 +156,22 @@ export function DataTable<T>({ label, columns, rows, rowKey, card }: DataTablePr
         </thead>
         <tbody>
           {rows.map((row) => (
-            <tr key={rowKey(row)}>
-              {columns.map((col) => (
-                <td key={col.key} style={tdStyle(col)}>
-                  {orNoValue(col.render(row))}
-                </td>
-              ))}
-            </tr>
+            <Fragment key={rowKey(row)}>
+              <tr>
+                {columns.map((col) => (
+                  <td key={col.key} style={tdStyle(col)}>
+                    {orNoValue(col.render(row))}
+                  </td>
+                ))}
+              </tr>
+              {isOpen(row) ? (
+                <tr>
+                  <td colSpan={columns.length} style={expandedCellStyle}>
+                    {renderExpanded?.(row)}
+                  </td>
+                </tr>
+              ) : null}
+            </Fragment>
           ))}
         </tbody>
       </table>
