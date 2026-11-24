@@ -3686,6 +3686,29 @@ OWNER LIVE REVIEW (16 Nov 2026): owner's reply, verbatim: "ok". Release B-3.1.2 
   Rollback target, unused: https://compilance-7hd2qke5d-chandans-projects-8e0b4ca0.vercel.app (B-3.1.1;
   index-CjylZTOX.js).
 
+## Release B-3.2 (2026-11-24): Invoices, Masters and Shipments on the design system - COMMITTED, awaiting owner go
+
+Phases 02.3 (eight plans) and 02.4 (six plans). PREPARED at 687a758, export `%TEMP%\cos-release-687a758`, reference `%TEMP%\cos-release-687a758-ref`, assets index-DTYb4B93.js and index-BN-KAIOV.css. FRONTEND ONLY: no edge function, migration, secret, env var, database write, push or new dependency. The uncommitted supabase/functions edits and untracked files are not in it.
+
+**What changes for users**
+- Invoices and Masters: the 02.3 list (design-system pages, forms and tables), plus ' - Default' after a bank, 'Choose from Masters…', 'this unnumbered draft' in the print labels, a wider id column.
+- Shipments: one header with one 'Add shipment' button. The list is a table (cards on a phone): name that opens the shipment, destination, date as 15 Mar 2025, status in words, a Checks column (gate, sanctions, CBAM) and destination risk with High, Medium or Low. An opened shipment sits in a plain frame with its summary; the gate check, landed cost, HS check, customs draft, deal pack and TReDS panels are as before. Calculate Landed Cost, Download Deal Pack, Generate Filing Payload and Generate TReDS Request are now secondary buttons; Run Compliance Check is the one main button.
+- Add form: a panel (full-screen sheet on a phone), Save stays disabled until name, product, destination and date are set, date typed as dd/mm/yyyy, HS suggestions are buttons you can reach by keyboard, same draft and invoice-upload behaviour. Loading, failed-with-Retry and empty states.
+- Smaller: button hover colours now show; '1 bill', '1 order', '1 claim', '1 invoice line'; Dashboard update dates as 15 Jul 2026.
+
+**Decisions for the owner to look at**
+- New page descriptions of Invoices, Masters and Shipments (D-27).
+- Print-label wording for an unnumbered draft.
+- 'Discard changes' keeps what you typed and the saved draft.
+- After Save the form closes; a failed save cannot be reported (owner item in BACKLOG.md).
+- NOT in this release: AA expired-but-active counting and the RoDTEP day count (separate quick fix, money rigor).
+
+**Gates (on HEAD 687a758):** tsc clean; full suite 133 files, 3411 tests pass (plus the new zero guard); token check passes (Shipments.tsx fontSize 95 to 71, fontWeight 20 to 11, radius 3 to 2; new files at zero); ESLint ratchet not above base 7eb7179; reference and export builds pass; protected files, package files, index.html, public and vercel.json unchanged since 7eb7179.
+
+**Owner steps:** reply `go`, `preview` or `hold`. After the deploy look at the live app and reply `ok` or `roll back`. Rollback target https://compilance-mmppmkaph-chandans-projects-8e0b4ca0.vercel.app (index-DOnqagsP.js, index-BWrmIJYg.css).
+
+**Live checks (read-only, Claude in Chrome, your session, no writes, no typing in the Shipments form):** 1 one h1 per page on Shipments, Invoices, Masters; 2 Shipments table columns and an opened shipment at 1280; 3 the cards at 390 and no sideways scroll with a shipment open (Finance inputs and panels); 4 a long country name wraps at 930; 5 the Checks cell with three badges wraps at 930 and in the card at 390 (if such a shipment exists); 6 Settings and Checklist tabs at 390 wrap, each 44px or more, underline intact; 7 Dashboard update dates read 15 Jul 2026.
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
