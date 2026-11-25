@@ -2,8 +2,9 @@
 // RiskGauge Component - Visual risk score indicator
 // ============================================================================
 
-import { colors, spacing, fontSize, fontWeight } from '@theme/index'
+import { ds } from '@theme/ds'
 import type { RiskLevel } from '@theme/index'
+import { Num } from '@/components/ds/Num'
 
 export type GaugeSize = 'sm' | 'md' | 'lg'
 
@@ -14,16 +15,17 @@ export interface RiskGaugeProps {
   label?: string
 }
 
+// Status colours mean one thing each: breach for high, needs for medium, done for low.
 const levelColors: Record<RiskLevel, string> = {
-  high: colors.risk.high,
-  medium: colors.risk.medium,
-  low: colors.risk.low,
+  high: ds.colors.status.breach.mark,
+  medium: ds.colors.status.needs.mark,
+  low: ds.colors.status.done.text,
 }
 
 const sizeConfig: Record<GaugeSize, { width: number; strokeWidth: number; fontSize: string }> = {
-  sm: { width: 80, strokeWidth: 6, fontSize: fontSize.sm },
-  md: { width: 120, strokeWidth: 8, fontSize: fontSize.xl },
-  lg: { width: 160, strokeWidth: 10, fontSize: fontSize['2xl'] },
+  sm: { width: 80, strokeWidth: 6, fontSize: ds.fontSize.body },
+  md: { width: 120, strokeWidth: 8, fontSize: ds.fontSize.heading },
+  lg: { width: 160, strokeWidth: 10, fontSize: ds.fontSize.display },
 }
 
 export function RiskGauge({ score, level, size = 'md', label }: RiskGaugeProps) {
@@ -36,11 +38,13 @@ export function RiskGauge({ score, level, size = 'md', label }: RiskGaugeProps) 
   const progress = (clampedScore / 100) * circumference
   const offset = circumference - progress
 
+  const levelWord = level.charAt(0).toUpperCase() + level.slice(1)
+
   const containerStyle: React.CSSProperties = {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: ds.spacing.sm,
   }
 
   const gaugeContainerStyle: React.CSSProperties = {
@@ -66,22 +70,22 @@ export function RiskGauge({ score, level, size = 'md', label }: RiskGaugeProps) 
 
   const scoreStyle: React.CSSProperties = {
     fontSize: config.fontSize,
-    fontWeight: fontWeight.bold,
-    color: colors.text,
+    fontWeight: ds.fontWeight.strong,
+    color: ds.colors.text,
     lineHeight: 1,
   }
 
   const levelStyle: React.CSSProperties = {
-    fontSize: fontSize.xs,
-    fontWeight: fontWeight.medium,
-    color: levelColors[level],
-    textTransform: 'uppercase',
-    marginTop: spacing.xs,
+    fontSize: ds.fontSize.caption,
+    fontWeight: ds.fontWeight.regular,
+    color: ds.colors.text,
+    marginTop: ds.spacing.xs,
   }
 
   const labelStyle: React.CSSProperties = {
-    fontSize: fontSize.sm,
-    color: colors.textMuted,
+    fontSize: ds.fontSize.caption,
+    fontWeight: ds.fontWeight.regular,
+    color: ds.colors.textMuted,
   }
 
   return (
@@ -106,7 +110,7 @@ export function RiskGauge({ score, level, size = 'md', label }: RiskGaugeProps) 
             cy={config.width / 2}
             r={radius}
             fill="none"
-            stroke={colors.border}
+            stroke={ds.colors.meter.track}
             strokeWidth={config.strokeWidth}
           />
           {/* Progress circle */}
@@ -120,15 +124,14 @@ export function RiskGauge({ score, level, size = 'md', label }: RiskGaugeProps) 
             strokeDasharray={circumference}
             strokeDashoffset={offset}
             strokeLinecap="round"
-            style={{ transition: 'stroke-dashoffset 0.5s ease-in-out' }}
           />
         </svg>
         <div style={centerContentStyle}>
-          <span style={scoreStyle}>{clampedScore}</span>
-          <span style={levelStyle}>{level}</span>
+          <span style={scoreStyle}><Num>{clampedScore}</Num></span>
+          <span style={levelStyle}>{levelWord}</span>
         </div>
       </div>
-      <span style={labelStyle}>{label || 'Risk Score'}</span>
+      <span style={labelStyle}>{label || 'Risk score'}</span>
     </div>
   )
 }

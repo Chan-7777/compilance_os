@@ -159,9 +159,9 @@ describe('RiskAnalysis', () => {
       expect(toggle).toHaveAttribute('aria-expanded', 'false')
       fireEvent.click(toggle)
       expect(toggle).toHaveAttribute('aria-expanded', 'true')
-      expect(screen.getByText(/Low Risk/)).toBeInTheDocument()
-      expect(screen.getByText(/Medium Risk/)).toBeInTheDocument()
-      expect(screen.getByText(/High Risk/)).toBeInTheDocument()
+      expect(screen.getByText(/Low risk/)).toBeInTheDocument()
+      expect(screen.getByText(/Medium risk/)).toBeInTheDocument()
+      expect(screen.getByText(/High risk/)).toBeInTheDocument()
     })
 
     it('known gap (02.5-03): recommendations carry a bullet character', () => {
