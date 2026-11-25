@@ -4,7 +4,8 @@
 // Disclaimer: ComplianceOS analysis only — not an official customs clearance.
 // ============================================================================
 
-import { colors, fontFamily } from '@theme/index'
+import { ds } from '@theme/ds'
+import { formatDate, localToday } from '@/lib/date'
 
 export type GateStatus = 'approved' | 'blocked' | 'conditional'
 
@@ -14,47 +15,48 @@ export interface GateStampProps {
   companyName?: string
 }
 
-const CONFIG: Record<GateStatus, { ring: string; text: string; label: string; crossStroke: boolean }> = {
+const CONFIG: Record<GateStatus, { ring: string; text: string; lines: [string, string]; label: string; crossStroke: boolean }> = {
   approved: {
-    ring: colors.status.success,
-    text: colors.status.success,
-    label: 'GATE CLEARED',
+    ring: ds.colors.status.done.text,
+    text: ds.colors.status.done.text,
+    lines: ['Gate', 'cleared'],
+    label: 'Gate cleared',
     crossStroke: false,
   },
   blocked: {
-    ring: colors.status.error,
-    text: colors.status.error,
-    label: 'GATE BLOCKED',
+    ring: ds.colors.status.breach.mark,
+    text: ds.colors.status.breach.text,
+    lines: ['Gate', 'blocked'],
+    label: 'Gate blocked',
     crossStroke: true,
   },
   conditional: {
-    ring: colors.status.pending,
-    text: colors.status.pending,
-    label: 'REVIEW REQUIRED',
+    ring: ds.colors.status.needs.mark,
+    text: ds.colors.status.needs.text,
+    lines: ['Review', 'required'],
+    label: 'Review required',
     crossStroke: false,
   },
 }
 
+const size = 120
+
 export function GateStamp({ status, date, companyName }: GateStampProps) {
   const cfg = CONFIG[status]
-  const size = 120
   const cx = size / 2
   const cy = size / 2
   const r = 52
   const innerR = 40
 
-  // Format date for stamp
-  const stampDate = date
-    ? new Date(date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }).toUpperCase()
-    : new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: '2-digit' }).toUpperCase()
+  // The one display format; a timestamp prints its local calendar day.
+  const stampDate = formatDate(date ?? localToday())
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: ds.spacing.xs }}>
       <svg
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
-        style={{ opacity: 0.9 }}
         aria-label={`Gate status: ${cfg.label}`}
         role="img"
       >
@@ -64,47 +66,33 @@ export function GateStamp({ status, date, companyName }: GateStampProps) {
         {/* Inner ring */}
         <circle cx={cx} cy={cy} r={innerR} fill="none" stroke={cfg.ring} strokeWidth="1" strokeDasharray="3 2" />
 
-        {/* Status label — curved text approximation via straight text */}
-        <text
-          x={cx}
-          y={cy - 14}
-          textAnchor="middle"
-          fontFamily={fontFamily.sans}
-          fontSize="8.5"
-          fontWeight="700"
-          fill={cfg.text}
-          letterSpacing="1.5"
-        >
-          {cfg.label}
-        </text>
+        {/* Status label on two lines */}
+        {cfg.lines.map((line, i) => (
+          <text
+            key={line}
+            x={cx}
+            y={cy - 18 + i * 14}
+            textAnchor="middle"
+            fontFamily={ds.fontFamily.ui}
+            fontSize={ds.fontSize.caption}
+            fontWeight={ds.fontWeight.strong}
+            fill={cfg.text}
+          >
+            {line}
+          </text>
+        ))}
 
         {/* Date */}
         <text
           x={cx}
-          y={cy + 2}
+          y={cy + 10}
           textAnchor="middle"
-          fontFamily={fontFamily.mono}
-          fontSize="9"
-          fontWeight="500"
+          fontFamily={ds.fontFamily.num}
+          fontSize={ds.fontSize.caption}
+          fontWeight={ds.fontWeight.strong}
           fill={cfg.text}
-          opacity="0.85"
         >
           {stampDate}
-        </text>
-
-        {/* Company initials or COS branding */}
-        <text
-          x={cx}
-          y={cy + 16}
-          textAnchor="middle"
-          fontFamily={fontFamily.sans}
-          fontSize="7"
-          fontWeight="400"
-          fill={cfg.text}
-          opacity="0.6"
-          letterSpacing="0.5"
-        >
-          {companyName ? companyName.slice(0, 12).toUpperCase() : 'COMPLIANCEOS'}
         </text>
 
         {/* Cross-stroke for blocked */}
@@ -117,7 +105,6 @@ export function GateStamp({ status, date, companyName }: GateStampProps) {
               y2={cy + r * 0.6}
               stroke={cfg.ring}
               strokeWidth="2"
-              opacity="0.5"
             />
             <line
               x1={cx + r * 0.6}
@@ -126,7 +113,6 @@ export function GateStamp({ status, date, companyName }: GateStampProps) {
               y2={cy + r * 0.6}
               stroke={cfg.ring}
               strokeWidth="2"
-              opacity="0.5"
             />
           </>
         )}
@@ -144,17 +130,29 @@ export function GateStamp({ status, date, companyName }: GateStampProps) {
         )}
       </svg>
 
+      {/* Company line */}
+      <p style={{
+        margin: 0,
+        fontSize: ds.fontSize.caption,
+        fontWeight: ds.fontWeight.strong,
+        color: ds.colors.text,
+        textAlign: 'center',
+        lineHeight: ds.lineHeight.body,
+      }}>
+        {companyName ? companyName.slice(0, 12) : 'ComplianceOS'}
+      </p>
+
       {/* Disclaimer */}
       <p style={{
         margin: 0,
-        fontSize: '0.6rem',
-        color: colors.textSubtle,
+        fontSize: ds.fontSize.caption,
+        fontWeight: ds.fontWeight.regular,
+        color: ds.colors.textMuted,
         textAlign: 'center',
-        maxWidth: 130,
-        lineHeight: 1.3,
-        fontFamily: fontFamily.sans,
+        maxWidth: 140,
+        lineHeight: ds.lineHeight.body,
       }}>
-        ComplianceOS analysis · Not an official customs clearance
+        ComplianceOS analysis - Not an official customs clearance
       </p>
     </div>
   )
