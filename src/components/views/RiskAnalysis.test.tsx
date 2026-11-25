@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { RiskAnalysis } from './RiskAnalysis'
 import { estimateEmissions } from '@/lib/api'
 import type { RiskResult, CountryCode } from '@/types'
@@ -136,21 +136,21 @@ describe('RiskAnalysis', () => {
       return screen.getByRole('button', { name: 'Estimate emissions' })
     }
 
-    it('known gap (02.5-03): subtitle uses a middle dot and market(s)', () => {
+    it('subtitle reads the product, a hyphen and the market count', () => {
       render(<RiskAnalysis {...defaultProps} />)
-      expect(screen.getByText('Steel & Iron Products · 2 markets')).toBeInTheDocument()
+      expect(screen.getByText('Steel & Iron Products - 2 markets')).toBeInTheDocument()
     })
 
     it('subtitle uses the singular for one market', () => {
       render(<RiskAnalysis selectedProduct="steel" riskResults={[uaeLow]} />)
-      expect(screen.getByText('Steel & Iron Products · 1 market')).toBeInTheDocument()
+      expect(screen.getByText('Steel & Iron Products - 1 market')).toBeInTheDocument()
     })
 
     it('shows the legend toggle and the method note', () => {
       render(<RiskAnalysis {...defaultProps} />)
       expect(screen.getByRole('button', { name: /How is the risk score calculated\?/ })).toBeInTheDocument()
-      expect(screen.getByText('How is this score calculated?')).toBeInTheDocument()
-      expect(screen.getByText(/Scores are computed using a multi-factor model/)).toBeInTheDocument()
+      expect(screen.queryByText('How is this score calculated?')).not.toBeInTheDocument()
+      expect(screen.getByText(/Scores come from a multi-factor model/)).toBeInTheDocument()
     })
 
     it('legend toggle expands to the three score bands', () => {
@@ -159,16 +159,18 @@ describe('RiskAnalysis', () => {
       expect(toggle).toHaveAttribute('aria-expanded', 'false')
       fireEvent.click(toggle)
       expect(toggle).toHaveAttribute('aria-expanded', 'true')
-      expect(screen.getByText(/Low risk/)).toBeInTheDocument()
-      expect(screen.getByText(/Medium risk/)).toBeInTheDocument()
-      expect(screen.getByText(/High risk/)).toBeInTheDocument()
+      expect(document.body.textContent).toContain('0-30 Low risk')
+      expect(document.body.textContent).toContain('31-60 Medium risk')
+      expect(document.body.textContent).toContain('61-100 High risk')
     })
 
-    it('known gap (02.5-03): recommendations carry a bullet character', () => {
+    it('recommendations are list items with no bullet characters', () => {
       render(<RiskAnalysis {...defaultProps} />)
-      expect(screen.getByText('• Implement carbon emissions tracking')).toBeInTheDocument()
-      expect(screen.getByText('• Register with CBAM declarant')).toBeInTheDocument()
-      expect(screen.getByText('• File Certificate of Origin for preferential tariff')).toBeInTheDocument()
+      const item = screen.getByText('Implement carbon emissions tracking')
+      expect(item.tagName).toBe('LI')
+      expect(screen.getByText('Register with CBAM declarant').tagName).toBe('LI')
+      expect(screen.getByText('File Certificate of Origin for preferential tariff').tagName).toBe('LI')
+      expect(document.body.textContent).not.toContain('•')
     })
 
     it('an EU market shows its CBAM note and the CBAM section', () => {
@@ -188,7 +190,7 @@ describe('RiskAnalysis', () => {
 
     it('shows the weight field at 1000 and the estimate button', () => {
       render(<RiskAnalysis {...defaultProps} />)
-      expect(screen.getByLabelText('Shipment weight')).toHaveValue(1000)
+      expect(screen.getByLabelText('Shipment weight (kg)')).toHaveValue(1000)
       expect(estimateButton()).toBeInTheDocument()
     })
 
@@ -212,7 +214,7 @@ describe('RiskAnalysis', () => {
       emissionsMock.mockResolvedValue({ formatted: '1 t', factor_kind: 'generic', activity_id: 'a' } as never)
       render(<RiskAnalysis {...defaultProps} hsCode="72081000" />)
       emissionsMock.mockClear()
-      fireEvent.change(screen.getByLabelText('Shipment weight'), { target: { value: '250' } })
+      fireEvent.change(screen.getByLabelText('Shipment weight (kg)'), { target: { value: '250' } })
       fireEvent.click(estimateButton())
       await waitFor(() => expect(emissionsMock).toHaveBeenCalledWith(250, '72081000', 'IN', 'steel', 'EU'))
     })
@@ -239,7 +241,7 @@ describe('RiskAnalysis', () => {
       expect(await screen.findByText('2.4 t CO2e')).toBeInTheDocument()
       expect(screen.getByText('Estimated emissions')).toBeInTheDocument()
       expect(screen.getByText('Emission factor')).toBeInTheDocument()
-      expect(screen.getByText('EU CBAM default · IN · 2024')).toBeInTheDocument()
+      expect(screen.getByText('EU CBAM default - IN - 2024')).toBeInTheDocument()
       expect(screen.getByText('Hot rolled coil (CN 7208)')).toBeInTheDocument()
     })
 
@@ -250,14 +252,14 @@ describe('RiskAnalysis', () => {
       render(<RiskAnalysis {...defaultProps} />)
       fireEvent.click(estimateButton())
       expect(await screen.findByText('3 t CO2e')).toBeInTheDocument()
-      expect(screen.getByText('Generic factor · Climatiq · 2022')).toBeInTheDocument()
+      expect(screen.getByText('Generic factor - Climatiq - 2022')).toBeInTheDocument()
       expect(screen.getByText('act-9')).toBeInTheDocument()
     })
 
     it.each(['0', ''])('makes no call when the weight is %j', (value) => {
       render(<RiskAnalysis {...defaultProps} />)
       emissionsMock.mockClear()
-      fireEvent.change(screen.getByLabelText('Shipment weight'), { target: { value } })
+      fireEvent.change(screen.getByLabelText('Shipment weight (kg)'), { target: { value } })
       fireEvent.click(estimateButton())
       expect(emissionsMock).not.toHaveBeenCalled()
     })
@@ -269,7 +271,8 @@ describe('RiskAnalysis', () => {
       emissionsMock.mockClear()
       fireEvent.click(estimateButton())
       const busy = await screen.findByRole('button', { name: 'Calculating…' })
-      expect(busy).toBeDisabled()
+      expect(busy).toHaveAttribute('aria-busy', 'true')
+      expect(busy).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(busy)
       expect(emissionsMock).toHaveBeenCalledTimes(1)
       resolve({ formatted: 'done', factor_kind: 'generic', activity_id: 'a' } as never)
@@ -282,5 +285,149 @@ describe('RiskAnalysis', () => {
       expect(scores[0]).toHaveTextContent('72')
       expect(scores[1]).toHaveTextContent('28')
     })
+  })
+})
+
+describe('RiskAnalysis states, body and header (02.5-03)', () => {
+  const rows: Array<RiskResult & { country: CountryCode }> = [
+    {
+      country: 'EU', score: 72, level: 'high',
+      factors: [
+        { category: 'CBAM', severity: 'high', detail: 'Product falls under EU CBAM scope' },
+        { category: 'Plain', severity: 'low', detail: 'No source for this one' },
+      ],
+      recommendations: ['Implement carbon emissions tracking'],
+    },
+    {
+      country: 'UAE', score: 28, level: 'low',
+      factors: [{ category: 'Trade Agreement', severity: 'positive', detail: 'India-UAE CEPA active' }],
+      recommendations: [],
+    },
+  ]
+
+  function withWidth(width: number, run: () => void) {
+    const original = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: width })
+    try { run() } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: original })
+    }
+  }
+
+  const h1 = () => screen.getAllByRole('heading', { level: 1 })
+
+  it('loading shows a busy region and nothing from the previous results', () => {
+    const { container } = render(<RiskAnalysis selectedProduct="steel" riskResults={rows} riskStatus="loading" />)
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.queryByText('European Union')).not.toBeInTheDocument()
+    expect(screen.queryByText('72')).not.toBeInTheDocument()
+    expect(screen.queryByText('How is the risk score calculated?')).not.toBeInTheDocument()
+  })
+
+  it('failed shows the alert and Retry loading, which calls onRetryLoad once, and nothing else', () => {
+    const retry = vi.fn()
+    render(<RiskAnalysis selectedProduct="steel" riskResults={rows} riskStatus="failed" onRetryLoad={retry} />)
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your risk scores.")
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(retry).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('European Union')).not.toBeInTheDocument()
+    expect(screen.queryByText('No markets selected')).not.toBeInTheDocument()
+  })
+
+  it('ready with no results and no market chosen asks for markets and offers no button', () => {
+    render(<RiskAnalysis selectedProduct="steel" riskResults={[]} />)
+    expect(screen.getByText('No markets selected')).toBeInTheDocument()
+    expect(screen.getByText('Select destination markets to see their risk scores.')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('ready with markets chosen but no results says nothing came back and offers a retry', () => {
+    const retry = vi.fn()
+    render(<RiskAnalysis selectedProduct="steel" riskResults={[]} selectedMarketCount={2} onRetryLoad={retry} />)
+    expect(screen.getByText('No risk scores returned')).toBeInTheDocument()
+    expect(screen.getByText('Nothing came back for your 2 selected markets. Retry loading to ask again.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(retry).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the singular for one selected market', () => {
+    render(<RiskAnalysis selectedProduct="steel" riskResults={[]} selectedMarketCount={1} />)
+    expect(screen.getByText('Nothing came back for your 1 selected market. Retry loading to ask again.')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['loading', { riskStatus: 'loading' as const, riskResults: rows }],
+    ['failed', { riskStatus: 'failed' as const, riskResults: rows }],
+    ['no markets', { riskResults: [] as typeof rows }],
+    ['no results', { riskResults: [] as typeof rows, selectedMarketCount: 2 }],
+    ['ready', { riskResults: rows }],
+  ])('%s: exactly one h1, Compliance Risk Analysis, and no old h2', (_name, props) => {
+    render(<RiskAnalysis selectedProduct="steel" {...props} />)
+    expect(h1()).toHaveLength(1)
+    expect(h1()[0]).toHaveTextContent('Compliance Risk Analysis')
+    expect(screen.queryByRole('heading', { level: 2, name: 'Risk Analysis' })).not.toBeInTheDocument()
+  })
+
+  it('the subtitle is the product label alone outside the ready-with-rows state', () => {
+    render(<RiskAnalysis selectedProduct="steel" riskResults={[]} />)
+    expect(screen.getByText('Steel & Iron Products')).toBeInTheDocument()
+  })
+
+  it('each market is a region named by its h2, with a level badge and the score once', () => {
+    render(<RiskAnalysis selectedProduct="steel" riskResults={rows} />)
+    const eu = screen.getByRole('region', { name: 'European Union' })
+    expect(within(eu).getByText('High risk')).toBeInTheDocument()
+    expect(within(eu).getAllByText('72')).toHaveLength(1)
+    expect(within(eu).getByTestId('risk-score')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'United Arab Emirates' })).getByText('Low risk')).toBeInTheDocument()
+  })
+
+  it('a factor with a source shows it and one without shows none', () => {
+    render(<RiskAnalysis selectedProduct="steel" riskResults={rows} />)
+    const eu = screen.getByRole('region', { name: 'European Union' })
+    expect(within(eu).getByText('EU Regulation 2023/956 (CBAM)')).toBeInTheDocument()
+    const plain = within(eu).getByText('No source for this one').closest('li')
+    expect(plain).not.toBeNull()
+    expect(plain?.querySelector('svg')).toBeNull()
+  })
+
+  it('the method note and the CBAM note are info statuses', () => {
+    render(<RiskAnalysis selectedProduct="steel" riskResults={rows} />)
+    const statuses = screen.getAllByRole('status').map(el => el.textContent ?? '')
+    expect(statuses.some(t => t.startsWith('Scores come from a multi-factor model'))).toBe(true)
+    expect(statuses.some(t => t.startsWith('CBAM: ') && t.endsWith('See the CBAM section below for declarations and emissions.'))).toBe(true)
+  })
+
+  it('two columns at 1024px and one at 900px', () => {
+    const { unmount } = render(<RiskAnalysis selectedProduct="steel" riskResults={rows} />)
+    const grid = () => screen.getByRole('region', { name: 'European Union' }).parentElement as HTMLElement
+    expect(grid().style.gridTemplateColumns).toContain('repeat(2')
+    unmount()
+    withWidth(900, () => {
+      render(<RiskAnalysis selectedProduct="steel" riskResults={rows} />)
+      expect(grid().style.gridTemplateColumns).not.toContain('repeat(2')
+    })
+  })
+
+  it('the emissions panel holds exactly one primary button (CBAMReadiness keeps its own until 02.6)', () => {
+    render(<RiskAnalysis selectedProduct="steel" riskResults={rows} />)
+    const panel = screen.getByRole('region', { name: 'Embedded emissions estimate' })
+    const primaries = within(panel).getAllByRole('button').filter(b => b.getAttribute('data-variant') === 'primary')
+    expect(primaries.map(b => b.textContent)).toEqual(['Estimate emissions'])
+  })
+
+  it('a failure shows the raw message and a success shows the dl terms', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const mock = vi.mocked(estimateEmissions)
+    mock.mockReset()
+    mock.mockRejectedValueOnce(new Error('quota'))
+    render(<RiskAnalysis selectedProduct="steel" riskResults={rows} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Estimate emissions' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Estimate unavailable: quota.')
+    mock.mockResolvedValueOnce({ formatted: '1 t', factor_kind: 'generic', activity_id: 'a' } as never)
+    fireEvent.click(screen.getByRole('button', { name: 'Estimate emissions' }))
+    expect(await screen.findByText('Estimated emissions')).toBeInTheDocument()
+    expect(screen.getByText('Estimated emissions').tagName).toBe('DT')
+    expect(screen.getByText('Emission factor').tagName).toBe('DT')
   })
 })

@@ -27,6 +27,7 @@ const VIEW_FILES: Partial<Record<ViewType, string[]>> = {
   invoices: ['views/Invoices.tsx'],
   'license-tracker': ['views/LicenseTracker.tsx'],
   masters: ['views/Masters.tsx'],
+  risk: ['views/RiskAnalysis.tsx', 'views/RiskEmissionsPanel.tsx'],
   rodtep: ['views/RoDTEPCalculator.tsx'],
   shipments: ['views/ShipmentsPage.tsx', 'views/ShipmentsList.tsx', 'views/ShipmentForm.tsx'],
 }

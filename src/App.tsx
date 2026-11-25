@@ -45,6 +45,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { fetchBatchRiskScore, fetchChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
 import { unclaimedRodtepInr } from '@/lib/rodtep-claims'
+import { riskStatusFor } from '@/lib/risk-load'
 import { colors, spacing } from '@theme/index'
 import { ds } from '@theme/ds'
 import type { LoadStatus, RodtepEstimate } from '@/components/views/Dashboard'
@@ -981,7 +982,8 @@ function App() {
   const userPlan: string = auth.profile?.company?.plan ?? 'free'
   const isPaid = !PAYWALL_ENFORCED || userPlan !== 'free'
   // True when the screen renders the ds PageHeader, which then owns the page's one h1 (D-21).
-  const pageOwnsTitle = isPaid && PAGE_HEADER_VIEWS.has(currentView)
+  // Risk is the one header view not wrapped in gate(), so it renders its own header on every plan.
+  const pageOwnsTitle = PAGE_HEADER_VIEWS.has(currentView) && (isPaid || currentView === 'risk')
 
   const gate = (feature: string) =>
     !isPaid ? (
@@ -1021,6 +1023,9 @@ function App() {
             riskResults={riskResults as Array<RiskResult & { country: CountryCode }>}
             companyProfile={companyProfile}
             companyId={auth.profile?.company_id ?? null}
+            riskStatus={riskStatusFor(selectedCountries.length, riskStatus, Boolean(selectedProduct))}
+            onRetryLoad={onRetryInsights}
+            selectedMarketCount={selectedCountries.length}
           />
         )
       case 'checklist':
