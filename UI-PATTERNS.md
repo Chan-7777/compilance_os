@@ -181,6 +181,19 @@ Release B-3.2 added a second function beside `statusTone()`, `invoiceStatusTone(
 
 It is a separate map because a generic `draft` stays neutral in `statusTone()`; recolouring it there would change every live screen that shows that word. Use `invoiceStatusTone` for an invoice's status and `statusTone` for everything else. A "Default" mark on a master record (the default bank account or signatory) is a neutral Badge, not a status colour.
 
+Release B-3.4 added two more functions beside them, again separate maps because `statusTone('active')` is neutral and must stay so:
+
+| Function | Value | Tone |
+|---|---|---|
+| `ftaStatusTone(status)` (trade agreements) | `Active` (trimmed, any case) | success |
+| `ftaStatusTone(status)` | `Under Negotiation` | warning |
+| `ftaStatusTone(status)` | anything else, empty or missing | neutral |
+| `schemeStatusTone(status, replaced)` (export schemes) | `Active` | success |
+| `schemeStatusTone(status, replaced)` | any other status of a replaced scheme | neutral |
+| `schemeStatusTone(status, replaced)` | any other status of a live scheme | warning |
+
+The Badge text for a scheme is the raw status string (tests pin `Replaced by RoDTEP` and `Check current rates`); an agreement status is sentence-cased with `statusLabel()` in `FTASchemes.helpers.ts`.
+
 Add a new status value to `status-tone.ts`, not to the screen.
 
 ---
@@ -200,13 +213,25 @@ The usage meter keeps the en dash while it loads, so its loading text reads `–
 
 `NBSP` (no-break space) keeps a figure and its unit on one line.
 
+### Message slot instead of a browser alert
+
+A screen that used `alert()` for an outcome keeps one `message: BannerMessage | null` state and renders it as a ds `Banner` directly under the page header (the Label checker is the model). The message is cleared at the start of each action (a new scan, a new file, removing the image) so an old error never sits next to a new result. A failure from a service shows a fixed sentence and logs the real error with `console.error`; never print the raw error text. There is no modal and no retry button unless the Banner can truly retry.
+
+### An App-derived load status when a fetch effect returns early
+
+When a screen's data comes from an App effect that returns early (no market selected, no product), the status never settles and would read `loading` forever. Derive the status the screen gets in a small pure helper (`riskStatusFor(selectedCount, status, hasProduct)` in `src/lib/risk-load.ts` reports `ready` in that case) so the empty state can show. The screen takes `riskStatus`, `onRetryLoad` and a count as optional props, defaulting to `ready`, so every existing caller is unchanged.
+
 ### Money (D-25)
+
+`Money` and `formatMoney` print at most two decimals (`₹6.76`, never `₹6.757`); whole rupees print as before. Preset amounts are labelled with `formatMoneyCompact(v, 'INR', { maximumFractionDigits: 0 })` (`₹5 L`, `₹1 Cr`), never a template such as `₹${v / 100000}L`.
 
 There is one compact formatter, `formatMoneyCompact(amount, currency, opts)` in `src/lib/money.ts`. It prints INR as lakh and crore (`₹1.03 L`, `₹2.4 Cr`, with a no-break space before the unit) and every other currency exactly as `formatMoney` does, with no conversion. A missing or non-finite amount prints the em dash. `opts` is number-format options. They apply only where the full amount is printed (INR below one lakh, and any other currency), so a screen that shows whole rupees passes `{ maximumFractionDigits: 0 }`. The lakh and crore branches always print up to two decimals and ignore `opts`. Do not write a second compact formatter in a screen, and do not build a rupee amount from a template string.
 
 ### Today
 
 `localToday()` in `src/lib/date.ts` returns the local calendar day as `yyyy-mm-dd`. Use it for "today" on every screen. `new Date().toISOString().slice(0, 10)` is the UTC day, which reads one day behind between 00:00 and 05:30 IST, and the screen contract test rejects it.
+
+Test the boundary the way `FTASchemes.test.tsx` does: set `process.env.TZ = 'Asia/Kolkata'` in `beforeAll` (restore it in `afterAll`), use `vi.useFakeTimers({ toFake: ['Date'] })` so promises and `waitFor` still run, and set the system time to 19:00 UTC the day before. When the swap moves a rate window or a note window (a RoDTEP row, an EU GSP note), it is money logic: write the tests first, then revert each `localToday()` swap in turn and see its own test fail (CLAUDE.md rule 7), and record the four runs.
 
 ---
 
@@ -256,7 +281,7 @@ Every page has exactly one `h1` (D-21).
 
 All screen titles are written once, in `PAGE_TITLES` (`src/components/page-titles.ts`). It is keyed by `ViewType` and is exhaustive, so adding a view without a title is a compile error. The `TopBar` reads it for every view, and a screen that renders the ds `PageHeader` passes `PAGE_TITLES[view]` as its title. Never type a title as a literal in a screen.
 
-On views listed in `PAGE_HEADER_VIEWS` (`src/components/page-header-views.ts`), the `PageHeader` inside the view owns the `h1` and `TopBar` hides its own title through `titleVisible`. Today that set holds `brc-firc`, `igst-tracker`, `invoices`, `license-tracker`, `masters`, `rodtep` and `shipments`. On every other view the top bar title is the `h1`, and a section title inside the view is an `h2`.
+On views listed in `PAGE_HEADER_VIEWS` (`src/components/page-header-views.ts`), the `PageHeader` inside the view owns the `h1` and `TopBar` hides its own title through `titleVisible`. Today that set holds `brc-firc`, `fta`, `igst-tracker`, `invoices`, `label-validator`, `license-tracker`, `masters`, `risk`, `rodtep` and `shipments`. A header view that is not wrapped in `gate()` (Risk) must be named in `pageOwnsTitle` in `App.tsx` (`PAGE_HEADER_VIEWS.has(currentView) && (isPaid || currentView === 'risk')`), otherwise a free plan with the paywall on shows the top bar title and the page title together. `src/App.free-plan-header.test.tsx` holds that. On every other view the top bar title is the `h1`, and a section title inside the view is an `h2`.
 
 When you move a view onto `PageHeader`:
 
@@ -314,6 +339,13 @@ The invoice editor is a bordered section on the page with a focused `h2`, not a 
 ## Expandable rows
 
 `DataTable` takes `expandedKey` and `renderExpanded`. One key is open at a time. In the table the open row's detail is a second row under it with one cell across every column; on a phone it sits inside the same list item as the card. The opener is a real button (the row's name) with `aria-expanded` and `aria-controls` naming the detail id, so Enter and Space work and focus stays on it. Shipments uses this for its list; the detail is a `section` with the id `shipment-detail-{id}`.
+
+## Toggle rows and disclosures
+
+- An answer row (the Label checker's rules) is a native `input type="checkbox"` inside a `label` holding the rule text, so a click on the text toggles it once. The expand control is a real button outside the label with `aria-expanded`, `aria-controls` naming the detail id, and `aria-label="Show details"`. Do not put a click handler on the row and a second one on the control, and never `stopPropagation`.
+- A legend or "how is this calculated" panel is a real `button type="button"` with `aria-expanded` and `aria-controls` (`RiskScoreLegend`); a `div` with `role="button"` is not used.
+- A tooltip (`JargonTip`) opens on hover, focus and tap, and closes on mouse leave, blur and Escape; while open the trigger has `aria-describedby` naming the tooltip id.
+- A choice among a few options (the Label checker's destination country) is a `fieldset` with a legend holding `button`s with `aria-pressed`, built like `OptionCard`: the selected one has a 2px border and a Check, with 1px less padding so the box does not move. A box shadow ring is not used (the token scanner counts it).
 
 ## Counts and nouns
 
@@ -408,6 +440,8 @@ The script scans every `.ts`, `.tsx` and `.css` file under `src` and counts, per
 - Release B-3.2 added the `B-3.2 zero guard` in the same file: `Invoices.tsx`, `Masters.tsx`, `src/hooks/useRun.ts`, `src/hooks/useFocusReturn.ts`, `ds/useDateGuard.ts` and `ds/status-tone.ts` must have no count in any category and no baseline entry. The B-2 and B-3.1 guards are unchanged.
 - Release B-3.3 added the `B-3.3 zero guard`: `ShipmentsPage.tsx`, `ShipmentsList.tsx`, `ShipmentForm.tsx` and `src/lib/plural.ts` must have no count in any category and no baseline entry. The earlier guards are unchanged.
 
+- Release B-3.4 added the `B-3.4 zero guard`: `RiskAnalysis.tsx`, `RiskEmissionsPanel.tsx`, `FTASchemes.tsx`, `FTAScheduleTables.tsx`, `FTASavingsPanel.tsx`, `FTASchemes.helpers.ts`, `LabelValidator.tsx`, `LabelRuleRow.tsx`, `LabelValidator.helpers.ts`, `src/lib/risk-load.ts`, `GateStamp.tsx`, `JargonTip.tsx`, `RiskGauge.tsx` and `RiskScoreLegend.tsx` must have no count in any category and no baseline entry. The earlier guards are unchanged.
+
 ### Masters: one column list for the table and the cards
 
 A ledger with a phone layout is built from one column list. `Masters.tsx` keeps one `ColumnDef` list per tab and a `cells` record per item, and builds both the `DataTable` columns and the phone `CardSpec` from them. Do not write the table and its cards as two separate pieces of markup: they drift, and a column added to one is missing from the other.
@@ -425,6 +459,8 @@ node scripts/eslint-ratchet.mjs <base-commit>
 ```
 
 For every `src` `.ts` and `.tsx` file added or modified since `<base-commit>`, it counts the ESLint problems (errors plus warnings) now and at the base. A file with more problems now than at the base is reported as `ABOVE BASE` and the command exits 1. Exit 2 means no changed file was found or the base is not a commit. It writes nothing. Run it with the commit a release started from before you close the release.
+
+Keep pure helpers (a tone function, an icon map, a status label) in a `.helpers.ts` file next to the screen, not in the component file: `react-refresh/only-export-components` counts a component file that also exports functions as a problem (`LabelValidator.helpers.ts`, `FTASchemes.helpers.ts`).
 
 ---
 
