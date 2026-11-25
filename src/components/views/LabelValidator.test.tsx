@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { LabelValidator } from './LabelValidator'
 import { analyzeLabelVision } from '@/lib/api'
+import { ds } from '@theme/ds'
+import { LabelRuleRow } from './LabelRuleRow'
 import { getLabelRulesForProduct } from '@/data/label-rules'
 import type { CountryCode } from '@/types'
 
@@ -128,7 +130,7 @@ describe('LabelValidator save wording', () => {
   })
 })
 
-describe('Characterisation before the 02.5 restyle', () => {
+describe('Label checker on the design system (02.5-06)', () => {
   const spies: Array<{ mockRestore: () => void }> = []
   const watch = <T extends { mockRestore: () => void }>(spy: T): T => { spies.push(spy); return spy }
 
@@ -154,6 +156,7 @@ describe('Characterisation before the 02.5 restyle', () => {
   }
 
   const png = () => new File(['x'], 'label.png', { type: 'image/png' })
+  const verify = () => screen.getByRole('button', { name: 'Verify with AI Vision' })
 
   async function uploadImage(container: HTMLElement) {
     upload(container, png())
@@ -168,42 +171,122 @@ describe('Characterisation before the 02.5 restyle', () => {
     }
   }
 
-  it('known gap (02.5-06): a non-image file calls alert', () => {
+  function toggleFirstRule() {
+    fireEvent.click(screen.getByRole('checkbox', { name: firstRuleText() }))
+  }
+
+  it('a non-image file shows an error Banner, calls no dialog and is not read', () => {
     const { alertSpy } = stubDialogs()
     const { container } = renderView()
     upload(container, new File(['x'], 'notes.txt', { type: 'text/plain' }))
-    expect(alertSpy).toHaveBeenCalledWith('Please upload an image file (JPG, PNG).')
+    expect(screen.getByRole('alert')).toHaveTextContent('Please upload an image file (JPG, PNG).')
+    expect(alertSpy).not.toHaveBeenCalled()
     expect(screen.queryByAltText('Uploaded label')).not.toBeInTheDocument()
+    expect(analyzeLabelVision).not.toHaveBeenCalled()
   })
 
-  it('an image/png file shows the uploaded label', async () => {
+  it('an image/png file shows the uploaded label and the one primary button', async () => {
     const { container } = renderView()
+    expect(screen.queryAllByRole('button').filter(b => b.getAttribute('data-variant') === 'primary')).toHaveLength(0)
     await uploadImage(container)
-    expect(screen.getByRole('button', { name: 'Verify with AI Vision' })).toBeInTheDocument()
+    expect(verify()).toHaveAttribute('data-variant', 'primary')
+    expect(screen.getAllByRole('button').filter(b => b.getAttribute('data-variant') === 'primary')).toHaveLength(1)
   })
 
-  it('known gap (02.5-06): a failed scan logs the error and calls alert', async () => {
+  it('a failed scan shows the fixed error Banner, logs the error, calls no dialog and keeps focus on Verify', async () => {
     const { alertSpy } = stubDialogs()
     const errorSpy = watch(vi.spyOn(console, 'error').mockImplementation(() => {}))
     const failure = new Error('vision down')
     vi.mocked(analyzeLabelVision).mockRejectedValue(failure)
     const { container } = renderView()
     await uploadImage(container)
-    fireEvent.click(screen.getByRole('button', { name: 'Verify with AI Vision' }))
-    await waitFor(() => expect(alertSpy).toHaveBeenCalledWith('Failed to scan label with AI. Please try answering manually.'))
+    verify().focus()
+    fireEvent.click(verify())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Failed to scan label with AI. Please try answering manually.')
     expect(errorSpy).toHaveBeenCalledWith('Scan failed:', failure)
+    expect(alertSpy).not.toHaveBeenCalled()
+    expect(document.body.textContent).not.toContain('vision down')
+    expect(document.activeElement).toBe(verify())
   })
 
-  it('scanner off: shows the warning, calls console.warn and applies no answer', async () => {
+  it('scanner off: a warn Banner holds the full warning, console.warn is called and no answer is applied', async () => {
     const warnSpy = watch(vi.spyOn(console, 'warn').mockImplementation(() => {}))
     vi.mocked(analyzeLabelVision).mockResolvedValue({ mock: true, answers: { [rules()[0].id]: true } } as never)
     const { container } = renderView()
     await uploadImage(container)
-    fireEvent.click(screen.getByRole('button', { name: 'Verify with AI Vision' }))
-    expect(await screen.findByText('Automatic label scanning is not available.')).toBeInTheDocument()
+    fireEvent.click(verify())
+    const banner = await screen.findByRole('status')
+    expect(banner).toHaveTextContent(
+      'Automatic label scanning is not available. The vision service is not configured, so nothing was read from your artwork. We have not filled in any answers, because a score built from unread data would be worse than none. Work through the checklist below manually.',
+    )
     expect(warnSpy).toHaveBeenCalled()
     expect(screen.getByText(NEUTRAL_PROMPT)).toBeInTheDocument()
     expect(screen.queryByText(/\d+%/)).not.toBeInTheDocument()
+  })
+
+  it('the message clears when a new scan starts, when an image is picked and when the image is removed', async () => {
+    watch(vi.spyOn(console, 'error').mockImplementation(() => {}))
+    const { container } = renderView()
+    upload(container, new File(['x'], 'notes.txt', { type: 'text/plain' }))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    await uploadImage(container)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+    vi.mocked(analyzeLabelVision).mockRejectedValueOnce(new Error('y'))
+    fireEvent.click(verify())
+    await screen.findByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove image' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a new scan clears the previous message while it runs', async () => {
+    watch(vi.spyOn(console, 'error').mockImplementation(() => {}))
+    const { container } = renderView()
+    await uploadImage(container)
+    vi.mocked(analyzeLabelVision).mockRejectedValueOnce(new Error('x'))
+    fireEvent.click(verify())
+    await screen.findByRole('alert')
+    vi.mocked(analyzeLabelVision).mockReturnValueOnce(new Promise<never>(() => {}))
+    fireEvent.click(verify())
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+
+  it('the file input is named, accepts images, and Browse files is a secondary button that opens it', () => {
+    const { container } = renderView()
+    const input = screen.getByLabelText('Upload label artwork') as HTMLInputElement
+    expect(input).toBe(fileInput(container))
+    expect(input.accept).toBe('image/jpeg, image/png, image/webp')
+    const clickSpy = vi.spyOn(input, 'click')
+    const browse = screen.getByRole('button', { name: 'Browse files' })
+    expect(browse).toHaveAttribute('data-variant', 'secondary')
+    fireEvent.click(browse)
+    expect(clickSpy).toHaveBeenCalled()
+  })
+
+  it('dropping an image shows it and dragging over turns the border to the accent colour', async () => {
+    renderView()
+    const zone = screen.getByRole('heading', { level: 2, name: 'Upload label artwork' }).closest('section') as HTMLElement
+    fireEvent.dragOver(zone)
+    const probe = document.createElement('div')
+    probe.style.border = `1px dashed ${ds.colors.accent}`
+    expect(zone.style.border).toBe(probe.style.border)
+    fireEvent.drop(zone, { dataTransfer: { files: [png()] } })
+    expect(await screen.findByAltText('Uploaded label')).toBeInTheDocument()
+  })
+
+  it('Remove image removes the image and moves focus to Browse files; the scan is a busy primary button', async () => {
+    let release: (v: never) => void = () => {}
+    vi.mocked(analyzeLabelVision).mockReturnValue(new Promise<never>(r => { release = r }))
+    const { container } = renderView()
+    await uploadImage(container)
+    fireEvent.click(verify())
+    const busy = await screen.findByRole('button', { name: 'Scanning with AI…' })
+    expect(busy).toHaveAttribute('aria-busy', 'true')
+    release({ answers: {} } as never)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Verify with AI Vision' })).not.toHaveAttribute('aria-busy'))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove image' }))
+    expect(screen.queryByAltText('Uploaded label')).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Browse files' }))
   })
 
   it('a successful scan applies the answers and auto-expands each rule answered no', async () => {
@@ -211,81 +294,144 @@ describe('Characterisation before the 02.5 restyle', () => {
     vi.mocked(analyzeLabelVision).mockResolvedValue({ answers: { [first.id]: true, [second.id]: false } } as never)
     const { container } = renderView()
     await uploadImage(container)
-    fireEvent.click(screen.getByRole('button', { name: 'Verify with AI Vision' }))
-    expect(await screen.findByText(/Label Compliance Score/i)).toBeInTheDocument()
-    expect(screen.getByText(/\d+%/)).toBeInTheDocument()
+    fireEvent.click(verify())
+    expect(await screen.findByText('Label compliance score')).toBeInTheDocument()
+    expect(screen.getAllByText(/\d+%/)).toHaveLength(1)
     expect(screen.getByText(second.guidance)).toBeInTheDocument()
     expect(screen.queryByText(first.guidance)).not.toBeInTheDocument()
   })
 
-  it('known gap (02.5-06): Mark All Compliant gives 100% and Compliant', () => {
+  it('Product category is a select and Destination country a group of pressed buttons with ds-tap', () => {
     renderView()
-    fireEvent.click(screen.getByRole('button', { name: /Mark All Compliant/ }))
-    expect(screen.getAllByText(/100%/).length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Compliant').length).toBeGreaterThan(0)
+    expect(screen.getByLabelText('Product category').tagName).toBe('SELECT')
+    const group = screen.getByRole('group', { name: 'Destination country' })
+    const buttons = within(group).getAllByRole('button')
+    expect(buttons.length).toBeGreaterThan(3)
+    buttons.forEach(b => expect(b).toHaveClass('ds-tap'))
+    const pressed = buttons.filter(b => b.getAttribute('aria-pressed') === 'true')
+    expect(pressed).toHaveLength(1)
+    expect(pressed[0].querySelector('svg')).not.toBeNull()
   })
 
-  it('Reset All after Mark All Compliant returns the neutral prompt', () => {
+  it('Mark all compliant gives 100% and Compliant, Reset all returns the neutral prompt', () => {
     renderView()
-    fireEvent.click(screen.getByRole('button', { name: /Mark All Compliant/ }))
-    fireEvent.click(screen.getByRole('button', { name: /Reset All/ }))
+    expect(screen.getByRole('button', { name: /Mark all compliant/ })).toHaveClass('tap-44')
+    fireEvent.click(screen.getByRole('button', { name: /Mark all compliant/ }))
+    expect(screen.getAllByText(/100%/)).toHaveLength(1)
+    expect(screen.getByText('Compliant')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Reset all/ }))
     expect(screen.getByText(NEUTRAL_PROMPT)).toBeInTheDocument()
   })
 
-  it('changing the country after answering returns the neutral prompt', () => {
+  it('changing the country or the product after answering returns the neutral prompt', () => {
     renderView()
-    answerFirstRule()
+    toggleFirstRule()
     expect(screen.queryByText(NEUTRAL_PROMPT)).not.toBeInTheDocument()
-    const us = screen.getAllByRole('button').find(b => b.textContent === 'US')
+    fireEvent.change(screen.getByLabelText('Product category'), { target: { value: 'textiles' } })
+    expect(screen.getByText(NEUTRAL_PROMPT)).toBeInTheDocument()
+    toggleFirstRule()
+    expect(screen.queryByText(NEUTRAL_PROMPT)).not.toBeInTheDocument()
+    const group = screen.getByRole('group', { name: 'Destination country' })
+    const us = within(group).getAllByRole('button').find(b => b.textContent === 'US')
     if (!us) throw new Error('no US country button')
     fireEvent.click(us)
     expect(screen.getByText(NEUTRAL_PROMPT)).toBeInTheDocument()
   })
 
-  it('changing the product after answering returns the neutral prompt', () => {
+  it('each rule is a checkbox: clicking its text toggles unchecked, checked, unchecked, checked with Met and Not met badges', () => {
     renderView()
-    answerFirstRule()
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'textiles' } })
-    expect(screen.getByText(NEUTRAL_PROMPT)).toBeInTheDocument()
+    const box = () => screen.getByRole('checkbox', { name: firstRuleText() })
+    expect(box()).not.toBeChecked()
+    const list = box().closest('ul') as HTMLElement
+    fireEvent.click(screen.getAllByText(firstRuleText())[0])
+    expect(box()).toBeChecked()
+    expect(within(list).getAllByText('Met')).toHaveLength(1)
+    fireEvent.click(box())
+    expect(box()).not.toBeChecked()
+    expect(within(list).getAllByText('Not met')).toHaveLength(1)
+    fireEvent.click(box())
+    expect(box()).toBeChecked()
   })
 
-  it('expanding a rule shows its reference and guidance', () => {
+  it('expanding a rule shows its regulation and guidance and links the button to the detail', () => {
     renderView()
     const [first] = rules()
-    fireEvent.click(screen.getAllByTitle('Show details')[0])
-    expect(screen.getByText('Regulation:')).toBeInTheDocument()
-    expect(screen.getByText(first.reference)).toBeInTheDocument()
-    expect(screen.getByText('Guidance:')).toBeInTheDocument()
-    expect(screen.getByText(first.guidance)).toBeInTheDocument()
+    const button = screen.getAllByRole('button', { name: 'Show details' })[0]
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    const detail = document.getElementById(button.getAttribute('aria-controls') ?? '') as HTMLElement
+    expect(detail).not.toBeNull()
+    expect(within(detail).getByText('Regulation')).toBeInTheDocument()
+    expect(within(detail).getByText(first.reference)).toBeInTheDocument()
+    expect(within(detail).getByText('Guidance')).toBeInTheDocument()
+    expect(within(detail).getByText(first.guidance)).toBeInTheDocument()
   })
 
-  it('a rule answered no shows the Action Required sentence when expanded', () => {
+  it('a mandatory rule answered no shows an alert with the action sentence', () => {
     renderView()
-    answerFirstRule()
-    answerFirstRule()
-    fireEvent.click(screen.getAllByTitle('Show details')[0])
-    expect(screen.getByText(/Action Required: This is a \w+ requirement\. Please review and address before shipping\./)).toBeInTheDocument()
+    toggleFirstRule()
+    toggleFirstRule()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Show details' })[0])
+    expect(screen.getByRole('alert')).toHaveTextContent('Action required: This is a mandatory requirement. Please review and address before shipping.')
   })
 
-  it('known gap (02.5-06): the Issues heading reads N Issue(s) Found', () => {
+  it('an optional rule answered no shows the same sentence as a status', () => {
+    const rule = { id: 'x', rule: 'Optional thing', category: 'Origin', appliesTo: 'all', severity: 'recommended', reference: 'Ref', guidance: 'Do it' } as const
+    render(<ul><LabelRuleRow rule={rule} isAnswered isCompliant={false} isExpanded onToggle={() => {}} onExpand={() => {}} /></ul>)
+    expect(screen.getByRole('status')).toHaveTextContent('Action required: This is a recommended requirement. Please review and address before shipping.')
+    expect(screen.getByText('Recommended')).toBeInTheDocument()
+  })
+
+  it('a category heading is an h2 holding its name and the count badge', () => {
     renderView()
-    fireEvent.click(screen.getAllByText(rules()[0].rule)[0])
-    fireEvent.click(screen.getAllByText(rules()[0].rule)[0])
-    expect(screen.getByText(/^\d+ Issues? Found$/)).toBeInTheDocument()
+    const heading = screen.getByRole('heading', { level: 2, name: /^Language\s*\d+\/\d+$/ })
+    expect(heading).toBeInTheDocument()
+    expect(heading.querySelector('svg')).not.toBeNull()
+  })
+
+  it('the Issues heading counts the failed rules as N issues found', () => {
+    renderView()
+    toggleFirstRule()
+    toggleFirstRule()
+    expect(screen.getByRole('heading', { level: 2, name: /^\d+ issues? found$/ })).toBeInTheDocument()
   })
 
   it('Issues summary quirk (Pitfall 12): after one yes the heading shows while the list holds no row', () => {
     renderView()
-    answerFirstRule()
-    const heading = screen.getByText(/^\d+ Issues? Found$/)
-    const box = heading.closest('div')
+    toggleFirstRule()
+    const heading = screen.getByRole('heading', { level: 2, name: /^\d+ issues? found$/ })
+    const box = heading.closest('section')
     expect(box).not.toBeNull()
     expect(box?.querySelectorAll('li')).toHaveLength(0)
   })
 
+  it('scored: one percentage from the progress bar, a status badge and the four counts', () => {
+    renderView()
+    toggleFirstRule()
+    expect(screen.getAllByText(/\d+%/)).toHaveLength(1)
+    expect(screen.getByRole('progressbar', { name: 'Label compliance score' })).toBeInTheDocument()
+    expect(screen.getByText('Non-compliant')).toBeInTheDocument()
+    const strip = screen.getByRole('group', { name: 'Label compliance counts' })
+    for (const label of ['Passed', 'Failed or unanswered', 'Total rules', 'Not applicable']) {
+      expect(within(strip).getByText(label)).toBeInTheDocument()
+    }
+  })
+
+  it('the link section has its heading, a select, a native-disabled save button and the saved info Banner', () => {
+    renderView(true)
+    expect(screen.getByRole('heading', { level: 2, name: 'Link to shipment' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Shipment to link').tagName).toBe('SELECT')
+    expect(screen.getByRole('button', { name: 'Save score in this browser' })).toBeDisabled()
+    toggleFirstRule()
+    chooseShipment('s1')
+    fireEvent.click(screen.getByRole('button', { name: 'Save score in this browser' }))
+    expect(screen.getByRole('status')).toHaveTextContent('Score saved in this browser only. It is not stored on the shipment record.')
+  })
+
   it('saves the score payload under the unchanged key', () => {
     renderView(true)
-    answerFirstRule()
+    toggleFirstRule()
     chooseShipment('s2')
     fireEvent.click(screen.getByRole('button', { name: 'Save score in this browser' }))
     const stored = JSON.parse(localStorage.getItem('label_validation_s2') as string)
@@ -298,19 +444,30 @@ describe('Characterisation before the 02.5 restyle', () => {
     expect(screen.getByRole('button', { name: 'Saved' })).toBeDisabled()
   })
 
-  it('never calls confirm or prompt through upload, scan, answer, mark all, reset and save', async () => {
-    const { confirmSpy, promptSpy } = stubDialogs()
+  it('never calls alert, confirm or prompt through upload, scan, answer, mark all, reset and save', async () => {
+    const { alertSpy, confirmSpy, promptSpy } = stubDialogs()
     vi.mocked(analyzeLabelVision).mockResolvedValue({ answers: { [rules()[0].id]: true } } as never)
     const { container } = renderView(true)
+    upload(container, new File(['x'], 'notes.txt', { type: 'text/plain' }))
     await uploadImage(container)
-    fireEvent.click(screen.getByRole('button', { name: 'Verify with AI Vision' }))
-    await screen.findByText(/Label Compliance Score/i)
-    answerFirstRule()
-    fireEvent.click(screen.getByRole('button', { name: /Mark All Compliant/ }))
+    fireEvent.click(verify())
+    await screen.findByText('Label compliance score')
+    toggleFirstRule()
+    fireEvent.click(screen.getByRole('button', { name: /Mark all compliant/ }))
     chooseShipment('s1')
     fireEvent.click(screen.getByRole('button', { name: 'Save score in this browser' }))
-    fireEvent.click(screen.getByRole('button', { name: /Reset All/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Reset all/ }))
+    expect(alertSpy).not.toHaveBeenCalled()
     expect(confirmSpy).not.toHaveBeenCalled()
     expect(promptSpy).not.toHaveBeenCalled()
+  })
+
+  it('has one h1, Label Checker, with the subtitle and no h2 of that name', () => {
+    renderView()
+    const h1s = screen.getAllByRole('heading', { level: 1 })
+    expect(h1s).toHaveLength(1)
+    expect(h1s[0]).toHaveTextContent('Label Checker')
+    expect(screen.getByText('Check if your product label meets destination country requirements')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2, name: 'Label Checker' })).not.toBeInTheDocument()
   })
 })
