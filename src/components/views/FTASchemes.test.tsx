@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { FTASchemes } from './FTASchemes'
 import type { CountryCode } from '@/types'
+import { setViewport, resetViewport } from '@/test/viewport'
+import { isoDatesIn, pageText } from '@/test/rendered-dates'
 
 // Mock API module
 vi.mock('@/lib/api', () => ({
@@ -387,10 +389,18 @@ describe('Characterisation before the 02.5 restyle', () => {
     expect(input.value).toBe('10000000')
   })
 
-  it('known gap (02.5-04): a stale source line says how many days with a middle dot', async () => {
+  it('a stale source line says how many days, in a warning status', async () => {
     const old = new Date(Date.now() - 200 * 86_400_000).toISOString()
     render(<FTASchemes selectedCountries={threeMarkets} ftaMeta={{ source: 'database', updatedAt: old }} />)
-    expect(await screen.findByText(/Agreement status from your records, as of .* · not confirmed in 200 days/)).toBeInTheDocument()
+    const line = await screen.findByText(/Agreement status from your records, as of .* - not confirmed in 200 days/)
+    expect(line.closest('[role="status"]')).not.toBeNull()
+    expect(line.textContent).not.toContain('·')
+  })
+
+  it('a fresh source line uses a status Banner with the house date', async () => {
+    const day = '2026-03-15T08:00:00Z'
+    render(<FTASchemes selectedCountries={threeMarkets} ftaMeta={{ source: 'database', updatedAt: day }} />)
+    expect(await screen.findByText(/Agreement status from your records, as of \d{1,2} [A-Z][a-z]{2} 2026/)).toBeInTheDocument()
   })
 
   it('a fresh source line has no not-confirmed wording', async () => {
@@ -430,27 +440,136 @@ describe('Characterisation before the 02.5 restyle', () => {
     expect(await screen.findByText("No FTA in force with this destination; the importing country's standard (MFN) duty applies.")).toBeInTheDocument()
   })
 
-  it('known gap (02.5-04): a failed load shows no error, no agreement text and logs to the console', async () => {
+  it('a failed load shows an alert with Retry loading, no sections, and logs to the console', async () => {
     const errorSpy = watch(vi.spyOn(console, 'error').mockImplementation(() => {}))
-    vi.mocked(fetchFTAAgreements).mockRejectedValue(new Error('load down'))
+    vi.mocked(fetchFTAAgreements).mockRejectedValueOnce(new Error('load down'))
     render(<FTASchemes selectedCountries={threeMarkets} />)
-    await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('Failed to load FTA data:', expect.any(Error)))
-    await screen.findByText('FTA & Export Schemes')
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load trade agreements and export schemes.")
+    expect(errorSpy).toHaveBeenCalledWith('Failed to load FTA data:', expect.any(Error))
+    expect(screen.queryByRole('heading', { name: 'Free trade agreements' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Indian export schemes and benefits' })).not.toBeInTheDocument()
     expect(screen.queryByText(/India-EU FTA/)).not.toBeInTheDocument()
   })
 
-  it('known gap (02.5-04): a failed savings call silently removes the calculator', async () => {
+  it('Retry loading runs the three fetches again and shows the agreements', async () => {
+    watch(vi.spyOn(console, 'error').mockImplementation(() => {}))
+    vi.mocked(fetchFTAAgreements).mockRejectedValueOnce(new Error('load down'))
+    render(<FTASchemes selectedCountries={threeMarkets} />)
+    await screen.findByRole('alert')
+    const before = [fetchFTAAgreements, fetchExportSchemes, fetchCountries].map(f => vi.mocked(f).mock.calls.length)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(await screen.findByText(/India-UAE CEPA/)).toBeInTheDocument()
+    const after = [fetchFTAAgreements, fetchExportSchemes, fetchCountries].map(f => vi.mocked(f).mock.calls.length)
+    after.forEach((n, i) => expect(n).toBe(before[i] + 1))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('a failed savings call shows an alert with Retry loading in place of the calculator', async () => {
     const errorSpy = watch(vi.spyOn(console, 'error').mockImplementation(() => {}))
     vi.mocked(fetchBatchFTASavings)
       .mockResolvedValueOnce({ results: [savingsRow('UAE')] })
-      .mockRejectedValue(new Error('savings down'))
+      .mockRejectedValueOnce(new Error('savings down'))
     render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
     await calculator()
     fireEvent.click(screen.getByRole('button', { name: '₹5L' }))
-    await waitFor(() => expect(screen.queryByText('Landed Cost & Margin Calculator')).not.toBeInTheDocument())
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't calculate your savings.")
+    expect(screen.queryByText('Landed Cost & Margin Calculator')).not.toBeInTheDocument()
     expect(errorSpy).toHaveBeenCalledWith('Savings calc failed:', expect.any(Error))
+  })
+
+  it('Retry loading on a savings failure calls fetchBatchFTASavings again with the same arguments', async () => {
+    watch(vi.spyOn(console, 'error').mockImplementation(() => {}))
+    const fetchSavings = vi.mocked(fetchBatchFTASavings)
+    fetchSavings.mockRejectedValueOnce(new Error('savings down'))
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    await screen.findByRole('alert')
+    const calls = fetchSavings.mock.calls.length
+    const lastArgs = fetchSavings.mock.calls[calls - 1]
+    fetchSavings.mockResolvedValueOnce({ results: [savingsRow('UAE')] })
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+    await calculator()
+    expect(fetchSavings.mock.calls.length).toBe(calls + 1)
+    expect(fetchSavings.mock.calls[calls]).toEqual(lastArgs)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('with no market selected the empty state shows at once, before any loading state', () => {
+    vi.mocked(fetchFTAAgreements).mockReturnValue(new Promise(() => {}))
+    const { container } = render(<FTASchemes selectedCountries={[]} />)
+    expect(screen.getByText('No markets selected')).toBeInTheDocument()
+    expect(screen.getByText('Select destination markets to see applicable trade agreements.')).toBeInTheDocument()
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull()
+  })
+
+  it('with markets selected and the load pending a busy region shows and no agreement text', () => {
+    vi.mocked(fetchFTAAgreements).mockReturnValue(new Promise(() => {}))
+    const { container } = render(<FTASchemes selectedCountries={threeMarkets} />)
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.queryByText(/India-UAE CEPA/)).not.toBeInTheDocument()
+  })
+
+  it('the agreements table has Market, Agreement, Status, Effective and Notes columns and one row per market', async () => {
+    render(<FTASchemes selectedCountries={threeMarkets} />)
+    const table = await screen.findByRole('table', { name: 'Free trade agreements' })
+    const heads = within(table).getAllByRole('columnheader').map(h => h.textContent)
+    expect(heads).toEqual(['Market', 'Agreement', 'Status', 'Effective', 'Notes'])
+    expect(within(table).getAllByRole('row')).toHaveLength(4)
+    const uae = within(table).getByText('India-UAE CEPA').closest('tr') as HTMLElement
+    expect(within(uae).getByText('Active')).toBeInTheDocument()
+    expect(within(uae).getByText('Preferential tariff')).toBeInTheDocument()
+    expect(within(uae).getByText('1 May 2022')).toBeInTheDocument()
+    const eu = within(table).getByText('India-EU FTA').closest('tr') as HTMLElement
+    expect(within(eu).getByText('Under negotiation')).toBeInTheDocument()
+    expect(within(eu).getByText('—')).toBeInTheDocument()
+  })
+
+  it('a selected market without an agreement has no row, and none selected with an agreement says so', async () => {
+    const { unmount } = render(<FTASchemes selectedCountries={['UAE', 'US'] as CountryCode[]} />)
+    const table = await screen.findByRole('table', { name: 'Free trade agreements' })
+    expect(within(table).getAllByRole('row')).toHaveLength(2)
+    unmount()
+    render(<FTASchemes selectedCountries={['US'] as CountryCode[]} />)
+    expect(await screen.findByText('No agreements on file')).toBeInTheDocument()
+    expect(screen.getByText('None of the selected markets has a trade agreement on file.')).toBeInTheDocument()
+  })
+
+  it('the schemes table has Scheme, Status and What it is columns with the raw status text', async () => {
+    vi.mocked(fetchExportSchemes).mockResolvedValue({ schemes: [...mockSchemes, meisScheme, rosctlScheme] })
+    render(<FTASchemes selectedCountries={threeMarkets} />)
+    const table = await screen.findByRole('table', { name: 'Indian export schemes' })
+    expect(within(table).getAllByRole('columnheader').map(h => h.textContent)).toEqual(['Scheme', 'Status', 'What it is'])
+    expect(within(table).getAllByText('Active').length).toBeGreaterThan(0)
+    expect(within(table).getByText('Sector-specific')).toBeInTheDocument()
+    expect(within(table).getByText('Replaced by RoDTEP')).toBeInTheDocument()
+    expect(within(table).getByText('Check current rates')).toBeInTheDocument()
+  })
+
+  it('no schemes shows the empty state for schemes', async () => {
+    vi.mocked(fetchExportSchemes).mockResolvedValue({ schemes: [] })
+    render(<FTASchemes selectedCountries={threeMarkets} />)
+    expect(await screen.findByText('No export schemes on file')).toBeInTheDocument()
+    expect(screen.getByText('No export schemes were returned for your account.')).toBeInTheDocument()
+  })
+
+  it('at 390 both lists are cards with the same fields and no table', async () => {
+    setViewport(390)
+    try {
+      render(<FTASchemes selectedCountries={threeMarkets} />)
+      await screen.findByText(/India-UAE CEPA/)
+      expect(screen.queryByRole('table')).not.toBeInTheDocument()
+      expect(screen.getByText('Under negotiation')).toBeInTheDocument()
+      expect(screen.getByText('1 May 2022')).toBeInTheDocument()
+      expect(screen.getByText('RoDTEP')).toBeInTheDocument()
+      expect(screen.getByText('Sector-specific')).toBeInTheDocument()
+    } finally {
+      resetViewport()
+    }
+  })
+
+  it('prints no ISO date anywhere on the default page', async () => {
+    render(<FTASchemes selectedCountries={threeMarkets} />)
+    await screen.findByText(/India-UAE CEPA/)
+    expect(isoDatesIn(pageText())).toEqual([])
   })
 
   it('never opens a browser dialog through load, preset clicks and an HS change', async () => {

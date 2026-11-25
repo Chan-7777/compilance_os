@@ -1,45 +1,24 @@
 import { useState, useEffect } from 'react'
 import { useMobile } from '@/hooks/useMobile'
-import { Badge } from '@/components/Badge'
-import { Spinner } from '@/components/Spinner'
+import { Banner } from '@/components/ds/Banner'
 import { CountryChip } from '@/components/ds/Chip'
+import { EmptyState } from '@/components/ds/EmptyState'
+import { StateLoading } from '@/components/ds/Skeleton'
 import { colors, spacing, borderRadius } from '@theme/index'
+import { ds } from '@theme/ds'
 import { getFTAMeta, ftaAgeDays, FTA_STALE_AFTER_DAYS, type FTASourceMeta } from '@/data/fta'
 import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCountries, fetchIndiaMFNRate, fetchRodtepRateDetailed } from '@/lib/api'
 import { noRodtepRateReason, type RodtepRateResult } from '@/lib/rodtep'
 import { tariffToolFor } from '@/lib/fta-savings'
 import { schemeNoteFor } from '@/lib/gsp'
-import { localToday } from '@/lib/date'
+import { localToday, formatDate } from '@/lib/date'
+import { plural } from '@/lib/plural'
 import type { CountryCode, ProductCode, SchemeSource } from '@/types'
-
-interface FTAAgreement {
-  country_code: string
-  name: string
-  status: string
-  preferential_tariff: boolean
-  effective_date?: string
-  round?: string
-  notes?: string
-}
-
-interface ExportScheme {
-  name: string
-  description: string
-  status: string
-  replacedBy?: string
-  replacedOn?: string
-  source?: SchemeSource
-  supportingSource?: SchemeSource
-}
+import type { FTAAgreement, ExportScheme, CountryInfo } from './FTASchemes.helpers'
+import { FTAAgreementsTable, ExportSchemesTable } from './FTAScheduleTables'
 
 function formatSchemeDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
-}
-
-interface CountryInfo {
-  code: string
-  name: string
-  flag: string
 }
 
 interface SavingsResult {
@@ -99,12 +78,25 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
   const indiaRate = selectedHsCode && indiaLookup?.hs === selectedHsCode ? indiaLookup.rate : null
 
   const [loading, setLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
   const [savingsLoading, setSavingsLoading] = useState(false)
+  const [savingsFailed, setSavingsFailed] = useState(false)
+  const [savingsReloadKey, setSavingsReloadKey] = useState(0)
 
-  // Fetch FTA agreements, export schemes, and countries on mount
+  const retryLoad = () => {
+    setLoadFailed(false)
+    setLoading(true)
+    setReloadKey(k => k + 1)
+  }
+  const retrySavings = () => {
+    setSavingsFailed(false)
+    setSavingsReloadKey(k => k + 1)
+  }
+
+  // Fetch FTA agreements, export schemes, and countries on mount (and on Retry)
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
 
     Promise.all([fetchFTAAgreements(), fetchExportSchemes(), fetchCountries()])
       .then(([ftaData, schemeData, countryData]) => {
@@ -119,14 +111,14 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
       })
       .catch(err => {
         console.error('Failed to load FTA data:', err)
-        if (!cancelled) setLoading(false)
+        if (!cancelled) { setLoadFailed(true); setLoading(false) }
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
 
     return () => { cancelled = true }
-  }, [])
+  }, [reloadKey])
 
   // Fetch savings when countries, product, or shipment value changes
   useEffect(() => {
@@ -140,18 +132,18 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
 
     fetchBatchFTASavings(selectedCountries, savingsInput, selectedProduct, selectedHsCode ?? undefined)
       .then(data => {
-        if (!cancelled) setSavingsResults(data.results || [])
+        if (!cancelled) { setSavingsResults(data.results || []); setSavingsFailed(false) }
       })
       .catch(err => {
         console.error('Savings calc failed:', err)
-        if (!cancelled) { setSavingsResults([]); setSavingsLoading(false) }
+        if (!cancelled) { setSavingsResults([]); setSavingsFailed(true); setSavingsLoading(false) }
       })
       .finally(() => {
         if (!cancelled) setSavingsLoading(false)
       })
 
     return () => { cancelled = true }
-  }, [selectedCountries, selectedProduct, selectedHsCode, savingsInput])
+  }, [selectedCountries, selectedProduct, selectedHsCode, savingsInput, savingsReloadKey])
 
   // Fetch India's own import duty and RoDTEP rate for this HS code
   useEffect(() => {
@@ -176,56 +168,21 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
   const containerStyle: React.CSSProperties = { padding: spacing.lg }
   const headerStyle: React.CSSProperties = { marginBottom: spacing.xl }
   const titleStyle: React.CSSProperties = {
-    fontSize: '1.5rem', fontWeight: 700, margin: 0, marginBottom: spacing.xs, color: colors.text,
+    fontSize: ds.fontSize.display, fontWeight: ds.fontWeight.strong, margin: 0, marginBottom: spacing.xs, color: ds.colors.text,
   }
   const sectionStyle: React.CSSProperties = { marginBottom: spacing.xl }
   const sectionTitleStyle: React.CSSProperties = {
     fontSize: '1.125rem', fontWeight: 600, marginBottom: spacing.md, color: colors.text,
   }
-  const ftaListStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: spacing.md }
-  const ftaCardStyle: React.CSSProperties = {
-    display: 'flex', gap: spacing.md, padding: spacing.md,
-    backgroundColor: colors.white, border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg,
-  }
-  const ftaContentStyle: React.CSSProperties = { flex: 1 }
-  const ftaNameStyle: React.CSSProperties = {
-    fontWeight: 600, marginBottom: spacing.xs, display: 'flex', alignItems: 'center', gap: spacing.sm,
-  }
-  const ftaNotesStyle: React.CSSProperties = { fontSize: '0.875rem', color: colors.textMuted, marginTop: spacing.xs }
-  const schemeGridStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'repeat(2, 1fr)', gap: spacing.md }
-  const schemeCardStyle: React.CSSProperties = {
-    padding: spacing.md, backgroundColor: colors.white,
-    border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg,
-  }
-  const schemeNameStyle: React.CSSProperties = {
-    fontWeight: 600, marginBottom: spacing.xs, display: 'flex', alignItems: 'center', gap: spacing.sm,
-  }
-  const schemeDescStyle: React.CSSProperties = { fontSize: '0.875rem', color: colors.textMuted }
-  const emptyStyle: React.CSSProperties = { textAlign: 'center', padding: spacing['2xl'], color: colors.textMuted }
 
-  const getStatusVariant = (status: string) => {
-    if (status === 'Active') return 'success' as const
-    if (status === 'Under Negotiation') return 'warning' as const
-    return 'default' as const
-  }
-
-  if (loading) {
-    return (
-      <div style={{ ...containerStyle, display: 'flex', justifyContent: 'center', paddingTop: spacing['2xl'] }}>
-        <Spinner />
-      </div>
-    )
-  }
-
+  // No market chosen: say so at once, before any loading state.
   if (selectedCountries.length === 0) {
     return (
       <div style={containerStyle}>
-        <div style={headerStyle}>
-          <h2 style={titleStyle}>FTA & Schemes</h2>
-        </div>
-        <div style={emptyStyle}>
-          <p>Select destination markets to see applicable trade agreements</p>
-        </div>
+        <EmptyState
+          title="No markets selected"
+          description="Select destination markets to see applicable trade agreements."
+        />
       </div>
     )
   }
@@ -248,37 +205,40 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
     ? { kind: 'none', text: RODTEP_PICK_PRODUCT }
     : rodtepLookup?.hs === selectedHsCode ? rodtepLookup.line : 'loading'
 
+  const showBody = !loading && !loadFailed
+  const meta = ftaMeta ?? getFTAMeta()
+  const age = ftaAgeDays(meta)
+  const stale = age !== null && age > FTA_STALE_AFTER_DAYS
+  const when = meta.updatedAt ? formatDate(meta.updatedAt) : null
+  const sourceText =
+    (meta.source === 'database'
+      ? `Agreement status from your records${when ? `, as of ${when}` : ''}`
+      : 'Agreement status from the built-in table - not loaded from your records') +
+    (stale && age !== null ? ` - not confirmed in ${plural(age, 'day')}` : '')
+
   return (
     <div style={containerStyle}>
       <div style={headerStyle}>
         <h2 style={titleStyle}>FTA & Export Schemes</h2>
-        {(() => {
-          const meta = ftaMeta ?? getFTAMeta()
-          const age = ftaAgeDays(meta)
-          const stale = age !== null && age > FTA_STALE_AFTER_DAYS
-          const when = meta.updatedAt
-            ? new Date(meta.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-            : null
-          return (
-            <p style={{
-              margin: `${spacing.xs} 0 0 0`,
-              fontSize: '0.8125rem',
-              color: stale ? colors.surfaces.warningText : colors.textMuted,
-            }}>
-              {meta.source === 'database'
-                ? `Agreement status from your records${when ? `, as of ${when}` : ''}`
-                : 'Agreement status from the built-in table — not loaded from your records'}
-              {stale ? ` · not confirmed in ${age} days` : ''}
-            </p>
-          )
-        })()}
         <p style={{ color: colors.textMuted, fontSize: '0.875rem', margin: 0 }}>
           Trade agreements and Indian government export benefits
         </p>
       </div>
 
+      {loading && <StateLoading />}
+
+      {loadFailed && (
+        <Banner kind="error" text="Couldn't load trade agreements and export schemes." onRetry={retryLoad} retryLabel="Retry loading" />
+      )}
+
+      {showBody && <Banner kind={stale ? 'warn' : 'info'} text={sourceText} />}
+
+      {showBody && savingsFailed && !savingsLoading && savingsResults.length === 0 && (
+        <Banner kind="error" text="Couldn't calculate your savings." onRetry={retrySavings} retryLabel="Retry loading" />
+      )}
+
       {/* Landed Cost & Margin Calculator */}
-      {(savingsResults.length > 0 || savingsLoading) && (
+      {showBody && (savingsResults.length > 0 || savingsLoading) && (
         <div style={{ ...sectionStyle, padding: spacing.lg, backgroundColor: colors.surfaces.successBg, borderRadius: borderRadius.lg, border: `3px solid ${colors.status.success}66` }}>
 
           {/* HS Code context pill */}
@@ -391,9 +351,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
           )}
 
           {savingsLoading ? (
-            <div style={{ display: 'flex', justifyContent: 'center', padding: spacing.md }}>
-              <Spinner />
-            </div>
+            <StateLoading rows={3} />
           ) : savingsResults.length > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.xs }}>
               {savingsResults.map(s => {
@@ -460,7 +418,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
       )}
 
       {/* Government Export Rebates Card */}
-      {savingsResults.length > 0 && !savingsLoading && savingsInput > 0 && (() => {
+      {showBody && savingsResults.length > 0 && !savingsLoading && savingsInput > 0 && (() => {
         // RoDTEP is an Indian export rebate on its own line. It is never netted against a destination's import duty.
         const meis = schemes.find(s => s.name === 'MEIS')
         const rodtepRebate = rodtepLine !== 'loading' && rodtepLine.kind === 'rate' ? savingsInput * (rodtepLine.rate / 100) : null
@@ -565,60 +523,12 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
         )
       })()}
 
-      {/* Free Trade Agreements Section */}
-      <div style={sectionStyle}>
-        <h3 style={sectionTitleStyle}>Free Trade Agreements</h3>
-        <div style={ftaListStyle}>
-          {selectedCountries.map(countryCode => {
-            const fta = agreementMap[countryCode]
-            const country = countries[countryCode]
-            if (!fta) return null
-
-            return (
-              <div key={countryCode} style={ftaCardStyle}>
-                <CountryChip code={countryCode} name={country?.name} />
-                <div style={ftaContentStyle}>
-                  <div style={ftaNameStyle}>
-                    {fta.name}
-                    <Badge variant={getStatusVariant(fta.status)} size="sm">
-                      {fta.status}
-                    </Badge>
-                    {fta.preferential_tariff && (
-                      <Badge variant="success" size="sm">
-                        Preferential Tariff
-                      </Badge>
-                    )}
-                  </div>
-                  {fta.effective_date && (
-                    <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>
-                      Effective: {fta.effective_date}
-                    </div>
-                  )}
-                  <div style={ftaNotesStyle}>{fta.notes}</div>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Indian Export Schemes Section */}
-      <div style={sectionStyle}>
-        <h3 style={sectionTitleStyle}>Indian Export Schemes & Benefits</h3>
-        <div style={schemeGridStyle}>
-          {schemes.map(scheme => (
-            <div key={scheme.name} style={schemeCardStyle}>
-              <div style={schemeNameStyle}>
-                {scheme.name}
-                <Badge variant={scheme.status === 'Active' ? 'success' : scheme.replacedBy ? 'default' : 'warning'} size="sm">
-                  {scheme.status}
-                </Badge>
-              </div>
-              <div style={schemeDescStyle}>{scheme.description}</div>
-            </div>
-          ))}
-        </div>
-      </div>
+      {showBody && (
+        <>
+          <FTAAgreementsTable selectedCountries={selectedCountries} agreements={agreements} countries={countries} />
+          <ExportSchemesTable schemes={schemes} />
+        </>
+      )}
     </div>
   )
 }
