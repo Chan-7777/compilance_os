@@ -381,4 +381,31 @@ describe('the real tree', () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
     expect(B33_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
   })
+
+  // Release B-3.3 (02.5-07): the Risk, Trade deals and Label checker files and their shared parts stay at zero.
+  const B34_FILES = [
+    'src/components/views/RiskAnalysis.tsx',
+    'src/components/views/RiskEmissionsPanel.tsx',
+    'src/components/views/FTASchemes.tsx',
+    'src/components/views/FTAScheduleTables.tsx',
+    'src/components/views/FTASavingsPanel.tsx',
+    'src/components/views/FTASchemes.helpers.ts',
+    'src/components/views/LabelValidator.tsx',
+    'src/components/views/LabelRuleRow.tsx',
+    'src/components/views/LabelValidator.helpers.ts',
+    'src/lib/risk-load.ts',
+    'src/components/GateStamp.tsx',
+    'src/components/JargonTip.tsx',
+    'src/components/RiskGauge.tsx',
+    'src/components/RiskScoreLegend.tsx',
+  ]
+
+  it('B-3.4 zero guard: the Risk, Trade deals and Label checker files and their shared parts exist, have zero counts in every category and no baseline entry', () => {
+    const missing = B34_FILES.filter(f => !existsSync(join(ROOT, f)))
+    expect(missing).toEqual([])
+    const nonZero = B34_FILES.filter(f => real.counts[f] !== undefined).map(f => `${f} ${JSON.stringify(real.counts[f])}`)
+    expect(nonZero).toEqual([])
+    const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
+    expect(B34_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
+  })
 })
