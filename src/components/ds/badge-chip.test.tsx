@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { Badge, type BadgeVariant } from './Badge'
 import { DataChip, CountryChip } from './Chip'
 import { badgeTone, statusTone } from './status-tone'
-import { invoiceStatusTone } from './status-tone'
+import { invoiceStatusTone, ftaStatusTone, schemeStatusTone } from './status-tone'
 import { ds } from '@theme/ds'
 import { toCountryCode, countryName } from './country'
 
@@ -287,5 +287,34 @@ describe('DataChip', () => {
     expect(chip).toHaveClass('ds-chip')
     expect(chip.style.border).toContain('1px solid')
     expect(chip).toHaveStyle({ borderColor: '#CBD5E1', color: '#475569' })
+  })
+})
+
+describe('ftaStatusTone and schemeStatusTone (02.5)', () => {
+  it('ftaStatusTone: Active is success, trimmed and case-insensitive', () => {
+    expect(ftaStatusTone('Active')).toBe('success')
+    expect(ftaStatusTone('active ')).toBe('success')
+  })
+
+  it('ftaStatusTone: Under Negotiation is warning', () => {
+    expect(ftaStatusTone('Under Negotiation')).toBe('warning')
+  })
+
+  it('ftaStatusTone: anything else is neutral', () => {
+    expect(ftaStatusTone('Proposed')).toBe('neutral')
+    expect(ftaStatusTone('')).toBe('neutral')
+    expect(ftaStatusTone(undefined)).toBe('neutral')
+  })
+
+  it('schemeStatusTone: Active success, replaced neutral, otherwise warning', () => {
+    expect(schemeStatusTone('Active', false)).toBe('success')
+    expect(schemeStatusTone('Active', true)).toBe('success')
+    expect(schemeStatusTone('Replaced by RoDTEP', true)).toBe('neutral')
+    expect(schemeStatusTone('Check current rates', false)).toBe('warning')
+    expect(schemeStatusTone('Sector-specific', false)).toBe('warning')
+  })
+
+  it('statusTone is unchanged: active stays neutral', () => {
+    expect(statusTone('active')).toBe('neutral')
   })
 })

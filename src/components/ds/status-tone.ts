@@ -79,3 +79,22 @@ const INVOICE_STATUS: Record<'draft' | 'issued' | 'cancelled', Tone> = {
 export function invoiceStatusTone(status: 'draft' | 'issued' | 'cancelled'): Tone {
   return INVOICE_STATUS[status]
 }
+
+// Agreements and export schemes have their own maps, separate from STATUS
+// above, because statusTone('active') is neutral (an Advance Authorisation that
+// is active is only waiting) and must stay so. For a trade agreement, Active
+// means in force, so it is green; Under Negotiation is amber; anything else is grey.
+/** Maps an FTA agreement status to a tone, trimmed and case-insensitive; unknown or missing is neutral. */
+export function ftaStatusTone(status: string | null | undefined): Tone {
+  if (!status) return 'neutral'
+  const key = status.trim().toLowerCase()
+  if (key === 'active') return 'success'
+  if (key === 'under negotiation') return 'warning'
+  return 'neutral'
+}
+
+/** Export scheme tone: Active is green, a replaced scheme is grey, anything else needs a look (amber). */
+export function schemeStatusTone(status: string | null | undefined, replaced: boolean): Tone {
+  if (status === 'Active') return 'success'
+  return replaced ? 'neutral' : 'warning'
+}

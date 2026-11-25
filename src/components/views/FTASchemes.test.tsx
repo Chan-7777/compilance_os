@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { FTASchemes } from './FTASchemes'
 import type { CountryCode } from '@/types'
 
@@ -289,6 +289,183 @@ describe('Trade Deals rebate card: cited figures only', () => {
     render(<FTASchemes selectedCountries={['EU'] as CountryCode[]} selectedHsCode="61091000" />)
     await waitFor(() => expect(screen.getByText(/No tariff rate on file for HS 61091000/)).toBeInTheDocument())
     expect(bodyText()).not.toContain('90,000')
+  })
+})
+
+describe('Characterisation before the 02.5 restyle', () => {
+  const spies: Array<{ mockRestore: () => void }> = []
+  const watch = <T extends { mockRestore: () => void }>(spy: T): T => { spies.push(spy); return spy }
+
+  afterEach(() => {
+    while (spies.length) spies.pop()?.mockRestore()
+  })
+
+  const threeMarkets = ['EU', 'UAE', 'Australia'] as CountryCode[]
+  const prefRow = (country: string, savings: number, over: Record<string, unknown> = {}) =>
+    savingsRow(country, {
+      agreement: `India-${country}`, mfn_rate: 5, preferential_rate: 0, mfn_duty: 50_000, preferential_duty: 0,
+      savings, rates_loaded: true, mfnSource: 'WTO ADB 2023', check_note: undefined, ...over,
+    })
+  const calculator = () => screen.findByText('Landed Cost & Margin Calculator')
+
+  it('total savings is the sum of the savings of Active preferential agreements only', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({
+      results: [prefRow('UAE', 50_000), prefRow('Australia', 30_000), prefRow('EU', 99_999)],
+    })
+    render(<FTASchemes selectedCountries={threeMarkets} />)
+    await calculator()
+    expect(screen.getByText('Total Savings')).toBeInTheDocument()
+    expect(screen.getByText('₹80,000')).toBeInTheDocument()
+  })
+
+  it('savingFor gating: no saving figure for an Under Negotiation agreement', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [prefRow('EU', 99_999)] })
+    render(<FTASchemes selectedCountries={['EU'] as CountryCode[]} />)
+    await calculator()
+    expect(screen.queryByText('saved per shipment')).not.toBeInTheDocument()
+    expect(screen.queryByText('Total Savings')).not.toBeInTheDocument()
+    expect(bodyText()).not.toContain('99,999')
+  })
+
+  it('savingFor gating: Active preferential UAE prints its saving', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [prefRow('UAE', 50_000)] })
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    await calculator()
+    expect(screen.getByText('saved per shipment')).toBeInTheDocument()
+  })
+
+  it('known gap (02.5-05): India duty row uses an em dash in the MFN line', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    vi.mocked(fetchIndiaMFNRate).mockResolvedValue(7.5)
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    expect(await screen.findByText('India (origin) import duty')).toBeInTheDocument()
+    expect(screen.getByText('7.5% MFN — duty drawback claimable on imported inputs')).toBeInTheDocument()
+    expect(screen.getByText('7.5%')).toBeInTheDocument()
+    expect(screen.getByText('HS 61091000')).toBeInTheDocument()
+  })
+
+  it('known gap (02.5-05): India duty row at 0 shows the nil-duty line with an em dash', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    vi.mocked(fetchIndiaMFNRate).mockResolvedValue(0)
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    expect(await screen.findByText('Nil duty — product is fully exempt in India')).toBeInTheDocument()
+  })
+
+  it('no India duty row without an HS code', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    await calculator()
+    expect(screen.queryByText('India (origin) import duty')).not.toBeInTheDocument()
+  })
+
+  it('with no HS code the Tip line asks for a product in My Checklist', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    expect(await screen.findByText('Tip: Select a specific product in My Checklist to see HS-code-accurate duty rates.')).toBeInTheDocument()
+  })
+
+  it('with an HS code the HS context pill shows the code and product name', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" selectedHsProductName="T-shirts" />)
+    expect(await screen.findByText('HS Code: 61091000 — T-shirts')).toBeInTheDocument()
+    expect(screen.queryByText(/Tip: Select a specific product/)).not.toBeInTheDocument()
+  })
+
+  it('known gap (02.5-05): preset labels are hand-built rupee strings, each sets the shipment value', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    await calculator()
+    const presets: Array<[string, number]> = [['₹5L', 500000], ['₹10L', 1000000], ['₹50L', 5000000], ['₹100L', 10000000]]
+    for (const [label, value] of presets) {
+      fireEvent.click(screen.getByRole('button', { name: label }))
+      await waitFor(() => {
+        const secondArgs = vi.mocked(fetchBatchFTASavings).mock.calls.map(c => c[1])
+        expect(secondArgs).toContain(value)
+      })
+    }
+    const input = document.querySelector('input[type=number]') as HTMLInputElement
+    expect(input.value).toBe('10000000')
+  })
+
+  it('known gap (02.5-04): a stale source line says how many days with a middle dot', async () => {
+    const old = new Date(Date.now() - 200 * 86_400_000).toISOString()
+    render(<FTASchemes selectedCountries={threeMarkets} ftaMeta={{ source: 'database', updatedAt: old }} />)
+    expect(await screen.findByText(/Agreement status from your records, as of .* · not confirmed in 200 days/)).toBeInTheDocument()
+  })
+
+  it('a fresh source line has no not-confirmed wording', async () => {
+    render(<FTASchemes selectedCountries={threeMarkets} ftaMeta={{ source: 'database', updatedAt: new Date().toISOString() }} />)
+    expect(await screen.findByText(/Agreement status from your records, as of /)).toBeInTheDocument()
+    expect(bodyText()).not.toContain('not confirmed in')
+  })
+
+  it('the built-in source line says it is not loaded from your records', async () => {
+    render(<FTASchemes selectedCountries={threeMarkets} ftaMeta={{ source: 'built-in', updatedAt: null }} />)
+    expect(await screen.findByText(/Agreement status from the built-in table/)).toBeInTheDocument()
+  })
+
+  it('known gap (02.5-05): the preferential sentence uses an arrow and the indicative note', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [prefRow('UAE', 50_000)] })
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    expect(await screen.findByText('MFN 5% → Preferential 0% (indicative: the preferential rate is not yet from a published schedule)')).toBeInTheDocument()
+  })
+
+  it('a row with a cited MFN source shows its duty line', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [prefRow('UAE', 50_000)] })
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    expect(await screen.findByText('Import duty (MFN) 5% from WTO ADB 2023: ₹50,000')).toBeInTheDocument()
+  })
+
+  it('a row with no tariff row shows the check link to the official tool', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('EU')] })
+    render(<FTASchemes selectedCountries={['EU'] as CountryCode[]} />)
+    expect(await screen.findByText(/Needs your HS code: check/)).toBeInTheDocument()
+    const hrefs = screen.getAllByRole('link').map(a => a.getAttribute('href'))
+    expect(hrefs).toContain('https://trade.ec.europa.eu/access-to-markets/en/home')
+  })
+
+  it('an agreement not in force says the standard MFN duty applies', async () => {
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('EU')] })
+    render(<FTASchemes selectedCountries={['EU'] as CountryCode[]} />)
+    expect(await screen.findByText("No FTA in force with this destination; the importing country's standard (MFN) duty applies.")).toBeInTheDocument()
+  })
+
+  it('known gap (02.5-04): a failed load shows no error, no agreement text and logs to the console', async () => {
+    const errorSpy = watch(vi.spyOn(console, 'error').mockImplementation(() => {}))
+    vi.mocked(fetchFTAAgreements).mockRejectedValue(new Error('load down'))
+    render(<FTASchemes selectedCountries={threeMarkets} />)
+    await waitFor(() => expect(errorSpy).toHaveBeenCalledWith('Failed to load FTA data:', expect.any(Error)))
+    await screen.findByText('FTA & Export Schemes')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByText(/India-EU FTA/)).not.toBeInTheDocument()
+  })
+
+  it('known gap (02.5-04): a failed savings call silently removes the calculator', async () => {
+    const errorSpy = watch(vi.spyOn(console, 'error').mockImplementation(() => {}))
+    vi.mocked(fetchBatchFTASavings)
+      .mockResolvedValueOnce({ results: [savingsRow('UAE')] })
+      .mockRejectedValue(new Error('savings down'))
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    await calculator()
+    fireEvent.click(screen.getByRole('button', { name: '₹5L' }))
+    await waitFor(() => expect(screen.queryByText('Landed Cost & Margin Calculator')).not.toBeInTheDocument())
+    expect(errorSpy).toHaveBeenCalledWith('Savings calc failed:', expect.any(Error))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('never opens a browser dialog through load, preset clicks and an HS change', async () => {
+    const alertSpy = watch(vi.spyOn(window, 'alert').mockImplementation(() => {}))
+    const confirmSpy = watch(vi.spyOn(window, 'confirm').mockImplementation(() => true))
+    const promptSpy = watch(vi.spyOn(window, 'prompt').mockImplementation(() => null))
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    const { rerender } = render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    await calculator()
+    fireEvent.click(screen.getByRole('button', { name: '₹50L' }))
+    rerender(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    await waitFor(() => expect(fetchIndiaMFNRate).toHaveBeenCalledWith('61091000'))
+    expect(alertSpy).not.toHaveBeenCalled()
+    expect(confirmSpy).not.toHaveBeenCalled()
+    expect(promptSpy).not.toHaveBeenCalled()
   })
 })
 

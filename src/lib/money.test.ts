@@ -242,3 +242,17 @@ describe('totalsByCurrency', () => {
     expect(totalsByCurrency([], () => 1, () => 'USD')).toEqual({ totals: [], missingAmount: 0 })
   })
 })
+
+describe('formatMoney parity with the old en-IN screen strings (02.5)', () => {
+  // The old screens printed `₹${x.toLocaleString('en-IN')}` (the locale default of 3 decimals).
+  const oldString = (x: number) => `₹${x.toLocaleString('en-IN')}`
+
+  it.each([12000, 75000, 1000000, 1234567, 1800000])('%d prints the same as the old string', (x) => {
+    expect(formatMoney(x, 'INR')).toBe(oldString(x))
+  })
+
+  it('accepted difference: 12345.678 printed three decimals before, two now', () => {
+    expect(oldString(12345.678)).toBe('₹12,345.678')
+    expect(formatMoney(12345.678, 'INR')).toBe('₹12,345.68')
+  })
+})
