@@ -9,6 +9,7 @@ import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCoun
 import { noRodtepRateReason, type RodtepRateResult } from '@/lib/rodtep'
 import { tariffToolFor } from '@/lib/fta-savings'
 import { schemeNoteFor } from '@/lib/gsp'
+import { localToday } from '@/lib/date'
 import type { CountryCode, ProductCode, SchemeSource } from '@/types'
 
 interface FTAAgreement {
@@ -156,7 +157,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
   useEffect(() => {
     if (!selectedHsCode) return
     let cancelled = false
-    const today = new Date().toISOString().slice(0, 10)
+    const today = localToday()
     fetchIndiaMFNRate(selectedHsCode).then(
       rate => { if (!cancelled) setIndiaLookup({ hs: selectedHsCode, rate }) },
       () => { if (!cancelled) setIndiaLookup({ hs: selectedHsCode, rate: null }) },
@@ -242,7 +243,7 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
     return a?.status === 'Active' && a.preferential_tariff ? d.savings : null
   }
   const totalSavings = savingsResults.reduce((s, d) => s + (savingFor(d) ?? 0), 0)
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localToday()
   const rodtepLine: RodtepLine | 'loading' = !selectedHsCode
     ? { kind: 'none', text: RODTEP_PICK_PRODUCT }
     : rodtepLookup?.hs === selectedHsCode ? rodtepLookup.line : 'loading'

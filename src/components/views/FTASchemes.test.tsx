@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest'
 import { render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { FTASchemes } from './FTASchemes'
 import type { CountryCode } from '@/types'
@@ -466,6 +466,59 @@ describe('Characterisation before the 02.5 restyle', () => {
     expect(alertSpy).not.toHaveBeenCalled()
     expect(confirmSpy).not.toHaveBeenCalled()
     expect(promptSpy).not.toHaveBeenCalled()
+  })
+})
+
+// Rule 7: the local calendar day, not the UTC day, decides which RoDTEP rate window and which
+// EU GSP note applies. Between 00:00 and 05:30 IST the two days differ.
+describe('Trade deals use the local calendar day (IST early morning)', () => {
+  const originalTz = process.env.TZ
+
+  beforeAll(() => {
+    process.env.TZ = 'Asia/Kolkata'
+  })
+
+  afterAll(() => {
+    if (originalTz === undefined) delete process.env.TZ
+    else process.env.TZ = originalTz
+  })
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const windowed = (over: { validFrom: string | null; validUntil: string | null }) => ({
+    rate: 1.2, matchType: 'exact' as const, matchedHs: '61091000', ...over,
+  })
+
+  it('A1: at 00:30 IST on 10 Nov a row valid until 9 Nov has left the schedule', async () => {
+    vi.setSystemTime(new Date('2026-11-09T19:00:00Z'))
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    vi.mocked(fetchRodtepRateDetailed).mockResolvedValue(windowed({ validFrom: null, validUntil: '2026-11-09' }))
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    expect(await screen.findByText(/left Appendix 4R after 2026-11-09/)).toBeInTheDocument()
+    expect(screen.queryByText('RoDTEP rebate (1.2% of FOB)')).not.toBeInTheDocument()
+  })
+
+  it('A2: at 00:30 IST on 10 Nov a row valid from 10 Nov already has its rebate', async () => {
+    vi.setSystemTime(new Date('2026-11-09T19:00:00Z'))
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
+    vi.mocked(fetchRodtepRateDetailed).mockResolvedValue(windowed({ validFrom: '2026-11-10', validUntil: null }))
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    expect(await screen.findByText('RoDTEP rebate (1.2% of FOB)')).toBeInTheDocument()
+    expect(screen.queryByText(/is in Appendix 4R only from/)).not.toBeInTheDocument()
+  })
+
+  it('B: at 00:30 IST on 1 Jan 2027 the EU GSP note is the new-regulation note, not the S-7a suspension', async () => {
+    vi.setSystemTime(new Date('2026-12-31T19:00:00Z'))
+    vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('EU')] })
+    render(<FTASchemes selectedCountries={['EU'] as CountryCode[]} selectedHsCode="39012000" />)
+    expect(await screen.findByText(/^From 1 Jan 2027 the new EU GSP regulation applies/)).toBeInTheDocument()
+    expect(screen.queryByText(/section S-7a/)).not.toBeInTheDocument()
   })
 })
 
