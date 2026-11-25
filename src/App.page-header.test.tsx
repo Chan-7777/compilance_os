@@ -140,10 +140,15 @@ describe('App top bar title (D-21)', () => {
     await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
     const nav = screen.getByRole('navigation')
     fireEvent.click(within(nav).getByRole('button', { name: /BRC \/ FIRC/i }))
-    fireEvent.click(within(nav).getByRole('button', { name: /Risk Score/i }))
+    // The first view that is not a PageHeader view (and not a dashboard or upgrade), so the case
+    // needs no edit when risk, fta and label-validator join PAGE_HEADER_VIEWS.
+    const skip = new Set<ViewType>(['dashboard', 'ca-dashboard', 'upgrade'])
+    const view = (Object.keys(NAV_LABEL) as ViewType[]).find(v => !PAGE_HEADER_VIEWS.has(v) && !skip.has(v))
+    if (!view) throw new Error('No NAV_LABEL view is left outside PAGE_HEADER_VIEWS; this case needs another way to pick a view')
+    fireEvent.click(within(nav).getByRole('button', { name: new RegExp(escapeRegExp(NAV_LABEL[view] ?? ''), 'i') }))
     const bar = await screen.findByTestId('top-bar')
     await waitFor(() => expect(within(bar).getAllByRole('heading', { level: 1 })).toHaveLength(1))
-    expect(within(bar).getByRole('heading', { level: 1 })).toHaveTextContent('Compliance Risk Analysis')
+    expect(within(bar).getByRole('heading', { level: 1 })).toHaveTextContent(PAGE_TITLES[view])
   })
 })
 
