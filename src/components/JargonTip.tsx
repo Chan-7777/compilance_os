@@ -3,9 +3,10 @@
 // Usage: <JargonTip term="CBAM" definition="A fee the EU charges on imports based on carbon emissions" />
 // ============================================================================
 
-import { useState } from 'react'
-import { colors } from '@theme/index'
+import { useId, useState } from 'react'
+import { CircleHelp } from 'lucide-react'
 import { ds } from '@theme/ds'
+import { DsIcon } from '@/components/ds/icons'
 
 interface JargonTipProps {
   term: string
@@ -15,11 +16,12 @@ interface JargonTipProps {
 
 export function JargonTip({ term, definition, children }: JargonTipProps) {
   const [visible, setVisible] = useState(false)
+  const tipId = useId()
 
   return (
     <span
       className="jargon-tip"
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 2 }}
+      style={{ position: 'relative', display: 'inline-flex', alignItems: 'center', gap: ds.spacing.xs }}
     >
       <span
         className="jargon-tip__trigger"
@@ -27,40 +29,32 @@ export function JargonTip({ term, definition, children }: JargonTipProps) {
         onMouseLeave={() => setVisible(false)}
         onFocus={() => setVisible(true)}
         onBlur={() => setVisible(false)}
+        onClick={() => setVisible(open => !open)}
+        onKeyDown={e => {
+          if (e.key === 'Escape') setVisible(false)
+        }}
         tabIndex={0}
         role="definition"
         aria-label={`${term}: ${definition}`}
+        aria-describedby={visible ? tipId : undefined}
         style={{
-          borderBottom: `1px dashed ${colors.textSubtle}`,
+          borderBottom: `1px dashed ${ds.colors.placeholder}`,
           cursor: 'help',
-          fontWeight: 500,
+          fontWeight: ds.fontWeight.strong,
         }}
       >
         {children ?? term}
       </span>
       <span
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: 14,
-          height: 14,
-          borderRadius: '50%',
-          backgroundColor: colors.border,
-          color: colors.textMuted,
-          fontSize: '0.6rem',
-          fontWeight: 700,
-          cursor: 'help',
-          flexShrink: 0,
-        }}
+        style={{ display: 'inline-flex', color: ds.colors.textMuted, cursor: 'help', flexShrink: 0 }}
         onMouseEnter={() => setVisible(true)}
         onMouseLeave={() => setVisible(false)}
-        aria-hidden="true"
       >
-        ?
+        <DsIcon icon={CircleHelp} size={16} />
       </span>
       {visible && (
         <span
+          id={tipId}
           className="jargon-tip__popup"
           role="tooltip"
           style={{
@@ -68,16 +62,16 @@ export function JargonTip({ term, definition, children }: JargonTipProps) {
             bottom: 'calc(100% + 8px)',
             left: '50%',
             transform: 'translateX(-50%)',
-            backgroundColor: colors.primary,
-            color: colors.white,
-            fontSize: '0.72rem',
-            fontWeight: 400,
-            lineHeight: 1.4,
-            padding: '6px 10px',
+            backgroundColor: ds.colors.text,
+            color: ds.colors.surface,
+            fontSize: ds.fontSize.caption,
+            fontWeight: ds.fontWeight.regular,
+            lineHeight: ds.lineHeight.body,
+            padding: `${ds.spacing.sm} ${ds.spacing.md}`,
             borderRadius: ds.radius.overlay,
-            maxWidth: 220,
+            maxWidth: 240,
             whiteSpace: 'normal',
-            textAlign: 'center',
+            textAlign: 'left',
             zIndex: 1000,
             pointerEvents: 'none',
             boxShadow: ds.shadow.overlay,
@@ -91,7 +85,7 @@ export function JargonTip({ term, definition, children }: JargonTipProps) {
               left: '50%',
               transform: 'translateX(-50%)',
               border: '5px solid transparent',
-              borderTopColor: colors.primary,
+              borderTopColor: ds.colors.text,
               display: 'block',
             }}
           />
