@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { CBAMReadiness } from './CBAMReadiness'
-import { estimateEmissions } from '@/lib/api'
+import { estimateEmissions, sendWhatsAppOutreach } from '@/lib/api'
 import { generateCBAMDeclaration } from '@/lib/cbam-report'
 import { loadShipmentFacts } from '@/lib/shipment-facts'
 import type { ShipmentFacts } from '@/lib/shipment-facts'
@@ -20,12 +20,15 @@ const rows = [
   },
 ]
 
+// What the shipments query returns; the characterisation cases swap it per case.
+let shipmentRows: Array<Record<string, unknown>> = rows
+
 vi.mock('@/lib/supabase', () => {
   const builder = () => {
     const b: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'not', 'order', 'limit']) b[m] = () => b
     b.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) =>
-      Promise.resolve({ data: rows, error: null }).then(ok, fail)
+      Promise.resolve({ data: shipmentRows, error: null }).then(ok, fail)
     return b
   }
   return { supabase: { from: () => builder() } }
@@ -72,6 +75,8 @@ function factsFor(...pairs: Array<[string, number | null]>): ShipmentFacts {
 }
 
 beforeEach(() => {
+  shipmentRows = rows
+  vi.mocked(sendWhatsAppOutreach).mockReset()
   vi.mocked(estimateEmissions).mockReset()
   vi.mocked(generateCBAMDeclaration).mockReset()
   vi.mocked(loadShipmentFacts).mockReset()
@@ -220,5 +225,236 @@ describe('CBAM declaration weights come from the invoice (FIX-17)', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(/estimate/i)
     expect(vi.mocked(generateCBAMDeclaration).mock.calls[0][0][0]).toMatchObject({ emissionsSource: 'default', weightTonnes: 20 })
+  })
+})
+
+// ── 02.6-01: characterise the screen before the restyle (02.6-05) ──
+// Cases labelled 'known gap (02.6-05)' pin today's string; 02.6-05 changes it on purpose.
+const ship = (id: string, over: Record<string, unknown> = {}) => ({
+  id, name: 'Steel coils', hs_code: '7208.10', country: 'EU', date: '2026-03-10', shipping_bill_no: '7654321',
+  shipment_value: 100000, value_currency: 'INR', product: 'steel', ...over,
+})
+const est = (n: number) => ({ co2e_tonnes: n }) as Awaited<ReturnType<typeof estimateEmissions>>
+const genBtn = () => screen.findByRole('button', { name: /generate .* declaration/i })
+async function readyAndClick() {
+  await screen.findByText('7208.10')
+  await waitFor(async () => expect(await genBtn()).toBeEnabled())
+  fireEvent.click(await genBtn())
+}
+
+describe('CBAM characterisation: KPI strip, quarter, table (02.6-01)', () => {
+  it('prints the four KPI labels with their values', async () => {
+    shipmentRows = [ship('a'), ship('b', { hs_code: '6109.10' }), ship('c', { hs_code: '7601.10', country: 'US' })]
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('HS codes on file')
+    const val = (label: string) => screen.getByText(label).parentElement!.textContent
+    expect(val('HS codes on file')).toBe('HS codes on file3')
+    expect(val('In CBAM scope')).toBe('In CBAM scope1')
+    expect(val('EU consignments in scope')).toBe('EU consignments in scope1')
+    expect(val('EU consignments clear')).toBe('EU consignments clear1')
+  })
+
+  it('offers each quarter, newest first, and declares only the selected one', async () => {
+    shipmentRows = [ship('q2', { date: '2026-05-10', shipping_bill_no: '222' }), ship('q1')]
+    vi.mocked(loadShipmentFacts).mockImplementation(async (id: string) => factsFor(['72081000', id === 'q2' ? 5000 : 3000]))
+    vi.mocked(estimateEmissions).mockResolvedValue(est(10))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    const select = screen.getByRole('combobox') as HTMLSelectElement
+    expect([...select.options].map(o => o.value)).toEqual(['Q2 2026', 'Q1 2026'])
+    expect(select.value).toBe('Q2 2026')
+    fireEvent.change(select, { target: { value: 'Q1 2026' } })
+    await waitFor(async () => expect(await genBtn()).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: /generate q1 2026 declaration/i }))
+    await waitFor(() => expect(generateCBAMDeclaration).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(generateCBAMDeclaration).mock.calls[0][1]).toBe('Q1 2026')
+    const sent = vi.mocked(generateCBAMDeclaration).mock.calls[0][0]
+    expect(sent).toHaveLength(1)
+    expect(sent[0].shippingBillNo).toBe('7654321')
+    expect(vi.mocked(estimateEmissions).mock.calls.map(c => c[0])).toEqual([3000])
+  })
+
+  it('known gap (02.6-05): the button reads "Generate Q1 2026 declaration · 1 consignment"', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect((await genBtn()).textContent).toBe('Generate Q1 2026 declaration · 1 consignment')
+  })
+
+  it('shows the helper line while a weight is missing and hides it when all weights are ok', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', null]))
+    const { unmount } = render(<CBAMReadiness product="Steel" companyId="c1" />)
+    const helper = 'Generate is off until every consignment in Q1 2026 has net weights on its issued invoice.'
+    const el = await screen.findByText(helper)
+    expect(el.textContent).not.toMatch(/weight needed/i)
+    unmount()
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await waitFor(async () => expect(await genBtn()).toBeEnabled())
+    expect(screen.queryByText(helper)).toBeNull()
+  })
+
+  it('reads "Checking invoices…" and keeps Generate off while weights load', async () => {
+    vi.mocked(loadShipmentFacts).mockReturnValue(new Promise(() => {}))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('Checking invoices…')).toBeInTheDocument()
+    expect(await genBtn()).toBeDisabled()
+  })
+
+  it('sums two shipments of one HS code into one row and books each shipment', async () => {
+    shipmentRows = [ship('a'), ship('b', { shipping_bill_no: '999' })]
+    vi.mocked(loadShipmentFacts).mockImplementation(async (id: string) => factsFor(['72081000', id === 'a' ? 12000 : 8000]))
+    vi.mocked(estimateEmissions).mockResolvedValue(est(10))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('20,000 kg net')).toBeInTheDocument()
+    expect(screen.getAllByText('7208.10')).toHaveLength(1)
+    await readyAndClick()
+    await waitFor(() => expect(generateCBAMDeclaration).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(estimateEmissions).mock.calls.map(c => c[0])).toEqual([12000, 8000])
+  })
+
+  it('prints the column headers and the sector badge', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    for (const h of ['HS code', 'Sector', 'EU consignments', 'Most recent', 'Invoice weight']) {
+      expect(screen.getByRole('columnheader', { name: h })).toBeInTheDocument()
+    }
+    expect(screen.getByText('Iron and steel')).toBeInTheDocument()
+  })
+
+  it('known gap (02.6-05): Most recent prints the raw ISO date with a middle dot', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('2026-03-10 · SB 7654321')).toBeInTheDocument()
+  })
+
+  it('says nothing is in scope when no EU shipment has a CBAM HS code', async () => {
+    shipmentRows = [ship('a', { hs_code: '6109.10' })]
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText("None of your EU-bound HS codes fall under CBAM Annex I. No declaration required today. We'll flag it if the scope expands to your products.")).toBeInTheDocument()
+    expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('known gap (02.6-05): the non-EU note reads "1 non-EU consignment use ... — no declaration needed ..."', async () => {
+    shipmentRows = [ship('a'), ship('c', { hs_code: '7601.10', country: 'US' })]
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('1 non-EU consignment use CBAM-listed HS codes — no declaration needed unless the destination changes to the EU.')).toBeInTheDocument()
+  })
+})
+
+describe('CBAM characterisation: declaration payload (02.6-01)', () => {
+  it('builds the payload with default intensity when the estimate rejects', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 20000]))
+    vi.mocked(estimateEmissions).mockRejectedValue(new Error('down'))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await readyAndClick()
+    await waitFor(() => expect(generateCBAMDeclaration).toHaveBeenCalledTimes(1))
+    const c = vi.mocked(generateCBAMDeclaration).mock.calls[0][0][0]
+    expect(c).toMatchObject({
+      shippingBillNo: '7654321', date: '2026-03-10', hsCode: '72081000', description: 'Steel coils',
+      sector: 'Iron and steel', weightTonnes: 20, weightSource: 'declared', emissionsSource: 'default',
+    })
+    expect(c.co2eTonnes).toBeCloseTo(42, 5)
+    expect(c.intensity).toBeCloseTo(2.1, 5)
+    expect(vi.mocked(estimateEmissions)).toHaveBeenCalledWith(20000, '72081000', 'IN', 'steel', 'EU')
+  })
+
+  it('a positive estimate is used and marked climatiq', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 20000]))
+    vi.mocked(estimateEmissions).mockResolvedValue(est(30))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await readyAndClick()
+    await waitFor(() => expect(generateCBAMDeclaration).toHaveBeenCalledTimes(1))
+    const c = vi.mocked(generateCBAMDeclaration).mock.calls[0][0][0]
+    expect(c).toMatchObject({ co2eTonnes: 30, emissionsSource: 'climatiq' })
+    expect(c.intensity).toBeCloseTo(1.5, 5)
+  })
+
+  it('a zero co2e estimate counts as unavailable (1 of 1 consignment)', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 20000]))
+    vi.mocked(estimateEmissions).mockResolvedValue(est(0))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await readyAndClick()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('The emissions estimate was unavailable for 1 of 1 consignment. The declaration uses default emission values for it, marked d.')
+    expect(vi.mocked(generateCBAMDeclaration).mock.calls[0][0][0]).toMatchObject({ emissionsSource: 'default' })
+  })
+
+  it('counts one failing of two bookings, then both', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 12000], ['76011000', 8000]))
+    vi.mocked(estimateEmissions).mockResolvedValueOnce(est(10)).mockRejectedValueOnce(new Error('x'))
+    const { unmount } = render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await readyAndClick()
+    expect(await screen.findByRole('alert')).toHaveTextContent('unavailable for 1 of 2 consignments. The declaration uses default emission values for it, marked d.')
+    unmount()
+    vi.mocked(estimateEmissions).mockReset()
+    vi.mocked(estimateEmissions).mockRejectedValue(new Error('x'))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await readyAndClick()
+    expect(await screen.findByRole('alert')).toHaveTextContent('unavailable for 2 of 2 consignments. The declaration uses default emission values for them, marked d.')
+  })
+
+  it('passes the company profile as the exporter, and "Exporter" without one', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    vi.mocked(estimateEmissions).mockResolvedValue(est(1))
+    const profile = { name: 'Acme Exports', iec: '0123456789', gstin: '27AAAAA0000A1Z5', address: '1 Dock Rd', city: 'Mumbai', state: 'MH' }
+    const { unmount } = render(<CBAMReadiness product="Steel" companyId="c1" companyProfile={profile as never} />)
+    await readyAndClick()
+    await waitFor(() => expect(generateCBAMDeclaration).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(generateCBAMDeclaration).mock.calls[0][2]).toMatchObject(profile)
+    unmount()
+    vi.mocked(generateCBAMDeclaration).mockReset()
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await readyAndClick()
+    await waitFor(() => expect(generateCBAMDeclaration).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(generateCBAMDeclaration).mock.calls[0][2]).toMatchObject({ name: 'Exporter' })
+  })
+})
+
+describe('CBAM characterisation: supplier request (02.6-01)', () => {
+  const vendor = () => screen.getByPlaceholderText('e.g. Apex Steel Rollers Ltd.') as HTMLInputElement
+  const phone = () => screen.getByPlaceholderText('+91 98765 43210') as HTMLInputElement
+  const fill = () => {
+    fireEvent.change(vendor(), { target: { value: 'Apex' } })
+    fireEvent.change(phone(), { target: { value: '+91 99999 00000' } })
+  }
+  const preview = () => screen.getByRole('button', { name: /preview request/i })
+
+  it('keeps Preview Request off until both fields are set, then sends and clears them', async () => {
+    vi.mocked(sendWhatsAppOutreach).mockResolvedValue({ success: true } as never)
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    expect(preview()).toBeDisabled()
+    fireEvent.change(vendor(), { target: { value: 'Apex' } })
+    expect(preview()).toBeDisabled()
+    fireEvent.change(phone(), { target: { value: '+91 99999 00000' } })
+    expect(preview()).toBeEnabled()
+    fireEvent.click(preview())
+    expect(await screen.findByText('Request preview generated. WhatsApp Business API integration is required to send live messages.')).toBeInTheDocument()
+    expect(sendWhatsAppOutreach).toHaveBeenCalledWith({ vendorName: 'Apex', phoneNumber: '+91 99999 00000', product: 'Steel', companyName: 'ComplianceOS Exporter' })
+    expect(vendor().value).toBe('')
+    expect(phone().value).toBe('')
+  })
+
+  it('shows no message when success is false', async () => {
+    vi.mocked(sendWhatsAppOutreach).mockResolvedValue({ success: false } as never)
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    fill()
+    fireEvent.click(preview())
+    await waitFor(() => expect(sendWhatsAppOutreach).toHaveBeenCalled())
+    await waitFor(() => expect(screen.getByRole('button', { name: /preview request/i })).toBeEnabled())
+    expect(screen.queryByText(/request preview generated/i)).toBeNull()
+  })
+
+  it('known gap (02.6-05): a rejected send shows "Failed to send WhatsApp request: boom"', async () => {
+    vi.mocked(sendWhatsAppOutreach).mockRejectedValue(new Error('boom'))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    fill()
+    fireEvent.click(preview())
+    expect(await screen.findByText('Failed to send WhatsApp request: boom')).toBeInTheDocument()
   })
 })
