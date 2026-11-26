@@ -20,6 +20,7 @@ import {
 } from '@/lib/eu-documents'
 import { euGspStatusForIndia, type EuGspResult } from '@/lib/gsp'
 import { savingCheckNote } from '@/lib/fta-savings'
+import { localToday } from '@/lib/date'
 import type { CompanyProfile, CountryCode, Shipment } from '@/types'
 
 // ─── Props ───────────────────────────────────────────────────────────────────
@@ -214,7 +215,7 @@ function DocumentDraftingTab({
   })
   const [gspLoading, setGspLoading] = useState(false)
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localToday()
   const [gspAckFor, setGspAckFor] = useState<string | null>(null)
   const gspStatus = euGspStatusForIndia(gsp.hsCode, today)
   const gspGate = documentGate(gspStatus, gsp.hsCode, gspAckFor)
@@ -616,7 +617,7 @@ function SupplyChainTab({ selectedProduct }: { selectedProduct: string }) {
     geoCoordinates: '',
     invoiceNumber: '',
     quantity: '',
-    declarationDate: new Date().toISOString().split('T')[0],
+    declarationDate: localToday(),
     traceabilitySystem: '',
   })
   const [eudrLoading, setEudrLoading] = useState(false)
