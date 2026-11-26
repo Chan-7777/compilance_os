@@ -21,6 +21,11 @@ import {
 import { euGspStatusForIndia, type EuGspResult } from '@/lib/gsp'
 import { savingCheckNote } from '@/lib/fta-savings'
 import { localToday } from '@/lib/date'
+import {
+  isEUDRInScope, isSupportedCurrency, hsDigits, documentGate, gspShipmentLabel,
+  SUPPORTED_CURRENCIES, type SupportedCurrency,
+  CSDDD_ITEMS, FORCED_LABOUR_QUESTIONS, csdddPercent, forcedLabourRisk, type ForcedLabourRisk,
+} from './EUCompliance.helpers'
 import type { CompanyProfile, CountryCode, Shipment } from '@/types'
 
 // ─── Props ───────────────────────────────────────────────────────────────────
@@ -71,19 +76,6 @@ const sectionDescStyle: React.CSSProperties = {
   color: colors.textMuted,
   margin: `${spacing.xs} 0 ${spacing.lg}`,
   lineHeight: 1.6,
-}
-
-// ─── EUDR commodity list ─────────────────────────────────────────────────────
-
-const EUDR_COMMODITIES = [
-  'cattle', 'leather', 'hide', 'beef', 'cocoa', 'chocolate', 'coffee',
-  'palm oil', 'palm', 'soy', 'soya', 'soybean', 'wood', 'timber', 'lumber',
-  'furniture', 'pulp', 'paper', 'rubber', 'latex',
-]
-
-function isEUDRInScope(product: string): boolean {
-  const lower = product.toLowerCase()
-  return EUDR_COMMODITIES.some(c => lower.includes(c))
 }
 
 // ─── Helper: section header row ──────────────────────────────────────────────
@@ -137,52 +129,6 @@ function Field({
 }
 
 // ─── GSP / REX gate (FIX-19) ─────────────────────────────────────────────────
-
-const SUPPORTED_CURRENCIES = ['USD', 'EUR', 'INR'] as const
-type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number]
-const isSupportedCurrency = (c: string | undefined): c is SupportedCurrency =>
-  !!c && (SUPPORTED_CURRENCIES as readonly string[]).includes(c)
-
-const hsDigits = (hs: string) => hs.replace(/\D/g, '')
-
-/**
- * Whether a GSP statement or REX declaration may be generated for this HS code,
- * and if not, the reason to print beside the button. An unconfirmed status can be
- * generated only after the user ticks that they read the note; the tick belongs to
- * one HS code, so changing the code clears it.
- */
-function documentGate(
-  result: EuGspResult,
-  hs: string,
-  acknowledgedFor: string | null,
-): { blocked: boolean; reason: string | null; needsAck: boolean } {
-  switch (result.status) {
-    case 'unknown-hs':
-      return { blocked: true, reason: 'Enter a valid HS code first.', needsAck: false }
-    case 'suspended':
-      return {
-        blocked: true,
-        reason: `GSP is suspended for India in section ${result.section}, so this cannot be generated for this HS code.`,
-        needsAck: false,
-      }
-    case 'not-covered':
-      return {
-        blocked: true,
-        reason: 'This HS code gets no EU GSP preference, so this cannot be generated for it.',
-        needsAck: false,
-      }
-    case 'unconfirmed': {
-      const acknowledged = acknowledgedFor !== null && acknowledgedFor === hsDigits(hs)
-      return {
-        blocked: !acknowledged,
-        reason: acknowledged ? null : 'Tick "I have read this note" above to enable this button.',
-        needsAck: true,
-      }
-    }
-    default:
-      return { blocked: false, reason: null, needsAck: false }
-  }
-}
 
 // ─── Tab 1: Document Drafting ─────────────────────────────────────────────────
 
@@ -585,25 +531,6 @@ function DocumentDraftingTab({
 
 // ─── Tab 2: Supply Chain Due Diligence ────────────────────────────────────────
 
-const CSDDD_ITEMS = [
-  'Human rights policy documented and published',
-  'Environmental due diligence process in place',
-  'Supplier code of conduct signed by tier-1 suppliers',
-  'Grievance mechanism available for workers',
-  'Climate transition plan aligned with 1.5°C pathway',
-  'Supply chain mapping completed (tier-1 minimum)',
-  'Annual sustainability report published',
-  'Third-party audit conducted in last 2 years',
-]
-
-const FORCED_LABOUR_QUESTIONS = [
-  'Do you have a documented recruitment policy prohibiting forced labour?',
-  'Are all workers free to leave employment without penalty?',
-  'Do workers retain their own identity documents?',
-  'Is overtime voluntary and compensated per local law?',
-  'Do you conduct annual audits of your supply chain for forced labour risks?',
-]
-
 function SupplyChainTab({ selectedProduct }: { selectedProduct: string }) {
   // ── Section A: EUDR ──
   const eudrInScope = isEUDRInScope(selectedProduct)
@@ -634,7 +561,7 @@ function SupplyChainTab({ selectedProduct }: { selectedProduct: string }) {
   // ── Section B: CSDDD ──
   const [csdddChecked, setCsdddChecked] = useState<Record<number, boolean>>({})
   const csdddCount = Object.values(csdddChecked).filter(Boolean).length
-  const csdddPct = Math.round((csdddCount / CSDDD_ITEMS.length) * 100)
+  const csdddPct = csdddPercent(csdddCount)
 
   const csdddBarColor =
     csdddPct >= 80 ? colors.risk.low : csdddPct >= 50 ? colors.risk.medium : colors.risk.high
@@ -644,20 +571,10 @@ function SupplyChainTab({ selectedProduct }: { selectedProduct: string }) {
     Object.fromEntries(FORCED_LABOUR_QUESTIONS.map((_, i) => [i, null]))
   )
 
-  const flAnswered = Object.values(flAnswers).filter(v => v !== null).length
-  const flYes = Object.values(flAnswers).filter(v => v === 'yes').length
-  const flNo = Object.values(flAnswers).filter(v => v === 'no').length
-
-  type FlRisk = 'low' | 'medium' | 'high' | null
-  let flRisk: FlRisk = null
-  if (flAnswered === FORCED_LABOUR_QUESTIONS.length) {
-    if (flNo > 0) flRisk = 'high'
-    else if (flYes < FORCED_LABOUR_QUESTIONS.length) flRisk = 'medium'
-    else flRisk = 'low'
-  }
+  const flRisk = forcedLabourRisk(flAnswers)
 
   const flRiskConfig: Record<
-    NonNullable<FlRisk>,
+    NonNullable<ForcedLabourRisk>,
     { label: string; color: string; bg: string; border: string }
   > = {
     low: {
@@ -1131,11 +1048,7 @@ function EuGspShipments({ shipments, today, onUse }: { shipments: Shipment[]; to
       <div style={{ fontWeight: 600, color: colors.text, marginBottom: spacing.xs }}>Your EU shipments: GSP status for India</div>
       {shipments.map(s => {
         const r = euGspStatusForIndia(s.hsCode ?? '', today)
-        const label = r.status === 'suspended' ? `Suspended (${r.section})`
-          : r.status === 'not-covered' ? 'Not a GSP product'
-          : r.status === 'available' ? 'Not suspended: check Annex V'
-          : r.status === 'unconfirmed' ? 'Unconfirmed'
-          : 'No HS code'
+        const label = gspShipmentLabel(r)
         const blocked = r.status === 'suspended' || r.status === 'not-covered'
         return (
           <div key={s.id} title={r.note} style={{ display: 'flex', gap: spacing.sm, padding: '4px 0', borderBottom: `1px solid ${colors.border}` }}>
