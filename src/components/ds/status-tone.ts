@@ -93,6 +93,38 @@ export function ftaStatusTone(status: string | null | undefined): Tone {
   return 'neutral'
 }
 
+// Review verdicts and severities have their own maps because statusTone('high')
+// is danger and statusTone('medium') is warning and must stay so. A medium red
+// flag is information, not an action.
+function reviewKey(value: string | null | undefined): string {
+  return (value ?? '').trim().toLowerCase()
+}
+
+/** Contract and document review verdict tone; unknown or missing is neutral. */
+export function reviewVerdictTone(verdict: string | null | undefined): Tone {
+  const key = reviewKey(verdict)
+  if (key === 'clear' || key === 'pass') return 'success'
+  if (key === 'review' || key === 'flag') return 'warning'
+  if (key === 'risky' || key === 'fail') return 'danger'
+  return 'neutral'
+}
+
+/** Review issue severity tone: critical is red, high and warning amber, medium, low and info are neutral. */
+export function reviewSeverityTone(severity: string | null | undefined): Tone {
+  const key = reviewKey(severity)
+  if (key === 'critical') return 'danger'
+  if (key === 'high' || key === 'warning') return 'warning'
+  return 'neutral'
+}
+
+/** Key term rating tone: favourable is green, unfavourable red, standard grey. */
+export function reviewRatingTone(rating: string | null | undefined): Tone {
+  const key = reviewKey(rating)
+  if (key === 'favourable') return 'success'
+  if (key === 'unfavourable') return 'danger'
+  return 'neutral'
+}
+
 /** Export scheme tone: Active is green, a replaced scheme is grey, anything else needs a look (amber). */
 export function schemeStatusTone(status: string | null | undefined, replaced: boolean): Tone {
   if (status === 'Active') return 'success'

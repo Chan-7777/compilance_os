@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react'
 import { Badge, type BadgeVariant } from './Badge'
 import { DataChip, CountryChip } from './Chip'
 import { badgeTone, statusTone } from './status-tone'
-import { invoiceStatusTone, ftaStatusTone, schemeStatusTone } from './status-tone'
+import { invoiceStatusTone, ftaStatusTone, schemeStatusTone, reviewVerdictTone, reviewSeverityTone, reviewRatingTone } from './status-tone'
 import { ds } from '@theme/ds'
 import { toCountryCode, countryName } from './country'
 
@@ -316,5 +316,33 @@ describe('ftaStatusTone and schemeStatusTone (02.5)', () => {
 
   it('statusTone is unchanged: active stays neutral', () => {
     expect(statusTone('active')).toBe('neutral')
+  })
+})
+
+describe('review tone maps (02.6)', () => {
+  it('reviewVerdictTone maps clear/pass, review/flag, risky/fail', () => {
+    expect(reviewVerdictTone('clear')).toBe('success')
+    expect(reviewVerdictTone('pass')).toBe('success')
+    expect(reviewVerdictTone('review')).toBe('warning')
+    expect(reviewVerdictTone('flag')).toBe('warning')
+    expect(reviewVerdictTone('risky')).toBe('danger')
+    expect(reviewVerdictTone('fail')).toBe('danger')
+    expect(reviewVerdictTone('x')).toBe('neutral')
+    expect(reviewVerdictTone('')).toBe('neutral')
+  })
+  it('reviewSeverityTone: medium and low are neutral', () => {
+    expect(reviewSeverityTone('critical')).toBe('danger')
+    expect(reviewSeverityTone('high')).toBe('warning')
+    expect(reviewSeverityTone('warning')).toBe('warning')
+    expect(reviewSeverityTone('medium')).toBe('neutral')
+    expect(reviewSeverityTone('low')).toBe('neutral')
+    expect(reviewSeverityTone(null)).toBe('neutral')
+  })
+  it('reviewRatingTone and the untouched statusTone', () => {
+    expect(reviewRatingTone('favourable')).toBe('success')
+    expect(reviewRatingTone('unfavourable')).toBe('danger')
+    expect(reviewRatingTone('standard')).toBe('neutral')
+    expect(statusTone('high')).toBe('danger')
+    expect(statusTone('medium')).toBe('warning')
   })
 })
