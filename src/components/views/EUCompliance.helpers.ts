@@ -1,6 +1,7 @@
 // Pure helpers for the EU Compliance screen: EUDR scope, the GSP / REX document
 // gate, and the supply-chain checklist roll-ups. No JSX, so they can be tested alone.
 import type { EuGspResult } from '@/lib/gsp'
+import type { Tone } from '@/components/ds/status-tone'
 
 // ─── EUDR commodity list ─────────────────────────────────────────────────────
 
@@ -107,4 +108,9 @@ export function forcedLabourRisk(answers: Record<number, 'yes' | 'no' | null>): 
   if (flNo > 0) return 'high'
   if (flYes < FORCED_LABOUR_QUESTIONS.length) return 'medium'
   return 'low'
+}
+
+/** Badge tone for one EU shipment's GSP status: suspended is danger, unconfirmed is warning, the rest neutral. */
+export function gspShipmentTone(r: EuGspResult): Tone {
+  return r.status === 'suspended' ? 'danger' : r.status === 'unconfirmed' ? 'warning' : 'neutral'
 }

@@ -18,11 +18,12 @@ import {
   type REXData,
   type EUDRData,
 } from '@/lib/eu-documents'
-import { euGspStatusForIndia, type EuGspResult } from '@/lib/gsp'
+import { euGspStatusForIndia } from '@/lib/gsp'
+import { GspStatusNote, AckTick, EuGspShipments } from './EUGspParts'
 import { savingCheckNote } from '@/lib/fta-savings'
 import { localToday } from '@/lib/date'
 import {
-  isEUDRInScope, isSupportedCurrency, hsDigits, documentGate, gspShipmentLabel,
+  isEUDRInScope, isSupportedCurrency, hsDigits, documentGate,
   SUPPORTED_CURRENCIES, type SupportedCurrency,
   CSDDD_ITEMS, FORCED_LABOUR_QUESTIONS, csdddPercent, forcedLabourRisk, type ForcedLabourRisk,
 } from './EUCompliance.helpers'
@@ -1010,58 +1011,9 @@ function SupplyChainTab({ selectedProduct }: { selectedProduct: string }) {
 
 // ─── EU GSP status (India) ───────────────────────────────────────────────────
 
-function GspStatusNote({ result }: { result: EuGspResult }) {
-  if (result.status === 'unknown-hs') return null
-  const blocked = result.status === 'suspended' || result.status === 'not-covered'
-  return (
-    <div
-      role={blocked ? 'alert' : undefined}
-      style={{
-        margin: `${spacing.sm} 0`, padding: '8px 12px', borderRadius: borderRadius.md, fontSize: '0.8rem',
-        backgroundColor: blocked ? colors.surfaces.dangerBg : colors.surfaces.amberBg,
-        color: blocked ? colors.surfaces.dangerText : colors.surfaces.amberText,
-      }}
-    >
-      {result.note}
-    </div>
-  )
-}
-
 const blockReasonStyle: React.CSSProperties = {
   fontSize: '0.8rem',
   color: colors.surfaces.dangerText,
-}
-
-function AckTick({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
-  return (
-    <label style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, fontSize: '0.8rem', color: colors.text, margin: `0 0 ${spacing.sm}`, cursor: 'pointer' }}>
-      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
-      I have read this note
-    </label>
-  )
-}
-
-function EuGspShipments({ shipments, today, onUse }: { shipments: Shipment[]; today: string; onUse: (s: Shipment) => void }) {
-  if (shipments.length === 0) return null
-  return (
-    <div data-testid="eu-gsp-shipments" style={{ marginBottom: spacing.md, fontSize: '0.8rem' }}>
-      <div style={{ fontWeight: 600, color: colors.text, marginBottom: spacing.xs }}>Your EU shipments: GSP status for India</div>
-      {shipments.map(s => {
-        const r = euGspStatusForIndia(s.hsCode ?? '', today)
-        const label = gspShipmentLabel(r)
-        const blocked = r.status === 'suspended' || r.status === 'not-covered'
-        return (
-          <div key={s.id} title={r.note} style={{ display: 'flex', gap: spacing.sm, padding: '4px 0', borderBottom: `1px solid ${colors.border}` }}>
-            <span style={{ flex: 1, color: colors.text }}>{s.name}{s.hsCode ? ` · HS ${s.hsCode}` : ''}</span>
-            <span style={{ fontWeight: 600, color: blocked ? colors.surfaces.dangerText : colors.textMuted }}>{label}</span>
-            <Button variant="secondary" size="sm" aria-label={`Use this shipment: ${s.name}`} onClick={() => onUse(s)}>
-              Use this shipment
-            </Button>
-          </div>
-        )
-      })}
-    </div>
-  )
 }
 
 // ─── Main Component ───────────────────────────────────────────────────────────

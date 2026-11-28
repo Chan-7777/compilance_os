@@ -193,10 +193,10 @@ describe('EU Compliance characterisation: shipment GSP status labels', () => {
     expect(labelFor('61091000').getByText('Unconfirmed')).toBeTruthy()
   })
 
-  it('name and HS share one element; the long note is only a title attribute', () => {
+  it('name and HS sit in two elements; the long note is only a title attribute', () => {
     const panel = labelFor('73043111')
-    // known gap (02.6-03): the name and HS share one element with a middle dot
-    expect(panel.getByText('MTA/EU/2620 · HS 73043111')).toBeTruthy()
+    expect(panel.getByText('MTA/EU/2620')).toBeTruthy()
+    expect(panel.getByText('HS 73043111')).toBeTruthy()
     expect(panel.queryByText(/S-15a/, { selector: 'div[title] *:not(span)' })).toBeNull()
     const titled = document.querySelector('[data-testid="eu-gsp-shipments"] [title*="S-15a"]')
     expect(titled).not.toBeNull()
