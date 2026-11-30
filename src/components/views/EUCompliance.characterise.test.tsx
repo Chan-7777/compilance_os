@@ -43,8 +43,7 @@ describe('EU Compliance characterisation: page branches', () => {
     expect(screen.getByText(/Add the European Union as a target market in Settings to unlock EU-specific compliance tools and document drafting\./)).toBeTruthy()
     expect(screen.queryByRole('tablist')).toBeNull()
     expect(screen.queryByRole('button', { name: /generate/i })).toBeNull()
-    // known gap (02.6-04): the empty state title is EU Compliance today (becomes 'EU is not one of your markets')
-    expect(screen.getByRole('heading', { name: /EU Compliance/i })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'EU is not one of your markets' })).toBeTruthy()
   })
 
   it('EU market shows the subtitle and both tabs; the second tab shows supply chain content', () => {
