@@ -22,13 +22,15 @@ const rows = [
 
 // What the shipments query returns; the characterisation cases swap it per case.
 let shipmentRows: Array<Record<string, unknown>> = rows
+let shipmentError: unknown = null
+let shipmentPending = false
 
 vi.mock('@/lib/supabase', () => {
   const builder = () => {
     const b: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'not', 'order', 'limit']) b[m] = () => b
     b.then = (ok: (v: unknown) => unknown, fail: (e: unknown) => unknown) =>
-      Promise.resolve({ data: shipmentRows, error: null }).then(ok, fail)
+      (shipmentPending ? new Promise<never>(() => {}) : Promise.resolve({ data: shipmentError ? null : shipmentRows, error: shipmentError })).then(ok, fail)
     return b
   }
   return { supabase: { from: () => builder() } }
@@ -76,6 +78,8 @@ function factsFor(...pairs: Array<[string, number | null]>): ShipmentFacts {
 
 beforeEach(() => {
   shipmentRows = rows
+  shipmentError = null
+  shipmentPending = false
   vi.mocked(sendWhatsAppOutreach).mockReset()
   vi.mocked(estimateEmissions).mockReset()
   vi.mocked(generateCBAMDeclaration).mockReset()
@@ -456,5 +460,42 @@ describe('CBAM characterisation: supplier request (02.6-01)', () => {
     fill()
     fireEvent.click(preview())
     expect(await screen.findByText('Failed to send WhatsApp request: boom')).toBeInTheDocument()
+  })
+})
+
+describe('CBAM states and Retry (02.6-05)', () => {
+  it('a failed load is one alert with Retry loading, and Retry loads the rows', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    shipmentError = new Error('db down')
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load your shipments/i)
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.queryByText(/no shipments with hs codes yet/i)).toBeNull()
+    expect(err).toHaveBeenCalled()
+    shipmentError = null
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(await screen.findByText('7208.10')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).toBeNull()
+    err.mockRestore()
+  })
+
+  it('shows loading rows while the query is pending, never the old sentence', async () => {
+    shipmentPending = true
+    const { container } = render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.queryByText(/classifying your hs codes/i)).toBeNull()
+  })
+
+  it('no company is a level 3 heading with the profile sentence', () => {
+    render(<CBAMReadiness product="Steel" companyId={null} />)
+    expect(screen.getByRole('heading', { level: 3, name: 'Company profile needed' })).toBeInTheDocument()
+    expect(screen.getAllByText(/complete your company profile/i)).toHaveLength(1)
+  })
+
+  it('no shipments is a level 3 heading with the import sentence', async () => {
+    shipmentRows = []
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByRole('heading', { level: 3, name: 'No shipments with HS codes yet' })).toBeInTheDocument()
+    expect(screen.getByText('Import your shipping bills from the RoDTEP Recovery page and this will populate automatically.')).toBeInTheDocument()
   })
 })
