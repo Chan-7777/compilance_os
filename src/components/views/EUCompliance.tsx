@@ -5,19 +5,13 @@
 
 import { useState } from 'react'
 import { Card, CardContent } from '@/components/Card'
-import { Button } from '@/components/Button'
 import { Badge } from '@/components/Badge'
 import { CountryChip } from '@/components/ds/Chip'
 import { Tabs, TabList, Tab, TabPanels, TabPanel } from '@/components/Tabs'
 import { colors, spacing, borderRadius } from '@theme/index'
-import {
-  generateEUDRDueDiligenceStatement,
-  type EUDRData,
-} from '@/lib/eu-documents'
 import { EUDocumentDrafting } from './EUDocumentDrafting'
-import { localToday } from '@/lib/date'
+import { EUDRSection } from './EUDRSection'
 import {
-  isEUDRInScope,
   CSDDD_ITEMS, FORCED_LABOUR_QUESTIONS, csdddPercent, forcedLabourRisk, type ForcedLabourRisk,
 } from './EUCompliance.helpers'
 import type { CompanyProfile, CountryCode, Shipment } from '@/types'
@@ -33,31 +27,6 @@ export interface EUComplianceProps {
 
 // ─── Shared Styles ───────────────────────────────────────────────────────────
 
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '10px 14px',
-  border: `1px solid ${colors.border}`,
-  borderRadius: borderRadius.md,
-  fontSize: '0.875rem',
-  outline: 'none',
-  boxSizing: 'border-box',
-  fontFamily: 'inherit',
-  backgroundColor: colors.white,
-  color: colors.text,
-}
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: '0.8rem',
-  fontWeight: 600,
-  color: colors.textMuted,
-  marginBottom: spacing.xs,
-}
-
-const fieldStyle: React.CSSProperties = {
-  marginBottom: spacing.md,
-}
-
 const sectionTitleStyle: React.CSSProperties = {
   fontSize: '1.125rem',
   fontWeight: 700,
@@ -72,54 +41,7 @@ const sectionDescStyle: React.CSSProperties = {
   lineHeight: 1.6,
 }
 
-// ─── Helper: form field ───────────────────────────────────────────────────────
-
-function Field({
-  label,
-  children,
-  style,
-}: {
-  label: string
-  children: React.ReactNode
-  style?: React.CSSProperties
-}) {
-  return (
-    <div style={{ ...fieldStyle, ...style }}>
-      <label style={labelStyle}>{label}</label>
-      {children}
-    </div>
-  )
-}
-
-// ─── Tab 2: Supply Chain Due Diligence ────────────────────────────────────────
-
 function SupplyChainTab({ selectedProduct }: { selectedProduct: string }) {
-  // ── Section A: EUDR ──
-  const eudrInScope = isEUDRInScope(selectedProduct)
-  const [eudr, setEudr] = useState<EUDRData>({
-    operatorName: '',
-    operatorAddress: '',
-    productDescription: selectedProduct,
-    hsCode: '',
-    commodityType: selectedProduct,
-    countryOfProduction: 'India',
-    geoCoordinates: '',
-    invoiceNumber: '',
-    quantity: '',
-    declarationDate: localToday(),
-    traceabilitySystem: '',
-  })
-  const [eudrLoading, setEudrLoading] = useState(false)
-
-  const handleGenerateEUDR = async () => {
-    setEudrLoading(true)
-    try {
-      await generateEUDRDueDiligenceStatement(eudr)
-    } finally {
-      setEudrLoading(false)
-    }
-  }
-
   // ── Section B: CSDDD ──
   const [csdddChecked, setCsdddChecked] = useState<Record<number, boolean>>({})
   const csdddCount = Object.values(csdddChecked).filter(Boolean).length
@@ -161,155 +83,7 @@ function SupplyChainTab({ selectedProduct }: { selectedProduct: string }) {
 
   return (
     <div>
-      {/* Section A: EUDR */}
-      <div style={{ marginBottom: spacing.xl }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: spacing.sm,
-            marginBottom: spacing.xs,
-            flexWrap: 'wrap',
-          }}
-        >
-          <h3 style={sectionTitleStyle}>EU Deforestation Regulation (EUDR) Check</h3>
-          <Badge variant={eudrInScope ? 'danger' : 'success'} size="sm">
-            {eudrInScope ? 'In Scope' : 'Not in Scope'}
-          </Badge>
-        </div>
-
-        {eudrInScope ? (
-          <>
-            {/* Warning card */}
-            <div
-              style={{
-                padding: spacing.md,
-                backgroundColor: `${colors.risk.high}08`,
-                border: `1px solid ${colors.risk.high}30`,
-                borderRadius: borderRadius.lg,
-                marginBottom: spacing.lg,
-              }}
-            >
-              <div
-                style={{
-                  fontWeight: 700,
-                  color: colors.risk.high,
-                  fontSize: '0.9rem',
-                  marginBottom: spacing.sm,
-                }}
-              >
-                Your product category falls under EUDR scope. EU buyers will require a Due
-                Diligence Statement before accepting shipment from Jan 2025.
-              </div>
-              <div
-                style={{
-                  fontSize: '0.8rem',
-                  fontWeight: 600,
-                  color: colors.text,
-                  marginBottom: spacing.xs,
-                }}
-              >
-                Required documents:
-              </div>
-              <ul
-                style={{
-                  margin: 0,
-                  paddingLeft: '1.2rem',
-                  fontSize: '0.8rem',
-                  color: colors.text,
-                  lineHeight: 1.7,
-                }}
-              >
-                <li>Geo-coordinates of production area</li>
-                <li>Supply chain traceability records</li>
-                <li>Non-deforestation declaration</li>
-                <li>Third-party verification (recommended)</li>
-              </ul>
-            </div>
-
-            {/* EUDR form */}
-            <Card>
-              <CardContent>
-                <Field label="Product Description">
-                  <input
-                    type="text"
-                    style={inputStyle}
-                    value={eudr.productDescription}
-                    onChange={e => setEudr(p => ({ ...p, productDescription: e.target.value }))}
-                  />
-                </Field>
-                <Field label="Exporter Name">
-                  <input
-                    type="text"
-                    style={inputStyle}
-                    value={eudr.operatorName}
-                    placeholder="Your company name"
-                    onChange={e => setEudr(p => ({ ...p, operatorName: e.target.value }))}
-                  />
-                </Field>
-                <Field label="Country of Production">
-                  <input
-                    type="text"
-                    style={inputStyle}
-                    value={eudr.countryOfProduction}
-                    onChange={e => setEudr(p => ({ ...p, countryOfProduction: e.target.value }))}
-                  />
-                </Field>
-                <Field label="Geo-coordinates (optional)">
-                  <input
-                    type="text"
-                    style={inputStyle}
-                    value={eudr.geoCoordinates ?? ''}
-                    placeholder="e.g. 12.9716° N, 77.5946° E"
-                    onChange={e => setEudr(p => ({ ...p, geoCoordinates: e.target.value }))}
-                  />
-                </Field>
-                <Field label="Traceability System">
-                  <input
-                    type="text"
-                    style={inputStyle}
-                    value={eudr.traceabilitySystem}
-                    placeholder="e.g. FSC Chain of Custody, Internal traceability records"
-                    onChange={e => setEudr(p => ({ ...p, traceabilitySystem: e.target.value }))}
-                  />
-                </Field>
-                <Field label="Quantity">
-                  <input
-                    type="text"
-                    style={inputStyle}
-                    value={eudr.quantity}
-                    placeholder="e.g. 5000 kg"
-                    onChange={e => setEudr(p => ({ ...p, quantity: e.target.value }))}
-                  />
-                </Field>
-
-                <Button
-                  variant="primary"
-                  onClick={handleGenerateEUDR}
-                  disabled={eudrLoading}
-                  loading={eudrLoading}
-                >
-                  Generate EUDR Statement
-                </Button>
-              </CardContent>
-            </Card>
-          </>
-        ) : (
-          <div
-            style={{
-              padding: spacing.md,
-              backgroundColor: `${colors.risk.low}10`,
-              border: `1px solid ${colors.risk.low}40`,
-              borderRadius: borderRadius.lg,
-              fontSize: '0.875rem',
-              color: colors.risk.low,
-              fontWeight: 500,
-            }}
-          >
-            Your current product is not in EUDR scope. No deforestation declaration required.
-          </div>
-        )}
-      </div>
+      <EUDRSection selectedProduct={selectedProduct} />
 
       {/* Section B: CSDDD */}
       <div style={{ marginBottom: spacing.xl }}>

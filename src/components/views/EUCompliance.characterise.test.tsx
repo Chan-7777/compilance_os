@@ -52,7 +52,7 @@ describe('EU Compliance characterisation: page branches', () => {
     expect(screen.getByText('EU supply chain compliance tools and commercial document drafting for Indian exporters')).toBeTruthy()
     expect(screen.getByRole('tab', { name: /document drafting/i })).toBeTruthy()
     openSupplyChain()
-    expect(screen.getByText(/EU Deforestation Regulation \(EUDR\) Check/)).toBeTruthy()
+    expect(screen.getByText(/EU Deforestation Regulation \(EUDR\) check/)).toBeTruthy()
   })
 })
 
@@ -87,8 +87,14 @@ describe('EU Compliance characterisation: EUDR scope and statement', () => {
     for (const ph of ['Your company name', 'e.g. 12.9716° N, 77.5946° E', 'e.g. FSC Chain of Custody, Internal traceability records', 'e.g. 5000 kg']) {
       expect(screen.getByPlaceholderText(ph)).toBeTruthy()
     }
-    // known gap (02.6-04): the badge reads In Scope and Not in Scope with these capitals today
-    expect(screen.getByText('In Scope')).toBeTruthy()
+    expect(screen.getByText('In scope')).toBeTruthy()
+    // D-01: the sentence sits in one status Banner; h3 and a real list of four items
+    expect(screen.getAllByRole('status').some(e => /falls under EUDR scope/.test(e.textContent ?? ''))).toBe(true)
+    expect(screen.getByRole('heading', { level: 3, name: 'Required documents' })).toBeTruthy()
+    expect(screen.getByText('Third-party verification (recommended)').closest('ul')?.querySelectorAll('li').length).toBe(4)
+    for (const l of ['Product description', 'Exporter name', 'Country of production', 'Geo-coordinates (optional)', 'Traceability system', 'Quantity']) {
+      expect(screen.getByLabelText(l)).toBeTruthy()
+    }
   })
 
   it('out of scope: the sentence shows, no generate button, badge reads Not in Scope', () => {
@@ -96,8 +102,30 @@ describe('EU Compliance characterisation: EUDR scope and statement', () => {
     openSupplyChain()
     expect(screen.getByText(OUT)).toBeTruthy()
     expect(screen.queryByRole('button', { name: /generate eudr statement/i })).toBeNull()
-    // known gap (02.6-04): capitals today
-    expect(screen.getByText('Not in Scope')).toBeTruthy()
+    expect(screen.getByText('Not in scope')).toBeTruthy()
+  })
+
+  it('a generator that throws shows the fixed message and logs the error', async () => {
+    vi.mocked(generateEUDRDueDiligenceStatement).mockRejectedValueOnce(new Error('boom'))
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    renderPage({ product: 'Cocoa' })
+    openSupplyChain()
+    fireEvent.click(screen.getByRole('button', { name: /generate eudr statement/i }))
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not create the document. Try again.')
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
+  })
+
+  it('a deferred generator keeps the button busy until it settles', async () => {
+    let done!: () => void
+    vi.mocked(generateEUDRDueDiligenceStatement).mockReturnValueOnce(new Promise<void>(r => { done = r }) as never)
+    renderPage({ product: 'Cocoa' })
+    openSupplyChain()
+    fireEvent.click(screen.getByRole('button', { name: /generate eudr statement/i }))
+    const busy = await screen.findByRole('button', { name: /generating/i })
+    expect(busy.getAttribute('aria-busy')).toBe('true')
+    done()
+    expect(await screen.findByRole('button', { name: /generate eudr statement/i })).toBeTruthy()
   })
 
   it('generate sends the typed fields and leaves the rest blank', () => {
