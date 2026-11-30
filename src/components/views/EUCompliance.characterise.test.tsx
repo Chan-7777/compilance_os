@@ -93,7 +93,7 @@ describe('EU Compliance characterisation: EUDR scope and statement', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Required documents' })).toBeTruthy()
     expect(screen.getByText('Third-party verification (recommended)').closest('ul')?.querySelectorAll('li').length).toBe(4)
     for (const l of ['Product description', 'Exporter name', 'Country of production', 'Geo-coordinates (optional)', 'Traceability system', 'Quantity']) {
-      expect(screen.getByLabelText(l)).toBeTruthy()
+      expect(within(screen.getByRole('region', { name: /EUDR\) check/ })).getByLabelText(l)).toBeTruthy()
     }
   })
 
