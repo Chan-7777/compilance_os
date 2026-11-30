@@ -524,41 +524,132 @@ describe('Characterisation before the 02.6 restyle (Document review)', () => {
     expect(await screen.findByRole('button', { name: 'Review 2 documents' })).toBeEnabled()
   })
 
-  it('known gap (02.6-07): a rejected review shows the raw message and the non-Error fallback', async () => {
+  it('a rejected review shows the fixed sentence, logs the real error and clears on the next review', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     mockedReview.mockRejectedValue(new Error('quota'))
     const { container } = render(<DocumentReview {...props} />)
     pickFiles(container, [pdf('a.pdf')])
     await screen.findByText('a.pdf')
     fireEvent.click(screen.getByRole('button', { name: /Review 1 document/ }))
-    expect(await screen.findByText('quota')).toBeInTheDocument()
+    expect((await screen.findByRole('alert')).textContent).toContain('Review failed - please try again')
+    expect(screen.queryByText('quota')).toBeNull()
+    expect(spy).toHaveBeenCalled()
     mockedReview.mockRejectedValue('nope')
     fireEvent.click(screen.getByRole('button', { name: /Review 1 document/ }))
-    expect(await screen.findByText('Review failed — please try again')).toBeInTheDocument()
+    expect((await screen.findByRole('alert')).textContent).toContain('Review failed - please try again')
+    mockedReview.mockResolvedValue(DOCUMENT_RESULT as never)
+    fireEvent.click(screen.getByRole('button', { name: /Review 1 document/ }))
+    await screen.findByText('Review needed')
+    expect(screen.queryByRole('alert')).toBeNull()
+    spy.mockRestore()
+  })
+
+  it('an unreadable file shows the fixed sentence, logs the error and adds no row', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const read = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
+      queueMicrotask(() => this.onerror?.(new ProgressEvent('error') as never))
+    })
+    const { container } = render(<DocumentReview {...props} />)
+    pickFiles(container, [pdf('a.pdf')])
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not read that file. Try another one.')
+    expect(spy).toHaveBeenCalled()
+    expect(screen.queryAllByTestId('doc-type-icon')).toHaveLength(0)
+    read.mockRestore()
+    spy.mockRestore()
+  })
+
+  it('the dropzone is a button that opens the only file input, and a remove moves focus to it', async () => {
+    const { container } = render(<DocumentReview {...props} />)
+    const drop = screen.getByRole('button', { name: /Drop documents here or click to upload/ })
+    expect(drop.getAttribute('type')).toBe('button')
+    expect(screen.getByText('Invoice, Packing List, Shipping Bill - PNG, JPG, PDF - Max 5 files')).toBeInTheDocument()
+    const inputs = container.querySelectorAll('input[type="file"]')
+    expect(inputs).toHaveLength(1)
+    expect(inputs[0].getAttribute('aria-label')).toBe('Upload documents')
+    expect(inputs[0].hasAttribute('multiple')).toBe(true)
+    expect(inputs[0].getAttribute('accept')).toBe('image/*,.pdf')
+    const click = vi.spyOn(inputs[0] as HTMLInputElement, 'click')
+    fireEvent.click(drop)
+    expect(click).toHaveBeenCalled()
+    pickFiles(container, [pdf('a.pdf')])
+    await screen.findByText('a.pdf')
+    fireEvent.click(screen.getByRole('button', { name: 'Remove document' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /Drop documents here or click to upload/ })))
+  })
+
+  it('each row has a labelled type select, and the HS code field is labelled', async () => {
+    const { container } = render(<DocumentReview {...props} />)
+    pickFiles(container, [pdf('a.pdf')])
+    await screen.findByText('a.pdf')
+    expect(screen.getByRole('combobox', { name: 'Document type' })).toBeInTheDocument()
+    expect(screen.getByLabelText('HS code (optional)')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('has one h1, the owner subtitle, one primary button and no old title or width wrapper', async () => {
+    const { container } = render(<DocumentReview {...props} />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Document Review')
+    expect(screen.queryByRole('heading', { level: 2, name: 'Document Review' })).toBeNull()
+    expect(screen.getByText('Upload your commercial invoice, packing list, and shipping bill draft — Claude reviews all three for mismatches and missing fields before customs.')).toBeInTheDocument()
+    expect(container.querySelectorAll('[data-variant="primary"]')).toHaveLength(1)
+    pickFiles(container, [pdf('a.pdf')])
+    await screen.findByText('a.pdf')
+    expect(container.querySelectorAll('[data-variant="primary"]')).toHaveLength(1)
+  })
+
+  it('shows loading rows and a busy primary while the review runs', async () => {
+    let finish: (v: never) => void = () => {}
+    mockedReview.mockReturnValue(new Promise(r => { finish = r as never }) as never)
+    const { container } = render(<DocumentReview {...props} />)
+    pickFiles(container, [pdf('a.pdf')])
+    await screen.findByText('a.pdf')
+    fireEvent.click(screen.getByRole('button', { name: /Review 1 document/ }))
+    expect(await screen.findByRole('button', { name: /Reviewing/ })).toBeDisabled()
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
+    finish(DOCUMENT_RESULT as never)
+    await screen.findByText('Review needed')
   })
 
   it.each([
-    ['pass', 'CLEAR TO SHIP'],
-    ['flag', 'REVIEW NEEDED'],
-    ['fail', 'DO NOT SHIP'],
-  ])('known gap (02.6-07): verdict %s reads %s', async (verdict, label) => {
+    ['pass', 'Clear to ship', 'success'],
+    ['flag', 'Review needed', 'warning'],
+    ['fail', 'Do not ship', 'danger'],
+  ])('verdict %s reads %s with the %s tone', async (verdict, label, tone) => {
     mockedReview.mockResolvedValue({ ...DOCUMENT_RESULT, verdict } as never)
     const { container } = render(<DocumentReview {...props} />)
     pickFiles(container, [pdf('a.pdf')])
     await screen.findByText('a.pdf')
     fireEvent.click(screen.getByRole('button', { name: /Review 1 document/ }))
-    expect(await screen.findByText(label)).toBeInTheDocument()
+    const badge = await screen.findByText(label)
+    expect(badge.getAttribute('data-variant')).toBe(tone)
+    expect(screen.getByRole('region', { name: 'Review result' })).toBeInTheDocument()
   })
 
-  it('known gap (02.6-07): shows the badges (plural warnings), score and issue rows with the severity words', async () => {
+  it('shows the count badges, score and issue rows with sentence-case severities', async () => {
     await addAndReview('a.pdf')
     expect(await screen.findByText('1 critical')).toBeInTheDocument()
-    expect(screen.getByText('1 warnings')).toBeInTheDocument()
+    expect(screen.getByText('1 warning').getAttribute('data-variant')).toBe('warning')
     expect(screen.queryByText('No issues found')).toBeNull()
     expect(screen.getByText('55/100').parentElement?.textContent).toBe('Risk score: 55/100')
-    for (const t of ['CRITICAL', 'WARNING', 'INFO', 'Invoice value', 'Value differs from the shipping bill.', 'Align the invoice value.', 'HS code', 'Marks']) {
+    expect(screen.getByRole('heading', { level: 2, name: 'Issues' })).toBeInTheDocument()
+    expect(screen.getByText('Critical').getAttribute('data-variant')).toBe('danger')
+    expect(screen.getByText('Warning').getAttribute('data-variant')).toBe('warning')
+    expect(screen.getByText('Info').getAttribute('data-variant')).toBe('neutral')
+    for (const t of ['Invoice value', 'Value differs from the shipping bill.', 'Align the invoice value.', 'HS code', 'Marks']) {
       expect(screen.getByText(t)).toBeInTheDocument()
     }
     expect(screen.getAllByText('Fix:')).toHaveLength(3)
+    expect(screen.queryByText(/^Detected:/)).toBeNull()
+  })
+
+  it('pluralises warnings', async () => {
+    mockedReview.mockResolvedValue({ ...DOCUMENT_RESULT, issues: [DOCUMENT_RESULT.issues[1], DOCUMENT_RESULT.issues[1]] } as never)
+    const { container } = render(<DocumentReview {...props} />)
+    pickFiles(container, [pdf('a.pdf')])
+    await screen.findByText('a.pdf')
+    fireEvent.click(screen.getByRole('button', { name: /Review 1 document/ }))
+    expect(await screen.findByText('2 warnings')).toBeInTheDocument()
   })
 
   it('an empty issue list shows No issues found', async () => {
@@ -578,7 +669,7 @@ describe('Characterisation before the 02.6 restyle (Document review)', () => {
     expect(screen.queryByText('One rejected shipment costs ₹2–15 lakh')).toBeNull()
     mockedReview.mockResolvedValue(DOCUMENT_RESULT as never)
     fireEvent.click(screen.getByRole('button', { name: /Review 1 document/ }))
-    await screen.findByText('REVIEW NEEDED')
+    await screen.findByText('Review needed')
     expect(screen.queryByText('One rejected shipment costs ₹2–15 lakh')).toBeNull()
   })
 })

@@ -24,6 +24,7 @@ const COMPONENTS = join(ROOT, 'src', 'components')
 const VIEW_FILES: Partial<Record<ViewType, string[]>> = {
   'brc-firc': ['views/BRCFIRCTracker.tsx', 'ds/BRCFIRCView.tsx'],
   'contract-review': ['views/ContractReview.tsx', 'views/ContractReview.helpers.ts', 'views/ContractReviewResult.tsx', 'views/ReviewVerdict.tsx'],
+  'doc-review': ['views/DocumentReview.tsx', 'views/DocumentReview.helpers.ts'],
   'eu-compliance': [
     'views/EUCompliance.tsx', 'views/EUCompliance.helpers.ts', 'views/EUDocumentDrafting.tsx', 'views/EUGspSection.tsx',
     'views/EURexSection.tsx', 'views/EUGspParts.tsx', 'views/EUSection.tsx', 'views/EUSupplyChain.tsx',
