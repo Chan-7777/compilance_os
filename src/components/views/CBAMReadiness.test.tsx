@@ -5,6 +5,8 @@ import { estimateEmissions, sendWhatsAppOutreach } from '@/lib/api'
 import { generateCBAMDeclaration } from '@/lib/cbam-report'
 import { loadShipmentFacts } from '@/lib/shipment-facts'
 import type { ShipmentFacts } from '@/lib/shipment-facts'
+import { setViewport, resetViewport } from '@/test/viewport'
+import { isoDatesIn, pageText } from '@/test/rendered-dates'
 
 const rows = [
   {
@@ -88,15 +90,26 @@ beforeEach(() => {
 })
 
 describe('CBAMReadiness phone layout', () => {
-  it('puts the CBAM shipments table inside a table-wrap whose parent can shrink', async () => {
-    const { container } = render(<CBAMReadiness product="Steel" companyId="c1" />)
-    await screen.findByText('7208.10')
-
-    const table = container.querySelector('table') as HTMLTableElement
-    expect(table).not.toBeNull()
-    const wrap = table.parentElement as HTMLElement
-    expect(wrap).toHaveClass('table-wrap')
-    expect(parseFloat((wrap.parentElement as HTMLElement).style.minWidth)).toBe(0)
+  it('puts the CBAM scope table in a ds table named "CBAM scope by HS code" at 1024, and one card per HS code at 500', async () => {
+    setViewport(1024)
+    try {
+      const { container, unmount } = render(<CBAMReadiness product="Steel" companyId="c1" />)
+      expect(await screen.findByText('7208.10')).toBeInTheDocument()
+      expect(container.querySelector('.ds-table-wrap > table.ds-table')).not.toBeNull()
+      expect(screen.getByRole('table', { name: 'CBAM scope by HS code' })).toBeInTheDocument()
+      unmount()
+      setViewport(500)
+      const phone = render(<CBAMReadiness product="Steel" companyId="c1" />)
+      await screen.findByText('7208.10')
+      expect(phone.container.querySelector('table')).toBeNull()
+      const list = screen.getByRole('list', { name: 'CBAM scope by HS code' })
+      expect(list.querySelectorAll('li')).toHaveLength(1)
+      for (const t of ['Iron and steel', 'Most recent', 'Invoice weight', 'EU consignments']) {
+        expect(list).toHaveTextContent(t)
+      }
+    } finally {
+      resetViewport()
+    }
   })
 
   it('gives the declaration and request buttons the 44px phone tap class', async () => {
@@ -233,7 +246,7 @@ describe('CBAM declaration weights come from the invoice (FIX-17)', () => {
 })
 
 // ── 02.6-01: characterise the screen before the restyle (02.6-05) ──
-// Cases labelled 'known gap (02.6-05)' pin today's string; 02.6-05 changes it on purpose.
+// Strings that 02.6-05 changed on purpose are flipped below.
 const ship = (id: string, over: Record<string, unknown> = {}) => ({
   id, name: 'Steel coils', hs_code: '7208.10', country: 'EU', date: '2026-03-10', shipping_bill_no: '7654321',
   shipment_value: 100000, value_currency: 'INR', product: 'steel', ...over,
@@ -279,10 +292,34 @@ describe('CBAM characterisation: KPI strip, quarter, table (02.6-01)', () => {
     expect(vi.mocked(estimateEmissions).mock.calls.map(c => c[0])).toEqual([3000])
   })
 
-  it('known gap (02.6-05): the button reads "Generate Q1 2026 declaration · 1 consignment"', async () => {
+  it('the button reads "Generate Q1 2026 declaration" with the count in its own muted element', async () => {
     vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
     render(<CBAMReadiness product="Steel" companyId="c1" />)
-    expect((await genBtn()).textContent).toBe('Generate Q1 2026 declaration · 1 consignment')
+    expect((await genBtn()).textContent).toBe('Generate Q1 2026 declaration')
+    expect(screen.getAllByRole('button', { name: /generate .* declaration/i })).toHaveLength(1)
+    expect(screen.getByText('1 consignment in Q1 2026')).toBeInTheDocument()
+    expect(screen.getByLabelText('Quarter')).toBeInTheDocument()
+  })
+
+  it('counts two consignments in the quarter', async () => {
+    shipmentRows = [ship('a'), ship('b', { shipping_bill_no: '999' })]
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('2 consignments in Q1 2026')).toBeInTheDocument()
+  })
+
+  it('the KPI strip is a group named "CBAM scope summary"', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    expect(screen.getByRole('group', { name: 'CBAM scope summary' })).toBeInTheDocument()
+  })
+
+  it('prints no raw ISO date on the loaded page', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    expect(isoDatesIn(pageText())).toEqual([])
   })
 
   it('shows the helper line while a weight is missing and hides it when all weights are ok', async () => {
@@ -327,10 +364,19 @@ describe('CBAM characterisation: KPI strip, quarter, table (02.6-01)', () => {
     expect(screen.getByText('Iron and steel')).toBeInTheDocument()
   })
 
-  it('known gap (02.6-05): Most recent prints the raw ISO date with a middle dot', async () => {
+  it('Most recent is a typed date in one element and the bill number in another', async () => {
     vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
     render(<CBAMReadiness product="Steel" companyId="c1" />)
-    expect(await screen.findByText('2026-03-10 · SB 7654321')).toBeInTheDocument()
+    expect(await screen.findByText('10 Mar 2026')).toBeInTheDocument()
+    expect(screen.getByText('SB 7654321')).toBeInTheDocument()
+  })
+
+  it('has no SB line when the shipment has no bill number', async () => {
+    shipmentRows = [ship('a', { shipping_bill_no: null })]
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('10 Mar 2026')).toBeInTheDocument()
+    expect(screen.queryByText(/^SB /)).toBeNull()
   })
 
   it('says nothing is in scope when no EU shipment has a CBAM HS code', async () => {
@@ -340,11 +386,15 @@ describe('CBAM characterisation: KPI strip, quarter, table (02.6-01)', () => {
     expect(screen.queryByRole('table')).toBeNull()
   })
 
-  it('known gap (02.6-05): the non-EU note reads "1 non-EU consignment use ... — no declaration needed ..."', async () => {
+  it('the non-EU note reads "1 non-EU consignment use ... - no declaration needed ..." and pluralises', async () => {
     shipmentRows = [ship('a'), ship('c', { hs_code: '7601.10', country: 'US' })]
     vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    const { unmount } = render(<CBAMReadiness product="Steel" companyId="c1" />)
+    expect(await screen.findByText('1 non-EU consignment use CBAM-listed HS codes - no declaration needed unless the destination changes to the EU.')).toBeInTheDocument()
+    unmount()
+    shipmentRows = [ship('a'), ship('c', { hs_code: '7601.10', country: 'US' }), ship('d', { hs_code: '7601.10', country: 'US' })]
     render(<CBAMReadiness product="Steel" companyId="c1" />)
-    expect(await screen.findByText('1 non-EU consignment use CBAM-listed HS codes — no declaration needed unless the destination changes to the EU.')).toBeInTheDocument()
+    expect(await screen.findByText('2 non-EU consignments use CBAM-listed HS codes - no declaration needed unless the destination changes to the EU.')).toBeInTheDocument()
   })
 })
 
@@ -453,13 +503,67 @@ describe('CBAM characterisation: supplier request (02.6-01)', () => {
     expect(screen.queryByText(/request preview generated/i)).toBeNull()
   })
 
-  it('known gap (02.6-05): a rejected send shows "Failed to send WhatsApp request: boom"', async () => {
-    vi.mocked(sendWhatsAppOutreach).mockRejectedValue(new Error('boom'))
+  it('a rejected send shows a fixed sentence, logs the real error and hides the raw text', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const boom = new Error('boom')
+    vi.mocked(sendWhatsAppOutreach).mockRejectedValue(boom)
     render(<CBAMReadiness product="Steel" companyId="c1" />)
     await screen.findByText('7208.10')
     fill()
     fireEvent.click(preview())
-    expect(await screen.findByText('Failed to send WhatsApp request: boom')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not send the request. Try again.')
+    expect(screen.queryByText(/boom/)).toBeNull()
+    expect(err).toHaveBeenCalledWith(expect.anything(), boom)
+    err.mockRestore()
+  })
+
+  it('has labelled fields, a Beta badge, a secondary Preview request and the template preview', async () => {
+    render(<CBAMReadiness product="" companyId="c1" />)
+    await screen.findByText('7208.10')
+    expect(screen.getByLabelText('Vendor name')).toBeInTheDocument()
+    expect(screen.getByLabelText('WhatsApp number')).toHaveAttribute('type', 'tel')
+    expect(screen.getByText('Beta')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Supplier emissions data' })).toBeInTheDocument()
+    expect(preview()).toHaveAttribute('data-variant', 'secondary')
+    expect(preview()).toHaveClass('tap-44')
+    const tpl = screen.getByText(/ComplianceOS request from ComplianceOS Exporter/)
+    expect(tpl).toHaveTextContent('your supplied materials')
+  })
+
+  it('shows "Generating…" and is busy while sending', async () => {
+    vi.mocked(sendWhatsAppOutreach).mockReturnValue(new Promise(() => {}))
+    render(<CBAMReadiness product="Steel" companyId="c1" />)
+    await screen.findByText('7208.10')
+    fill()
+    fireEvent.click(preview())
+    expect(await screen.findByRole('button', { name: /generating/i })).toHaveAttribute('aria-busy', 'true')
+  })
+
+  it('every labelled region holds at most one primary; Generate is in the scope region, Preview request is not primary', async () => {
+    vi.mocked(loadShipmentFacts).mockResolvedValue(factsFor(['72081000', 1000]))
+    const { container } = render(
+      <CBAMReadiness product="Steel" companyId="c1"><section aria-labelledby="kid"><h3 id="kid">Child</h3><button data-variant="primary">Child primary</button></section></CBAMReadiness>,
+    )
+    await genBtn()
+    const groups = new Map<Element, number>()
+    for (const b of container.querySelectorAll('button[data-variant="primary"]')) {
+      const region = b.closest('section[aria-labelledby]')!
+      groups.set(region, (groups.get(region) ?? 0) + 1)
+    }
+    for (const n of groups.values()) expect(n).toBe(1)
+    const gen = await genBtn()
+    expect(gen.closest('section')).toHaveAccessibleName('Which shipments need a CBAM declaration')
+    expect(screen.getByRole('button', { name: /preview request/i })).not.toHaveAttribute('data-variant', 'primary')
+  })
+
+  it('renders the children between the scope and supplier sections', async () => {
+    render(<CBAMReadiness product="Steel" companyId="c1"><div data-testid="kid">child</div></CBAMReadiness>)
+    await screen.findByText('7208.10')
+    const scope = screen.getByRole('heading', { name: 'Which shipments need a CBAM declaration' })
+    const supplier = screen.getByRole('heading', { name: 'Supplier emissions data' })
+    const kid = screen.getByTestId('kid')
+    expect(scope.compareDocumentPosition(kid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(kid.compareDocumentPosition(supplier) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 })
 

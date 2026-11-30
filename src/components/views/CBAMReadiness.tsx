@@ -1,11 +1,19 @@
-import { useState, useEffect } from 'react'
-import { Button } from '@/components/Button'
-import { Badge } from '@/components/Badge'
+import { useState, useEffect, useId } from 'react'
+import { Smartphone } from 'lucide-react'
+import { ds } from '@theme/ds'
+import { Badge } from '@/components/ds/Badge'
 import { Banner, type BannerMessage } from '@/components/ds/Banner'
+import { Button } from '@/components/ds/Button'
+import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
 import { EmptyState } from '@/components/ds/EmptyState'
+import { SelectField, TextField } from '@/components/ds/Field'
+import { DsIcon } from '@/components/ds/icons'
+import { Num, DateText } from '@/components/ds/Num'
 import { StateLoading } from '@/components/ds/Skeleton'
+import { StatStrip } from '@/components/ds/StatStrip'
+import { useMobile } from '@/hooks/useMobile'
+import { plural } from '@/lib/plural'
 import { weightCell, type ScopedShipment, type ShipmentWeight } from './CBAMReadiness.helpers'
-import { colors, spacing, borderRadius } from '@theme/index'
 import { sendWhatsAppOutreach, estimateEmissions } from '@/lib/api'
 import { supabase } from '@/lib/supabase'
 import { getCBAMSector, type CBAMSector } from '@/data/cbam-hs-codes'
@@ -13,7 +21,24 @@ import { generateCBAMDeclaration, quarterOf, CBAM_DEFAULT_INTENSITY, type CBAMCo
 import { loadShipmentFacts, hsLineWeights, invoiceHsCodes } from '@/lib/shipment-facts'
 import type { CompanyProfile } from '@/types'
 
+interface ScopeRow {
+  hs: string
+  ships: ScopedShipment[]
+}
+
+const headingStyle: React.CSSProperties = {
+  margin: 0,
+  fontSize: ds.fontSize.heading,
+  fontWeight: ds.fontWeight.strong,
+  lineHeight: ds.lineHeight.tight,
+  color: ds.colors.text,
+  overflowWrap: 'anywhere',
+}
+const mutedText: React.CSSProperties = { color: ds.colors.textMuted }
+
 export function CBAMReadiness({ product, companyProfile, companyId, children }: { product: string; companyProfile?: CompanyProfile; companyId?: string | null; children?: React.ReactNode }) {
+  const uid = useId()
+  const phone = useMobile(641)
   const [vendorName, setVendorName] = useState('')
   const [phoneNumber, setPhoneNumber] = useState('')
   const [isSending, setIsSending] = useState(false)
@@ -135,7 +160,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
       if (unavailable > 0) {
         setDeclMessage({
           kind: 'error',
-          text: `The emissions estimate was unavailable for ${unavailable} of ${consignments.length} consignment${consignments.length === 1 ? '' : 's'}. The declaration uses default emission values for ${unavailable === 1 ? 'it' : 'them'}, marked d.`,
+          text: `The emissions estimate was unavailable for ${unavailable} of ${plural(consignments.length, 'consignment')}. The declaration uses default emission values for ${unavailable === 1 ? 'it' : 'them'}, marked d.`,
         })
       }
     } finally {
@@ -154,48 +179,83 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
         setVendorName(''); setPhoneNumber('')
       }
     } catch (err) {
-      setRequestMessage({ kind: 'error', text: `Failed to send WhatsApp request: ${err instanceof Error ? err.message : String(err)}` })
+      console.error('Could not send the supplier request', err)
+      setRequestMessage({ kind: 'error', text: 'Could not send the request. Try again.' })
     } finally {
       setIsSending(false)
     }
   }
 
-  const sectionStyle: React.CSSProperties = { marginTop: spacing.xl, padding: spacing.xl, backgroundColor: colors.surface, borderRadius: borderRadius.lg, border: `1px solid ${colors.border}`, minWidth: 0, maxWidth: '100%', boxSizing: 'border-box' }
-  const inputStyle: React.CSSProperties = { padding: spacing.sm, border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, fontSize: '0.875rem', outline: 'none', width: '100%', boxSizing: 'border-box' }
-  const kpi = (label: string, value: string | number, color: string) => (
-    <div style={{ padding: spacing.sm, backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}`, minWidth: 120 }}>
-      <div style={{ fontSize: '0.65rem', textTransform: 'uppercase', letterSpacing: 1, color: colors.textMuted, fontWeight: 600 }}>{label}</div>
-      <div style={{ fontSize: '1.4rem', fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color }}>{value}</div>
-    </div>
+  const sectionStyle: React.CSSProperties = {
+    marginTop: ds.spacing.xl,
+    padding: phone ? ds.spacing.md : ds.spacing.lg,
+    backgroundColor: ds.colors.surface,
+    borderRadius: ds.radius.base,
+    border: `1px solid ${ds.colors.divider}`,
+    minWidth: 0,
+    maxWidth: '100%',
+    boxSizing: 'border-box',
+  }
+  const introStyle: React.CSSProperties = { margin: `${ds.spacing.xs} 0 0 0`, ...mutedText, fontSize: ds.fontSize.body }
+
+  const scopeRows: ScopeRow[] = scopedHS.map(hs => ({ hs, ships: inScope.filter(s => s.hs_code === hs) }))
+  const recent = (row: ScopeRow) => (
+    <span style={{ display: 'inline-flex', flexDirection: 'column', gap: ds.spacing.xs }}>
+      <DateText value={row.ships[0].date} />
+      {row.ships[0].shipping_bill_no && <span style={{ ...mutedText, fontSize: ds.fontSize.caption }}>{`SB ${row.ships[0].shipping_bill_no}`}</span>}
+    </span>
   )
+  const sector = (row: ScopeRow) => <Badge variant="warning" wrap>{row.ships[0].sector}</Badge>
+  const weight = (row: ScopeRow) => <span style={mutedText}>{weightCell(row.ships, row.hs, weights)}</span>
+  const columns: DataColumn<ScopeRow>[] = [
+    { key: 'hs', header: 'HS code', nowrap: true, render: row => <Num>{row.hs}</Num> },
+    { key: 'sector', header: 'Sector', render: sector },
+    { key: 'count', header: 'EU consignments', nowrap: true, render: row => <Num>{String(row.ships.length)}</Num> },
+    { key: 'recent', header: 'Most recent', render: recent },
+    { key: 'weight', header: 'Invoice weight', minWidth: '220px', render: weight },
+  ]
+  const card: CardSpec<ScopeRow> = {
+    title: row => <Num>{row.hs}</Num>,
+    titleText: row => row.hs,
+    status: sector,
+    lines: [
+      { label: 'EU consignments', render: row => <Num>{String(row.ships.length)}</Num> },
+      { label: 'Most recent', render: recent },
+      { label: 'Invoice weight', render: weight },
+    ],
+  }
 
   return (
     <>
       {/* ── Which of my SKUs are actually in CBAM scope? ── */}
-      <div style={sectionStyle}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md, gap: spacing.md, flexWrap: 'wrap' }}>
-          <div style={{ minWidth: 0 }}>
-            <h3 style={{ margin: 0, fontSize: '1.25rem', color: colors.text, overflowWrap: 'anywhere' }}>Which shipments need a CBAM declaration</h3>
-            <p style={{ margin: `${spacing.xs} 0 0 0`, color: colors.textMuted, fontSize: '0.875rem' }}>
-              Every HS code on file checked against Annex I of Regulation (EU) 2023/956. Only EU-bound goods in these headings need a declaration.
-            </p>
-          </div>
-          {inQuarter.length > 0 && (
-            <div style={{ display: 'flex', gap: spacing.xs, alignItems: 'center', flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
-              <select value={quarter} onChange={e => setQuarter(e.target.value)} style={{ ...inputStyle, width: 'auto', padding: '8px 10px' }}>
-                {quarters.map(q => <option key={q} value={q}>{q}</option>)}
-              </select>
-              <Button variant="primary" className="tap-44" onClick={handleDeclaration} disabled={generating || withoutWeight.length > 0}>
-                {generating ? 'Calculating emissions…' : `Generate ${quarter} declaration · ${inQuarter.length} consignment${inQuarter.length === 1 ? '' : 's'}`}
-              </Button>
-            </div>
-          )}
+      <section aria-labelledby="cbam-scope-heading" style={sectionStyle}>
+        <div style={{ marginBottom: ds.spacing.md, minWidth: 0 }}>
+          <h3 id="cbam-scope-heading" style={headingStyle}>Which shipments need a CBAM declaration</h3>
+          <p style={introStyle}>
+            Every HS code on file checked against Annex I of Regulation (EU) 2023/956. Only EU-bound goods in these headings need a declaration.
+          </p>
         </div>
 
-        {inQuarter.length > 0 && withoutWeight.length > 0 && (
-          <div style={{ color: colors.textMuted, fontSize: '0.8rem', marginBottom: spacing.sm }}>
-            Generate is off until every consignment in {quarter} has net weights on its issued invoice.
+        {inQuarter.length > 0 && (
+          <div style={{ display: 'flex', gap: ds.spacing.md, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: ds.spacing.md, minWidth: 0 }}>
+            <div style={{ minWidth: 160 }}>
+              <SelectField id={`${uid}-quarter`} label="Quarter" value={quarter} onChange={e => setQuarter(e.target.value)}>
+                {quarters.map(q => <option key={q} value={q}>{q}</option>)}
+              </SelectField>
+            </div>
+            <div style={{ display: 'flex', gap: ds.spacing.sm, alignItems: 'center', flexWrap: 'wrap', paddingBottom: ds.spacing.md }}>
+              <Button variant="primary" className="tap-44" loading={generating} onClick={handleDeclaration} disabled={withoutWeight.length > 0}>
+                {generating ? 'Calculating emissions…' : `Generate ${quarter} declaration`}
+              </Button>
+              <span style={{ ...mutedText, fontSize: ds.fontSize.caption }}>{`${plural(inQuarter.length, 'consignment')} in ${quarter}`}</span>
+            </div>
           </div>
+        )}
+
+        {inQuarter.length > 0 && withoutWeight.length > 0 && (
+          <p style={{ ...mutedText, fontSize: ds.fontSize.caption, margin: `0 0 ${ds.spacing.sm} 0` }}>
+            Generate is off until every consignment in {quarter} has net weights on its issued invoice.
+          </p>
         )}
         {declMessage && <Banner kind={declMessage.kind} text={declMessage.text} />}
 
@@ -209,98 +269,62 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
           <EmptyState headingLevel={3} title="No shipments with HS codes yet" description="Import your shipping bills from the RoDTEP Recovery page and this will populate automatically." />
         ) : (
           <>
-            <div style={{ display: 'flex', gap: spacing.sm, flexWrap: 'wrap', marginBottom: spacing.md }}>
-              {kpi('HS codes on file', distinctHS.length, colors.text)}
-              {kpi('In CBAM scope', scopedHS.length, scopedHS.length ? colors.status.pending : colors.status.success)}
-              {kpi('EU consignments in scope', inScope.length, inScope.length ? colors.status.pending : colors.status.success)}
-              {kpi('EU consignments clear', outOfScope.length, colors.status.success)}
+            <div style={{ marginBottom: ds.spacing.md }}>
+              <StatStrip
+                label="CBAM scope summary"
+                stats={[
+                  { label: 'HS codes on file', values: [String(distinctHS.length)] },
+                  { label: 'In CBAM scope', values: [String(scopedHS.length)] },
+                  { label: 'EU consignments in scope', values: [String(inScope.length)] },
+                  { label: 'EU consignments clear', values: [String(outOfScope.length)] },
+                ]}
+              />
             </div>
 
             {inScope.length === 0 ? (
-              <div style={{ padding: spacing.sm, backgroundColor: colors.surfaces.successBg, color: colors.surfaces.successText, borderRadius: borderRadius.md, fontSize: '0.85rem' }}>
-                None of your EU-bound HS codes fall under CBAM Annex I. No declaration required today. We'll flag it if the scope expands to your products.
-              </div>
+              <Banner kind="ok" text="None of your EU-bound HS codes fall under CBAM Annex I. No declaration required today. We'll flag it if the scope expands to your products." />
             ) : (
-              <div className="table-wrap" style={{ minWidth: 0 }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.8rem' }}>
-                  <thead>
-                    <tr style={{ color: colors.textMuted, textAlign: 'left' }}>
-                      <th style={{ padding: '6px 8px' }}>HS code</th><th style={{ padding: '6px 8px' }}>Sector</th><th style={{ padding: '6px 8px' }}>EU consignments</th><th style={{ padding: '6px 8px' }}>Most recent</th><th style={{ padding: '6px 8px' }}>Invoice weight</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {scopedHS.map(hs => {
-                      const ships = inScope.filter(s => s.hs_code === hs)
-                      return (
-                        <tr key={hs} style={{ borderTop: `1px solid ${colors.border}` }}>
-                          <td style={{ padding: '6px 8px', fontFamily: "'JetBrains Mono', monospace" }}>{hs}</td>
-                          <td style={{ padding: '6px 8px' }}><Badge variant="warning">{ships[0].sector}</Badge></td>
-                          <td style={{ padding: '6px 8px' }}>{ships.length}</td>
-                          <td style={{ padding: '6px 8px', color: colors.textMuted, overflowWrap: 'anywhere' }}>{ships[0].date}{ships[0].shipping_bill_no ? ` · SB ${ships[0].shipping_bill_no}` : ''}</td>
-                          <td style={{ padding: '6px 8px', color: colors.textMuted, overflowWrap: 'anywhere' }}>{weightCell(ships, hs, weights)}</td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable label="CBAM scope by HS code" columns={columns} rows={scopeRows} rowKey={row => row.hs} card={card} />
             )}
 
             {nonEUScopedHS.length > 0 && (
-              <div style={{ marginTop: spacing.sm, fontSize: '0.75rem', color: colors.textMuted }}>
-                {nonEUScopedHS.length} non-EU consignment{nonEUScopedHS.length > 1 ? 's' : ''} use CBAM-listed HS codes — no declaration needed unless the destination changes to the EU.
+              <div style={{ marginTop: ds.spacing.md }}>
+                <Banner kind="info" text={`${plural(nonEUScopedHS.length, 'non-EU consignment')} use CBAM-listed HS codes - no declaration needed unless the destination changes to the EU.`} />
               </div>
             )}
           </>
         )}
-      </div>
+      </section>
 
       {children}
 
-      {/* ── Supplier data collection (existing) ── */}
-      <div style={sectionStyle}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.md, gap: spacing.md, flexWrap: 'wrap', minWidth: 0 }}>
+      {/* ── Supplier data collection ── */}
+      <section aria-labelledby="cbam-supplier-heading" style={sectionStyle}>
+        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: ds.spacing.md, gap: ds.spacing.md, flexWrap: 'wrap', minWidth: 0 }}>
           <div style={{ minWidth: 0 }}>
-            <h3 style={{ margin: 0, fontSize: '1.25rem', color: colors.text, display: 'flex', alignItems: 'center', gap: spacing.xs }}>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent, flexShrink: 0 }}><circle cx="12" cy="12" r="10" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" /><path d="M2 12h20" /></svg>
-              <span>Supplier emissions data</span>
-            </h3>
-            <p style={{ margin: `${spacing.xs} 0 0 0`, color: colors.textMuted, fontSize: '0.875rem' }}>
+            <h3 id="cbam-supplier-heading" style={headingStyle}>Supplier emissions data</h3>
+            <p style={introStyle}>
               Replace default emission values with actual data from your input suppliers. Collect it via WhatsApp.
             </p>
           </div>
-          <Badge variant="warning">BETA</Badge>
+          <Badge variant="neutral">Beta</Badge>
         </div>
 
         {requestMessage && <Banner kind={requestMessage.kind} text={requestMessage.text} />}
 
-        <div style={{ padding: spacing.lg, backgroundColor: colors.background, borderRadius: borderRadius.md }}>
-          <h4 style={{ margin: `0 0 ${spacing.md} 0`, color: colors.text }}>Request Vendor Data via WhatsApp</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: colors.textMuted, marginBottom: spacing.xs }}>Vendor Name</label>
-              <input style={inputStyle} value={vendorName} onChange={e => setVendorName(e.target.value)} placeholder="e.g. Apex Steel Rollers Ltd." />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: colors.textMuted, marginBottom: spacing.xs }}>WhatsApp Number</label>
-              <input style={inputStyle} value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="+91 98765 43210" />
-            </div>
-            <div style={{ alignSelf: 'flex-end' }}>
-              <Button variant="primary" className="tap-44" onClick={handleSendRequest} disabled={isSending || !vendorName || !phoneNumber}>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
-                  <span>{isSending ? 'Generating...' : 'Preview Request'}</span>
-                </span>
-              </Button>
-            </div>
-          </div>
-          <div style={{ marginTop: spacing.md, padding: spacing.sm, backgroundColor: colors.surfaces.warningBg, borderRadius: borderRadius.md, border: `1px solid ${colors.status.pending}44` }}>
-            <p style={{ margin: 0, fontSize: '0.8rem', color: colors.surfaces.warningText }}>
-              <strong>Template Preview</strong> (requires WhatsApp Business API to send live): "ComplianceOS request from {companyProfile?.name ?? 'ComplianceOS Exporter'}: Please reply with your monthly energy usage for {product || 'your supplied materials'} to ensure EU export compliance."
-            </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.xs, maxWidth: 480 }}>
+          <TextField id={`${uid}-vendor`} label="Vendor name" value={vendorName} onChange={e => setVendorName(e.target.value)} placeholder="e.g. Apex Steel Rollers Ltd." />
+          <TextField id={`${uid}-phone`} label="WhatsApp number" type="tel" value={phoneNumber} onChange={e => setPhoneNumber(e.target.value)} placeholder="+91 98765 43210" />
+          <div>
+            <Button variant="secondary" className="tap-44" loading={isSending} onClick={handleSendRequest} disabled={!vendorName || !phoneNumber} leftIcon={<DsIcon icon={Smartphone} size={16} />}>
+              {isSending ? 'Generating…' : 'Preview request'}
+            </Button>
           </div>
         </div>
-      </div>
+        <div style={{ marginTop: ds.spacing.md }}>
+          <Banner kind="info" text={`Template Preview (requires WhatsApp Business API to send live): "ComplianceOS request from ${companyProfile?.name ?? 'ComplianceOS Exporter'}: Please reply with your monthly energy usage for ${product || 'your supplied materials'} to ensure EU export compliance."`} />
+        </div>
+      </section>
     </>
   )
 }

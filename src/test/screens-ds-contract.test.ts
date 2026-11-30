@@ -34,7 +34,7 @@ const VIEW_FILES: Partial<Record<ViewType, string[]>> = {
   'label-validator': ['views/LabelValidator.tsx', 'views/LabelRuleRow.tsx', 'views/LabelValidator.helpers.ts'],
   'license-tracker': ['views/LicenseTracker.tsx'],
   masters: ['views/Masters.tsx'],
-  risk: ['views/RiskAnalysis.tsx', 'views/RiskEmissionsPanel.tsx'],
+  risk: ['views/RiskAnalysis.tsx', 'views/RiskEmissionsPanel.tsx', 'views/CBAMReadiness.tsx', 'views/CBAMReadiness.helpers.ts'],
   rodtep: ['views/RoDTEPCalculator.tsx'],
   shipments: ['views/ShipmentsPage.tsx', 'views/ShipmentsList.tsx', 'views/ShipmentForm.tsx'],
 }

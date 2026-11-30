@@ -409,11 +409,18 @@ describe('RiskAnalysis states, body and header (02.5-03)', () => {
     })
   })
 
-  it('the emissions panel holds exactly one primary button (CBAMReadiness keeps its own until 02.6)', () => {
-    render(<RiskAnalysis selectedProduct="steel" riskResults={rows} />)
+  it('every section region holds at most one primary button, and Preview request is not primary', () => {
+    const { container } = render(<RiskAnalysis selectedProduct="steel" riskResults={rows} />)
     const panel = screen.getByRole('region', { name: 'Embedded emissions estimate' })
     const primaries = within(panel).getAllByRole('button').filter(b => b.getAttribute('data-variant') === 'primary')
     expect(primaries.map(b => b.textContent)).toEqual(['Estimate emissions'])
+    const perRegion = new Map<Element, number>()
+    for (const b of container.querySelectorAll('button[data-variant="primary"]')) {
+      const region = b.closest('section[aria-labelledby]')
+      if (region) perRegion.set(region, (perRegion.get(region) ?? 0) + 1)
+    }
+    for (const n of perRegion.values()) expect(n).toBe(1)
+    expect(screen.getByRole('button', { name: /preview request/i })).toHaveAttribute('data-variant', 'secondary')
   })
 
   it('a failure shows the raw message and a success shows the dl terms', async () => {
