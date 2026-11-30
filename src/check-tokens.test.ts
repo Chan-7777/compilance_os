@@ -408,4 +408,37 @@ describe('the real tree', () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
     expect(B34_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
   })
+
+  // Release B-3.3 (02.6-08): the EU Compliance, CBAM, Contract review and Document review files and their shared parts stay at zero.
+  const B35_FILES = [
+    'src/components/views/EUCompliance.tsx',
+    'src/components/views/EUCompliance.helpers.ts',
+    'src/components/views/EUDocumentDrafting.tsx',
+    'src/components/views/EUGspParts.tsx',
+    'src/components/views/EUGspSection.tsx',
+    'src/components/views/EURexSection.tsx',
+    'src/components/views/EUSection.tsx',
+    'src/components/views/EUSupplyChain.tsx',
+    'src/components/views/EUDRSection.tsx',
+    'src/components/views/CSDDDSection.tsx',
+    'src/components/views/ForcedLabourSection.tsx',
+    'src/components/views/CBAMReadiness.tsx',
+    'src/components/views/CBAMReadiness.helpers.ts',
+    'src/components/views/ContractReview.tsx',
+    'src/components/views/ContractReview.helpers.ts',
+    'src/components/views/ContractReviewResult.tsx',
+    'src/components/views/ReviewVerdict.tsx',
+    'src/components/views/DocumentReview.tsx',
+    'src/components/views/DocumentReview.helpers.ts',
+    'src/lib/number.ts',
+  ]
+
+  it('B-3.5 zero guard: the EU Compliance, CBAM, Contract review and Document review files and their shared parts exist, have zero counts in every category and no baseline entry', () => {
+    const missing = B35_FILES.filter(f => !existsSync(join(ROOT, f)))
+    expect(missing).toEqual([])
+    const nonZero = B35_FILES.filter(f => real.counts[f] !== undefined).map(f => `${f} ${JSON.stringify(real.counts[f])}`)
+    expect(nonZero).toEqual([])
+    const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
+    expect(B35_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
+  })
 })

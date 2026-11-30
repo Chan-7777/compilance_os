@@ -281,7 +281,7 @@ Every page has exactly one `h1` (D-21).
 
 All screen titles are written once, in `PAGE_TITLES` (`src/components/page-titles.ts`). It is keyed by `ViewType` and is exhaustive, so adding a view without a title is a compile error. The `TopBar` reads it for every view, and a screen that renders the ds `PageHeader` passes `PAGE_TITLES[view]` as its title. Never type a title as a literal in a screen.
 
-On views listed in `PAGE_HEADER_VIEWS` (`src/components/page-header-views.ts`), the `PageHeader` inside the view owns the `h1` and `TopBar` hides its own title through `titleVisible`. Today that set holds `brc-firc`, `fta`, `igst-tracker`, `invoices`, `label-validator`, `license-tracker`, `masters`, `risk`, `rodtep` and `shipments`. A header view that is not wrapped in `gate()` (Risk) must be named in `pageOwnsTitle` in `App.tsx` (`PAGE_HEADER_VIEWS.has(currentView) && (isPaid || currentView === 'risk')`), otherwise a free plan with the paywall on shows the top bar title and the page title together. `src/App.free-plan-header.test.tsx` holds that. On every other view the top bar title is the `h1`, and a section title inside the view is an `h2`.
+On views listed in `PAGE_HEADER_VIEWS` (`src/components/page-header-views.ts`), the `PageHeader` inside the view owns the `h1` and `TopBar` hides its own title through `titleVisible`. Today that set holds `brc-firc`, `contract-review`, `doc-review`, `eu-compliance`, `fta`, `igst-tracker`, `invoices`, `label-validator`, `license-tracker`, `masters`, `risk`, `rodtep` and `shipments`. A header view that is not wrapped in `gate()` (Risk) must be named in `pageOwnsTitle` in `App.tsx` (`PAGE_HEADER_VIEWS.has(currentView) && (isPaid || currentView === 'risk')`), otherwise a free plan with the paywall on shows the top bar title and the page title together. `src/App.free-plan-header.test.tsx` holds that. On every other view the top bar title is the `h1`, and a section title inside the view is an `h2`.
 
 When you move a view onto `PageHeader`:
 
@@ -441,6 +441,20 @@ The script scans every `.ts`, `.tsx` and `.css` file under `src` and counts, per
 - Release B-3.3 added the `B-3.3 zero guard`: `ShipmentsPage.tsx`, `ShipmentsList.tsx`, `ShipmentForm.tsx` and `src/lib/plural.ts` must have no count in any category and no baseline entry. The earlier guards are unchanged.
 
 - Release B-3.4 added the `B-3.4 zero guard`: `RiskAnalysis.tsx`, `RiskEmissionsPanel.tsx`, `FTASchemes.tsx`, `FTAScheduleTables.tsx`, `FTASavingsPanel.tsx`, `FTASchemes.helpers.ts`, `LabelValidator.tsx`, `LabelRuleRow.tsx`, `LabelValidator.helpers.ts`, `src/lib/risk-load.ts`, `GateStamp.tsx`, `JargonTip.tsx`, `RiskGauge.tsx` and `RiskScoreLegend.tsx` must have no count in any category and no baseline entry. The earlier guards are unchanged.
+
+- Release B-3.5 (02.6) added the `B-3.5 zero guard`: the EU Compliance files (`EUCompliance.tsx`, `.helpers.ts`, `EUDocumentDrafting.tsx`, `EUGspParts.tsx`, `EUGspSection.tsx`, `EURexSection.tsx`, `EUSection.tsx`, `EUSupplyChain.tsx`, `EUDRSection.tsx`, `CSDDDSection.tsx`, `ForcedLabourSection.tsx`), `CBAMReadiness.tsx` and `.helpers.ts`, `ContractReview.tsx`, `.helpers.ts`, `ContractReviewResult.tsx`, `ReviewVerdict.tsx`, `DocumentReview.tsx` and `.helpers.ts`, and `src/lib/number.ts` must have no count in any category and no baseline entry. The earlier guards are unchanged.
+
+### Review screens (B-3.5)
+
+- Verdict and severity colours come from `reviewVerdictTone`, `reviewSeverityTone` and `reviewRatingTone` in `ds/status-tone.ts`; every colour carries its word. A medium red flag is information, so neutral.
+- A review verdict is a bordered `section` with Badges (the shared `ReviewVerdict`), never a `Banner`, so it is not an alert. Review and request failures use the message slot: one fixed sentence in a `Banner` plus `console.error` with the real error.
+- `Banner` takes a string only; a note with emphasis stays a ds-token paragraph.
+- One primary per region means one per section with `aria-labelledby`.
+- Contract prose and clause text use the UI face with `pre-wrap`, never the numbers face. Kilogram text comes from `formatKg` in `src/lib/number.ts` (kg is not money).
+- A `ProgressBar` takes an already-rounded percent and prints the only NN%; a count beside it is written n/total.
+- A date printed on a generated legal document is read with `localToday()` and gets IST boundary tests and a mutation check. Run the mutation check on the unchanged screen before the restyle.
+- A radio group is a `fieldset` with a `legend`. Result sections on the legacy Tabs mount every panel, so tests use `toBeVisible` after the click.
+- A new file must be zero-token from its first commit (`check-tokens.cjs` rejects any offence in a file outside the baseline), so a screen split and its restyle land together; only pure functions move first into a `.helpers.ts` file.
 
 ### Masters: one column list for the table and the cards
 

@@ -44,32 +44,14 @@
       "fontSize": 26,
       "fontWeight": 6
     },
-    "src/components/views/CBAMReadiness.tsx": {
-      "fontSize": 18,
-      "fontWeight": 1
-    },
     "src/components/views/Checklist.tsx": {
       "shadow": 1,
       "fontSize": 15,
       "fontWeight": 4
     },
-    "src/components/views/ContractReview.tsx": {
-      "hex": 2,
-      "radius": 3,
-      "fontSize": 49,
-      "fontWeight": 9
-    },
     "src/components/views/Dashboard.tsx": {
       "fontSize": 21,
       "fontWeight": 3
-    },
-    "src/components/views/DocumentReview.tsx": {
-      "fontSize": 17,
-      "fontWeight": 3
-    },
-    "src/components/views/EUCompliance.tsx": {
-      "fontSize": 22,
-      "fontWeight": 9
     },
     "src/components/views/PublicCBAMChecker.tsx": {
       "shadow": 2,
