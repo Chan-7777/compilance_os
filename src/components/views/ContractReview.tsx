@@ -2,67 +2,34 @@
 // Export Contract Review — AI-powered Indian export contract analysis
 // ============================================================================
 
-import { useState, useRef } from 'react'
-import { Button } from '@/components/Button'
-import { Badge } from '@/components/Badge'
-import { Check, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { Check, Upload, X } from 'lucide-react'
+import { ds } from '@theme/ds'
+import { useMobile } from '@/hooks/useMobile'
+import { Banner, type BannerMessage } from '@/components/ds/Banner'
+import { Button } from '@/components/ds/Button'
+import { EmptyState } from '@/components/ds/EmptyState'
+import { SelectField, TextAreaField, TextField } from '@/components/ds/Field'
 import { DsIcon } from '@/components/ds/icons'
-import { colors, spacing, borderRadius, shadow, fontFamily } from '@theme/index'
+import { PageHeader } from '@/components/ds/PageHeader'
+import { PageShell } from '@/components/ds/PageShell'
+import { StateLoading } from '@/components/ds/Skeleton'
+import { PAGE_TITLES } from '@/components/page-titles'
 import { reviewExportContract } from '@/lib/api'
-import type {
-  ContractReviewResult, ContractRedFlag, ContractKeyTerm,
-  ContractMissingProvision, ContractNegotiability, ContractProtectiveClause,
-  ContractType, PartyPosition,
-} from '@/lib/api'
-
-const ff = fontFamily.sans
-const ffMono = fontFamily.mono
+import type { ContractReviewResult as ContractReviewData, ContractType, PartyPosition } from '@/lib/api'
+import { CONTRACT_TOPICS, CONTRACT_TYPE_OPTIONS, CONTRACT_VERDICT, contractCounts } from './ContractReview.helpers'
+import { ContractReviewResult } from './ContractReviewResult'
+import { ReviewVerdict } from './ReviewVerdict'
 
 export interface ContractReviewProps {
   selectedProduct?: string
   selectedCountries?: readonly string[]
 }
 
-const CONTRACT_TYPE_OPTIONS: { value: ContractType; label: string; desc: string }[] = [
-  { value: 'sale_contract',     label: 'Export Sale Contract',       desc: 'Purchase order or export sales agreement' },
-  { value: 'letter_of_credit',  label: 'Letter of Credit',           desc: 'Documentary credit (LC/DC)' },
-  { value: 'freight_agreement', label: 'Freight / Forwarder',        desc: 'Shipping line or freight forwarder agreement' },
-  { value: 'bank_guarantee',    label: 'Bank Guarantee',             desc: 'Performance, advance payment, or standby LC' },
-  { value: 'insurance_policy',  label: 'Marine Insurance',           desc: 'Cargo or marine insurance policy' },
-  { value: 'other',             label: 'Other',                      desc: 'Any other trade document' },
-]
-
-const VERDICT_CONFIG = {
-  clear:  { label: 'CLEAR TO SIGN', color: colors.status.success, bg: colors.surfaces.successBg },
-  review: { label: 'REVIEW NEEDED', color: colors.risk.medium,    bg: colors.surfaces.warningBg },
-  risky:  { label: 'DO NOT SIGN',   color: colors.risk.high,      bg: colors.surfaces.dangerBg  },
-}
-
-const SEVERITY_COLOR = {
-  critical: colors.risk.high,
-  high:     colors.risk.medium,
-  medium:   colors.risk.low,
-  low:      colors.textMuted,
-}
-
-const SEVERITY_BG = {
-  critical: colors.surfaces.dangerBg,
-  high:     colors.surfaces.warningBg,
-  medium:   colors.surfaces.successBg,
-  low:      colors.surfaces.neutralBg,
-}
-
-const RATING_COLOR = {
-  favourable:   colors.status.success,
-  standard:     colors.textMuted,
-  unfavourable: colors.risk.high,
-}
-
-const REALISTIC_COLOR = {
-  high:   colors.status.success,
-  medium: colors.risk.medium,
-  low:    colors.risk.high,
-}
+const SUBTITLE =
+  'AI review tailored to Indian export law — LC terms, RBI/FEMA obligations, INCOTERMS, DGFT, and market standard benchmarks.'
+const REVIEW_FAILED = 'Review failed - please try again'
+const FILE_FAILED = 'Could not read that file. Try another one.'
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -73,7 +40,17 @@ function fileToBase64(file: File): Promise<string> {
   })
 }
 
+const sectionTitle: React.CSSProperties = {
+  margin: `0 0 ${ds.spacing.md}`,
+  fontSize: ds.fontSize.heading,
+  fontWeight: ds.fontWeight.strong,
+  lineHeight: ds.lineHeight.tight,
+  color: ds.colors.text,
+}
+
 export function ContractReview({ selectedCountries }: ContractReviewProps) {
+  const ids = useId()
+  const phone = useMobile(ds.layout.phoneMax)
   const [mode, setMode] = useState<'text' | 'upload'>('text')
   const [contractText, setContractText] = useState('')
   const [uploadedFile, setUploadedFile] = useState<{ name: string; base64: string } | null>(null)
@@ -81,529 +58,275 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
   const [partyPosition, setPartyPosition] = useState<PartyPosition>('exporter')
   const [counterpartyCountry, setCounterpartyCountry] = useState(selectedCountries?.[0] ?? '')
   const [loading, setLoading] = useState(false)
-  const [result, setResult] = useState<ContractReviewResult | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'flags' | 'terms' | 'missing' | 'negotiate' | 'protect'>('flags')
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
+  const [result, setResult] = useState<ContractReviewData | null>(null)
+  const [message, setMessage] = useState<BannerMessage | null>(null)
+  const [isDragOver, setIsDragOver] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const dropRef = useRef<HTMLButtonElement>(null)
+  const refocusDrop = useRef(false)
+
+  useEffect(() => {
+    if (!uploadedFile && refocusDrop.current) {
+      refocusDrop.current = false
+      dropRef.current?.focus()
+    }
+  }, [uploadedFile])
 
   const handleFileAdd = async (files: FileList | null) => {
     if (!files || files.length === 0) return
     const file = files[0]
-    const base64 = await fileToBase64(file)
-    setUploadedFile({ name: file.name, base64 })
-    setResult(null)
-    setError(null)
-  }
-
-  const handleReview = async () => {
-    const hasInput = mode === 'text' ? contractText.trim().length > 50 : !!uploadedFile
-    if (!hasInput) return
-    setLoading(true)
-    setError(null)
-    setResult(null)
+    setMessage(null)
     try {
-      const res = await reviewExportContract({
-        contractText:       mode === 'text' ? contractText : undefined,
-        base64:             mode === 'upload' ? uploadedFile?.base64 : undefined,
-        fileName:           mode === 'upload' ? uploadedFile?.name : undefined,
-        contractType,
-        partyPosition,
-        counterpartyCountry: counterpartyCountry || undefined,
-      })
-      setResult(res)
-      setActiveTab('flags')
+      const base64 = await fileToBase64(file)
+      setUploadedFile({ name: file.name, base64 })
+      setResult(null)
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Review failed — please try again')
-    } finally {
-      setLoading(false)
+      console.error('Contract file read failed', e)
+      setMessage({ kind: 'error', text: FILE_FAILED })
     }
   }
 
   const canSubmit = mode === 'text' ? contractText.trim().length > 50 : !!uploadedFile
 
-  const criticalCount = result?.red_flags.filter(f => f.severity === 'critical').length ?? 0
-  const highCount     = result?.red_flags.filter(f => f.severity === 'high').length ?? 0
-  const femaCount     = result?.rbi_fema_flags.length ?? 0
-
-  const tabStyle = (active: boolean): React.CSSProperties => ({
-    padding: '7px 14px', borderRadius: borderRadius.md, border: 'none',
-    background: active ? colors.primary : 'transparent',
-    color: active ? '#fff' : colors.textMuted,
-    fontSize: '0.8125rem', fontWeight: active ? 600 : 400,
-    cursor: 'pointer', fontFamily: ff, transition: '150ms',
-  })
-
-  const selectSt: React.CSSProperties = {
-    padding: '8px 12px', border: `1px solid ${colors.border}`,
-    borderRadius: borderRadius.md, background: colors.white,
-    color: colors.text, fontSize: '0.875rem', fontFamily: ff,
-    cursor: 'pointer', outline: 'none',
+  const handleReview = async () => {
+    if (!canSubmit) return
+    setLoading(true)
+    setMessage(null)
+    setResult(null)
+    try {
+      const res = await reviewExportContract({
+        contractText: mode === 'text' ? contractText : undefined,
+        base64: mode === 'upload' ? uploadedFile?.base64 : undefined,
+        fileName: mode === 'upload' ? uploadedFile?.name : undefined,
+        contractType,
+        partyPosition,
+        counterpartyCountry: counterpartyCountry || undefined,
+      })
+      setResult(res)
+    } catch (e: unknown) {
+      console.error('Contract review failed', e)
+      setMessage({ kind: 'error', text: REVIEW_FAILED })
+    } finally {
+      setLoading(false)
+    }
   }
 
-  return (
-    <div style={{ padding: spacing.lg, maxWidth: 820 }}>
-      {/* Header */}
-      <div style={{ marginBottom: spacing.xl }}>
-        <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: 0, marginBottom: spacing.xs, color: colors.text }}>
-          Export Contract Review
-        </h2>
-        <p style={{ color: colors.textMuted, fontSize: '0.875rem', margin: 0 }}>
-          AI review tailored to Indian export law — LC terms, RBI/FEMA obligations, INCOTERMS, DGFT, and market standard benchmarks.
-        </p>
-      </div>
+  const switchMode = (m: 'text' | 'upload') => {
+    setMode(m)
+    setMessage(null)
+  }
 
-      {/* Config row */}
-      <div style={{
-        background: colors.surface, border: `1px solid ${colors.border}`,
-        borderRadius: borderRadius.lg, padding: spacing.lg, marginBottom: spacing.lg, boxShadow: shadow.sm,
-      }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: spacing.md, marginBottom: spacing.md }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: colors.textMuted, marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Contract Type
-            </label>
-            <select value={contractType} onChange={e => setContractType(e.target.value as ContractType)} style={{ ...selectSt, width: '100%' }}>
+  const verdict = result ? CONTRACT_VERDICT[result.verdict] : null
+
+  return (
+    <PageShell>
+      <PageHeader title={PAGE_TITLES['contract-review']} subtitle={SUBTITLE} />
+
+      {message && <Banner kind={message.kind} text={message.text} />}
+
+      <section
+        aria-labelledby={`${ids}-details`}
+        style={{
+          marginBottom: ds.spacing.lg,
+          padding: phone ? ds.spacing.md : ds.spacing.lg,
+          border: `1px solid ${ds.colors.divider}`,
+          borderRadius: ds.radius.base,
+          background: ds.colors.surface,
+        }}
+      >
+        <h2 id={`${ids}-details`} style={sectionTitle}>Contract details</h2>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.md, marginBottom: ds.spacing.lg }}>
+          <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+            <SelectField
+              id={`${ids}-type`}
+              label="Contract type"
+              value={contractType}
+              onChange={e => setContractType(e.target.value as ContractType)}
+            >
               {CONTRACT_TYPE_OPTIONS.map(o => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
-            </select>
+            </SelectField>
           </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: colors.textMuted, marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Your Position
-            </label>
-            <select value={partyPosition} onChange={e => setPartyPosition(e.target.value as PartyPosition)} style={{ ...selectSt, width: '100%' }}>
+          <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+            <SelectField
+              id={`${ids}-position`}
+              label="Your position"
+              value={partyPosition}
+              onChange={e => setPartyPosition(e.target.value as PartyPosition)}
+            >
               <option value="exporter">Exporter (Seller)</option>
               <option value="buyer">Buyer (Importer)</option>
-            </select>
+            </SelectField>
           </div>
-          <div>
-            <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 600, color: colors.textMuted, marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Counterparty Country
-            </label>
-            <input
-              type="text"
+          <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+            <TextField
+              id={`${ids}-country`}
+              label="Counterparty country"
               placeholder="e.g. UAE, USA, Germany"
               value={counterpartyCountry}
               onChange={e => setCounterpartyCountry(e.target.value)}
-              style={{ ...selectSt, width: '100%', boxSizing: 'border-box' as const }}
             />
           </div>
         </div>
 
-        {/* Input mode tabs */}
-        <div style={{ display: 'flex', gap: 4, marginBottom: spacing.md, background: colors.background, borderRadius: borderRadius.md, padding: 4, width: 'fit-content' }}>
-          {(['text', 'upload'] as const).map(m => (
-            <button key={m} type="button" onClick={() => setMode(m)} style={tabStyle(mode === m)}>
-              {m === 'text' ? 'Paste Text' : 'Upload File'}
-            </button>
-          ))}
-        </div>
+        <fieldset style={{ margin: `0 0 ${ds.spacing.md}`, padding: 0, border: 'none', minWidth: 0 }}>
+          <legend style={{ padding: 0, marginBottom: ds.spacing.xs, fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.strong, color: ds.colors.text }}>
+            Contract input
+          </legend>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.sm }}>
+            {(['text', 'upload'] as const).map(m => {
+              const selected = mode === m
+              return (
+                <button
+                  key={m}
+                  type="button"
+                  className="ds-tap"
+                  aria-pressed={selected}
+                  onClick={() => switchMode(m)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: ds.spacing.sm,
+                    padding: selected ? '11px' : '12px',
+                    borderRadius: ds.radius.base,
+                    background: ds.colors.surface,
+                    color: ds.colors.text,
+                    fontSize: ds.fontSize.body,
+                    cursor: 'pointer',
+                    border: selected ? `2px solid ${ds.colors.selected}` : `1px solid ${ds.colors.divider}`,
+                  }}
+                >
+                  {selected && <DsIcon icon={Check} size={16} />}
+                  {m === 'text' ? 'Paste text' : 'Upload file'}
+                </button>
+              )
+            })}
+          </div>
+        </fieldset>
 
         {mode === 'text' ? (
-          <textarea
-            value={contractText}
-            onChange={e => { setContractText(e.target.value); setResult(null); setError(null) }}
-            placeholder="Paste the contract text here — key clauses, payment terms, LC conditions, INCOTERMS, dispute resolution, etc."
+          <TextAreaField
+            id={`${ids}-text`}
+            label="Contract text"
             rows={10}
-            style={{
-              width: '100%', padding: spacing.md,
-              border: `1px solid ${colors.border}`, borderRadius: borderRadius.md,
-              background: colors.background, color: colors.text,
-              fontSize: '0.875rem', fontFamily: ffMono, lineHeight: 1.6,
-              resize: 'vertical' as const, outline: 'none', boxSizing: 'border-box' as const,
-            }}
+            value={contractText}
+            onChange={e => { setContractText(e.target.value); setResult(null); setMessage(null) }}
+            placeholder="Paste the contract text here — key clauses, payment terms, LC conditions, INCOTERMS, dispute resolution, etc."
           />
         ) : (
           <div>
-            <input ref={fileInputRef} type="file" accept="image/*,.pdf" style={{ display: 'none' }}
-              onChange={e => handleFileAdd(e.target.files)} />
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,.pdf"
+              aria-label="Upload contract file"
+              style={{ display: 'none' }}
+              onChange={e => handleFileAdd(e.target.files)}
+            />
             {uploadedFile ? (
-              <div style={{
-                display: 'flex', alignItems: 'center', gap: spacing.sm,
-                padding: spacing.md, background: colors.accentSurface,
-                border: `1px solid ${colors.accent}30`, borderRadius: borderRadius.md,
-              }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2">
-                  <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/>
-                  <polyline points="14 2 14 8 20 8"/>
-                </svg>
-                <span style={{ fontSize: '0.875rem', fontWeight: 500, color: colors.text, flex: 1 }}>{uploadedFile.name}</span>
-                <button type="button" onClick={() => { setUploadedFile(null); setResult(null) }} style={{
-                  background: 'none', border: 'none', cursor: 'pointer', color: colors.textMuted, padding: '2px 6px',
-                }} aria-label="Remove file"><DsIcon icon={X} size={16} /></button>
-              </div>
-            ) : (
               <div
                 style={{
-                  border: `2px dashed ${colors.border}`, borderRadius: borderRadius.lg,
-                  padding: spacing.xl, textAlign: 'center' as const,
-                  background: colors.background, cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: ds.spacing.sm,
+                  padding: ds.spacing.md,
+                  background: ds.colors.surfaceMuted,
+                  border: `1px solid ${ds.colors.divider}`,
+                  borderRadius: ds.radius.base,
+                  minWidth: 0,
                 }}
-                onClick={() => fileInputRef.current?.click()}
-                onDragOver={e => { e.preventDefault(); e.currentTarget.style.borderColor = colors.accent }}
-                onDragLeave={e => { e.currentTarget.style.borderColor = colors.border }}
-                onDrop={e => { e.preventDefault(); e.currentTarget.style.borderColor = colors.border; handleFileAdd(e.dataTransfer.files) }}
               >
-                <div style={{ fontSize: '0.875rem', color: colors.textMuted }}>
-                  Drop contract image or PDF here, or <span style={{ color: colors.accent, fontWeight: 600 }}>click to upload</span>
-                </div>
+                <span style={{ flex: 1, minWidth: 0, fontSize: ds.fontSize.body, color: ds.colors.text, overflowWrap: 'anywhere' }}>
+                  {uploadedFile.name}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Remove file"
+                  leftIcon={<DsIcon icon={X} size={16} />}
+                  onClick={() => { refocusDrop.current = true; setUploadedFile(null); setResult(null); setMessage(null) }}
+                >
+                  {null}
+                </Button>
               </div>
+            ) : (
+              <button
+                ref={dropRef}
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={e => { e.preventDefault(); setIsDragOver(true) }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={e => { e.preventDefault(); setIsDragOver(false); handleFileAdd(e.dataTransfer.files) }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: ds.spacing.sm,
+                  width: '100%',
+                  padding: ds.spacing.lg,
+                  border: `1px dashed ${isDragOver ? ds.colors.accent : ds.colors.dividerStrong}`,
+                  borderRadius: ds.radius.base,
+                  background: ds.colors.surfaceMuted,
+                  color: ds.colors.textMuted,
+                  fontSize: ds.fontSize.body,
+                  cursor: 'pointer',
+                }}
+              >
+                <DsIcon icon={Upload} size={16} />
+                Drop contract image or PDF here, or click to upload
+              </button>
             )}
           </div>
         )}
 
-        <div style={{ marginTop: spacing.md }}>
+        <div style={{ marginTop: ds.spacing.md }}>
           <Button variant="primary" size="md" onClick={handleReview} loading={loading} disabled={!canSubmit || loading}>
-            {loading ? 'Reviewing…' : 'Review Contract'}
+            {loading ? 'Reviewing…' : 'Review contract'}
           </Button>
         </div>
-      </div>
+      </section>
 
-      {/* Error */}
-      {error && (
-        <div style={{
-          padding: spacing.md, backgroundColor: colors.surfaces.dangerBg,
-          border: `1px solid ${colors.risk.high}33`, borderLeft: `3px solid ${colors.risk.high}`,
-          borderRadius: borderRadius.md, color: colors.surfaces.dangerText,
-          fontSize: '0.875rem', marginBottom: spacing.lg,
-        }}>{error}</div>
+      {loading && <StateLoading rows={3} />}
+
+      {result && verdict && (
+        <>
+          <ReviewVerdict
+            verdictLabel={verdict.label}
+            verdictTone={verdict.tone}
+            counts={contractCounts(result)}
+            score={result.risk_score}
+            detected={result.contract_type_detected}
+            summary={result.summary}
+          />
+          <ContractReviewResult result={result} />
+        </>
       )}
 
-      {/* Result */}
-      {result && (
-        <div>
-          {/* Verdict banner */}
-          <div style={{
-            padding: spacing.lg,
-            backgroundColor: VERDICT_CONFIG[result.verdict].bg,
-            borderRadius: borderRadius.lg,
-            border: `1px solid ${VERDICT_CONFIG[result.verdict].color}33`,
-            borderLeft: `4px solid ${VERDICT_CONFIG[result.verdict].color}`,
-            marginBottom: spacing.lg, boxShadow: shadow.sm,
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm, flexWrap: 'wrap' as const }}>
-              <span style={{
-                fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase' as const,
-                letterSpacing: '0.08em', color: VERDICT_CONFIG[result.verdict].color,
-              }}>{VERDICT_CONFIG[result.verdict].label}</span>
-              <div style={{ display: 'flex', gap: spacing.xs, flexWrap: 'wrap' as const }}>
-                {criticalCount > 0 && <Badge variant="danger-soft" size="sm">{criticalCount} critical</Badge>}
-                {highCount > 0 && <Badge variant="warning-soft" size="sm">{highCount} high-risk</Badge>}
-                {femaCount > 0 && <Badge variant="warning-soft" size="sm">{femaCount} RBI/FEMA</Badge>}
-                {result.red_flags.length === 0 && <Badge variant="success-soft" size="sm">No red flags</Badge>}
-              </div>
-              <div style={{ marginLeft: 'auto', fontSize: '0.8rem', color: colors.textMuted }}>
-                Risk score: <strong style={{ fontFamily: ffMono }}>{result.risk_score}/100</strong>
-              </div>
-            </div>
-            {result.contract_type_detected && (
-              <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginBottom: spacing.xs }}>
-                Detected: <strong style={{ color: colors.text }}>{result.contract_type_detected}</strong>
-              </div>
-            )}
-            <p style={{ margin: 0, fontSize: '0.875rem', color: colors.text, lineHeight: 1.65 }}>
-              {result.summary}
-            </p>
-          </div>
-
-          {/* RBI/FEMA flags — always shown if any */}
-          {result.rbi_fema_flags.length > 0 && (
-            <div style={{
-              padding: spacing.md,
-              background: colors.surfaces.warningBg,
-              border: `1px solid ${colors.risk.medium}33`,
-              borderLeft: `3px solid ${colors.risk.medium}`,
-              borderRadius: borderRadius.md,
-              marginBottom: spacing.lg,
-            }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: colors.risk.medium, textTransform: 'uppercase' as const, letterSpacing: '0.05em', marginBottom: spacing.sm }}>
-                RBI / FEMA Compliance Flags
-              </div>
-              <ul style={{ margin: 0, padding: '0 0 0 18px', display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {result.rbi_fema_flags.map((flag, i) => (
-                  <li key={i} style={{ fontSize: '0.8125rem', color: colors.text, lineHeight: 1.5 }}>{flag}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* INCOTERMS note */}
-          {result.incoterms_notes && (
-            <div style={{
-              padding: spacing.md,
-              background: colors.surfaces.infoBg,
-              border: `1px solid ${colors.accent}33`,
-              borderLeft: `3px solid ${colors.accent}`,
-              borderRadius: borderRadius.md,
-              marginBottom: spacing.lg,
-            }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, color: colors.accent, textTransform: 'uppercase' as const, letterSpacing: '0.05em', marginBottom: spacing.xs }}>
-                INCOTERMS Analysis
-              </div>
-              <p style={{ margin: 0, fontSize: '0.8125rem', color: colors.text, lineHeight: 1.6 }}>{result.incoterms_notes}</p>
-            </div>
-          )}
-
-          {/* Tabs */}
-          <div style={{ display: 'flex', gap: 4, marginBottom: spacing.lg, background: colors.surface, borderRadius: borderRadius.md, padding: 4, border: `1px solid ${colors.border}`, width: 'fit-content' }}>
-            {([
-              { key: 'flags',     label: `Red Flags (${result.red_flags.length})` },
-              { key: 'terms',     label: `Key Terms (${result.key_terms.length})` },
-              { key: 'missing',   label: `Missing (${result.missing_provisions.length})` },
-              { key: 'negotiate', label: `Negotiate (${result.negotiability.length})` },
-              { key: 'protect',   label: `Protect Me (${result.protective_clauses?.length ?? 0})` },
-            ] as const).map(tab => (
-              <button key={tab.key} type="button" onClick={() => setActiveTab(tab.key)} style={tabStyle(activeTab === tab.key)}>
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Tab: Red Flags */}
-          {activeTab === 'flags' && (
-            <div style={{ display: 'flex', flexDirection: 'column' as const, gap: spacing.sm }}>
-              {result.red_flags.length === 0 ? (
-                <div style={{ padding: spacing.xl, textAlign: 'center' as const, color: colors.textMuted, fontSize: '0.875rem', background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg }}>
-                  No red flags identified.
-                </div>
-              ) : (
-                result.red_flags.map((flag: ContractRedFlag, i: number) => (
-                  <div key={i} style={{
-                    padding: spacing.md,
-                    background: SEVERITY_BG[flag.severity],
-                    border: `1px solid ${SEVERITY_COLOR[flag.severity]}22`,
-                    borderLeft: `3px solid ${SEVERITY_COLOR[flag.severity]}`,
-                    borderRadius: borderRadius.md, boxShadow: shadow.sm,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xs }}>
-                      <Badge variant={flag.severity === 'critical' ? 'danger-soft' : flag.severity === 'high' ? 'warning-soft' : 'success-soft'} size="sm">
-                        {flag.severity.toUpperCase()}
-                      </Badge>
-                      <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.text }}>{flag.clause}</span>
-                    </div>
-                    {flag.current_text && (
-                      <div style={{
-                        fontFamily: ffMono, fontSize: '0.75rem', color: colors.textMuted,
-                        background: 'rgba(0,0,0,0.04)', padding: '5px 9px',
-                        borderRadius: borderRadius.sm, marginBottom: spacing.xs,
-                        borderLeft: `2px solid ${colors.border}`,
-                      }}>
-                        {flag.current_text}
-                      </div>
-                    )}
-                    <div style={{ fontSize: '0.875rem', color: colors.text }}>{flag.risk}</div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* Tab: Key Terms */}
-          {activeTab === 'terms' && (
-            <div style={{ background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg, overflow: 'hidden', boxShadow: shadow.sm }}>
-              {result.key_terms.length === 0 ? (
-                <div style={{ padding: spacing.xl, textAlign: 'center' as const, color: colors.textMuted, fontSize: '0.875rem' }}>No key terms extracted.</div>
-              ) : (
-                result.key_terms.map((term: ContractKeyTerm, i: number) => (
-                  <div key={i} style={{
-                    display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto',
-                    gap: spacing.md, padding: `${spacing.sm} ${spacing.md}`,
-                    borderBottom: i < result.key_terms.length - 1 ? `1px solid ${colors.border}` : 'none',
-                    alignItems: 'center',
-                  }}>
-                    <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.text }}>{term.term}</div>
-                    <div style={{ fontSize: '0.8125rem', color: colors.text, fontFamily: ffMono }}>{term.value}</div>
-                    <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>{term.market_standard}</div>
-                    <div style={{
-                      fontSize: '0.6875rem', fontWeight: 700, textTransform: 'uppercase' as const,
-                      letterSpacing: '0.05em', color: RATING_COLOR[term.rating],
-                      background: `${RATING_COLOR[term.rating]}15`,
-                      padding: '2px 8px', borderRadius: 99, whiteSpace: 'nowrap' as const,
-                    }}>
-                      {term.rating}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* Tab: Missing Provisions */}
-          {activeTab === 'missing' && (
-            <div style={{ display: 'flex', flexDirection: 'column' as const, gap: spacing.sm }}>
-              {result.missing_provisions.length === 0 ? (
-                <div style={{ padding: spacing.xl, textAlign: 'center' as const, color: colors.textMuted, fontSize: '0.875rem', background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg }}>
-                  No missing provisions identified.
-                </div>
-              ) : (
-                result.missing_provisions.map((mp: ContractMissingProvision, i: number) => (
-                  <div key={i} style={{
-                    padding: spacing.md,
-                    background: colors.surface,
-                    border: `1px solid ${colors.border}`,
-                    borderLeft: `3px solid ${mp.importance === 'critical' ? colors.risk.high : colors.risk.medium}`,
-                    borderRadius: borderRadius.md, boxShadow: shadow.sm,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.xs }}>
-                      <Badge variant={mp.importance === 'critical' ? 'danger-soft' : 'warning-soft'} size="sm">
-                        {mp.importance.toUpperCase()}
-                      </Badge>
-                      <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: colors.text }}>{mp.provision}</span>
-                    </div>
-                    <p style={{ margin: '0 0 8px', fontSize: '0.8125rem', color: colors.textMuted, lineHeight: 1.6 }}>{mp.why}</p>
-                    {mp.suggested_language && (
-                      <div style={{
-                        fontFamily: ffMono, fontSize: '0.75rem', color: colors.text,
-                        background: colors.accentSurface, border: `1px solid ${colors.accent}22`,
-                        padding: '8px 12px', borderRadius: borderRadius.sm, lineHeight: 1.6,
-                      }}>
-                        <div style={{ fontSize: '0.6875rem', fontWeight: 700, color: colors.accent, marginBottom: 4, textTransform: 'uppercase' as const, letterSpacing: '0.04em' }}>Suggested Language</div>
-                        {mp.suggested_language}
-                      </div>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* Tab: Negotiability */}
-          {activeTab === 'negotiate' && (
-            <div style={{ display: 'flex', flexDirection: 'column' as const, gap: spacing.sm }}>
-              {result.negotiability.length === 0 ? (
-                <div style={{ padding: spacing.xl, textAlign: 'center' as const, color: colors.textMuted, fontSize: '0.875rem', background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg }}>
-                  No negotiation suggestions.
-                </div>
-              ) : (
-                result.negotiability.map((n: ContractNegotiability, i: number) => (
-                  <div key={i} style={{
-                    padding: spacing.md,
-                    background: colors.surface,
-                    border: `1px solid ${colors.border}`,
-                    borderRadius: borderRadius.md, boxShadow: shadow.sm,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm }}>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 600, color: colors.text }}>{n.clause}</span>
-                      <span style={{
-                        fontSize: '0.6875rem', fontWeight: 700, textTransform: 'uppercase' as const,
-                        letterSpacing: '0.05em', color: REALISTIC_COLOR[n.realistic],
-                        background: `${REALISTIC_COLOR[n.realistic]}15`,
-                        padding: '2px 9px', borderRadius: 99,
-                      }}>{n.realistic} chance</span>
-                    </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: spacing.md }}>
-                      <div>
-                        <div style={{ fontSize: '0.6875rem', fontWeight: 600, color: colors.textMuted, textTransform: 'uppercase' as const, letterSpacing: '0.04em', marginBottom: 3 }}>Current</div>
-                        <div style={{ fontSize: '0.8125rem', color: colors.text, lineHeight: 1.5 }}>{n.current}</div>
-                      </div>
-                      <div>
-                        <div style={{ fontSize: '0.6875rem', fontWeight: 600, color: colors.accent, textTransform: 'uppercase' as const, letterSpacing: '0.04em', marginBottom: 3 }}>Ask For</div>
-                        <div style={{ fontSize: '0.8125rem', color: colors.text, lineHeight: 1.5 }}>{n.suggested_change}</div>
-                      </div>
-                    </div>
-                    {n.reason && (
-                      <div style={{ marginTop: spacing.sm, fontSize: '0.75rem', color: colors.textMuted, lineHeight: 1.5 }}>{n.reason}</div>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {/* Tab: Protect Me */}
-          {activeTab === 'protect' && (
-            <div style={{ display: 'flex', flexDirection: 'column' as const, gap: spacing.md }}>
-              <div style={{
-                padding: spacing.md,
-                background: colors.accentSurface,
-                border: `1px solid ${colors.accent}30`,
-                borderRadius: borderRadius.md,
-                fontSize: '0.8125rem', color: colors.text, lineHeight: 1.6,
-              }}>
-                <strong style={{ color: colors.accent }}>Ready-to-paste protective clauses</strong> — drafted specifically for this contract type and counterparty. Copy any clause and add it to your contract before signing.
-              </div>
-              {!result.protective_clauses || result.protective_clauses.length === 0 ? (
-                <div style={{ padding: spacing.xl, textAlign: 'center' as const, color: colors.textMuted, fontSize: '0.875rem', background: colors.surface, border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg }}>
-                  No protective clauses generated.
-                </div>
-              ) : (
-                result.protective_clauses.map((clause: ContractProtectiveClause, i: number) => (
-                  <div key={i} style={{
-                    padding: spacing.md,
-                    background: colors.surface,
-                    border: `1px solid ${colors.border}`,
-                    borderLeft: `3px solid ${colors.accent}`,
-                    borderRadius: borderRadius.md, boxShadow: shadow.sm,
-                  }}>
-                    <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.xs }}>
-                      <span style={{ fontSize: '0.875rem', fontWeight: 700, color: colors.text }}>{clause.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          navigator.clipboard.writeText(clause.language).then(() => {
-                            setCopiedIdx(i)
-                            setTimeout(() => setCopiedIdx(null), 2000)
-                          })
-                        }}
-                        style={{
-                          flexShrink: 0, padding: '4px 12px',
-                          background: copiedIdx === i ? colors.status.success : colors.background,
-                          border: `1px solid ${copiedIdx === i ? colors.status.success : colors.border}`,
-                          borderRadius: borderRadius.md, cursor: 'pointer',
-                          fontSize: '0.75rem', fontWeight: 600,
-                          color: copiedIdx === i ? '#fff' : colors.textMuted,
-                          fontFamily: ff, transition: '150ms',
-                        }}
-                      >
-                        {copiedIdx === i ? (
-                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                            <DsIcon icon={Check} size={16} />Copied
-                          </span>
-                        ) : 'Copy'}
-                      </button>
-                    </div>
-                    <p style={{ margin: '0 0 10px', fontSize: '0.8rem', color: colors.textMuted, lineHeight: 1.5 }}>{clause.purpose}</p>
-                    <div style={{
-                      fontFamily: ffMono, fontSize: '0.75rem', color: colors.text,
-                      background: colors.background, border: `1px solid ${colors.border}`,
-                      padding: '10px 14px', borderRadius: borderRadius.sm, lineHeight: 1.75,
-                      whiteSpace: 'pre-wrap' as const,
-                    }}>
-                      {clause.language}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Empty state */}
       {!result && !loading && (
-        <div style={{
-          padding: spacing.xl, textAlign: 'center' as const,
-          color: colors.textMuted, fontSize: '0.875rem',
-          border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg,
-          background: colors.surface,
-        }}>
-          <strong style={{ color: colors.text, display: 'block', marginBottom: spacing.xs }}>
-            Protect your export proceeds before you sign
-          </strong>
-          Paste contract text or upload an image. Claude checks against FEMA repatriation rules, LC soft clauses, INCOTERMS misuse, and 41 Indian-export-specific risk categories.
-          <div style={{ marginTop: spacing.lg, display: 'flex', gap: spacing.md, justifyContent: 'center', flexWrap: 'wrap' as const }}>
-            {['Export realisation period', 'LC soft clauses', 'INCOTERMS 2020', 'DGFT obligations', 'Arbitration risk', 'Force majeure'].map(t => (
-              <span key={t} style={{
-                fontSize: '0.75rem', color: colors.textMuted,
-                background: colors.background, border: `1px solid ${colors.border}`,
-                padding: '3px 10px', borderRadius: 99,
-              }}>{t}</span>
+        <>
+          <EmptyState
+            title="Protect your export proceeds before you sign"
+            description="Paste contract text or upload an image. Claude checks against FEMA repatriation rules, LC soft clauses, INCOTERMS misuse, and 41 Indian-export-specific risk categories."
+          />
+          <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexWrap: 'wrap', gap: ds.spacing.sm }}>
+            {CONTRACT_TOPICS.map(t => (
+              <li
+                key={t}
+                style={{
+                  padding: `${ds.spacing.xs} ${ds.spacing.sm}`,
+                  border: `1px solid ${ds.colors.divider}`,
+                  borderRadius: ds.radius.base,
+                  fontSize: ds.fontSize.caption,
+                  color: ds.colors.textMuted,
+                }}
+              >
+                {t}
+              </li>
             ))}
-          </div>
-        </div>
+          </ul>
+        </>
       )}
-    </div>
+    </PageShell>
   )
 }

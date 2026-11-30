@@ -50,7 +50,7 @@ describe('ContractReview without emoji', () => {
 
   it('the uploaded-file remove button is a labelled lucide X', async () => {
     const { container } = render(<ContractReview />)
-    fireEvent.click(screen.getByRole('button', { name: 'Upload File' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Upload file' }))
     await uploadFile(container, 'contract.pdf')
     const remove = await screen.findByRole('button', { name: 'Remove file' })
     expect(remove.querySelector('svg.lucide-x')).not.toBeNull()
@@ -68,10 +68,10 @@ describe('ContractReview without emoji', () => {
     fireEvent.change(screen.getByPlaceholderText(/Paste the contract text here/), {
       target: { value: 'This export sale contract is long enough to pass the fifty character minimum.' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Review Contract' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Review contract' }))
 
-    const tab = await screen.findByRole('button', { name: 'Protect Me (1)' })
-    expect(tab.textContent).toBe('Protect Me (1)')
+    const tab = await screen.findByRole('tab', { name: 'Protect me (1)' })
+    expect(tab.textContent).toBe('Protect me (1)')
     fireEvent.click(tab)
 
     const copy = await screen.findByRole('button', { name: 'Copy' })
@@ -134,7 +134,7 @@ async function runContract(result: unknown, selectedCountries: readonly string[]
   if (result !== undefined) reviewExportContract.mockResolvedValue(result)
   const utils = render(<ContractReview selectedCountries={selectedCountries} />)
   fireEvent.change(screen.getByPlaceholderText(/Paste the contract text here/), { target: { value: LONG_TEXT } })
-  fireEvent.click(screen.getByRole('button', { name: 'Review Contract' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Review contract' }))
   await waitFor(() => expect(reviewExportContract).toHaveBeenCalled())
   return utils
 }
@@ -147,7 +147,7 @@ describe('Characterisation before the 02.6 restyle (Contract review)', () => {
   it('the review button needs more than 50 trimmed characters', () => {
     render(<ContractReview />)
     const box = screen.getByPlaceholderText(/Paste the contract text here/)
-    const button = screen.getByRole('button', { name: 'Review Contract' })
+    const button = screen.getByRole('button', { name: 'Review contract' })
     expect(button).toBeDisabled()
     fireEvent.change(box, { target: { value: 'a'.repeat(50) } })
     expect(button).toBeDisabled()
@@ -160,11 +160,11 @@ describe('Characterisation before the 02.6 restyle (Contract review)', () => {
   it('an uploaded file enables the button and the upload payload carries the data URL and file name', async () => {
     reviewExportContract.mockResolvedValue(CONTRACT_RESULT)
     const { container } = render(<ContractReview selectedCountries={['EU']} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Upload File' }))
-    expect(screen.getByRole('button', { name: 'Review Contract' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Upload file' }))
+    expect(screen.getByRole('button', { name: 'Review contract' })).toBeDisabled()
     await uploadFile(container, 'contract.pdf')
     await screen.findByRole('button', { name: 'Remove file' })
-    fireEvent.click(screen.getByRole('button', { name: 'Review Contract' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Review contract' }))
     await waitFor(() => expect(reviewExportContract).toHaveBeenCalledTimes(1))
     expect(reviewExportContract).toHaveBeenCalledWith({
       contractText: undefined,
@@ -180,7 +180,7 @@ describe('Characterisation before the 02.6 restyle (Contract review)', () => {
     reviewExportContract.mockResolvedValue(CONTRACT_RESULT)
     render(<ContractReview selectedCountries={['EU']} />)
     fireEvent.change(screen.getByPlaceholderText(/Paste the contract text here/), { target: { value: LONG_TEXT } })
-    fireEvent.click(screen.getByRole('button', { name: 'Review Contract' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Review contract' }))
     await waitFor(() => expect(reviewExportContract).toHaveBeenCalledTimes(1))
     expect(reviewExportContract).toHaveBeenLastCalledWith({
       contractText: LONG_TEXT,
@@ -195,7 +195,7 @@ describe('Characterisation before the 02.6 restyle (Contract review)', () => {
     fireEvent.change(positionSelect, { target: { value: 'buyer' } })
     fireEvent.change(screen.getByPlaceholderText('e.g. UAE, USA, Germany'), { target: { value: '' } })
     fireEvent.change(screen.getByPlaceholderText(/Paste the contract text here/), { target: { value: LONG_TEXT } })
-    fireEvent.click(screen.getByRole('button', { name: 'Review Contract' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Review contract' }))
     await waitFor(() => expect(reviewExportContract).toHaveBeenCalledTimes(2))
     expect(reviewExportContract).toHaveBeenLastCalledWith({
       contractText: LONG_TEXT,
@@ -207,37 +207,106 @@ describe('Characterisation before the 02.6 restyle (Contract review)', () => {
     })
   })
 
-  it('known gap (02.6-06): a rejected review shows the raw message; a non-Error rejection shows the fallback', async () => {
-    reviewExportContract.mockRejectedValue(new Error('quota'))
+  it('a rejected review shows the fixed sentence, never the raw message, and logs the error', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const boom = new Error('quota')
+    reviewExportContract.mockRejectedValue(boom)
     const first = await runContract(undefined)
-    expect(await screen.findByText('quota')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Review failed - please try again')
+    expect(screen.queryByText('quota')).toBeNull()
+    expect(log).toHaveBeenCalledWith(expect.anything(), boom)
     first.unmount()
 
     reviewExportContract.mockReset()
     reviewExportContract.mockRejectedValue('nope')
     await runContract(undefined)
-    expect(await screen.findByText('Review failed — please try again')).toBeInTheDocument()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Review failed - please try again')
+    log.mockRestore()
+  })
+
+  it('an unreadable file shows the fixed message, logs, and adds no file row', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const spy = vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(function (this: FileReader) {
+      queueMicrotask(() => this.onerror?.(new ProgressEvent('error') as ProgressEvent<FileReader>))
+    })
+    const { container } = render(<ContractReview />)
+    fireEvent.click(screen.getByRole('button', { name: 'Upload file' }))
+    await uploadFile(container, 'contract.pdf')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not read that file. Try another one.')
+    expect(log).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Remove file' })).toBeNull()
+    spy.mockRestore()
+    log.mockRestore()
+  })
+
+  it('the mode buttons are pressed toggles in a group named Contract input, and upload mode has one file input', () => {
+    const { container } = render(<ContractReview />)
+    expect(screen.getByRole('group', { name: 'Contract input' })).toBeInTheDocument()
+    const paste = screen.getByRole('button', { name: 'Paste text' })
+    const upload = screen.getByRole('button', { name: 'Upload file' })
+    expect(paste).toHaveAttribute('aria-pressed', 'true')
+    expect(upload).toHaveAttribute('aria-pressed', 'false')
+    expect(container.querySelectorAll('input[type="file"]')).toHaveLength(0)
+    fireEvent.click(upload)
+    expect(upload).toHaveAttribute('aria-pressed', 'true')
+    expect(container.querySelectorAll('input[type="file"]')).toHaveLength(1)
+  })
+
+  it('the fields are labelled and the counterparty is prefilled', () => {
+    render(<ContractReview selectedCountries={['EU']} />)
+    expect(screen.getByLabelText('Contract type')).toBeInTheDocument()
+    expect(screen.getByLabelText('Your position')).toBeInTheDocument()
+    expect(screen.getByLabelText('Counterparty country')).toHaveValue('EU')
+  })
+
+  it('shows one h1 with the subtitle, no h2 title', () => {
+    render(<ContractReview />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Contract Review')
+    expect(screen.getByText(/AI review tailored to Indian export law/)).toBeInTheDocument()
+    expect(screen.queryByText('Export Contract Review')).toBeNull()
+  })
+
+  it('while reviewing, a busy loading area shows and the button reads Reviewing…', async () => {
+    reviewExportContract.mockReturnValue(new Promise(() => {}))
+    const { container } = render(<ContractReview />)
+    fireEvent.change(screen.getByPlaceholderText(/Paste the contract text here/), { target: { value: LONG_TEXT } })
+    fireEvent.click(screen.getByRole('button', { name: 'Review contract' }))
+    await screen.findByText('Reviewing…')
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
+  })
+
+  it('a Copy that is rejected keeps the label Copy and logs', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const writeText = vi.fn().mockRejectedValue(new Error('denied'))
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    await runContract(RICH_RESULT)
+    fireEvent.click(await screen.findByRole('tab', { name: 'Protect me (1)' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy' }))
+    await waitFor(() => expect(log).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument()
+    log.mockRestore()
   })
 
   it('typing after a result hides the verdict and any error', async () => {
     await runContract(CONTRACT_RESULT)
-    expect(await screen.findByText('REVIEW NEEDED')).toBeInTheDocument()
+    expect(await screen.findByText('Review needed')).toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText(/Paste the contract text here/), { target: { value: LONG_TEXT + ' more' } })
-    expect(screen.queryByText('REVIEW NEEDED')).toBeNull()
+    expect(screen.queryByText('Review needed')).toBeNull()
 
     reviewExportContract.mockReset()
     reviewExportContract.mockRejectedValue(new Error('boom'))
-    fireEvent.click(screen.getByRole('button', { name: 'Review Contract' }))
-    expect(await screen.findByText('boom')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Review contract' }))
+    expect(await screen.findByRole('alert')).toBeInTheDocument()
     fireEvent.change(screen.getByPlaceholderText(/Paste the contract text here/), { target: { value: LONG_TEXT + ' again' } })
-    expect(screen.queryByText('boom')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it.each([
-    ['clear', 'CLEAR TO SIGN'],
-    ['review', 'REVIEW NEEDED'],
-    ['risky', 'DO NOT SIGN'],
-  ])('known gap (02.6-06): verdict %s reads %s', async (verdict, label) => {
+    ['clear', 'Clear to sign'],
+    ['review', 'Review needed'],
+    ['risky', 'Do not sign'],
+  ])('verdict %s reads %s', async (verdict, label) => {
     await runContract({ ...CONTRACT_RESULT, verdict })
     expect(await screen.findByText(label)).toBeInTheDocument()
   })
@@ -261,10 +330,10 @@ describe('Characterisation before the 02.6 restyle (Contract review)', () => {
     expect(screen.getByText('FOB suits a buyer-nominated carrier.')).toBeInTheDocument()
   })
 
-  it('known gap (02.6-06): the flag section headings read RBI / FEMA Compliance Flags and INCOTERMS Analysis', async () => {
+  it('the flag section headings read RBI / FEMA compliance flags and INCOTERMS analysis', async () => {
     await runContract(RICH_RESULT)
-    expect(await screen.findByText('RBI / FEMA Compliance Flags')).toBeInTheDocument()
-    expect(screen.getByText('INCOTERMS Analysis')).toBeInTheDocument()
+    expect(await screen.findByText('RBI / FEMA compliance flags')).toBeInTheDocument()
+    expect(screen.getByText('INCOTERMS analysis')).toBeInTheDocument()
   })
 
   it('an empty red flag list shows No red flags', async () => {
@@ -272,10 +341,10 @@ describe('Characterisation before the 02.6 restyle (Contract review)', () => {
     expect(await screen.findByText('No red flags')).toBeInTheDocument()
   })
 
-  it('known gap (02.6-06): the tab labels carry counts and are buttons', async () => {
+  it('the tab labels carry counts and are tabs', async () => {
     await runContract(RICH_RESULT)
-    for (const name of ['Red Flags (1)', 'Key Terms (1)', 'Missing (1)', 'Negotiate (1)', 'Protect Me (1)']) {
-      expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+    for (const name of ['Red flags (1)', 'Key terms (1)', 'Missing provisions (1)', 'Negotiate (1)', 'Protect me (1)']) {
+      expect(await screen.findByRole('tab', { name })).toBeInTheDocument()
     }
   })
 
@@ -286,9 +355,9 @@ describe('Characterisation before the 02.6 restyle (Contract review)', () => {
     expect(screen.getByText('Beyond the FEMA realisation period.')).toBeVisible()
 
     fireEvent.click(screen.getByText(/key terms \(\d+\)/i))
-    for (const t of ['Incoterm', 'FOB Mumbai', 'FOB or CIF is usual', 'favourable']) expect(screen.getByText(t)).toBeVisible()
+    for (const t of ['Incoterm', 'FOB Mumbai', 'FOB or CIF is usual', 'Favourable']) expect(screen.getByText(t)).toBeVisible()
 
-    fireEvent.click(screen.getByText(/missing \(\d+\)/i))
+    fireEvent.click(screen.getByText(/missing provisions \(\d+\)/i))
     for (const t of ['Force majeure', 'No relief if a port closes.', 'Neither party is liable for events beyond control.']) expect(screen.getByText(t)).toBeVisible()
 
     fireEvent.click(screen.getByText(/negotiate \(\d+\)/i))
@@ -305,11 +374,11 @@ describe('Characterisation before the 02.6 restyle (Contract review)', () => {
     expect(await screen.findByText('No red flags identified.')).toBeInTheDocument()
     fireEvent.click(screen.getByText(/key terms \(\d+\)/i))
     expect(screen.getByText('No key terms extracted.')).toBeInTheDocument()
-    fireEvent.click(screen.getByText(/missing \(\d+\)/i))
+    fireEvent.click(screen.getByText(/missing provisions \(\d+\)/i))
     expect(screen.getByText('No missing provisions identified.')).toBeInTheDocument()
     fireEvent.click(screen.getByText(/negotiate \(\d+\)/i))
     expect(screen.getByText('No negotiation suggestions.')).toBeInTheDocument()
-    fireEvent.click(screen.getByText('Protect Me (0)'))
+    fireEvent.click(screen.getByText('Protect me (0)'))
     expect(screen.getByText('No protective clauses generated.')).toBeInTheDocument()
   })
 
@@ -324,11 +393,11 @@ describe('Characterisation before the 02.6 restyle (Contract review)', () => {
     reviewExportContract.mockReturnValue(new Promise(r => { resolve = r }))
     render(<ContractReview />)
     fireEvent.change(screen.getByPlaceholderText(/Paste the contract text here/), { target: { value: LONG_TEXT } })
-    fireEvent.click(screen.getByRole('button', { name: 'Review Contract' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Review contract' }))
     await screen.findByText('Reviewing…')
     expect(screen.queryByText('Protect your export proceeds before you sign')).toBeNull()
     resolve(CONTRACT_RESULT)
-    await screen.findByText('REVIEW NEEDED')
+    await screen.findByText('Review needed')
     expect(screen.queryByText('Protect your export proceeds before you sign')).toBeNull()
   })
 })
