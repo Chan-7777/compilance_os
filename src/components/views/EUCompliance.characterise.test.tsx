@@ -277,12 +277,37 @@ describe('EU Compliance characterisation: CSDDD and forced labour', () => {
   it('prints all eight items and the count text', () => {
     open()
     for (const t of ITEMS) expect(screen.getByText(t)).toBeTruthy()
-    // known gap (02.6-04): the count text reads 0/8 (0%), 3/8 (38%) and 8/8 (100%) today
-    expect(screen.getByText(/0\/8 \(0%\)/)).toBeTruthy()
+    expect(screen.getByText('0/8')).toBeTruthy()
+    expect(screen.getByText('0%')).toBeTruthy()
     ITEMS.slice(0, 3).forEach(t => fireEvent.click(screen.getByText(t)))
-    expect(screen.getByText(/3\/8 \(38%\)/)).toBeTruthy()
+    expect(screen.getByText('3/8')).toBeTruthy()
+    expect(screen.getByText('38%')).toBeTruthy()
     ITEMS.slice(3).forEach(t => fireEvent.click(screen.getByText(t)))
-    expect(screen.getByText(/8\/8 \(100%\)/)).toBeTruthy()
+    expect(screen.getByText('8/8')).toBeTruthy()
+    expect(screen.getByText('100%')).toBeTruthy()
+  })
+
+  it('the items are checkboxes in a list, the bar is a named progressbar, headings carry badges', () => {
+    open()
+    const item = screen.getByRole('checkbox', { name: ITEMS[0] })
+    expect(item.closest('li')).toBeTruthy()
+    fireEvent.click(item)
+    expect((item as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('progressbar', { name: 'Readiness' })).toBeTruthy()
+    const csddd = screen.getByRole('region', { name: 'CSDDD readiness' })
+    expect(within(csddd).getByText('Mandatory from 2027')).toBeTruthy()
+    const fl = screen.getByRole('region', { name: 'Forced labour risk check' })
+    expect(within(fl).getByText('In force 2027')).toBeTruthy()
+  })
+
+  it('the three supply chain sections render in order: EUDR, CSDDD, forced labour', () => {
+    renderPage({ product: 'Cocoa' })
+    openSupplyChain()
+    const names = screen.getAllByRole('region').map(r => r.getAttribute('aria-labelledby')).filter(Boolean)
+    const titles = names.map(id => document.getElementById(id as string)?.textContent)
+    const i = (t: string) => titles.findIndex(x => x?.includes(t))
+    expect(i('EUDR')).toBeLessThan(i('CSDDD readiness'))
+    expect(i('CSDDD readiness')).toBeLessThan(i('Forced labour risk check'))
   })
 
   it('a second click on an item toggles it off', () => {
@@ -307,11 +332,11 @@ describe('EU Compliance characterisation: CSDDD and forced labour', () => {
   it('all yes is low risk, one no is high risk, four answers show no result', () => {
     open()
     for (let i = 0; i < 4; i++) answer(i, 'Yes')
-    expect(screen.queryByText(/Risk/)).toBeNull()
+    expect(screen.queryByText(/(Low|Medium|High) risk/)).toBeNull()
     answer(4, 'Yes')
-    // known gap (02.6-04): sentence case and a spaced hyphen next
-    expect(screen.getByText('Low Risk — self-assessment passed')).toBeTruthy()
+    expect(screen.getAllByRole('status').some(e => e.textContent?.includes('Low risk - self-assessment passed'))).toBe(true)
     answer(2, 'No')
-    expect(screen.getByText('High Risk — immediate action required')).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain('High risk - immediate action required')
+    expect(screen.getByRole('group', { name: '1. Do you have a documented recruitment policy prohibiting forced labour?' })).toBeTruthy()
   })
 })
