@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor, act } from '@testing-library/react'
+import { generateGSPStatement, generateREXDeclaration } from '@/lib/eu-documents'
 import { EUCompliance } from './EUCompliance'
 import { setViewport, resetViewport } from '@/test/viewport'
 import type { CompanyProfile, Shipment } from '@/types'
@@ -114,5 +115,122 @@ describe('GSP note and acknowledgement tick on ds parts', () => {
     expect(tick.type).toBe('checkbox')
     fireEvent.click(tick)
     expect((screen.getAllByRole('button', { name: /generate gsp statement/i })[0] as HTMLButtonElement).disabled).toBe(false)
+  })
+})
+
+describe('GSP and REX sections on ds fields', () => {
+  const gspBtn = () => screen.getByRole('button', { name: /generate gsp statement/i }) as HTMLButtonElement
+  const rexBtn = () => screen.getByRole('button', { name: /generate rex declaration/i }) as HTMLButtonElement
+  const fill = (hs = '6109.10') => fireEvent.change(hsInputs()[0], { target: { value: hs } })
+
+  it('finds every field by its label with the old values and placeholders', () => {
+    renderPage()
+    for (const l of ['Buyer name', 'Buyer country', 'Product description', 'HS code', 'Invoice number', 'Invoice date', 'Shipment value', 'Currency', 'Quantity', 'Unit', 'REX number', 'Origin criteria']) {
+      expect(screen.getAllByLabelText(l).length).toBeGreaterThan(0)
+    }
+    expect(screen.getAllByLabelText('HS code')).toHaveLength(2)
+    expect((screen.getByLabelText('Buyer country') as HTMLInputElement).value).toBe('EU')
+    expect((screen.getByLabelText('Unit') as HTMLInputElement).value).toBe('pcs')
+    expect(screen.getByPlaceholderText('e.g. ABC GmbH')).toBeTruthy()
+    expect(screen.getByPlaceholderText('e.g. IN/REX/12345')).toBeTruthy()
+  })
+
+  it('a typed invoice date reaches the generator as ISO', async () => {
+    renderPage()
+    fill()
+    fireEvent.change(screen.getAllByLabelText('Invoice date')[0], { target: { value: '10/09/2026' } })
+    await act(async () => { fireEvent.click(gspBtn()) })
+    expect((generateGSPStatement as ReturnType<typeof vi.fn>).mock.calls[0][0].invoiceDate).toBe('2026-09-10')
+  })
+
+  it('a half-typed GSP date refuses the click, shows the message and takes focus', async () => {
+    renderPage()
+    fill()
+    const d = screen.getAllByLabelText('Invoice date')[0] as HTMLInputElement
+    fireEvent.change(d, { target: { value: '10/09' } })
+    fireEvent.blur(d)
+    await act(async () => { fireEvent.click(gspBtn()) })
+    expect(generateGSPStatement).not.toHaveBeenCalled()
+    expect(screen.getByText('Enter a date as dd/mm/yyyy.')).toBeTruthy()
+    expect(document.activeElement).toBe(d)
+  })
+
+  it('the REX form refuses a half-typed date the same way', async () => {
+    renderPage()
+    fireEvent.change(hsInputs()[1], { target: { value: '6109.10' } })
+    const d = screen.getAllByLabelText('Invoice date')[1] as HTMLInputElement
+    fireEvent.change(d, { target: { value: '10/09' } })
+    fireEvent.blur(d)
+    await act(async () => { fireEvent.click(rexBtn()) })
+    expect(generateREXDeclaration).not.toHaveBeenCalled()
+    expect(screen.getByText('Enter a date as dd/mm/yyyy.')).toBeTruthy()
+    expect(document.activeElement).toBe(d)
+  })
+
+  it('a blocked status disables the buttons natively and shows the reason only then', () => {
+    renderPage()
+    expect(gspBtn().disabled).toBe(true)
+    fill('7304.41')
+    expect(gspBtn().disabled).toBe(true)
+    expect(screen.getByTestId('gsp-block-reason')).toBeTruthy()
+    fill('6109.10')
+    expect(gspBtn().disabled).toBe(false)
+    expect(screen.queryByTestId('gsp-block-reason')).toBeNull()
+  })
+
+  it('keeps aria-busy and Generating… until a deferred generator settles', async () => {
+    let done!: () => void
+    ;(generateGSPStatement as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise<void>(r => { done = r }))
+    renderPage()
+    fill()
+    await act(async () => { fireEvent.click(gspBtn()) })
+    const busy = () => within(screen.getByRole('region', { name: 'GSP statement on origin' })).getAllByRole('button').find(b => b.getAttribute('data-variant') === 'primary') as HTMLButtonElement
+    expect(busy().getAttribute('aria-busy')).toBe('true')
+    expect(busy().textContent).toContain('Generating…')
+    await act(async () => { done() })
+    await waitFor(() => expect(busy().getAttribute('aria-busy')).toBeNull())
+  })
+
+  it('each section holds exactly one primary button', () => {
+    renderPage()
+    const gsp = within(screen.getByRole('region', { name: 'GSP statement on origin' }))
+    const rex = within(screen.getByRole('region', { name: "REX supplier's declaration" }))
+    expect(gsp.getAllByRole('button').filter(b => b.getAttribute('data-variant') === 'primary')).toHaveLength(1)
+    expect(rex.getAllByRole('button').filter(b => b.getAttribute('data-variant') === 'primary')).toHaveLength(1)
+  })
+
+  it('a thrown generator shows the fixed message, logs, and the button works again', async () => {
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    ;(generateGSPStatement as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('boom'))
+    renderPage()
+    fill()
+    await act(async () => { fireEvent.click(gspBtn()) })
+    expect(screen.getByRole('alert').textContent).toContain('Could not create the document. Try again.')
+    expect(err).toHaveBeenCalled()
+    expect(gspBtn().disabled).toBe(false)
+    expect(gspBtn().getAttribute('aria-busy')).toBeNull()
+    err.mockRestore()
+  })
+
+  it('the saving line reads the suspended text once, else the EU check note', () => {
+    renderPage()
+    fill('7304.41')
+    expect(screen.getAllByText('No GSP saving: MFN duty applies to this HS code (see below).')).toHaveLength(1)
+    fill('6109.10')
+    expect(screen.getByTestId('gsp-duty-saving').textContent).not.toMatch(/No GSP saving/)
+  })
+
+  it('descriptions are single elements and the invoice note keeps a strong Invoices', () => {
+    renderPage()
+    expect(screen.getAllByText(/from 1 Jan 2027.*unconfirmed/is)).toHaveLength(1)
+    expect(screen.getAllByText(/2025\/1909/)).toHaveLength(1)
+    expect(screen.getAllByText(/EUR 6,000.*Art 78\(1\).*2015\/2447/s)).toHaveLength(1)
+    expect(screen.getByText('Invoices').tagName).toBe('STRONG')
+  })
+
+  it('both sections are named regions', () => {
+    renderPage()
+    expect(screen.getByRole('region', { name: 'GSP statement on origin' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: "REX supplier's declaration" })).toBeTruthy()
   })
 })
