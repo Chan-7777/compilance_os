@@ -142,10 +142,10 @@ describe('App top bar title (D-21)', () => {
     fireEvent.click(within(nav).getByRole('button', { name: /BRC \/ FIRC/i }))
     // The first view that is not a PageHeader view (and not a dashboard or upgrade), so the case
     // needs no edit when risk, fta and label-validator join PAGE_HEADER_VIEWS.
+    // Once every other view is a PageHeader view (end of B-3), the dashboard is the view that keeps the top bar title.
     const skip = new Set<ViewType>(['dashboard', 'ca-dashboard', 'upgrade'])
-    const view = (Object.keys(NAV_LABEL) as ViewType[]).find(v => !PAGE_HEADER_VIEWS.has(v) && !skip.has(v))
-    if (!view) throw new Error('No NAV_LABEL view is left outside PAGE_HEADER_VIEWS; this case needs another way to pick a view')
-    fireEvent.click(within(nav).getByRole('button', { name: new RegExp(escapeRegExp(NAV_LABEL[view] ?? ''), 'i') }))
+    const view = (Object.keys(NAV_LABEL) as ViewType[]).find(v => !PAGE_HEADER_VIEWS.has(v) && !skip.has(v)) ?? 'dashboard'
+    fireEvent.click(within(nav).getByRole('button', { name: new RegExp(`^${escapeRegExp(NAV_LABEL[view] ?? '')}$`, 'i') }))
     const bar = await screen.findByTestId('top-bar')
     await waitFor(() => expect(within(bar).getAllByRole('heading', { level: 1 })).toHaveLength(1))
     expect(within(bar).getByRole('heading', { level: 1 })).toHaveTextContent(PAGE_TITLES[view])

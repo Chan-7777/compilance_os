@@ -35,11 +35,6 @@
     "src/components/views/AccountantAccess.tsx": {
       "fontSize": 9
     },
-    "src/components/views/Alerts.tsx": {
-      "hex": 5,
-      "fontSize": 13,
-      "fontWeight": 3
-    },
     "src/components/views/CADashboard.tsx": {
       "fontSize": 26,
       "fontWeight": 6
