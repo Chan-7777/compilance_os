@@ -3719,6 +3719,13 @@ Phases 02.3 (eight plans) and 02.4 (six plans). PREPARED at 687a758, export `%TE
 - Owner go: 1 Dec 2026. Owner ok: 1 Dec 2026. Signed-in Chrome checks at 390/930/1440 NOT run (extension not connected); owner looked.
 - Open: 6 stale edge functions (not touched).
 
+## Release C-1 (2026-12-01): Navigation and routing (Phase 3) - LIVE, owner ok 1 Dec 2026
+- Changed for users: every screen has its own address (react-router), so Back, refresh and pasted links work; sidebar is grouped (HOME, PIPELINE, CHECKS, RECOVERIES, UPDATES) from one list; CA Dashboard only for CA accounts; no Importer card at sign-up; with the paywall on, a locked screen shows a lock in the sidebar and a locked card at its URL (paywall is off in production, so no lock shows today).
+- Gates at 2effd43: tsc clean, vitest 3952/3952, check:tokens pass, eslint ratchet 0 above base.
+- Verify block: both hosts serve index-8YC6FfXF.js and index-rZc-PXbx.css, byte compare 18/18, /?demo and /?demo=brc noindex, / 200, /cbam-check 200, deep link /shipments 200 text/html.
+- Owner go: 1 Dec 2026. Owner ok: 1 Dec 2026. Signed-in checks (chrome-devtools, owner signed in): sidebar groups, refresh and Back/Forward on /shipments and /risk, no CA Dashboard, no lock marks at 390 and 1440 OK; 930 not run.
+- Open: D-06 first-request gap (/ca-dashboard reachable by address for any signed-in account); locks are presentation only, server checks are Phase 7; 6 stale edge functions (not touched).
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
