@@ -11,7 +11,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useMobile } from '@/hooks/useMobile'
 import { ds } from '@theme/ds'
-import { ArrowLeft, ArrowLeftRight, ArrowRight } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight } from 'lucide-react'
 import { CountryChip } from '@/components/ds/Chip'
 import { Button } from '@/components/ds/Button'
 import { Dialog } from '@/components/ds/Dialog'
@@ -75,7 +75,6 @@ const MARKETS = [
 
 const ROLES = [
   { id: 'exporter', label: 'Exporter', description: 'I sell goods to buyers in other countries', Icon: ArrowRight },
-  { id: 'importer', label: 'Importer', description: 'I bring goods into India', Icon: ArrowLeft },
   { id: 'both', label: 'Both', description: 'I export and import goods', Icon: ArrowLeftRight },
 ]
 

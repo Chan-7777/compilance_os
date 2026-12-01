@@ -28,13 +28,19 @@ function goToMarkets() {
 }
 
 describe('Onboarding role step', () => {
-  it('draws the three role cards with lucide arrow icons, not text arrows', () => {
+  it('draws two role cards, Exporter and Both, with lucide arrow icons, not text arrows', () => {
     const { container } = renderOnboarding()
     expect(container.querySelector('svg.lucide-arrow-right')).not.toBeNull()
-    expect(container.querySelector('svg.lucide-arrow-left')).not.toBeNull()
     expect(container.querySelector('svg.lucide-arrow-left-right')).not.toBeNull()
-    const importer = screen.getByRole('button', { name: /Importer/ })
-    expect(importer.textContent).not.toMatch(/[←→⇄]/)
+    expect(container.querySelector('svg.lucide-arrow-left')).toBeNull()
+    const exporter = screen.getByRole('button', { name: /Exporter/ })
+    expect(exporter.textContent).not.toMatch(/[←→⇄]/)
+    expect(screen.getByRole('button', { name: /Both/ })).toBeInTheDocument()
+  })
+
+  it('offers no Importer role', () => {
+    renderOnboarding()
+    expect(screen.queryByRole('button', { name: /Importer/ })).toBeNull()
   })
 
   it('shows a lucide Check on the chosen role and no emoji', () => {
