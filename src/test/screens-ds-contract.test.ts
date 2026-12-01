@@ -39,6 +39,7 @@ const VIEW_FILES: Partial<Record<ViewType, string[]>> = {
   risk: ['views/RiskAnalysis.tsx', 'views/RiskEmissionsPanel.tsx', 'views/CBAMReadiness.tsx', 'views/CBAMReadiness.helpers.ts'],
   rodtep: ['views/RoDTEPCalculator.tsx'],
   shipments: ['views/ShipmentsPage.tsx', 'views/ShipmentsList.tsx', 'views/ShipmentForm.tsx'],
+  upgrade: ['views/Upgrade.tsx'],
 }
 
 // The token scanner of the repo-wide ratchet, loaded the way src/check-tokens.test.ts does.

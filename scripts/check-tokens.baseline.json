@@ -70,10 +70,6 @@
       "fontSize": 71,
       "fontWeight": 11
     },
-    "src/components/views/Upgrade.tsx": {
-      "fontSize": 11,
-      "fontWeight": 4
-    },
     "src/data/regulatory-db.ts": {
       "emoji": 6
     },

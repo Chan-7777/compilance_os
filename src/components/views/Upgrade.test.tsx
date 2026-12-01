@@ -93,7 +93,7 @@ describe('Upgrade wording while the paywall is off', () => {
   it('says "Plans" and that every screen is open, and never says paying unlocks anything', () => {
     vi.stubEnv('VITE_ENFORCE_PAYWALL', '')
     render(<Upgrade onNavigate={vi.fn()} />)
-    expect(screen.getByRole('heading', { name: 'Plans' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Plans' })).toBeInTheDocument()
     expect(screen.getByText('Every screen is open on every plan for now.')).toBeInTheDocument()
     expect(document.body.textContent ?? '').not.toMatch(/unlock/i)
   })
@@ -101,7 +101,9 @@ describe('Upgrade wording while the paywall is off', () => {
   it('keeps the upgrade wording when the paywall is enforced', () => {
     vi.stubEnv('VITE_ENFORCE_PAYWALL', 'true')
     render(<Upgrade onNavigate={vi.fn()} />)
-    expect(screen.getByRole('heading', { name: /unlock full access/i })).toBeInTheDocument()
+    // The h1 is the shared title (D-27); the upgrade wording moves to the description line.
+    expect(screen.getByRole('heading', { level: 1, name: 'Plans' })).toBeInTheDocument()
+    expect(screen.getByText(/upgrade to unlock full access/i)).toBeInTheDocument()
     expect(screen.queryByText('Every screen is open on every plan for now.')).not.toBeInTheDocument()
   })
 })
@@ -112,5 +114,36 @@ describe('Upgrade features', () => {
     const items = screen.getAllByRole('listitem').map(li => li.textContent ?? '')
     expect(items.length).toBeGreaterThan(0)
     for (const text of items) expect(text).not.toMatch(/\bapi\b|white[\s-]?label|multi[\s-]?user|treds|live\s+icegate/i)
+  })
+})
+
+describe('Upgrade page structure (D-21)', () => {
+  it('has exactly one h1, with or without a blocked feature', () => {
+    const { rerender } = render(<Upgrade onNavigate={vi.fn()} />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    rerender(<Upgrade onNavigate={vi.fn()} blockedFeature="Invoices" />)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('names the blocked feature in a status message', () => {
+    render(<Upgrade onNavigate={vi.fn()} blockedFeature="Invoices" />)
+    expect(screen.getByRole('status')).toHaveTextContent('Invoices requires a paid plan.')
+  })
+
+  it('shows the current plan and goes back to the dashboard', () => {
+    const onNavigate = vi.fn()
+    render(<Upgrade onNavigate={onNavigate} currentPlan="growth" />)
+    expect(screen.getByText(/current plan/i)).toHaveTextContent(/growth/i)
+    fireEvent.click(screen.getByRole('button', { name: /back to dashboard/i }))
+    expect(onNavigate).toHaveBeenCalledWith('dashboard')
+  })
+
+  it('disables the other plan buttons while one checkout is opening', async () => {
+    invoke.mockReturnValue(new Promise(() => {}))
+    render(<Upgrade onNavigate={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /upgrade to growth/i }))
+    await waitFor(() => expect(screen.getByRole('button', { name: /opening payment/i })).toBeInTheDocument())
+    const others = CHECKOUT_PLANS.filter(p => p.id !== 'growth').map(p => screen.getByRole('button', { name: `Upgrade to ${p.name}` }))
+    for (const b of others) expect(b).toBeDisabled()
   })
 })

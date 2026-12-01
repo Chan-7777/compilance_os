@@ -3,7 +3,7 @@
 // Phase 2: API-first architecture — all data fetched from FastAPI backend
 // ============================================================================
 
-import { useState, useMemo, useCallback, useTransition, useEffect, useRef, lazy, Suspense } from 'react'
+import { useState, isValidElement, useMemo, useCallback, useTransition, useEffect, useRef, lazy, Suspense } from 'react'
 import { getFTAMeta } from '@/data/fta'
 import { Sidebar } from '@/components/Sidebar'
 import { LandingPage } from '@/components/LandingPage'
@@ -983,7 +983,6 @@ function App() {
   const isPaid = !PAYWALL_ENFORCED || userPlan !== 'free'
   // True when the screen renders the ds PageHeader, which then owns the page's one h1 (D-21).
   // Risk is the one header view not wrapped in gate(), so it renders its own header on every plan.
-  const pageOwnsTitle = PAGE_HEADER_VIEWS.has(currentView) && (isPaid || currentView === 'risk')
 
   const gate = (feature: string) =>
     !isPaid ? (
@@ -1178,6 +1177,12 @@ function App() {
     }
   }
 
+  const content = renderView()
+  // The paywall fallback is the Upgrade page, which renders its own h1 on any view, so the top bar
+  // drops its title there too (one h1, D-21).
+  const showsUpgrade = isValidElement(content) && content.type === Upgrade
+  const pageOwnsTitle = showsUpgrade || (PAGE_HEADER_VIEWS.has(currentView) && (isPaid || currentView === 'risk'))
+
   return (
     <div
       style={{ display: 'flex', minHeight: '100vh', backgroundColor: colors.background }}
@@ -1233,7 +1238,7 @@ function App() {
       >
         <>
           <ErrorBoundary label={currentView} title={pageOwnsTitle ? pageTitle(currentView) : undefined}>
-            {renderView()}
+            {content}
           </ErrorBoundary>
           <div style={{ padding: '12px 24px 0', fontSize: '0.65rem', color: colors.textMuted, borderTop: `1px solid ${colors.border}`, marginTop: '24px' }}>
             ComplianceOS provides informational guidance only — not legal, tax, or trade advice. Always consult a qualified professional.

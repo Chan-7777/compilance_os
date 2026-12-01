@@ -1,11 +1,20 @@
 // ============================================================================
 // Upgrade — plan selection + Razorpay payment link
-// Shown when a free-plan user tries to access a gated feature.
+// Shown when a free-plan user tries to access a gated feature, and as the
+// Plans page. Built from the design-system parts (PageShell, PageHeader, Banner,
+// Button); the one h1 is the shared title (D-27), also when this page is the
+// paywall fallback of another screen.
 // ============================================================================
 
 import { useState } from 'react'
-import { colors, spacing, borderRadius } from '@theme/index'
-import { Banner } from '@/components/Banner'
+import { Check } from 'lucide-react'
+import { ds } from '@theme/ds'
+import { Banner } from '@/components/ds/Banner'
+import { Button } from '@/components/ds/Button'
+import { DsIcon } from '@/components/ds/icons'
+import { PageHeader } from '@/components/ds/PageHeader'
+import { PageShell } from '@/components/ds/PageShell'
+import { PAGE_TITLES } from '@/components/page-titles'
 import { functionErrorDetail } from '@/lib/api'
 import type { ViewType } from '@/types'
 import { CHECKOUT_PLANS, formatInr } from '../../../supabase/functions/_shared/plans.ts'
@@ -61,32 +70,16 @@ export function Upgrade({ onNavigate, currentPlan = 'free', blockedFeature }: Up
     }
   }
 
-  return (
-    <div style={{ padding: spacing.xl, maxWidth: 860, margin: '0 auto' }}>
-      {blockedFeature && (
-        <div style={{
-          padding: '10px 16px',
-          backgroundColor: colors.surfaces.amberBg,
-          border: `1px solid ${colors.status.pending}44`,
-          borderRadius: borderRadius.md,
-          fontSize: '0.875rem',
-          color: colors.surfaces.amberText,
-          marginBottom: spacing.xl,
-        }}>
-          <strong>{blockedFeature}</strong> requires a paid plan.
-        </div>
-      )}
+  const subtitle = paywallEnforced ? 'Upgrade to unlock full access.' : 'Every screen is open on every plan for now.'
 
-      <h2 style={{ fontSize: '1.5rem', fontWeight: 700, margin: `0 0 ${spacing.xs}`, color: colors.text }}>
-        {paywallEnforced ? 'Upgrade to unlock full access' : 'Plans'}
-      </h2>
-      {!paywallEnforced && (
-        <p style={{ color: colors.textMuted, margin: `0 0 ${spacing.xs}`, fontSize: '0.875rem' }}>
-          Every screen is open on every plan for now.
-        </p>
-      )}
-      <p style={{ color: colors.textMuted, margin: `0 0 ${spacing.xl}`, fontSize: '0.95rem' }}>
-        Current plan: <strong style={{ textTransform: 'capitalize' }}>{currentPlan}</strong>
+  return (
+    <PageShell>
+      <PageHeader title={PAGE_TITLES.upgrade} subtitle={subtitle} />
+
+      {blockedFeature && <Banner kind="warn" text={`${blockedFeature} requires a paid plan.`} />}
+
+      <p style={{ margin: `0 0 ${ds.spacing.md}`, color: ds.colors.textMuted, fontSize: ds.fontSize.body }}>
+        Current plan: <strong style={{ fontWeight: ds.fontWeight.strong, textTransform: 'capitalize' }}>{currentPlan}</strong>
       </p>
 
       {failure && (
@@ -97,77 +90,64 @@ export function Upgrade({ onNavigate, currentPlan = 'free', blockedFeature }: Up
         />
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: spacing.lg }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: ds.spacing.md }}>
         {CHECKOUT_PLANS.map(plan => (
-          <div
+          <section
             key={plan.id}
+            aria-label={plan.name}
             style={{
-              padding: spacing.xl,
-              backgroundColor: plan.highlight ? colors.primary : colors.white,
-              color: plan.highlight ? colors.white : colors.text,
-              border: `2px solid ${plan.highlight ? colors.cta : colors.border}`,
-              borderRadius: borderRadius.xl,
+              boxSizing: 'border-box',
+              padding: ds.spacing.lg,
+              backgroundColor: ds.colors.surface,
+              color: ds.colors.text,
+              border: `${plan.highlight ? 2 : 1}px solid ${plan.highlight ? ds.colors.accent : ds.colors.divider}`,
+              borderRadius: ds.radius.base,
               display: 'flex',
               flexDirection: 'column',
-              gap: spacing.md,
+              gap: ds.spacing.md,
             }}
           >
             <div>
-              <div style={{ fontSize: '0.75rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', opacity: 0.7 }}>
+              <div style={{ fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.strong, color: ds.colors.textMuted, textTransform: 'uppercase' }}>
                 {plan.name}
               </div>
-              <div style={{ fontSize: '2rem', fontWeight: 800, marginTop: 4 }}>
+              <div style={{ fontFamily: ds.fontFamily.num, fontSize: ds.fontSize.display, fontWeight: ds.fontWeight.strong, marginTop: ds.spacing.xs }}>
                 {formatInr(plan.priceInr)}
-                <span style={{ fontSize: '0.9rem', fontWeight: 400, opacity: 0.75 }}>{plan.period}</span>
+                <span style={{ fontFamily: ds.fontFamily.ui, fontSize: ds.fontSize.body, fontWeight: ds.fontWeight.regular, color: ds.colors.textMuted }}>{plan.period}</span>
               </div>
             </div>
 
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: ds.spacing.sm, flex: 1 }}>
               {plan.features.map(f => (
-                <li key={f} style={{ fontSize: '0.875rem', display: 'flex', alignItems: 'flex-start', gap: 8, opacity: 0.9 }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ marginTop: 4, flexShrink: 0, color: colors.cta }}><polyline points="20 6 9 17 4 12" /></svg>
+                <li key={f} style={{ fontSize: ds.fontSize.body, display: 'flex', alignItems: 'flex-start', gap: ds.spacing.sm }}>
+                  <span style={{ color: ds.colors.accent, flexShrink: 0, display: 'inline-flex', height: '1.5em', alignItems: 'center' }}>
+                    <DsIcon icon={Check} size={16} />
+                  </span>
                   {f}
                 </li>
               ))}
             </ul>
 
-            <button
+            <Button
+              variant={plan.highlight ? 'primary' : 'secondary'}
+              fullWidth
+              loading={loading === plan.id}
+              disabled={loading !== null && loading !== plan.id}
               onClick={() => handleUpgrade(plan.id)}
-              disabled={loading !== null}
-              style={{
-                padding: '12px 20px',
-                backgroundColor: colors.cta,
-                color: colors.white,
-                border: 'none',
-                borderRadius: borderRadius.md,
-                cursor: loading ? 'not-allowed' : 'pointer',
-                fontFamily: 'inherit',
-                fontSize: '0.9rem',
-                fontWeight: 700,
-                opacity: loading && loading !== plan.id ? 0.5 : 1,
-                transition: 'opacity 0.15s, background-color 0.15s',
-              }}
-              onMouseEnter={e => { if (!loading) (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.ctaHover }}
-              onMouseLeave={e => { if (!loading) (e.currentTarget as HTMLButtonElement).style.backgroundColor = colors.cta }}
             >
               {loading === plan.id ? 'Opening payment…' : `Upgrade to ${plan.name}`}
-            </button>
-          </div>
+            </Button>
+          </section>
         ))}
       </div>
 
-      <p style={{ marginTop: spacing.xl, fontSize: '0.75rem', color: colors.textMuted, textAlign: 'center' }}>
+      <p style={{ margin: `${ds.spacing.lg} 0 0`, fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>
         Secure payment via Razorpay · Cancel anytime · GST invoice provided
       </p>
 
-      <div style={{ marginTop: spacing.lg, textAlign: 'center' }}>
-        <button
-          onClick={() => onNavigate('dashboard')}
-          style={{ background: 'none', border: 'none', color: colors.textMuted, cursor: 'pointer', fontSize: '0.875rem', textDecoration: 'underline' }}
-        >
-          Go back to dashboard
-        </button>
+      <div style={{ marginTop: ds.spacing.md }}>
+        <Button variant="ghost" onClick={() => onNavigate('dashboard')}>Go back to dashboard</Button>
       </div>
-    </div>
+    </PageShell>
   )
 }

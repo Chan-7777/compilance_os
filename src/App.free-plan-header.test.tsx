@@ -4,8 +4,8 @@ import App from './App'
 
 // Risk is the one PageHeader view that is not wrapped in gate(). With the paywall
 // enforced and a free plan, the page must still show exactly one h1 (the page's own),
-// and the top bar must show none. Gated views on a free plan show Upgrade's own
-// fallback h1, which belongs to 02.7 and is not asserted here.
+// and the top bar must show none. A gated view on a free plan shows the Upgrade page
+// as its fallback; that page's header is the one h1 (02.7).
 
 // Same environment set-up as App.page-header.test.tsx, with the paywall switched on.
 vi.hoisted(() => {
@@ -92,6 +92,21 @@ describe('Risk on a free plan with the paywall enforced', () => {
     const bar = await screen.findByTestId('top-bar')
     await waitFor(() => expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1))
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Compliance Risk Analysis')
+    expect(within(bar).queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+  })
+})
+
+describe('A gated view on a free plan with the paywall enforced (Upgrade as the paywall fallback)', () => {
+  it.each([
+    ['Invoices', /^Invoices$/i],
+    ['My Checklist', /My Checklist/i],
+  ])('shows exactly one h1 on %s, not in the top bar, with the blocked-feature message', async (_label, name) => {
+    render(<App />)
+    await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
+    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name }))
+    const bar = await screen.findByTestId('top-bar')
+    await waitFor(() => expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Plans')
     expect(within(bar).queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
   })
 })
