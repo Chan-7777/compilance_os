@@ -3711,6 +3711,14 @@ Phases 02.3 (eight plans) and 02.4 (six plans). PREPARED at 687a758, export `%TE
 
 **Live checks (read-only, Claude in Chrome, your session, no writes, no typing in the Shipments form):** 1 one h1 per page on Shipments, Invoices, Masters; 2 Shipments table columns and an opened shipment at 1280; 3 the cards at 390 and no sideways scroll with a shipment open (Finance inputs and panels); 4 a long country name wraps at 930; 5 the Checks cell with three badges wraps at 930 and in the card at 390 (if such a shipment exists); 6 Settings and Checklist tabs at 390 wrap, each 44px or more, underline intact; 7 Dashboard update dates read 15 Jul 2026.
 
+## Release B-3.3 (2026-12-01): Checks, Updates, Settings, Plans, Onboarding and public CBAM checker on the design system - LIVE, owner ok 1 Dec 2026
+- Changed for users: Phases 02.5 to 02.7 on ds parts (Checks I and II, Updates, Settings and Accountant access, Checklist, Plans, Onboarding and "What's your problem?" as ds dialogs with focus trap, public CBAM checker with labelled fields and Covered / Not covered words). No money logic.
+- Gates at c3d4764: tsc clean, vitest 3877/3877 (use --maxWorkers=3; full parallel run times out at 5s), check:tokens pass, eslint ratchet 0.
+- Token baseline now only: LandingPage, Dashboard, CADashboard, Shipments (D-26 detail panels, Phase 4), regulatory-db, theme/index.ts, index.css (16px root pinned by test). Guard test added.
+- Verify block: both hosts serve index-BehVII7K.js and index-rZc-PXbx.css, byte compare 18/18, /?demo and /?demo=brc noindex, / 200, /cbam-check 200.
+- Owner go: 1 Dec 2026. Owner ok: 1 Dec 2026. Signed-in Chrome checks at 390/930/1440 NOT run (extension not connected); owner looked.
+- Open: 6 stale edge functions (not touched).
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
