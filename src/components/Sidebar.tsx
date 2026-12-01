@@ -1,7 +1,4 @@
-// ============================================================================
-// Sidebar - light surface, one lucide line icon per item, teal active bar (D-09, D-11)
-// ============================================================================
-
+import { useId } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { spacing, transition } from '@theme/index'
 import { ds } from '@theme/ds'
@@ -9,12 +6,11 @@ import type { ViewType } from '@/types'
 import { SideNavItem } from './ds/SideNavItem'
 import { DsIcon } from './ds/icons'
 import { NAV_ICONS } from './ds/icon-map'
-
-type NavItem = { id: ViewType; label: string }
+import { NAV_PINNED, NAV_SECTIONS, type NavItemConfig, type NavSection } from './nav-config'
 
 export interface SidebarProps {
-  currentView: ViewType | 'settings' | null
-  onNavigate: (view: ViewType | 'settings') => void
+  currentView: ViewType | null
+  onNavigate: (view: ViewType) => void
   alertCount?: number
   isMobile?: boolean
   isOpen?: boolean
@@ -24,46 +20,63 @@ export interface SidebarProps {
   caEnabled?: boolean
   /** Pending accountant (CA) access requests, shown on Settings. */
   settingsBadge?: number
+  /** The navigation list (default: the one in nav-config). Passing another order reorders the sidebar. */
+  sections?: readonly NavSection[]
+  /** Items pinned to the bottom, above Logout (default: Settings, Upgrade). */
+  pinned?: readonly NavItemConfig[]
+  /** Views not in the user's plan: shown with a lock, still clickable (they open the Locked card). */
+  lockedViews?: ReadonlySet<ViewType>
 }
-
-// Items that start a new logical group get a thin divider above them.
-// Grouping and order are Phase 3 (M2); this only restyles what is there.
-const SPACER_BEFORE = new Set<ViewType>(['risk', 'shipments', 'igst-tracker'])
 
 export function Sidebar({
   currentView, onNavigate, alertCount = 0,
   isMobile = false, isOpen = false, onClose, onLogout, euEnabled = false, caEnabled = false,
   settingsBadge = 0,
+  sections = NAV_SECTIONS, pinned = NAV_PINNED, lockedViews = new Set<ViewType>(),
 }: SidebarProps) {
+  const headingBase = useId()
   const isActive = (id: string) => currentView === id
 
-  const handleNavigate = (view: ViewType | 'settings') => {
+  const handleNavigate = (view: ViewType) => {
     onNavigate(view)
     if (isMobile && onClose) onClose()
   }
 
-  const flatItems: NavItem[] = [
-    { id: 'dashboard',       label: 'Dashboard' },
-    { id: 'checklist',       label: 'My Checklist' },
-    { id: 'alerts',          label: 'Regulatory Updates' },
-    { id: 'risk',            label: 'Risk Score' },
-    { id: 'fta',             label: 'Trade Deals' },
-    { id: 'rodtep',          label: 'RoDTEP Recovery' },
-    { id: 'shipments',       label: 'Shipments' },
-    { id: 'invoices',        label: 'Invoices' },
-    { id: 'masters',         label: 'Masters' },
-    { id: 'doc-review',      label: 'Document Review' },
-    { id: 'contract-review', label: 'Contract Review' },
-    ...(euEnabled ? [{ id: 'eu-compliance' as ViewType, label: 'EU Compliance' }] : []),
-    ...(caEnabled ? [{ id: 'ca-dashboard' as ViewType, label: 'CA Dashboard' }] : []),
-    { id: 'label-validator', label: 'Label Checker' },
-    { id: 'igst-tracker',    label: 'IGST Refunds' },
-    { id: 'brc-firc',        label: 'BRC / FIRC' },
-    { id: 'license-tracker', label: 'AA & EPCG' },
-    { id: 'upgrade',         label: 'Upgrade' },
-  ]
+  const isVisible = (item: NavItemConfig) =>
+    item.condition === 'eu-market' ? euEnabled : item.condition === 'ca-account' ? caEnabled : true
 
   const divider = `1px solid ${ds.nav.border}`
+
+  const renderItem = (item: NavItemConfig) => {
+    const locked = lockedViews.has(item.view)
+    let extra: { badge?: number; badgeTone?: 'danger'; badgeTestId?: string; ariaLabel?: string } = {}
+    if (item.view === 'alerts') extra = { badge: alertCount, badgeTone: 'danger', badgeTestId: 'alert-badge' }
+    if (item.view === 'settings') {
+      extra = {
+        badge: settingsBadge,
+        badgeTestId: 'settings-badge',
+        ariaLabel: settingsBadge > 0
+          ? `Settings, ${settingsBadge} pending accountant request${settingsBadge === 1 ? '' : 's'}`
+          : undefined,
+      }
+    }
+    if (locked && !extra.ariaLabel) extra.ariaLabel = `${item.label}, not in your plan`
+    return (
+      <SideNavItem
+        key={item.view}
+        icon={NAV_ICONS[item.view]}
+        label={item.label}
+        active={isActive(item.view)}
+        locked={locked}
+        onClick={() => handleNavigate(item.view)}
+        {...extra}
+      />
+    )
+  }
+
+  const visibleSections = sections
+    .map(section => ({ section, items: section.items.filter(isVisible) }))
+    .filter(entry => entry.items.length > 0)
 
   return (
     <nav
@@ -94,41 +107,36 @@ export function Sidebar({
         </span>
       </div>
 
-      {/* Nav items */}
+      {/* Grouped items, drawn from the one list in nav-config */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        {flatItems.map(item => {
-          const withDivider = SPACER_BEFORE.has(item.id)
+        {visibleSections.map(({ section, items }, index) => {
+          const headingId = `${headingBase}-${section.id}`
           return (
             <div
-              key={item.id}
-              style={withDivider ? { marginTop: ds.spacing.sm, paddingTop: ds.spacing.sm, borderTop: divider } : undefined}
+              key={section.id}
+              role="group"
+              aria-labelledby={headingId}
+              style={index > 0 ? { marginTop: ds.spacing.sm } : undefined}
             >
-              <SideNavItem
-                icon={NAV_ICONS[item.id]}
-                label={item.label}
-                active={isActive(item.id)}
-                onClick={() => handleNavigate(item.id)}
-                {...(item.id === 'alerts'
-                  ? { badge: alertCount, badgeTone: 'danger' as const, badgeTestId: 'alert-badge' }
-                  : {})}
-              />
+              <div
+                id={headingId}
+                style={{
+                  padding: `${ds.spacing.xs} ${ds.spacing.md}`,
+                  fontSize: ds.fontSize.caption,
+                  fontWeight: ds.fontWeight.strong,
+                  color: ds.colors.textMuted,
+                }}
+              >
+                {section.heading}
+              </div>
+              {items.map(renderItem)}
             </div>
           )
         })}
 
-        {/* Settings, pinned to the bottom */}
+        {/* Settings and Upgrade, pinned to the bottom */}
         <div style={{ marginTop: 'auto', paddingTop: ds.spacing.md, borderTop: divider }}>
-          <SideNavItem
-            icon={NAV_ICONS.settings}
-            label="Settings"
-            active={isActive('settings')}
-            badge={settingsBadge}
-            badgeTestId="settings-badge"
-            ariaLabel={settingsBadge > 0
-              ? `Settings, ${settingsBadge} pending accountant request${settingsBadge === 1 ? '' : 's'}`
-              : undefined}
-            onClick={() => handleNavigate('settings')}
-          />
+          {pinned.filter(isVisible).map(renderItem)}
         </div>
       </div>
 

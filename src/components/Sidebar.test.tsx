@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { ds } from '@theme/ds'
 import { Sidebar } from './Sidebar'
+import { NAV_SECTIONS } from './nav-config'
 
 describe('Sidebar', () => {
   const defaultProps = {
@@ -117,9 +118,12 @@ describe('Sidebar', () => {
 // Plan 02.1-04: the approved light sidebar (D-09, D-11, DS-04). Items, labels, order
 // and drawer behaviour are unchanged; only the look and the icons moved.
 const ORDER_ALL = [
-  'Dashboard', 'My Checklist', 'Regulatory Updates', 'Risk Score', 'Trade Deals', 'RoDTEP Recovery',
-  'Shipments', 'Invoices', 'Masters', 'Document Review', 'Contract Review', 'EU Compliance',
-  'CA Dashboard', 'Label Checker', 'IGST Refunds', 'BRC / FIRC', 'AA & EPCG', 'Upgrade',
+  'Dashboard', 'My Checklist', 'CA Dashboard',
+  'Shipments', 'Invoices', 'Masters',
+  'Risk Score', 'Trade Deals', 'EU Compliance', 'Label Checker', 'Contract Review', 'Document Review',
+  'RoDTEP Recovery', 'IGST Refunds', 'BRC / FIRC', 'AA & EPCG',
+  'Regulatory Updates',
+  'Settings', 'Upgrade',
 ]
 
 function lastLucideClass(svg: Element): string {
@@ -131,18 +135,18 @@ describe('Sidebar on the design system', () => {
   const full = { currentView: 'dashboard' as const, onNavigate: vi.fn(), alertCount: 3, euEnabled: true, caEnabled: true }
   const navTitles = () => within(screen.getByRole('navigation')).getAllByRole('button').map(b => b.getAttribute('title'))
 
-  it("keeps today's labels and order, with Settings then Logout after them", () => {
+  it('lists the grouped order, with Settings and Upgrade pinned, then Logout', () => {
     render(<Sidebar {...full} />)
-    expect(navTitles()).toEqual([...ORDER_ALL, 'Settings', 'Logout'])
+    expect(navTitles()).toEqual([...ORDER_ALL, 'Logout'])
   })
 
   it('leaves out EU Compliance and CA Dashboard unless enabled', () => {
     render(<Sidebar currentView="dashboard" onNavigate={vi.fn()} />)
-    const expected = ORDER_ALL.filter(l => l !== 'EU Compliance' && l !== 'CA Dashboard').concat(['Settings', 'Logout'])
+    const expected = ORDER_ALL.filter(l => l !== 'EU Compliance' && l !== 'CA Dashboard').concat(['Logout'])
     expect(navTitles()).toEqual(expected)
   })
 
-  it('shows 18 distinct lucide icons on the 18 items, plus Settings and Logout, all 20px at stroke 1.5', () => {
+  it('shows 19 distinct lucide icons on the 19 items, plus Logout, all 20px at stroke 1.5', () => {
     render(<Sidebar {...full} />)
     const buttons = within(screen.getByRole('navigation')).getAllByRole('button')
     expect(buttons).toHaveLength(20)
@@ -154,9 +158,7 @@ describe('Sidebar on the design system', () => {
       expect(svg?.getAttribute('height')).toBe('20')
       return lastLucideClass(svg as Element)
     })
-    expect(new Set(classes.slice(0, 18)).size).toBe(18)
     expect(new Set(classes).size).toBe(20)
-    expect(classes[18]).toBe('lucide-settings')
     expect(classes[19]).toBe('lucide-log-out')
   })
 
@@ -243,6 +245,43 @@ describe('Sidebar on the design system', () => {
     expect(screen.getByRole('navigation').style.left).toBe('0px')
     fireEvent.click(screen.getByRole('button', { name: /shipments/i }))
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows five group headings, each a labelled group, and none of them a button', () => {
+    render(<Sidebar {...full} />)
+    const nav = screen.getByRole('navigation')
+    const groups = within(nav).getAllByRole('group')
+    expect(groups).toHaveLength(5)
+    const headings = ['HOME', 'PIPELINE', 'CHECKS', 'RECOVERIES', 'UPDATES']
+    headings.forEach((h, i) => {
+      expect(groups[i]).toHaveAccessibleName(h)
+      expect(within(nav).queryByRole('button', { name: h })).toBeNull()
+    })
+  })
+
+  it('shows no heading for a group with no visible item', () => {
+    const onlyConditional = [{ id: 'x', heading: 'ONLY', items: [{ view: 'ca-dashboard' as const, label: 'CA Dashboard', condition: 'ca-account' as const }] }]
+    render(<Sidebar currentView="dashboard" onNavigate={vi.fn()} sections={onlyConditional} />)
+    expect(screen.queryByText('ONLY')).toBeNull()
+    expect(screen.queryByRole('group')).toBeNull()
+  })
+
+  it('renders a reversed sections list in the reversed order (a reorder is a config change)', () => {
+    render(<Sidebar {...full} sections={[...NAV_SECTIONS].reverse()} />)
+    const titles = navTitles()
+    expect(titles[0]).toBe('Regulatory Updates')
+    expect(titles.indexOf('Dashboard')).toBeGreaterThan(titles.indexOf('Shipments'))
+  })
+
+  it('marks a locked view with a lock icon, keeps it clickable and says so in its name', () => {
+    const onNavigate = vi.fn()
+    render(<Sidebar {...full} onNavigate={onNavigate} lockedViews={new Set(['fta'] as const)} />)
+    const locked = screen.getByRole('button', { name: 'Trade Deals, not in your plan' })
+    expect(locked.querySelector('svg.lucide-lock')).not.toBeNull()
+    fireEvent.click(locked)
+    expect(onNavigate).toHaveBeenCalledWith('fta')
+    const free = screen.getByRole('button', { name: 'Risk Score' })
+    expect(free.querySelector('svg.lucide-lock')).toBeNull()
   })
 
   it('keeps the full label in a title so a long label can truncate', () => {
