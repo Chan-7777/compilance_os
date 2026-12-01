@@ -6,7 +6,8 @@
     }
   ],
   "rewrites": [
-    { "source": "/cbam-check", "destination": "/?public=cbam" }
+    { "source": "/cbam-check", "destination": "/?public=cbam" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
   "headers": [
     {

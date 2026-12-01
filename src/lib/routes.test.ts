@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { VIEW_PATHS, HOME_PATH, pathFor, viewForPath } from './routes'
+import { VIEW_PATHS, HOME_PATH, pathFor, viewForPath, isPublicLocation } from './routes'
 import type { ViewType } from '@/types'
 
 const VIEWS = Object.keys(VIEW_PATHS) as ViewType[]
@@ -46,5 +46,23 @@ describe('routes', () => {
   it('VIEW_PATHS is exhaustive over ViewType (compile-time)', () => {
     const check: Record<ViewType, string> = VIEW_PATHS
     expect(check).toBe(VIEW_PATHS)
+  })
+})
+
+describe('isPublicLocation', () => {
+  it('is true for /cbam-check, with or without a trailing slash', () => {
+    expect(isPublicLocation('/cbam-check', '')).toBe(true)
+    expect(isPublicLocation('/cbam-check/', '')).toBe(true)
+  })
+
+  it('is true for any path with public=cbam', () => {
+    expect(isPublicLocation('/', '?public=cbam')).toBe(true)
+    expect(isPublicLocation('/dashboard', '?x=1&public=cbam')).toBe(true)
+  })
+
+  it('is false for the root, screens and other public values', () => {
+    expect(isPublicLocation('/', '')).toBe(false)
+    expect(isPublicLocation('/dashboard', '')).toBe(false)
+    expect(isPublicLocation('/', '?public=other')).toBe(false)
   })
 })

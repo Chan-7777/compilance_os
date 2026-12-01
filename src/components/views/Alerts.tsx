@@ -23,6 +23,8 @@ export interface AlertsProps {
   alerts: Alert[]
   activeFilter: 'all' | AlertSeverity
   onFilterChange: (filter: 'all' | AlertSeverity) => void
+  /** Opens Settings. When omitted the empty state shows no action. */
+  onOpenSettings?: () => void
 }
 
 const filterOptions: Array<{ id: 'all' | AlertSeverity; label: string }> = [
@@ -64,7 +66,7 @@ function getDeadlineCountdown(dateStr: string): { label: string; variant: BadgeV
   }
 }
 
-export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
+export function Alerts({ alerts, activeFilter, onFilterChange, onOpenSettings }: AlertsProps) {
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [dismissedIds, setDismissedIds] = useState<number[]>(() => loadDismissed())
@@ -453,8 +455,8 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
         <EmptyState
           title="No regulatory alerts"
           description="We'll notify you when new regulations affecting your selected markets and products are announced. Make sure you've configured your target markets in Settings."
-          actionLabel="Go to Settings"
-          onAction={() => { window.location.hash = '#settings' }}
+          actionLabel={onOpenSettings ? 'Go to Settings' : undefined}
+          onAction={onOpenSettings}
         />
       ) : sortedAlerts.length === 0 ? (
         <p style={{ color: ds.colors.textMuted, fontSize: ds.fontSize.body }}>No {activeFilter} alerts</p>

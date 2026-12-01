@@ -32,8 +32,21 @@ export function pathFor(view: ViewType): string {
   return VIEW_PATHS[view]
 }
 
+function cleanPath(pathname: string): string {
+  return pathname.split(/[?#]/)[0].toLowerCase().replace(/\/+$/, '')
+}
+
+/** Pages anyone may open without signing in (D-03). Not screens: they never mount the app chrome. */
+export const PUBLIC_PATHS: readonly string[] = ['/cbam-check']
+
+/** True for a public page: /cbam-check, or any address carrying the old ?public=cbam key. */
+export function isPublicLocation(pathname: string, search: string): boolean {
+  if (PUBLIC_PATHS.includes(cleanPath(pathname))) return true
+  return new URLSearchParams(search).get('public') === 'cbam'
+}
+
 export function viewForPath(pathname: string): ViewType | null {
-  const clean = pathname.split(/[?#]/)[0].toLowerCase().replace(/\/+$/, '')
+  const clean = cleanPath(pathname)
   if (clean === '') return null
   for (const view of Object.keys(VIEW_PATHS) as ViewType[]) {
     const p = VIEW_PATHS[view]

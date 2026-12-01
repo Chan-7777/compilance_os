@@ -17,7 +17,20 @@ const harness = vi.hoisted(() => ({
     profile: null as unknown,
   },
   caLinks: [] as unknown[],
+  settingsThrows: false,
+  refreshSearch: [] as string[],
 }))
+
+vi.mock('@/components/views/Settings', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/components/views/Settings')>()
+  return {
+    ...actual,
+    Settings: (props: React.ComponentProps<typeof actual.Settings>) => {
+      if (harness.settingsThrows) throw new Error('settings boom')
+      return actual.Settings(props)
+    },
+  }
+})
 
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({
@@ -39,7 +52,10 @@ vi.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
       getSession: vi.fn().mockResolvedValue({ data: { session: null } }),
-      refreshSession: vi.fn(() => new Promise(() => {})),
+      refreshSession: vi.fn(() => {
+        harness.refreshSearch.push(window.location.search)
+        return new Promise(() => {})
+      }),
     },
     rpc: vi.fn((name: string) =>
       Promise.resolve({ data: name === 'list_ca_links' ? harness.caLinks : [], error: null })
@@ -86,6 +102,8 @@ beforeEach(() => {
   harness.auth.user = { id: 'test-user', email: 'test@example.com' }
   harness.auth.profile = null
   harness.caLinks = []
+  harness.settingsThrows = false
+  harness.refreshSearch = []
   vi.mocked(fetchBatchRiskScore).mockResolvedValue({ results: [] })
   vi.mocked(fetchChecklist).mockResolvedValue({ items: [] })
   vi.mocked(fetchAlerts).mockResolvedValue({ alerts: [] })
@@ -189,5 +207,76 @@ describe('routing: Not found and the other ways into a screen', () => {
     await h1('Settings')
     fireEvent.click(await screen.findByRole('button', { name: /Go to Dashboard/ }))
     await waitFor(() => expect(window.location.pathname).toBe('/dashboard'))
+  })
+})
+
+describe('links survive the real world (03-02)', () => {
+  it('a signed-out visitor at /shipments sees sign-in, then the Shipments screen at the same address', async () => {
+    harness.auth.user = null
+    window.history.pushState(null, '', '/shipments')
+    const view = render(<App />)
+    await waitFor(() => expect(screen.queryByTestId('app-container')).toBeNull())
+    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull()
+    expect(window.location.pathname).toBe('/shipments')
+    harness.auth.user = { id: 'test-user', email: 'test@example.com' }
+    view.rerender(<App />)
+    expect(await h1(/shipments/i)).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/shipments')
+  })
+
+  it.each(['/cbam-check', '/?public=cbam'])('signed out at %s shows the public checker without app chrome', async (url) => {
+    harness.auth.user = null
+    window.history.pushState(null, '', url)
+    render(<App />)
+    expect(await h1('Is your EU export subject to CBAM?')).toBeInTheDocument()
+    expect(screen.queryByTestId('app-container')).toBeNull()
+  })
+
+  it('/?payment=success reaches the session refresh with the query still on the address', async () => {
+    window.history.pushState(null, '', '/?payment=success&plan=growth')
+    render(<App />)
+    await waitFor(() => expect(harness.refreshSearch).toHaveLength(1))
+    expect(harness.refreshSearch[0]).toContain('payment=success')
+  })
+})
+
+describe('a crash, the drawer and Go to Settings (03-02)', () => {
+  it('a crashed screen does not follow the user to the next screen', async () => {
+    harness.settingsThrows = true
+    window.history.pushState(null, '', '/settings')
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    render(<App />)
+    expect(await screen.findByText(/Something went wrong in settings/)).toBeInTheDocument()
+    fireEvent.click(within(nav()).getByRole('button', { name: 'Risk Score' }))
+    expect(await h1('Compliance Risk Analysis')).toBeInTheDocument()
+    expect(screen.queryByText(/Something went wrong/)).toBeNull()
+    spy.mockRestore()
+  })
+
+  it('Back closes the phone drawer', async () => {
+    const original = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 375 })
+    try {
+      render(<App />)
+      await h1(/dashboard/i)
+      fireEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
+      fireEvent.click(within(nav()).getByRole('button', { name: 'Risk Score' }))
+      await waitFor(() => expect(window.location.pathname).toBe('/risk'))
+      await waitFor(() => expect(nav().style.left).toBe('-228px'))
+      fireEvent.click(screen.getByRole('button', { name: 'Open menu' }))
+      await waitFor(() => expect(nav().style.left).toBe('0px'))
+      window.history.back()
+      await waitFor(() => expect(window.location.pathname).toBe('/dashboard'))
+      await waitFor(() => expect(nav().style.left).toBe('-228px'))
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: original })
+    }
+  })
+
+  it.each(['/alerts', '/checklist'])('the empty %s screen has a Go to Settings button that opens /settings', async (path) => {
+    window.history.pushState(null, '', path)
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Go to Settings' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/settings'))
   })
 })

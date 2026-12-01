@@ -100,6 +100,11 @@ async function verify() {
   const cbam = (await head('/cbam-check')).status
   if (cbam !== 200) bad++
   lines.push(`/cbam-check: ${cbam}`)
+  const deep = await head('/shipments')
+  const deepType = deep.headers.get('content-type') ?? ''
+  const deepOk = deep.status === 200 && deepType.includes('text/html')
+  if (!deepOk) bad++
+  lines.push(`deep link /shipments: ${deep.status} ${deepType || 'no content-type'} ${deepOk ? 'ok' : 'WRONG'}`)
 
   run('node scripts/live-state.mjs')
   console.log(`\n--- paste into HANDOFF.md (LIVE, ${new Date().toISOString().slice(0, 10)}, HEAD ${sha}) ---`)

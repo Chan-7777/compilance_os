@@ -8,7 +8,7 @@ import { useState, isValidElement, useMemo, useCallback, useTransition, useEffec
 import { getFTAMeta } from '@/data/fta'
 import { Sidebar } from '@/components/Sidebar'
 import { NotFound } from '@/components/NotFound'
-import { HOME_PATH, pathFor, viewForPath } from '@/lib/routes'
+import { HOME_PATH, isPublicLocation, pathFor, viewForPath } from '@/lib/routes'
 import { LandingPage } from '@/components/LandingPage'
 import { Spinner } from '@/components/Spinner'
 import { Onboarding } from '@/components/Onboarding'
@@ -91,7 +91,11 @@ function AppShell() {
   const navigate = useNavigate()
   const currentView: ViewType | null = viewForPath(location.pathname)
   const [, startTransition] = useTransition()
-  const [sidebarOpen, setSidebarOpen] = useState(false)
+  // The address at which the phone drawer was opened; open only while it is still the address, so any
+  // address change (a click, Back) closes it without an effect.
+  const [drawerOpenedAt, setDrawerOpenedAt] = useState<string | null>(null)
+  const sidebarOpen = drawerOpenedAt === location.pathname
+  const setSidebarOpen = useCallback((open: boolean) => setDrawerOpenedAt(open ? location.pathname : null), [location.pathname])
 
   // Show onboarding to first-time users (no stored product/market selection)
   const [showOnboarding, setShowOnboarding] = useState<boolean>(false)
@@ -954,7 +958,7 @@ function AppShell() {
   // -------------------------------------------------------------------------
 
   // Public pages bypass auth gate
-  if (window.location.search.includes('public=cbam')) {
+  if (isPublicLocation(location.pathname, location.search)) {
     return <PublicCBAMChecker />
   }
 
@@ -1060,6 +1064,7 @@ function AppShell() {
                 setSelectedHsCode(hsCode ?? null)
                 setSelectedHsProductName(hsName ?? null)
               }}
+              onOpenSettings={() => handleNavigate('settings')}
             />
           </>
         )
@@ -1069,6 +1074,7 @@ function AppShell() {
             alerts={alerts}
             activeFilter={activeAlertFilter}
             onFilterChange={setActiveAlertFilter}
+            onOpenSettings={() => handleNavigate('settings')}
           />
         )
       case 'fta':
@@ -1216,7 +1222,7 @@ function AppShell() {
         title={currentView ?? ''}
         titleVisible={!pageOwnsTitle}
         isMobile={isMobile}
-        onMenuToggle={() => setSidebarOpen(o => !o)}
+        onMenuToggle={() => setSidebarOpen(!sidebarOpen)}
         userName={auth.user?.email || companyProfile.name || 'User'}
         userEmail={auth.user?.email ?? undefined}
         onSignOut={() => auth.signOut()}
@@ -1251,7 +1257,7 @@ function AppShell() {
         data-testid="main-content"
       >
         <>
-          <ErrorBoundary label={currentView ?? 'not-found'} title={currentView === null ? NOT_FOUND_TITLE : pageOwnsTitle ? pageTitle(currentView) : undefined}>
+          <ErrorBoundary key={currentView ?? 'not-found'} label={currentView ?? 'not-found'} title={currentView === null ? NOT_FOUND_TITLE : pageOwnsTitle ? pageTitle(currentView) : undefined}>
             {content}
           </ErrorBoundary>
           <div style={{ padding: '12px 24px 0', fontSize: ds.fontSize.caption, color: colors.textMuted, borderTop: `1px solid ${colors.border}`, marginTop: '24px' }}>

@@ -42,6 +42,8 @@ export interface ChecklistProps {
   checkedItems: Record<string, boolean>
   onToggleItem: (id: string | number) => void
   onUpdateHsProduct?: (hsCode: string | undefined, hsName: string | undefined) => void
+  /** Opens Settings. When omitted the empty state shows no action. */
+  onOpenSettings?: () => void
 }
 
 export function Checklist({
@@ -52,6 +54,7 @@ export function Checklist({
   checkedItems,
   onToggleItem,
   onUpdateHsProduct,
+  onOpenSettings,
 }: ChecklistProps) {
   const [activeTab, setActiveTab] = useState(0)
   const [view, setView] = useState<'open' | 'all'>('open')
@@ -203,8 +206,8 @@ export function Checklist({
         <EmptyState
           title="No checklist items yet"
           description="Your compliance checklist will appear here based on your selected markets and products. Start by configuring your target markets in Settings."
-          actionLabel="Go to Settings"
-          onAction={() => { window.location.hash = '#settings' }}
+          actionLabel={onOpenSettings ? 'Go to Settings' : undefined}
+          onAction={onOpenSettings}
         />
       </PageShell>
     )

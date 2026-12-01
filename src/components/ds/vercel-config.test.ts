@@ -14,8 +14,22 @@ describe('vercel.json', () => {
     expect(config.crons).toEqual([{ path: '/api/cron/fetch-feeds', schedule: '0 2 * * *' }])
   })
 
-  it('keeps the single /cbam-check rewrite exactly', () => {
-    expect(config.rewrites).toEqual([{ source: '/cbam-check', destination: '/?public=cbam' }])
+  it('keeps the /cbam-check rewrite exactly, first', () => {
+    const rewrites = config.rewrites as Array<{ source: string; destination: string }>
+    expect(rewrites[0]).toEqual({ source: '/cbam-check', destination: '/?public=cbam' })
+  })
+
+  it('has exactly two rewrites: /cbam-check, then a fallback to /index.html', () => {
+    const rewrites = config.rewrites as Array<{ source: string; destination: string }>
+    expect(rewrites).toHaveLength(2)
+    expect(rewrites[1].destination).toBe('/index.html')
+  })
+
+  it('the fallback matches screen paths and leaves /api alone', () => {
+    const rewrites = config.rewrites as Array<{ source: string; destination: string }>
+    const re = new RegExp('^' + rewrites[1].source + '$')
+    for (const p of ['/shipments', '/shipments/abc', '/settings']) expect(re.test(p), p).toBe(true)
+    expect(re.test('/api/cron/fetch-feeds')).toBe(false)
   })
 
   it('sends X-Robots-Tag noindex, nofollow for any request with the demo query key, and nothing else', () => {
