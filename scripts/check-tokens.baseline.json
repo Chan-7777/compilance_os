@@ -29,12 +29,6 @@
       "fontSize": 21,
       "fontWeight": 3
     },
-    "src/components/views/PublicCBAMChecker.tsx": {
-      "shadow": 2,
-      "radius": 2,
-      "fontSize": 30,
-      "fontWeight": 15
-    },
     "src/components/views/Shipments.tsx": {
       "radius": 2,
       "fontSize": 71,
