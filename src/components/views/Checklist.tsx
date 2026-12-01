@@ -3,17 +3,19 @@
 // ============================================================================
 
 import { useState, useRef, useEffect } from 'react'
-import { useMobile } from '@/hooks/useMobile'
-import { Badge } from '@/components/Badge'
-import { Button } from '@/components/Button'
+import { Badge } from '@/components/ds/Badge'
+import { Button } from '@/components/ds/Button'
+import { PageHeader } from '@/components/ds/PageHeader'
+import { PageShell } from '@/components/ds/PageShell'
+import { ProgressBar } from '@/components/ds/ProgressBar'
+import { PAGE_TITLES } from '@/components/page-titles'
+import { ds } from '@theme/ds'
 import { Tabs, TabList, Tab, TabPanels, TabPanel } from '@/components/Tabs'
-import { EmptyState } from '@/components/EmptyState'
+import { EmptyState } from '@/components/ds/EmptyState'
 import { CountryChip } from '@/components/ds/Chip'
 import { Toast } from '@/components/Toast'
-import { Spinner } from '@/components/Spinner'
 import { useToast } from '@/hooks/useToast'
 import { useComplianceAI } from '@/hooks/useComplianceAI'
-import { colors, spacing, borderRadius, shadow } from '@/theme/index'
 import { searchHSProducts } from '@/data/hs-product-db'
 import { fetchHSLookup, generateChecklistPDF } from '@/lib/api'
 import type { HSLookupResult } from '@/lib/api'
@@ -51,7 +53,6 @@ export function Checklist({
   onToggleItem,
   onUpdateHsProduct,
 }: ChecklistProps) {
-  const isMobile = useMobile()
   const [activeTab, setActiveTab] = useState(0)
   const [view, setView] = useState<'open' | 'all'>('open')
   const [pdfLoading, setPdfLoading] = useState(false)
@@ -135,105 +136,53 @@ export function Checklist({
     return groups.filter(g => g.items.length > 0)
   })()
 
-  const containerStyle: React.CSSProperties = {
-    padding: spacing.lg,
-  }
-
-  const headerStyle: React.CSSProperties = {
-    marginBottom: spacing.xl,
-  }
-
-  const titleStyle: React.CSSProperties = {
-    fontSize: '1.5rem',
-    fontWeight: 700,
-    margin: 0,
-    marginBottom: spacing.xs,
-    color: colors.text,
-  }
-
-  const progressContainerStyle: React.CSSProperties = {
-    marginBottom: spacing.lg,
-    padding: spacing.md,
-    backgroundColor: colors.white,
-    borderRadius: borderRadius.lg,
-    border: `1px solid ${colors.border}`,
-    boxShadow: shadow.sm,
-  }
-
-  const progressLabelStyle: React.CSSProperties = {
-    display: 'flex',
-    justifyContent: 'space-between',
-    marginBottom: spacing.sm,
-    fontSize: '0.875rem',
-  }
-
-  const progressBarContainerStyle: React.CSSProperties = {
-    height: 8,
-    backgroundColor: colors.border,
-    borderRadius: borderRadius.full,
-    overflow: 'hidden',
-  }
-
-  const progressBarStyle: React.CSSProperties = {
-    height: '100%',
-    width: `${progress}%`,
-    backgroundColor: progress === 100 ? colors.risk.low : colors.accent,
-    transition: 'width 0.4s ease',
+  const pillStyle: React.CSSProperties = {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: ds.spacing.xs,
+    minHeight: ds.layout.control.sm,
+    padding: `0 ${ds.spacing.sm}`,
+    backgroundColor: ds.colors.surface,
+    border: `1px solid ${ds.colors.inputBorder}`,
+    borderRadius: ds.radius.base,
+    fontFamily: 'inherit',
+    fontSize: ds.fontSize.body,
+    color: ds.colors.text,
   }
 
   const phaseTitleStyle: React.CSSProperties = {
-    fontSize: '1.05rem',
-    fontWeight: 700,
-    margin: `0 0 ${spacing.md}`,
-    color: colors.primary,
-    paddingBottom: spacing.xs,
-    borderBottom: `2px solid ${colors.border}`,
-  }
-
-  const categoryStyle: React.CSSProperties = {
-    marginBottom: spacing.lg,
+    fontSize: ds.fontSize.heading,
+    fontWeight: ds.fontWeight.strong,
+    margin: `0 0 ${ds.spacing.md}`,
+    color: ds.colors.text,
+    paddingBottom: ds.spacing.xs,
+    borderBottom: `1px solid ${ds.colors.divider}`,
   }
 
   const categoryTitleStyle: React.CSSProperties = {
-    fontSize: '1rem',
-    fontWeight: 600,
-    marginBottom: spacing.sm,
-    color: colors.text,
+    fontSize: ds.fontSize.body,
+    fontWeight: ds.fontWeight.strong,
+    color: ds.colors.text,
     display: 'flex',
     alignItems: 'center',
-    gap: spacing.sm,
+    justifyContent: 'space-between',
+    gap: ds.spacing.sm,
+    marginBottom: ds.spacing.sm,
   }
 
-  const itemListStyle: React.CSSProperties = {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: spacing.xs,
-  }
-
-  const itemStyle = (checked: boolean): React.CSSProperties => ({
+  const itemStyle = (checked: boolean, priority: ChecklistItem['priority']): React.CSSProperties => ({
     display: 'flex',
     alignItems: 'center',
-    gap: spacing.sm,
-    padding: spacing.sm,
-    backgroundColor: checked ? `${colors.risk.low}11` : colors.white,
-    border: `1px solid ${checked ? colors.risk.low : colors.border}`,
-    borderRadius: borderRadius.md,
+    flexWrap: 'wrap',
+    gap: ds.spacing.sm,
+    minHeight: ds.layout.rowMin,
+    padding: ds.spacing.sm,
+    backgroundColor: checked ? ds.colors.status.done.banner : ds.colors.surface,
+    border: `1px solid ${checked ? ds.colors.status.done.border : ds.colors.divider}`,
+    borderRadius: ds.radius.base,
     cursor: 'pointer',
-    transition: 'all 0.2s',
-    boxShadow: shadow.sm,
-  })
-
-  const checkboxStyle: React.CSSProperties = {
-    width: 18,
-    height: 18,
-    accentColor: colors.accent,
-    cursor: 'pointer',
-  }
-
-  const itemTextStyle = (checked: boolean): React.CSSProperties => ({
-    flex: 1,
-    textDecoration: checked ? 'line-through' : 'none',
-    color: checked ? colors.textMuted : colors.text,
+    ...(priority === 'critical' && !checked && { borderLeft: `3px solid ${ds.colors.status.breach.mark}` }),
+    ...(priority === 'high' && !checked && { borderLeft: `3px solid ${ds.colors.status.needs.mark}` }),
   })
 
   const getPriorityVariant = (priority: ChecklistItem['priority']) => {
@@ -241,32 +190,23 @@ export function Checklist({
       case 'critical':
         return 'danger' as const
       case 'high':
-        return 'risk-high' as const
-      case 'medium':
         return 'warning' as const
       default:
-        return 'default' as const
+        return 'neutral' as const
     }
   }
 
   if (checklist.length === 0) {
     return (
-      <div style={containerStyle}>
-        <div style={headerStyle}>
-          <h2 style={titleStyle}>Compliance Checklist</h2>
-        </div>
+      <PageShell>
+        <PageHeader title={PAGE_TITLES.checklist} />
         <EmptyState
-          icon={
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.risk.low }}>
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
-          }
           title="No checklist items yet"
           description="Your compliance checklist will appear here based on your selected markets and products. Start by configuring your target markets in Settings."
           actionLabel="Go to Settings"
-          onAction={() => window.location.hash = '#settings'}
+          onAction={() => { window.location.hash = '#settings' }}
         />
-      </div>
+      </PageShell>
     )
   }
 
@@ -307,20 +247,9 @@ export function Checklist({
 
   const renderChecklist = () => {
     const toggleButton = (target: 'open' | 'all', label: string) => (
-      <button
-        type="button"
-        aria-pressed={view === target}
-        onClick={() => setView(target)}
-        style={{
-          background: view === target ? colors.primary : 'none',
-          color: view === target ? colors.white : colors.primary,
-          border: `1px solid ${colors.primary}`,
-          borderRadius: borderRadius.md, cursor: 'pointer', fontWeight: 600, fontSize: '0.8rem',
-          fontFamily: 'inherit', padding: '4px 12px',
-        }}
-      >
+      <Button variant={view === target ? 'primary' : 'secondary'} size="sm" aria-pressed={view === target} onClick={() => setView(target)}>
         {label}
-      </button>
+      </Button>
     )
     const allDone = openCount === 0 && checklist.length > 0
     return (
@@ -330,23 +259,23 @@ export function Checklist({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: spacing.sm,
+          gap: ds.spacing.sm,
           flexWrap: 'wrap',
-          padding: `${spacing.sm} ${spacing.md}`,
-          backgroundColor: view === 'open' ? colors.accentSurface : colors.surface,
-          borderRadius: borderRadius.md,
-          border: `1px solid ${view === 'open' ? colors.accent + '33' : colors.border}`,
-          marginBottom: spacing.md,
-          fontSize: '0.875rem',
+          padding: `${ds.spacing.sm} ${ds.spacing.md}`,
+          backgroundColor: ds.colors.surfaceMuted,
+          borderRadius: ds.radius.base,
+          border: `1px solid ${ds.colors.divider}`,
+          marginBottom: ds.spacing.md,
+          fontSize: ds.fontSize.body,
         }}>
-          <span style={{ color: colors.text }}>
+          <span style={{ color: ds.colors.text }}>
             {view === 'open'
               ? (allDone
                 ? `All ${checklist.length} items are done.`
                 : `${openCount} open of ${checklist.length}`)
               : `Showing all ${checklist.length} items.`}
           </span>
-          <span style={{ display: 'inline-flex', gap: spacing.xs }}>
+          <span style={{ display: 'inline-flex', gap: ds.spacing.xs }}>
             {toggleButton('open', 'Open items')}
             {toggleButton('all', 'All items')}
           </span>
@@ -355,7 +284,7 @@ export function Checklist({
         {phaseGroups.map(group => {
           const displayCategories = [...new Set(group.items.map(item => item.category))]
           return (
-            <section key={group.key} data-testid="phase-group" style={{ marginBottom: spacing.xl }}>
+            <section key={group.key} data-testid="phase-group" style={{ marginBottom: ds.spacing.xl }}>
               <h3 style={phaseTitleStyle}>{group.label}</h3>
               {displayCategories.map(category => {
                 const categoryItems = group.items.filter(item => item.category === category)
@@ -363,57 +292,50 @@ export function Checklist({
                 const allComplete = categoryComplete === categoryItems.length
 
                 return (
-                  <div key={category} style={categoryStyle}>
-                    <div style={{ ...categoryTitleStyle, justifyContent: 'space-between' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm }}>
+                  <div key={category} style={{ marginBottom: ds.spacing.lg }}>
+                    <div style={categoryTitleStyle}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: ds.spacing.sm }}>
                         <span>{category}</span>
-                        <Badge variant={allComplete ? 'success' : 'default'} size="sm">
+                        <Badge variant={allComplete ? 'success' : 'neutral'}>
                           {categoryComplete}/{categoryItems.length}
                         </Badge>
                       </div>
                       <Button
                         variant="ghost"
                         size="sm"
+                        write
                         onClick={() => handleMarkCategory(category, !allComplete, group.items)}
                       >
                         {allComplete ? 'Reset All' : 'Mark All'}
                       </Button>
                     </div>
-                    <div style={itemListStyle}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.xs }}>
                       {categoryItems.map(item => {
                         const isChecked = !!checkedItems[String(item.id)]
                         const aiState = aiStates[String(item.id)]
                         return (
-                          <div
-                            key={item.id}
-                            style={{ borderRadius: borderRadius.md }}
-                          >
-                            <label
-                              style={{
-                                ...itemStyle(isChecked),
-                                borderRadius: aiState
-                                  ? `${borderRadius.md} ${borderRadius.md} 0 0`
-                                  : borderRadius.md,
-                                ...(item.priority === 'critical' && { borderLeft: `3px solid ${colors.risk.high}` }),
-                                ...(item.priority === 'high' && { borderLeft: `3px solid ${colors.risk.medium}` }),
-                              }}
-                              onClick={e => e.stopPropagation()}
-                            >
+                          <div key={item.id}>
+                            <label style={itemStyle(isChecked, item.priority)} onClick={e => e.stopPropagation()}>
                               <input
                                 type="checkbox"
                                 checked={isChecked}
                                 onChange={() => handleToggle(item.id)}
-                                style={checkboxStyle}
+                                style={{ width: 18, height: 18, accentColor: ds.colors.accent, cursor: 'pointer' }}
                                 aria-label={item.item}
                               />
-                              <span style={itemTextStyle(isChecked)}>{item.item}</span>
-                              <Badge variant={getPriorityVariant(item.priority)} size="sm">
-                                {item.priority}
-                              </Badge>
-                              <Badge variant="default" size="sm">
-                                {item.phase}
-                              </Badge>
-                              <button
+                              <span style={{
+                                flex: 1,
+                                minWidth: 0,
+                                textDecoration: isChecked ? 'line-through' : 'none',
+                                color: isChecked ? ds.colors.textMuted : ds.colors.text,
+                              }}>{item.item}</span>
+                              <Badge variant={getPriorityVariant(item.priority)}>{item.priority}</Badge>
+                              <Badge variant="neutral">{item.phase}</Badge>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label="Explain this requirement"
+                                title="Explain this requirement"
                                 onClick={e => {
                                   e.preventDefault()
                                   explainItem(item.id, item.item, {
@@ -422,42 +344,25 @@ export function Checklist({
                                     countries: selectedCountries,
                                   })
                                 }}
-                                style={{
-                                  background: 'none',
-                                  border: `1px solid ${aiState ? colors.accent : colors.accent + '44'}`,
-                                  borderRadius: '50%',
-                                  width: 20, height: 20,
-                                  cursor: 'pointer',
-                                  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                                  flexShrink: 0,
-                                  fontSize: '0.65rem', fontWeight: 700,
-                                  color: aiState ? colors.white : colors.accent,
-                                  backgroundColor: aiState ? colors.accent : 'transparent',
-                                  transition: 'all 0.15s',
-                                }}
-                                title="Explain this requirement"
                               >
                                 ?
-                              </button>
+                              </Button>
                             </label>
                             {aiState && (
                               <div style={{
-                                padding: `${spacing.sm} ${spacing.md}`,
-                                backgroundColor: colors.accentSurface,
-                                borderRadius: `0 0 ${borderRadius.md} ${borderRadius.md}`,
-                                border: `1px solid ${colors.accent}22`,
+                                padding: `${ds.spacing.sm} ${ds.spacing.md}`,
+                                backgroundColor: ds.colors.surfaceMuted,
+                                border: `1px solid ${ds.colors.divider}`,
                                 borderTop: 'none',
-                                fontSize: '0.8rem',
-                                color: colors.text,
-                                lineHeight: 1.6,
+                                borderRadius: `0 0 ${ds.radius.base} ${ds.radius.base}`,
+                                fontSize: ds.fontSize.body,
+                                color: ds.colors.text,
+                                lineHeight: ds.lineHeight.body,
                               }}>
                                 {aiState.loading ? (
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: spacing.xs, color: colors.textMuted }}>
-                                    <Spinner size="sm" />
-                                    <span>Asking Claude…</span>
-                                  </div>
+                                  <span style={{ color: ds.colors.textMuted }}>Asking Claude…</span>
                                 ) : aiState.error ? (
-                                  <span style={{ color: colors.surfaces.dangerText }}>{aiState.error}</span>
+                                  <span style={{ color: ds.colors.status.breach.text }}>{aiState.error}</span>
                                 ) : (
                                   <span style={{ whiteSpace: 'pre-wrap' as const }}>{aiState.answer}</span>
                                 )}
@@ -478,145 +383,103 @@ export function Checklist({
   }
 
   return (
-    <div style={containerStyle}>
-      <div style={{ ...headerStyle, display: 'flex', flexDirection: isMobile ? 'column' : 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: spacing.md }}>
-        <div>
-          <h2 style={titleStyle}>Compliance Checklist</h2>
-          {/* Product context pill */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xs, flexWrap: 'wrap' as const }}>
-            {/* Clickable product pill — opens inline search */}
-            <button
-              onClick={() => setSearchOpen(o => !o)}
-              style={{
-                display: 'inline-flex', alignItems: 'center', gap: 6,
-                backgroundColor: colors.accentSurface,
-                border: `1px solid ${searchOpen ? colors.accent : colors.accent + '44'}`,
-                borderRadius: borderRadius.full, padding: '4px 12px',
-                fontSize: '0.8rem', color: colors.primary, fontWeight: 500,
-                cursor: 'pointer', fontFamily: 'inherit',
-              }}
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-                <line x1="16.5" y1="9.4" x2="7.5" y2="4.21" />
-                <polygon points="12 22.08 12 12 3 6.92 3 17.08 12 22.08" />
-                <polygon points="12 22.08 21 17.08 21 6.92 12 12 12 22.08" />
-                <polygon points="12 12 21 6.92 12 1.84 3 6.92 12 12" />
-              </svg>
-              <span>{selectedProduct}</span>
-              <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, opacity: 0.6, transform: searchOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }}>
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
-            </button>
-            {selectedCountries.map(c => (
-              <span key={c} style={{
-                display: 'inline-flex', alignItems: 'center', gap: 4,
-                backgroundColor: colors.surface, border: `1px solid ${colors.border}`,
-                borderRadius: borderRadius.full, padding: '3px 10px',
-                fontSize: '0.8rem', color: colors.textMuted,
-              }}>
-                <CountryChip code={c} /> {c}
-              </span>
-            ))}
-          </div>
+    <PageShell>
+      <PageHeader
+        title={PAGE_TITLES.checklist}
+        action={
+          <Button variant="primary" size="md" loading={pdfLoading} onClick={handleGenerateDocPack} disabled={pdfLoading || checklist.length === 0}>
+            {pdfLoading ? 'Generating…' : 'Generate Doc Pack'}
+          </Button>
+        }
+      />
 
-          {/* Inline product search dropdown */}
-          {searchOpen && onUpdateHsProduct && (
-            <div style={{ marginTop: spacing.sm, position: 'relative', maxWidth: 420 }}>
-              <input
-                ref={inputRef}
-                type="text"
-                value={hsQuery}
-                onChange={e => handleHsQuery(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Escape') { setSearchOpen(false); setHsQuery(''); setHsResults([]) } }}
-                onBlur={() => setTimeout(() => setSearchOpen(false), 300)}
-                placeholder="Search product or HS code…"
-                style={{
-                  width: '100%', padding: `${spacing.sm} ${spacing.md}`,
-                  border: `1px solid ${colors.primary}`, borderRadius: borderRadius.lg,
-                  fontSize: '0.875rem', fontFamily: 'inherit', boxSizing: 'border-box' as const,
-                  outline: 'none',
-                }}
-              />
-              {(hsResults.length > 0 || hsLoading || (hsQuery.trim().length >= 2 && !hsLoading)) && (
-                <div style={{
-                  position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 50,
-                  border: `1px solid ${colors.border}`, borderRadius: borderRadius.md,
-                  backgroundColor: colors.white, boxShadow: '0 4px 16px rgba(0,0,0,0.12)',
-                  maxHeight: 220, overflowY: 'auto' as const,
-                }}>
-                  {hsLoading && (
-                    <div style={{ padding: '4px 12px', fontSize: '0.7rem', color: colors.textMuted, backgroundColor: colors.surface }}>
-                      Searching…
-                    </div>
-                  )}
-                  {!hsLoading && hsResults.length === 0 && (
-                    <div style={{ padding: `${spacing.sm} ${spacing.md}`, fontSize: '0.8rem', color: colors.textMuted }}>
-                      No results — try a different name or HS code
-                    </div>
-                  )}
-                  {hsResults.map(r => (
-                    <button
-                      key={r.hsCode}
-                      onMouseDown={e => e.preventDefault()}
-                      onClick={() => handlePickProduct(r)}
-                      style={{
-                        display: 'flex', alignItems: 'center', gap: spacing.sm, width: '100%',
-                        padding: `${spacing.sm} ${spacing.md}`, border: 'none',
-                        borderBottom: `1px solid ${colors.border}`, background: 'none',
-                        cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' as const,
-                      }}
-                    >
-                      <span style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: colors.primary, backgroundColor: colors.accentSurface, padding: '2px 6px', borderRadius: 4, whiteSpace: 'nowrap' as const }}>
-                        {r.hsCode}
-                      </span>
-                      <span style={{ fontSize: '0.875rem', color: colors.text, flex: 1 }}>{r.name}</span>
-                    </button>
-                  ))}
+      {/* Product and market context */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: ds.spacing.sm, flexWrap: 'wrap', marginBottom: ds.spacing.md }}>
+        <button
+          type="button"
+          onClick={() => setSearchOpen(o => !o)}
+          aria-expanded={searchOpen}
+          style={pillStyle}
+        >
+          <span>{selectedProduct}</span>
+          <span aria-hidden="true">{searchOpen ? '▴' : '▾'}</span>
+        </button>
+        {selectedCountries.map(c => (
+          <span key={c} style={{ ...pillStyle, minHeight: 'auto', padding: `2px ${ds.spacing.sm}`, color: ds.colors.textMuted, borderColor: ds.colors.divider }}>
+            <CountryChip code={c} /> {c}
+          </span>
+        ))}
+        <Button variant="secondary" size="sm" onClick={handleExportChecklist}>
+          Copy to Clipboard
+        </Button>
+      </div>
+
+      {/* Inline product search dropdown */}
+      {searchOpen && onUpdateHsProduct && (
+        <div style={{ marginBottom: ds.spacing.md, position: 'relative', maxWidth: 420 }}>
+          <input
+            ref={inputRef}
+            type="text"
+            value={hsQuery}
+            onChange={e => handleHsQuery(e.target.value)}
+            onKeyDown={e => { if (e.key === 'Escape') { setSearchOpen(false); setHsQuery(''); setHsResults([]) } }}
+            onBlur={() => setTimeout(() => setSearchOpen(false), 300)}
+            placeholder="Search product or HS code…"
+            aria-label="Search product or HS code"
+            style={{
+              width: '100%', minHeight: ds.layout.control.md, padding: `0 ${ds.spacing.sm}`,
+              border: `1px solid ${ds.colors.inputBorder}`, borderRadius: ds.radius.base,
+              fontSize: ds.fontSize.body, fontFamily: 'inherit', boxSizing: 'border-box' as const,
+              color: ds.colors.text, backgroundColor: ds.colors.surface,
+            }}
+          />
+          {(hsResults.length > 0 || hsLoading || (hsQuery.trim().length >= 2 && !hsLoading)) && (
+            <div style={{
+              position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 50,
+              border: `1px solid ${ds.colors.divider}`, borderRadius: ds.radius.base,
+              backgroundColor: ds.colors.surface, boxShadow: ds.shadow.overlay,
+              maxHeight: 220, overflowY: 'auto' as const,
+            }}>
+              {hsLoading && (
+                <div style={{ padding: `${ds.spacing.xs} ${ds.spacing.md}`, fontSize: ds.fontSize.caption, color: ds.colors.textMuted, backgroundColor: ds.colors.surfaceMuted }}>
+                  Searching…
                 </div>
               )}
+              {!hsLoading && hsResults.length === 0 && (
+                <div style={{ padding: `${ds.spacing.sm} ${ds.spacing.md}`, fontSize: ds.fontSize.body, color: ds.colors.textMuted }}>
+                  No results — try a different name or HS code
+                </div>
+              )}
+              {hsResults.map(r => (
+                <button
+                  key={r.hsCode}
+                  onMouseDown={e => e.preventDefault()}
+                  onClick={() => handlePickProduct(r)}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: ds.spacing.sm, width: '100%',
+                    minHeight: ds.layout.rowMin,
+                    padding: `${ds.spacing.sm} ${ds.spacing.md}`, border: 'none',
+                    borderBottom: `1px solid ${ds.colors.divider}`, background: 'none',
+                    cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' as const,
+                  }}
+                >
+                  <span style={{ fontFamily: ds.fontFamily.code, fontSize: ds.fontSize.caption, color: ds.colors.text, backgroundColor: ds.colors.surfaceMuted, padding: '2px 6px', borderRadius: ds.radius.base, whiteSpace: 'nowrap' as const }}>
+                    {r.hsCode}
+                  </span>
+                  <span style={{ fontSize: ds.fontSize.body, color: ds.colors.text, flex: 1 }}>{r.name}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>
-        <div style={{ display: 'flex', gap: spacing.sm, flexShrink: 0, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={handleGenerateDocPack}
-            disabled={pdfLoading || checklist.length === 0}
-          >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-              {pdfLoading ? (
-                <>
-                  <Spinner size="sm" color={colors.white} />
-                  <span>Generating…</span>
-                </>
-              ) : (
-                <>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" /><polyline points="14 2 14 8 20 8" /></svg>
-                  <span>Generate Doc Pack</span>
-                </>
-              )}
-            </span>
-          </Button>
-          <Button variant="secondary" size="sm" onClick={handleExportChecklist}>
-            Copy to Clipboard
-          </Button>
-        </div>
-      </div>
+      )}
 
-      {/* Progress Bar */}
-      <div style={progressContainerStyle}>
-        <div style={progressLabelStyle}>
-          <span>
-            {completedCount} of {checklist.length} items completed
-          </span>
-          <span style={{ fontWeight: 600, color: progress === 100 ? colors.risk.low : colors.text }}>
-            {progress}% {progress === 100 && 'Complete'}
-          </span>
-        </div>
-        <div style={progressBarContainerStyle} role="progressbar" aria-valuenow={progress}>
-          <div style={progressBarStyle} />
-        </div>
+      {/* Progress */}
+      <div style={{ marginBottom: ds.spacing.lg }}>
+        <ProgressBar label={`${completedCount} of ${checklist.length} items completed`} percent={progress} />
+        {progress === 100 && (
+          <div style={{ marginTop: ds.spacing.xs }}><Badge variant="success">Complete</Badge></div>
+        )}
       </div>
 
       {/* Country Tabs (if multiple countries) */}
@@ -648,6 +511,6 @@ export function Checklist({
           onClose={() => removeToast(toast.id)}
         />
       ))}
-    </div>
+    </PageShell>
   )
 }

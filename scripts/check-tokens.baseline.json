@@ -44,11 +44,6 @@
       "fontSize": 26,
       "fontWeight": 6
     },
-    "src/components/views/Checklist.tsx": {
-      "shadow": 1,
-      "fontSize": 15,
-      "fontWeight": 4
-    },
     "src/components/views/Dashboard.tsx": {
       "fontSize": 21,
       "fontWeight": 3
