@@ -13,7 +13,7 @@ import { NAV_ICONS } from './ds/icon-map'
 type NavItem = { id: ViewType; label: string }
 
 export interface SidebarProps {
-  currentView: ViewType | 'settings'
+  currentView: ViewType | 'settings' | null
   onNavigate: (view: ViewType | 'settings') => void
   alertCount?: number
   isMobile?: boolean

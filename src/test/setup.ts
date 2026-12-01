@@ -1,6 +1,11 @@
 import '@testing-library/jest-dom'
 import { cleanup } from '@testing-library/react'
-import { afterEach, vi } from 'vitest'
+import { afterEach, beforeEach, vi } from 'vitest'
+
+// jsdom keeps window.location between tests of one file, and the address now decides the screen.
+beforeEach(() => {
+  window.history.replaceState(null, '', '/')
+})
 
 // Cleanup after each test
 afterEach(() => {

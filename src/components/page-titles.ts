@@ -28,6 +28,9 @@ export const PAGE_TITLES: Readonly<Record<ViewType, string>> = {
   upgrade: 'Plans',
 }
 
+/** Title of the page shown for a path that is no screen (D-03, D-27). */
+export const NOT_FOUND_TITLE = 'Page not found'
+
 /** The title for a view id, or the given text itself when it is not a known view. */
 export function pageTitle(view: string): string {
   return (PAGE_TITLES as Record<string, string>)[view] || view

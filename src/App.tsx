@@ -3,16 +3,19 @@
 // Phase 2: API-first architecture — all data fetched from FastAPI backend
 // ============================================================================
 
+import { BrowserRouter, Navigate, useLocation, useNavigate } from 'react-router'
 import { useState, isValidElement, useMemo, useCallback, useTransition, useEffect, useRef, lazy, Suspense } from 'react'
 import { getFTAMeta } from '@/data/fta'
 import { Sidebar } from '@/components/Sidebar'
+import { NotFound } from '@/components/NotFound'
+import { HOME_PATH, pathFor, viewForPath } from '@/lib/routes'
 import { LandingPage } from '@/components/LandingPage'
 import { Spinner } from '@/components/Spinner'
 import { Onboarding } from '@/components/Onboarding'
 import { ProblemSelector } from '@/components/ProblemSelector'
 import { TopBar } from '@/components/TopBar'
 import { PAGE_HEADER_VIEWS } from '@/components/page-header-views'
-import { pageTitle } from '@/components/page-titles'
+import { pageTitle, NOT_FOUND_TITLE } from '@/components/page-titles'
 import { Banner, type SaveState } from '@/components/Banner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useMobile } from '@/hooks/useMobile'
@@ -75,7 +78,7 @@ const PAYWALL_ENFORCED = import.meta.env.VITE_ENFORCE_PAYWALL === 'true'
 const HIGH_TURNOVER_BANDS = new Set(['₹25–100 Crore', '₹100 Crore+'])
 const isHighTurnover = (range?: string) => !!range && HIGH_TURNOVER_BANDS.has(range)
 
-function App() {
+function AppShell() {
   const auth = useAuth()
   const isMobile = useMobile()
 
@@ -83,7 +86,10 @@ function App() {
   // Application State
   // -------------------------------------------------------------------------
 
-  const [currentView, setCurrentView] = useState<ViewType>('dashboard')
+  // The address bar is the one source of the current screen (D-01); null means no screen has that path.
+  const location = useLocation()
+  const navigate = useNavigate()
+  const currentView: ViewType | null = viewForPath(location.pathname)
   const [, startTransition] = useTransition()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -646,12 +652,12 @@ function App() {
         })
       }
       if (countries.includes('EU') && isHighTurnover(companyDetails?.turnoverRange)) {
-        startTransition(() => setCurrentView('eu-compliance'))
+        startTransition(() => navigate(pathFor('eu-compliance')))
       } else {
         setShowProblemSelector(true)
       }
     },
-    [persistSettings, persistProfile, auth.user, startTransition]
+    [persistSettings, persistProfile, auth.user, startTransition, navigate]
   )
 
   const handleProblemSelect = useCallback(
@@ -660,9 +666,9 @@ function App() {
         localStorage.setItem(`cos_problem_seen_${auth.profile.company_id}`, '1')
       }
       setShowProblemSelector(false)
-      startTransition(() => setCurrentView(view))
+      startTransition(() => navigate(pathFor(view)))
     },
-    [auth.profile, startTransition]
+    [auth.profile, startTransition, navigate]
   )
 
   const handleProblemSkip = useCallback(() => {
@@ -674,11 +680,13 @@ function App() {
 
   const handleNavigate = useCallback(
     (view: ViewType) => {
+      const target = pathFor(view)
       startTransition(() => {
-        setCurrentView(view)
+        // A repeat click on the open screen replaces the entry, so Back is not polluted.
+        navigate(target, { replace: target === location.pathname })
       })
     },
-    [startTransition]
+    [startTransition, navigate, location.pathname]
   )
 
   const handleAddShipment = useCallback(
@@ -990,6 +998,7 @@ function App() {
     ) : null
 
   const renderView = () => {
+    if (currentView === null) return <NotFound onHome={() => handleNavigate('dashboard')} />
     switch (currentView) {
       case 'dashboard':
         return (
@@ -1177,11 +1186,16 @@ function App() {
     }
   }
 
+  // The bare root goes to the Dashboard. Target = constant + current query/hash only (T-03-02).
+  if (location.pathname === '/') {
+    return <Navigate to={{ pathname: HOME_PATH, search: location.search, hash: location.hash }} replace />
+  }
+
   const content = renderView()
   // The paywall fallback is the Upgrade page, which renders its own h1 on any view, so the top bar
   // drops its title there too (one h1, D-21).
   const showsUpgrade = isValidElement(content) && content.type === Upgrade
-  const pageOwnsTitle = showsUpgrade || (PAGE_HEADER_VIEWS.has(currentView) && (isPaid || currentView === 'risk'))
+  const pageOwnsTitle = showsUpgrade || currentView === null || (PAGE_HEADER_VIEWS.has(currentView) && (isPaid || currentView === 'risk'))
 
   return (
     <div
@@ -1199,7 +1213,7 @@ function App() {
       )}
 
       <TopBar
-        title={currentView}
+        title={currentView ?? ''}
         titleVisible={!pageOwnsTitle}
         isMobile={isMobile}
         onMenuToggle={() => setSidebarOpen(o => !o)}
@@ -1237,7 +1251,7 @@ function App() {
         data-testid="main-content"
       >
         <>
-          <ErrorBoundary label={currentView} title={pageOwnsTitle ? pageTitle(currentView) : undefined}>
+          <ErrorBoundary label={currentView ?? 'not-found'} title={currentView === null ? NOT_FOUND_TITLE : pageOwnsTitle ? pageTitle(currentView) : undefined}>
             {content}
           </ErrorBoundary>
           <div style={{ padding: '12px 24px 0', fontSize: ds.fontSize.caption, color: colors.textMuted, borderTop: `1px solid ${colors.border}`, marginTop: '24px' }}>
@@ -1246,6 +1260,14 @@ function App() {
         </>
       </main>
     </div>
+  )
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <AppShell />
+    </BrowserRouter>
   )
 }
 
