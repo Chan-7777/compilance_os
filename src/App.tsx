@@ -4,10 +4,12 @@
 // ============================================================================
 
 import { BrowserRouter, Navigate, useLocation, useNavigate } from 'react-router'
-import { useState, isValidElement, useMemo, useCallback, useTransition, useEffect, useRef, lazy, Suspense } from 'react'
+import { useState, useMemo, useCallback, useTransition, useEffect, useRef, lazy, Suspense } from 'react'
 import { getFTAMeta } from '@/data/fta'
 import { Sidebar } from '@/components/Sidebar'
 import { NotFound } from '@/components/NotFound'
+import { LockedScreen } from '@/components/LockedScreen'
+import { isFeatureLocked, lockedViews } from '@/lib/feature-access'
 import { HOME_PATH, isPublicLocation, pathFor, viewForPath } from '@/lib/routes'
 import { LandingPage } from '@/components/LandingPage'
 import { Spinner } from '@/components/Spinner'
@@ -997,17 +999,15 @@ function AppShell() {
   // configured, so every gate led to an upgrade page whose checkout returns 503.
   // With the flag unset, all features and the CA Dashboard are open to everyone.
   const userPlan: string = auth.profile?.company?.plan ?? 'free'
-  const isPaid = !PAYWALL_ENFORCED || userPlan !== 'free'
-  // True when the screen renders the ds PageHeader, which then owns the page's one h1 (D-21).
-  // Risk is the one header view not wrapped in gate(), so it renders its own header on every plan.
-
-  const gate = (feature: string) =>
-    !isPaid ? (
-      <Upgrade onNavigate={handleNavigate} currentPlan={userPlan} blockedFeature={feature} />
-    ) : null
+  // One map decides which screens are locked (D-09); the Sidebar marks them and the screen
+  // switch shows a locked card at the screen's own URL.
+  const accessContext = { plan: userPlan, paywallEnforced: PAYWALL_ENFORCED }
+  const sidebarLocked = lockedViews(accessContext)
+  const viewIsLocked = currentView !== null && isFeatureLocked(currentView, accessContext)
 
   const renderView = () => {
     if (currentView === null) return <NotFound onHome={() => handleNavigate('dashboard')} />
+    if (viewIsLocked) return <LockedScreen view={currentView} onUpgrade={() => handleNavigate('upgrade')} />
     switch (currentView) {
       case 'dashboard':
         return (
@@ -1046,7 +1046,7 @@ function AppShell() {
           />
         )
       case 'checklist':
-        return gate('Compliance Checklist') ?? (
+        return (
           <>
             {(checklistSaveState === 'failed' || checklistLoadState === 'failed') && (
               <div style={{ padding: `${spacing.md} ${spacing.lg} 0` }}>
@@ -1083,7 +1083,7 @@ function AppShell() {
           />
         )
       case 'fta':
-        return gate('FTA Tariff Savings') ?? (
+        return (
           <FTASchemes
             ftaMeta={ftaMeta}
             selectedCountries={selectedCountries}
@@ -1093,7 +1093,7 @@ function AppShell() {
           />
         )
       case 'shipments':
-        return gate('Shipments & Gate Check') ?? (
+        return (
           <Shipments
             shipments={shipments}
             selectedProduct={selectedProduct}
@@ -1131,7 +1131,7 @@ function AppShell() {
           </Suspense>
         )
       case 'label-validator':
-        return gate('Label Validator') ?? (
+        return (
           <LabelValidator
             selectedProduct={selectedProduct}
             selectedCountries={selectedCountries}
@@ -1139,7 +1139,7 @@ function AppShell() {
           />
         )
       case 'eu-compliance':
-        return gate('EU Compliance') ?? (
+        return (
           <EUCompliance
             companyProfile={companyProfile}
             selectedProduct={productInfo.label}
@@ -1148,25 +1148,25 @@ function AppShell() {
           />
         )
       case 'invoices':
-        return gate('Invoices') ?? (
+        return (
           <Invoices
             companyProfile={companyProfile}
             companyId={auth.profile?.company_id ?? null}
           />
         )
       case 'masters':
-        return gate('Masters') ?? (
+        return (
           <Masters companyId={auth.profile?.company_id ?? null} />
         )
       case 'rodtep':
-        return gate('RoDTEP Calculator') ?? (
+        return (
           <RoDTEPCalculator
             companyProfile={companyProfile}
             companyId={auth.profile?.company_id ?? null}
           />
         )
       case 'doc-review':
-        return gate('Document Review') ?? (
+        return (
           <DocumentReview
             companyProfile={companyProfile}
             selectedProduct={selectedProduct}
@@ -1177,15 +1177,15 @@ function AppShell() {
         // Not gated by isCa: a first-time accountant has no link yet and must reach the request form
         // (D-06 first-request gap, owner to confirm). Reading a client's data still needs an accepted link
         // under row-level security; Phase 6 replaces this rule with the CA sign-up role.
-        return gate('CA Dashboard') ?? <CADashboard companyId={auth.profile?.company_id ?? null} onLinksChange={refreshCaAccount} />
+        return <CADashboard companyId={auth.profile?.company_id ?? null} onLinksChange={refreshCaAccount} />
       case 'igst-tracker':
-        return gate('IGST Refund Tracker') ?? <IGSTTracker companyId={auth.profile?.company_id ?? null} />
+        return <IGSTTracker companyId={auth.profile?.company_id ?? null} />
       case 'brc-firc':
-        return gate('BRC / FIRC Tracker') ?? <BRCFIRCTracker companyId={auth.profile?.company_id ?? null} />
+        return <BRCFIRCTracker companyId={auth.profile?.company_id ?? null} />
       case 'license-tracker':
-        return gate('AA & EPCG License Tracker') ?? <LicenseTracker companyId={auth.profile?.company_id ?? null} />
+        return <LicenseTracker companyId={auth.profile?.company_id ?? null} />
       case 'contract-review':
-        return gate('Contract Review') ?? (
+        return (
           <ContractReview
             selectedProduct={selectedProduct}
             selectedCountries={selectedCountries}
@@ -1206,10 +1206,9 @@ function AppShell() {
   }
 
   const content = renderView()
-  // The paywall fallback is the Upgrade page, which renders its own h1 on any view, so the top bar
-  // drops its title there too (one h1, D-21).
-  const showsUpgrade = isValidElement(content) && content.type === Upgrade
-  const pageOwnsTitle = showsUpgrade || currentView === null || (PAGE_HEADER_VIEWS.has(currentView) && (isPaid || currentView === 'risk'))
+  // The page owns its h1 (and the top bar drops its title) for Not found, a locked screen and any
+  // screen that renders the ds PageHeader (one h1, D-21).
+  const pageOwnsTitle = currentView === null || viewIsLocked || PAGE_HEADER_VIEWS.has(currentView)
 
   return (
     <div
@@ -1258,6 +1257,7 @@ function AppShell() {
         onLogout={() => auth.signOut()}
         euEnabled={selectedCountries.includes('EU')}
         caEnabled={isCa}
+        lockedViews={sidebarLocked}
         settingsBadge={pendingCaRequests}
       />
       <main

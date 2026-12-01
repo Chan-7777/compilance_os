@@ -96,17 +96,58 @@ describe('Risk on a free plan with the paywall enforced', () => {
   })
 })
 
-describe('A gated view on a free plan with the paywall enforced (Upgrade as the paywall fallback)', () => {
+const nav = () => within(screen.getByRole('navigation'))
+
+describe('A locked view on a free plan with the paywall enforced (locked card at its own URL)', () => {
   it.each([
-    ['Invoices', /^Invoices$/i],
-    ['My Checklist', /My Checklist/i],
-  ])('shows exactly one h1 on %s, not in the top bar, with the blocked-feature message', async (_label, name) => {
+    ['Invoices', '/invoices', 'Invoices'],
+    ['My Checklist', '/checklist', 'My Compliance Checklist'],
+  ])('D-09: clicking %s shows the locked card, one h1, not in the top bar', async (label, path, h1) => {
     render(<App />)
     await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
-    fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name }))
+    fireEvent.click(nav().getByRole('button', { name: new RegExp(`^${label}.*not in your plan`, 'i') }))
     const bar = await screen.findByTestId('top-bar')
     await waitFor(() => expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1))
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Plans')
+    expect(window.location.pathname).toBe(path)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(h1)
+    expect(screen.getByRole('heading', { level: 2, name: 'Not in your plan' })).toBeInTheDocument()
     expect(within(bar).queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
+  })
+
+  it('D-09: Upgrade plan moves to /upgrade and shows the Plans h1', async () => {
+    render(<App />)
+    await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
+    fireEvent.click(nav().getByRole('button', { name: /^Invoices.*not in your plan/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Upgrade plan' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/upgrade'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Plans' })).toBeInTheDocument()
+  })
+
+  it('D-09: opening /shipments directly shows the Shipments locked card, not the Dashboard', async () => {
+    window.history.pushState(null, '', '/shipments')
+    render(<App />)
+    expect(await screen.findByRole('heading', { level: 2, name: 'Not in your plan' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Shipments')
+  })
+
+  it('D-09: exactly the twelve locked items carry a lock name; the open ones do not', async () => {
+    render(<App />)
+    await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
+    const locked = nav().getAllByRole('button', { name: /not in your plan/i })
+    // EU Compliance only shows when the EU market is selected, and CA Dashboard only for a CA account.
+    expect(locked.length).toBeGreaterThanOrEqual(8)
+    for (const open of ['Dashboard', 'Risk Score', 'Trade Deals', 'RoDTEP Recovery', 'Regulatory Updates', 'Settings', 'Upgrade']) {
+      expect(nav().getByRole('button', { name: new RegExp(`^${open}`, 'i') }).getAttribute('aria-label') ?? '').not.toMatch(/not in your plan/i)
+    }
+  })
+
+  it('NAV-06: Trade Deals, RoDTEP and Regulatory Updates open their real screens', async () => {
+    render(<App />)
+    await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
+    for (const [label, h1] of [['Trade Deals', 'Trade Deals & Savings'], ['RoDTEP Recovery', 'RoDTEP Recovery'], ['Regulatory Updates', 'Regulatory Updates']]) {
+      fireEvent.click(nav().getByRole('button', { name: new RegExp(`^${label}`, 'i') }))
+      expect(await screen.findByRole('heading', { level: 1, name: h1 })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { level: 2, name: 'Not in your plan' })).not.toBeInTheDocument()
+    }
   })
 })

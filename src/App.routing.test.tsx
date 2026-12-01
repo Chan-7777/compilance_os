@@ -333,3 +333,15 @@ describe('who sees CA Dashboard and the Accountant access tab (03-04)', () => {
     expect(caItem()).toBeNull()
   })
 })
+
+describe('Paywall off', () => {
+  it('SC4: no lock mark anywhere in the sidebar and Invoices opens its real screen', async () => {
+    render(<App />)
+    await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
+    const nav = within(screen.getByRole('navigation'))
+    expect(nav.queryAllByRole('button', { name: /not in your plan/i })).toHaveLength(0)
+    fireEvent.click(nav.getByRole('button', { name: /^Invoices/i }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Invoices' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 2, name: 'Not in your plan' })).not.toBeInTheDocument()
+  })
+})
