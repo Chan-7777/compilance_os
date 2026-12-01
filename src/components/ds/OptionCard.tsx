@@ -12,15 +12,17 @@ interface OptionCardProps {
   title: string
   description?: string
   disabled?: boolean
+  testId?: string
 }
 
-export function OptionCard({ selected, onSelect, title, description, disabled }: OptionCardProps) {
+export function OptionCard({ selected, onSelect, title, description, disabled, testId }: OptionCardProps) {
   return (
     <button
       type="button"
       className="ds-tap"
       aria-pressed={selected}
       disabled={disabled}
+      data-testid={testId}
       onClick={onSelect}
       style={{
         display: 'flex',

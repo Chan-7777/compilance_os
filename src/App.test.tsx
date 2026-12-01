@@ -373,7 +373,7 @@ describe('App Component', () => {
       fireEvent.click(within(sidebar).getByRole('button', { name: /checklist/i }))
 
       await waitFor(() => {
-        expect(screen.getByRole('heading', { level: 2, name: /^compliance checklist$/i })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { level: 1, name: /^my compliance checklist$/i })).toBeInTheDocument()
       })
     })
 
@@ -387,7 +387,7 @@ describe('App Component', () => {
       fireEvent.click(within(sidebar).getByRole('button', { name: /my checklist/i }))
 
       await waitFor(() => {
-        expect(screen.getByRole('heading', { level: 2, name: /^compliance checklist$/i })).toBeInTheDocument()
+        expect(screen.getByRole('heading', { level: 1, name: /^my compliance checklist$/i })).toBeInTheDocument()
       })
     })
   })

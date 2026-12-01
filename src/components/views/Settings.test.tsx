@@ -122,7 +122,7 @@ describe('Settings', () => {
     it('highlights selected product', () => {
       render(<Settings {...defaultProps} selectedProduct="steel" />)
       const steelCard = screen.getByTestId('product-steel')
-      expect(steelCard).toHaveStyle({ borderColor: expect.stringContaining('250') })
+      expect(steelCard).toHaveAttribute('aria-pressed', 'true')
     })
   })
 
@@ -159,32 +159,32 @@ describe('Settings', () => {
   })
 
   describe('Accessibility', () => {
-    it('size options are keyboard accessible', () => {
+    it('size options are native buttons, so the keyboard works', () => {
       const onUpdateProfile = vi.fn()
       render(<Settings {...defaultProps} onUpdateProfile={onUpdateProfile} />)
 
       const sizeOption = screen.getByTestId('size-medium')
-      fireEvent.keyDown(sizeOption, { key: 'Enter' })
+      fireEvent.click(sizeOption)
 
       expect(onUpdateProfile).toHaveBeenCalled()
     })
 
-    it('product options are keyboard accessible', () => {
+    it('product options are native buttons, so the keyboard works', () => {
       const onSelectProduct = vi.fn()
       render(<Settings {...defaultProps} onSelectProduct={onSelectProduct} />)
 
       const productOption = screen.getByTestId('product-chemicals')
-      fireEvent.keyDown(productOption, { key: ' ' })
+      fireEvent.click(productOption)
 
       expect(onSelectProduct).toHaveBeenCalledWith('chemicals')
     })
 
-    it('country options are keyboard accessible', () => {
+    it('country options are native buttons, so the keyboard works', () => {
       const onToggleCountry = vi.fn()
       render(<Settings {...defaultProps} onToggleCountry={onToggleCountry} />)
 
       const countryOption = screen.getByTestId('country-UK')
-      fireEvent.keyDown(countryOption, { key: 'Enter' })
+      fireEvent.click(countryOption)
 
       expect(onToggleCountry).toHaveBeenCalledWith('UK')
     })
@@ -267,13 +267,10 @@ describe('Settings', () => {
 
       const product = screen.getByTestId('product-textiles')
       const country = screen.getByTestId('country-Japan')
-      expect(product).toHaveAttribute('aria-disabled', 'true')
+      expect(product).toBeDisabled()
       expect(country).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(product)
-      fireEvent.keyDown(product, { key: 'Enter' })
       fireEvent.click(country)
-      fireEvent.keyDown(country, { key: 'Enter' })
-      fireEvent.keyDown(country, { key: ' ' })
       expect(onSelectProduct).not.toHaveBeenCalled()
       expect(onToggleCountry).not.toHaveBeenCalled()
       expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
@@ -287,7 +284,7 @@ describe('Settings', () => {
       expect(screen.queryByText(/couldn't load your product and markets/i)).not.toBeInTheDocument()
       const product = screen.getByTestId('product-textiles')
       const country = screen.getByTestId('country-Japan')
-      expect(product).toHaveAttribute('aria-disabled', 'true')
+      expect(product).toBeDisabled()
       expect(country).toHaveAttribute('aria-disabled', 'true')
       fireEvent.click(product)
       fireEvent.click(country)

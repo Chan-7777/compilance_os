@@ -7,8 +7,10 @@
 // (respond_ca_link / revoke_ca_link, migration 20260929000002_ca_consent.sql).
 
 import { useState, useEffect, useCallback } from 'react'
-import { Button } from '@/components/Button'
-import { colors, spacing, borderRadius } from '@theme/index'
+import { ds } from '@theme/ds'
+import { Banner } from '@/components/ds/Banner'
+import { Button } from '@/components/ds/Button'
+import { formatDate } from '@/lib/date'
 import { supabase } from '@/lib/supabase'
 
 interface IncomingLink {
@@ -25,10 +27,6 @@ const FAILED: Record<Action, string> = {
   accept: 'Could not accept the request. Reload the page and try again.',
   reject: 'Could not reject the request. Reload the page and try again.',
   revoke: 'Could not revoke access. Reload the page and try again.',
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
 export function AccountantAccess({ onChange }: { onChange?: () => void }) {
@@ -65,20 +63,20 @@ export function AccountantAccess({ onChange }: { onChange?: () => void }) {
   }
 
   const rowStyle: React.CSSProperties = {
-    display: 'flex', alignItems: 'center', gap: spacing.md, flexWrap: 'wrap',
-    padding: spacing.md, border: `1px solid ${colors.border}`,
-    borderRadius: borderRadius.md, backgroundColor: colors.white,
+    display: 'flex', alignItems: 'center', gap: ds.spacing.md, flexWrap: 'wrap',
+    padding: ds.spacing.md, border: `1px solid ${ds.colors.divider}`,
+    borderRadius: ds.radius.base, backgroundColor: ds.colors.surface,
   }
   const headingStyle: React.CSSProperties = {
-    fontSize: '0.8rem', fontWeight: 600, color: colors.textMuted,
-    textTransform: 'uppercase', letterSpacing: '0.5px', margin: `${spacing.lg} 0 ${spacing.sm}`,
+    fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.strong, color: ds.colors.textMuted,
+    textTransform: 'uppercase', letterSpacing: '0.5px', margin: `${ds.spacing.lg} 0 ${ds.spacing.sm}`,
   }
 
   if (loadError) {
-    return <div role="alert" style={{ color: colors.status.error, fontSize: '0.875rem' }}>{loadError}</div>
+    return <Banner kind="error" text={loadError} />
   }
   if (!links) {
-    return <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>Loading…</div>
+    return <div style={{ color: ds.colors.textMuted, fontSize: ds.fontSize.body }}>Loading…</div>
   }
 
   const pending = links.filter(l => l.status === 'pending')
@@ -86,36 +84,34 @@ export function AccountantAccess({ onChange }: { onChange?: () => void }) {
 
   return (
     <div>
-      <p style={{ color: colors.textMuted, fontSize: '0.875rem', marginTop: 0 }}>
+      <p style={{ color: ds.colors.textMuted, fontSize: ds.fontSize.body, marginTop: 0 }}>
         Your accountant (CA) can ask to see your shipments and invoices. Nothing is shared until you accept.
       </p>
 
       {actionError && (
-        <div role="alert" style={{ color: colors.status.error, fontSize: '0.875rem', marginBottom: spacing.md }}>
-          {actionError}
-        </div>
+        <Banner kind="error" text={actionError} />
       )}
 
       {pending.length === 0 && active.length === 0 && (
-        <div style={{ color: colors.textMuted, fontSize: '0.875rem' }}>
+        <div style={{ color: ds.colors.textMuted, fontSize: ds.fontSize.body }}>
           No accountant has access to your data, and no requests are waiting.
         </div>
       )}
 
       {pending.length > 0 && (
         <>
-          <h4 style={headingStyle}>Requests waiting for you</h4>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
+          <h3 style={headingStyle}>Requests waiting for you</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.sm }}>
             {pending.map(l => (
               <div key={l.id} data-testid={`incoming-${l.id}`} style={rowStyle}>
                 <div style={{ flex: 1, minWidth: 180 }}>
-                  <div style={{ fontWeight: 600, color: colors.text }}>{l.ca_display_name}</div>
-                  <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>{formatDate(l.added_at)}</div>
+                  <div style={{ fontWeight: ds.fontWeight.strong, color: ds.colors.text }}>{l.ca_display_name}</div>
+                  <div style={{ fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>{formatDate(l.added_at)}</div>
                 </div>
-                <Button variant="primary" size="sm" disabled={busy === l.id} onClick={() => act(l, 'accept')}>
+                <Button variant="primary" size="sm" write disabled={busy === l.id} onClick={() => act(l, 'accept')}>
                   Accept
                 </Button>
-                <Button variant="secondary" size="sm" disabled={busy === l.id} onClick={() => act(l, 'reject')}>
+                <Button variant="secondary" size="sm" write disabled={busy === l.id} onClick={() => act(l, 'reject')}>
                   Reject
                 </Button>
               </div>
@@ -126,20 +122,20 @@ export function AccountantAccess({ onChange }: { onChange?: () => void }) {
 
       {active.length > 0 && (
         <>
-          <h4 style={headingStyle}>Accountants with access</h4>
-          <p style={{ color: colors.textMuted, fontSize: '0.8rem', marginTop: 0 }}>
+          <h3 style={headingStyle}>Accountants with access</h3>
+          <p style={{ color: ds.colors.textMuted, fontSize: ds.fontSize.caption, marginTop: 0 }}>
             If you revoke access, the accountant immediately loses access to your shipments and invoices.
           </p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.sm }}>
             {active.map(l => (
               <div key={l.id} data-testid={`incoming-${l.id}`} style={rowStyle}>
                 <div style={{ flex: 1, minWidth: 180 }}>
-                  <div style={{ fontWeight: 600, color: colors.text }}>{l.ca_display_name}</div>
-                  <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>
+                  <div style={{ fontWeight: ds.fontWeight.strong, color: ds.colors.text }}>{l.ca_display_name}</div>
+                  <div style={{ fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>
                     Access since {formatDate(l.decided_at ?? l.added_at)}
                   </div>
                 </div>
-                <Button variant="secondary" size="sm" disabled={busy === l.id} onClick={() => act(l, 'revoke')}>
+                <Button variant="secondary" size="sm" write disabled={busy === l.id} onClick={() => act(l, 'revoke')}>
                   Revoke
                 </Button>
               </div>

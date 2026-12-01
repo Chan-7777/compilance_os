@@ -107,6 +107,7 @@ const NAV_LABEL: Partial<Record<ViewType, string>> = {
   'brc-firc': 'BRC / FIRC',
   'license-tracker': 'AA & EPCG',
   upgrade: 'Upgrade',
+  settings: 'Settings',
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

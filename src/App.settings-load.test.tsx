@@ -277,7 +277,7 @@ describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', ()
 
     // Every option stays on screen but is locked, and the screen says why.
     expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('product-textiles')).toBeDisabled()
     expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('country-Japan'))
@@ -304,7 +304,7 @@ describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', ()
     await openSettings()
     expect(state.readCount).toBe(1)
     expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByTestId('product-textiles')).toBeDisabled()
     expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('country-Japan'))

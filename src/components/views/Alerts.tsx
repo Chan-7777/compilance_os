@@ -427,6 +427,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange }: AlertsProps) {
       <div style={{ marginBottom: ds.spacing.lg }}>
         <div style={{ maxWidth: 420, marginBottom: ds.spacing.sm }}>
           <TextField
+            id="alerts-search"
             label="Search alerts"
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
