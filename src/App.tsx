@@ -20,6 +20,7 @@ import { Banner, type SaveState } from '@/components/Banner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { useMobile } from '@/hooks/useMobile'
 import { useChecklistProgress } from '@/hooks/useChecklistProgress'
+import { useCaAccount } from '@/hooks/useCaAccount'
 import {
   Dashboard,
   RiskAnalysis,
@@ -171,7 +172,11 @@ function AppShell() {
   // Pending accountant (CA) access requests, for the badge on Settings.
   // Only owners/admins can answer them (list_incoming_ca_links returns
   // nothing to anyone else).
-  const canManageAccountants = auth.profile?.role === 'owner' || auth.profile?.role === 'admin'
+  // A CA account (one that holds or has requested CA links, D-06) has its CA links on the CA Dashboard
+  // only and the exporter's Accountant access tab is not shown to it (D-07). While the read is loading
+  // or failed isCa is false, so an exporter keeps the tab.
+  const { isCa, refresh: refreshCaAccount } = useCaAccount(auth.profile?.company_id ?? null, SUPABASE_ENABLED && Boolean(auth.profile))
+  const canManageAccountants = (auth.profile?.role === 'owner' || auth.profile?.role === 'admin') && !isCa
   const [pendingCaRequests, setPendingCaRequests] = useState(0)
   const refreshPendingCaRequests = useCallback(async () => {
     if (!canManageAccountants || !auth.profile?.company_id) { setPendingCaRequests(0); return }
@@ -1169,7 +1174,10 @@ function AppShell() {
           />
         )
       case 'ca-dashboard':
-        return gate('CA Dashboard') ?? <CADashboard companyId={auth.profile?.company_id ?? null} />
+        // Not gated by isCa: a first-time accountant has no link yet and must reach the request form
+        // (D-06 first-request gap, owner to confirm). Reading a client's data still needs an accepted link
+        // under row-level security; Phase 6 replaces this rule with the CA sign-up role.
+        return gate('CA Dashboard') ?? <CADashboard companyId={auth.profile?.company_id ?? null} onLinksChange={refreshCaAccount} />
       case 'igst-tracker':
         return gate('IGST Refund Tracker') ?? <IGSTTracker companyId={auth.profile?.company_id ?? null} />
       case 'brc-firc':
@@ -1249,7 +1257,7 @@ function AppShell() {
         onClose={() => setSidebarOpen(false)}
         onLogout={() => auth.signOut()}
         euEnabled={selectedCountries.includes('EU')}
-        caEnabled={!PAYWALL_ENFORCED || userPlan === 'ca'}
+        caEnabled={isCa}
         settingsBadge={pendingCaRequests}
       />
       <main

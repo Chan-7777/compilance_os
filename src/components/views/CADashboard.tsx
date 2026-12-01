@@ -67,7 +67,7 @@ function removableFrom(link: CaLink): Date | null {
   return from.getTime() > Date.now() ? from : null
 }
 
-export function CADashboard({ companyId }: { companyId: string | null }) {
+export function CADashboard({ companyId, onLinksChange }: { companyId: string | null; onLinksChange?: () => void }) {
   const [links, setLinks] = useState<CaLink[]>([])
   const [summaries, setSummaries] = useState<Map<string, ClientSummary>>(new Map())
   const [loading, setLoading] = useState(true)
@@ -166,6 +166,7 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
     setEmail('')
     setLabel('')
     await loadClients()
+    onLinksChange?.()
   }
 
   async function handleRemove(linkId: string) {
@@ -177,6 +178,7 @@ export function CADashboard({ companyId }: { companyId: string | null }) {
       return
     }
     setLinks(prev => prev.filter(l => l.id !== linkId))
+    onLinksChange?.()
   }
 
   const active = links

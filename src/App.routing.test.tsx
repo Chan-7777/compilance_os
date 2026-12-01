@@ -18,6 +18,7 @@ const harness = vi.hoisted(() => ({
   },
   caLinks: [] as unknown[],
   settingsThrows: false,
+  caLinksFail: false,
   refreshSearch: [] as string[],
 }))
 
@@ -57,9 +58,14 @@ vi.mock('@/lib/supabase', () => ({
         return new Promise(() => {})
       }),
     },
-    rpc: vi.fn((name: string) =>
-      Promise.resolve({ data: name === 'list_ca_links' ? harness.caLinks : [], error: null })
-    ),
+    rpc: vi.fn((name: string) => {
+      if (name === 'list_ca_links' && harness.caLinksFail) return Promise.reject(new Error('network'))
+      if (name === 'request_ca_link') {
+        harness.caLinks.push({ id: 'l1', client_label: null, requested_email: 'owner@client.com', status: 'pending', added_at: '2026-12-01', decided_at: null, client_company_id: null })
+        return Promise.resolve({ data: null, error: null })
+      }
+      return Promise.resolve({ data: name === 'list_ca_links' ? harness.caLinks : [], error: null })
+    }),
     from: () => ({
       select: () => ({
         eq: () => ({
@@ -103,6 +109,7 @@ beforeEach(() => {
   harness.auth.profile = null
   harness.caLinks = []
   harness.settingsThrows = false
+  harness.caLinksFail = false
   harness.refreshSearch = []
   vi.mocked(fetchBatchRiskScore).mockResolvedValue({ results: [] })
   vi.mocked(fetchChecklist).mockResolvedValue({ items: [] })
@@ -278,5 +285,51 @@ describe('a crash, the drawer and Go to Settings (03-02)', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Go to Settings' }))
     await waitFor(() => expect(window.location.pathname).toBe('/settings'))
+  })
+})
+
+// Plan 03-04: a CA account is one that holds or has requested CA links (D-06); each role has one place for CA links (D-07).
+const ownerProfile = {
+  id: 'test-user', email: 'test@example.com', company_id: 'co-1', role: 'owner',
+  company: { id: 'co-1', name: 'Acme Exports', size: 'small', iec: null, plan: 'free', onboarded_at: '2026-01-01T00:00:00Z' },
+}
+const caItem = () => within(nav()).queryByRole('button', { name: 'CA Dashboard' })
+
+describe('who sees CA Dashboard and the Accountant access tab (03-04)', () => {
+  beforeEach(() => { harness.auth.profile = ownerProfile })
+
+  it('an owner with no links has no CA Dashboard item and keeps the Accountant access tab', async () => {
+    window.history.pushState(null, '', '/settings')
+    render(<App />)
+    expect(await screen.findByRole('tab', { name: 'Accountant access' })).toBeInTheDocument()
+    expect(caItem()).toBeNull()
+  })
+
+  it('an account holding a pending link sees CA Dashboard under HOME and has no Accountant access tab', async () => {
+    harness.caLinks = [{ id: 'l1', status: 'pending' }]
+    window.history.pushState(null, '', '/settings')
+    render(<App />)
+    await h1('Settings')
+    const item = await within(nav()).findByRole('button', { name: 'CA Dashboard' })
+    expect(within(screen.getByRole('group', { name: 'HOME' })).getByRole('button', { name: 'CA Dashboard' })).toBe(item)
+    expect(screen.queryByRole('tab', { name: 'Accountant access' })).toBeNull()
+  })
+
+  it('opening /ca-dashboard with no links shows the screen, and the first request surfaces the sidebar item', async () => {
+    window.history.pushState(null, '', '/ca-dashboard')
+    render(<App />)
+    expect(await h1('CA Dashboard')).toBeInTheDocument()
+    expect(caItem()).toBeNull()
+    fireEvent.change(await screen.findByLabelText('Client email'), { target: { value: 'owner@client.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Request access' }))
+    expect(await within(nav()).findByRole('button', { name: 'CA Dashboard' })).toBeInTheDocument()
+  })
+
+  it('a rejected link read hides CA Dashboard and keeps the exporter Accountant access tab', async () => {
+    harness.caLinksFail = true
+    window.history.pushState(null, '', '/settings')
+    render(<App />)
+    expect(await screen.findByRole('tab', { name: 'Accountant access' })).toBeInTheDocument()
+    expect(caItem()).toBeNull()
   })
 })

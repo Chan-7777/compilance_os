@@ -30,6 +30,7 @@ vi.mock('@/hooks/useAuth', () => ({
 vi.mock('@/lib/supabase', () => ({
   supabase: {
     auth: { getSession: vi.fn().mockResolvedValue({ data: { session: null } }) },
+    rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
     from: () => ({
       select: () => ({
         eq: () => ({
