@@ -21,17 +21,6 @@
       "fontSize": 55,
       "fontWeight": 27
     },
-    "src/components/Onboarding.tsx": {
-      "shadow": 2,
-      "radius": 1,
-      "fontSize": 24,
-      "fontWeight": 3
-    },
-    "src/components/ProblemSelector.tsx": {
-      "shadow": 1,
-      "fontSize": 6,
-      "fontWeight": 2
-    },
     "src/components/views/CADashboard.tsx": {
       "fontSize": 26,
       "fontWeight": 6

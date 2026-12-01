@@ -10,9 +10,14 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useMobile } from '@/hooks/useMobile'
-import { colors, spacing, borderRadius } from '@theme/index'
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Check } from 'lucide-react'
+import { ds } from '@theme/ds'
+import { ArrowLeft, ArrowLeftRight, ArrowRight } from 'lucide-react'
 import { CountryChip } from '@/components/ds/Chip'
+import { Button } from '@/components/ds/Button'
+import { Dialog } from '@/components/ds/Dialog'
+import { TextField, SelectField } from '@/components/ds/Field'
+import { OptionCard } from '@/components/ds/OptionCard'
+import { ProgressBar } from '@/components/ds/ProgressBar'
 import { DsIcon } from '@/components/ds/icons'
 import type { CountryCode } from '@/types'
 import { searchHSProducts } from '@/data/hs-product-db'
@@ -101,6 +106,33 @@ const DESIGNATIONS = [
   'Owner / Proprietor', 'Export Manager', 'CFO / Finance Head',
   'Compliance Officer', 'Director', 'Other',
 ]
+
+// Multi-select toggle (step 5). Selected = 2px dark border like OptionCard, so a
+// selection never reads as an action.
+function ToggleChip({ selected, onToggle, children }: { selected: boolean; onToggle: () => void; children: string }) {
+  return (
+    <button
+      type="button"
+      className="ds-tap"
+      aria-pressed={selected}
+      onClick={onToggle}
+      style={{
+        padding: selected ? '3px 11px' : '4px 12px',
+        margin: `${ds.spacing.xs} ${ds.spacing.xs} ${ds.spacing.xs} 0`,
+        borderRadius: ds.radius.base,
+        background: ds.colors.surface,
+        color: ds.colors.text,
+        fontFamily: ds.fontFamily.ui,
+        fontSize: ds.fontSize.body,
+        fontWeight: selected ? ds.fontWeight.strong : ds.fontWeight.regular,
+        cursor: 'pointer',
+        border: selected ? `2px solid ${ds.colors.selected}` : `1px solid ${ds.colors.divider}`,
+      }}
+    >
+      {children}
+    </button>
+  )
+}
 
 export function Onboarding({ onComplete }: OnboardingProps) {
   const isMobile = useMobile()
@@ -206,122 +238,54 @@ export function Onboarding({ onComplete }: OnboardingProps) {
 
   // ── Styles ────────────────────────────────────────────────────────────────
 
-  const overlay: React.CSSProperties = {
-    position: 'fixed', inset: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.7)',
-    display: 'flex', alignItems: 'center', justifyContent: 'center',
-    zIndex: 200, padding: spacing.lg, overflowY: 'auto',
-  }
-
-  const modal: React.CSSProperties = {
-    backgroundColor: colors.white, borderRadius: borderRadius.xl,
-    padding: spacing.xl, width: '100%', maxWidth: 520,
-    boxShadow: '0 20px 48px rgb(0 0 0 / 0.18)', maxHeight: '90vh', overflowY: 'auto',
-  }
-
-  const dot = (active: boolean, done: boolean): React.CSSProperties => ({
-    width: active ? 24 : 8, height: 8, borderRadius: borderRadius.full,
-    backgroundColor: done || active ? colors.primary : colors.border,
-    transition: 'all 200ms ease',
-  })
-
-  const title: React.CSSProperties = { fontSize: '1.2rem', fontWeight: 700, color: colors.text, marginBottom: spacing.xs }
-  const subtitle: React.CSSProperties = { fontSize: '0.875rem', color: colors.textMuted, marginBottom: spacing.lg, lineHeight: 1.5 }
-
-  const chip = (selected: boolean): React.CSSProperties => ({
-    display: 'inline-block', padding: '6px 14px',
-    border: `1.5px solid ${selected ? colors.primary : colors.border}`,
-    borderRadius: 20, fontSize: '0.8rem', cursor: 'pointer',
-    background: selected ? colors.accentSurface : colors.white,
-    color: selected ? colors.primary : colors.text,
-    fontWeight: selected ? 600 : 400, transition: 'all 150ms ease',
-    margin: '4px 4px 4px 0',
-  })
-
-  const card = (selected: boolean): React.CSSProperties => ({
-    display: 'flex', alignItems: 'center', gap: spacing.md, padding: spacing.md,
-    border: `2px solid ${selected ? colors.primary : colors.border}`,
-    borderRadius: borderRadius.lg, cursor: 'pointer',
-    background: selected ? colors.accentSurface : colors.white, transition: 'all 150ms ease',
-    width: '100%', textAlign: 'left',
-  })
-
-  const inputStyle: React.CSSProperties = {
-    width: '100%', padding: `${spacing.sm} ${spacing.md}`,
-    border: `1px solid ${colors.border}`, borderRadius: borderRadius.lg,
-    fontSize: '0.875rem', fontFamily: 'inherit', boxSizing: 'border-box', outline: 'none',
-  }
-
-  const selectStyle: React.CSSProperties = { ...inputStyle, cursor: 'pointer', appearance: 'auto' }
-
-  const label: React.CSSProperties = {
-    display: 'block', marginBottom: spacing.xs,
-    fontWeight: 600, fontSize: '0.8rem', color: colors.text,
-  }
-
-  const footer: React.CSSProperties = {
-    display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-    marginTop: spacing.xl, paddingTop: spacing.lg, borderTop: `1px solid ${colors.border}`,
-  }
-
-  const btnPrimary: React.CSSProperties = {
-    padding: `${spacing.sm} ${spacing.lg}`,
-    backgroundColor: canProceed ? colors.accent : colors.border,
-    color: canProceed ? colors.white : colors.textMuted,
-    border: 'none', borderRadius: borderRadius.md, fontWeight: 600,
-    fontSize: '0.875rem', cursor: canProceed ? 'pointer' : 'not-allowed',
-    transition: 'background 150ms ease', fontFamily: 'inherit',
-  }
-
-  const btnGhost: React.CSSProperties = {
-    padding: `${spacing.sm} ${spacing.md}`,
-    backgroundColor: 'transparent', color: colors.textMuted,
-    border: 'none', borderRadius: borderRadius.md, fontWeight: 500,
-    fontSize: '0.875rem', cursor: 'pointer', fontFamily: 'inherit',
-  }
+  const intro: React.CSSProperties = { margin: `0 0 ${ds.spacing.md}`, color: ds.colors.textMuted, lineHeight: ds.lineHeight.body }
+  const heading: React.CSSProperties = { margin: `0 0 ${ds.spacing.sm}`, fontWeight: ds.fontWeight.strong, color: ds.colors.textMuted }
+  const stack: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: ds.spacing.sm }
+  const row: React.CSSProperties = { display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: ds.spacing.md }
+  const group: React.CSSProperties = { marginBottom: ds.spacing.md }
+  const hint: React.CSSProperties = { fontSize: ds.fontSize.caption, color: ds.colors.textMuted }
 
   const confidenceLabels = ['Not at all', 'Somewhat', 'Moderate', 'Confident', 'Very confident']
 
+  const STEP_TITLES = [
+    'Welcome to ComplianceOS',
+    'About your company',
+    'What do you trade?',
+    'Which markets do you target?',
+    'Your compliance situation',
+    'Your export credentials',
+  ]
+
+  const footer = (
+    <>
+      {step > 1 && <Button variant="ghost" onClick={() => setStep(s => s - 1)}>← Back</Button>}
+      {step < TOTAL_STEPS ? (
+        <Button onClick={() => setStep(s => s + 1)} disabled={!canProceed}>Next →</Button>
+      ) : (
+        <Button onClick={handleFinish}>Set up my dashboard →</Button>
+      )}
+    </>
+  )
+
   return (
-    <div style={overlay} role="dialog" aria-modal="true" aria-label="Setup your compliance profile">
-      <div style={modal}>
-        {/* Step indicator */}
-        <div style={{ display: 'flex', gap: spacing.sm, marginBottom: spacing.xl, alignItems: 'center' }}>
-          {Array.from({ length: TOTAL_STEPS }, (_, i) => i + 1).map(s => (
-            <div key={s} style={dot(s === step, s < step)} />
-          ))}
-          <span style={{ fontSize: '0.75rem', color: colors.textMuted, marginLeft: 'auto' }}>
-            Step {step} of {TOTAL_STEPS}
-          </span>
-        </div>
+    <Dialog open title={STEP_TITLES[step - 1]} onClose={() => {}} closeDisabled footer={footer}>
+      <ProgressBar label="Setup progress" percent={Math.round((step / TOTAL_STEPS) * 100)} valueText={`Step ${step} of ${TOTAL_STEPS}`} />
+      <div style={{ marginTop: ds.spacing.md }}>
 
         {/* ── Step 1: Role ──────────────────────────────────────────────────── */}
         {step === 1 && (
           <>
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: ds.spacing.md }}>
               <img src="/logo.png" alt="ComplianceOS" style={{ height: 44, width: 'auto' }} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
             </div>
-            <p style={title}>Welcome to ComplianceOS</p>
-            <p style={subtitle}>
+            <p style={intro}>
               Let's set up your compliance profile in a few quick steps so we only show you what's relevant to your business.
             </p>
-            <div style={{ fontSize: '0.8rem', fontWeight: 600, color: colors.textMuted, marginBottom: spacing.sm, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              What best describes you?
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
+            <p style={heading}>What best describes you?</p>
+            <div style={stack}>
               {ROLES.map(r => (
-                <button key={r.id} onClick={() => setRole(r.id as TradeRole)} style={card(role === r.id)}>
-                  <span style={{ minWidth: 28, display: 'inline-flex', justifyContent: 'center', color: colors.textMuted }}><DsIcon icon={r.Icon} size={16} /></span>
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '0.9rem', color: colors.text }}>{r.label}</div>
-                    <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>{r.description}</div>
-                  </div>
-                  {role === r.id && (
-                    <span style={{ marginLeft: 'auto', color: colors.primary, display: 'inline-flex', alignItems: 'center' }}>
-                      <DsIcon icon={Check} size={16} />
-                    </span>
-                  )}
-                </button>
+                <OptionCard key={r.id} selected={role === r.id} onSelect={() => setRole(r.id as TradeRole)}
+                  title={r.label} description={r.description} leading={<DsIcon icon={r.Icon} size={16} />} />
               ))}
             </div>
           </>
@@ -330,47 +294,28 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         {/* ── Step 2: Company Profile ───────────────────────────────────────── */}
         {step === 2 && (
           <>
-            <p style={title}>About your company</p>
-            <p style={subtitle}>This helps us personalise your compliance dashboard.</p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: spacing.md }}>
-                <div>
-                  <label style={label}>Company Name *</label>
-                  <input style={inputStyle} value={companyName} onChange={e => setCompanyName(e.target.value)} placeholder="ABC Exports Pvt Ltd" />
-                </div>
-                <div>
-                  <label style={label}>Your Designation</label>
-                  <select style={selectStyle} value={designation} onChange={e => setDesignation(e.target.value)}>
-                    <option value="">Select role</option>
-                    {DESIGNATIONS.map(d => <option key={d} value={d}>{d}</option>)}
-                  </select>
-                </div>
+            <p style={intro}>This helps us personalise your compliance dashboard.</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
+              <div style={row}>
+                <TextField id="ob-company" label="Company Name *" value={companyName} onChange={e => setCompanyName(e.target.value)} placeholder="ABC Exports Pvt Ltd" />
+                <SelectField id="ob-designation" label="Your Designation" value={designation} onChange={e => setDesignation(e.target.value)}>
+                  <option value="">Select role</option>
+                  {DESIGNATIONS.map(d => <option key={d} value={d}>{d}</option>)}
+                </SelectField>
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: spacing.md }}>
-                <div>
-                  <label style={label}>City / State</label>
-                  <input style={inputStyle} value={city} onChange={e => setCity(e.target.value)} placeholder="Tirupur, Tamil Nadu" />
-                </div>
-                <div>
-                  <label style={label}>WhatsApp Number</label>
-                  <input style={inputStyle} value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="+91 98400 00000" />
-                </div>
+              <div style={row}>
+                <TextField id="ob-city" label="City / State" value={city} onChange={e => setCity(e.target.value)} placeholder="Tirupur, Tamil Nadu" />
+                <TextField id="ob-whatsapp" label="WhatsApp Number" value={whatsapp} onChange={e => setWhatsapp(e.target.value)} placeholder="+91 98400 00000" />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: spacing.md }}>
-                <div>
-                  <label style={label}>Annual Export Turnover</label>
-                  <select style={selectStyle} value={turnoverRange} onChange={e => setTurnoverRange(e.target.value)}>
-                    <option value="">Select range</option>
-                    {TURNOVER_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label style={label}>Years in Exporting</label>
-                  <select style={selectStyle} value={yearsExporting} onChange={e => setYearsExporting(e.target.value)}>
-                    <option value="">Select</option>
-                    {YEARS_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
-                  </select>
-                </div>
+              <div style={row}>
+                <SelectField id="ob-turnover" label="Annual Export Turnover" value={turnoverRange} onChange={e => setTurnoverRange(e.target.value)}>
+                  <option value="">Select range</option>
+                  {TURNOVER_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                </SelectField>
+                <SelectField id="ob-years" label="Years in Exporting" value={yearsExporting} onChange={e => setYearsExporting(e.target.value)}>
+                  <option value="">Select</option>
+                  {YEARS_OPTIONS.map(o => <option key={o} value={o}>{o}</option>)}
+                </SelectField>
               </div>
             </div>
           </>
@@ -379,50 +324,39 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         {/* ── Step 3: Product ───────────────────────────────────────────────── */}
         {step === 3 && (
           <>
-            <p style={title}>What do you trade?</p>
-            <p style={subtitle}>Choose your product category, then search for the exact product for HS code-specific compliance.</p>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: spacing.sm, maxHeight: 220, overflowY: 'auto', paddingRight: 4 }}>
+            <p style={intro}>Choose your product category, then search for the exact product for HS code-specific compliance.</p>
+            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: ds.spacing.sm, maxHeight: 220, overflowY: 'auto' }}>
               {PRODUCTS.map(p => (
-                <button key={p.id} onClick={() => { setProduct(p.id); setSelectedHsProduct(null); setHsQuery(''); setHsResults([]) }}
-                  style={{ ...card(product === p.id), flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
-                  <div style={{ fontWeight: 600, fontSize: '0.875rem', color: colors.text }}>{p.label}</div>
-                  <div style={{ fontSize: '0.75rem', color: colors.textMuted, lineHeight: 1.4 }}>{p.hint}</div>
-                </button>
+                <OptionCard key={p.id} selected={product === p.id} title={p.label} description={p.hint}
+                  onSelect={() => { setProduct(p.id); setSelectedHsProduct(null); setHsQuery(''); setHsResults([]) }} />
               ))}
             </div>
             {product && (
-              <div style={{ marginTop: spacing.md, borderTop: `1px solid ${colors.border}`, paddingTop: spacing.md }}>
-                <div style={{ fontSize: '0.8rem', fontWeight: 600, color: colors.textMuted, marginBottom: spacing.xs, textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  Specific product (optional)
-                </div>
-                <div style={{ position: 'relative' }}>
-                  <input type="text" value={hsQuery} onChange={e => handleHsQueryChange(e.target.value)}
-                    placeholder={`e.g. "Basmati Rice", "SS 304 coil"…`} style={inputStyle} />
-                  {selectedHsProduct && (
-                    <button onClick={() => { setSelectedHsProduct(null); setHsQuery(''); setHsResults([]) }}
-                      style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: colors.textMuted, fontSize: '1.1rem' }}>
-                      ×
-                    </button>
-                  )}
-                </div>
+              <div style={{ marginTop: ds.spacing.md, borderTop: `1px solid ${ds.colors.divider}`, paddingTop: ds.spacing.md }}>
+                <TextField id="ob-hs" label="Specific product (optional)" type="text" value={hsQuery}
+                  onChange={e => handleHsQueryChange(e.target.value)} placeholder={`e.g. "Basmati Rice", "SS 304 coil"…`} />
+                {selectedHsProduct && (
+                  <Button variant="ghost" size="sm" onClick={() => { setSelectedHsProduct(null); setHsQuery(''); setHsResults([]) }}>
+                    Clear product
+                  </Button>
+                )}
                 {hsLoading && hsResults.length === 0 && (
-                  <div style={{ padding: `${spacing.sm} 0`, fontSize: '0.8rem', color: colors.textMuted }}>Searching…</div>
+                  <div style={{ padding: `${ds.spacing.sm} 0`, ...hint }}>Searching…</div>
                 )}
                 {hsResults.length > 0 && (
-                  <div style={{ marginTop: 4, border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, background: colors.white, boxShadow: '0 4px 12px rgba(0,0,0,0.1)', overflow: 'hidden', maxHeight: 200, overflowY: 'auto' }}>
+                  <div style={{ marginTop: ds.spacing.xs, border: `1px solid ${ds.colors.divider}`, borderRadius: ds.radius.base, background: ds.colors.surface, overflow: 'hidden', maxHeight: 200, overflowY: 'auto' }}>
                     {hsResults.map(r => (
-                      <button key={r.hsCode} onClick={() => handleSelectHsProduct(r)}
-                        style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, width: '100%', padding: `${spacing.sm} ${spacing.md}`, border: 'none', borderBottom: `1px solid ${colors.border}`, background: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit' }}>
-                        <span style={{ fontFamily: 'monospace', fontSize: '0.75rem', color: colors.primary, backgroundColor: colors.accentSurface, padding: '2px 6px', borderRadius: 4, whiteSpace: 'nowrap' }}>{r.hsCode}</span>
-                        <span style={{ fontSize: '0.875rem', color: colors.text, flex: 1 }}>{r.name}</span>
+                      <button key={r.hsCode} type="button" className="ds-tap" onClick={() => handleSelectHsProduct(r)}
+                        style={{ display: 'flex', alignItems: 'center', gap: ds.spacing.sm, width: '100%', padding: `${ds.spacing.sm} ${ds.spacing.md}`, border: 'none', borderBottom: `1px solid ${ds.colors.divider}`, background: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: ds.fontFamily.ui, fontSize: ds.fontSize.body, color: ds.colors.text }}>
+                        <span style={{ fontFamily: ds.fontFamily.code, whiteSpace: 'nowrap' }}>{r.hsCode}</span>
+                        <span style={{ flex: 1 }}>{r.name}</span>
                       </button>
                     ))}
                   </div>
                 )}
                 {selectedHsProduct && (
-                  <div style={{ marginTop: spacing.sm, padding: `${spacing.xs} ${spacing.sm}`, backgroundColor: colors.accentSurface, border: `1px solid ${colors.accent}44`, borderRadius: borderRadius.md, fontSize: '0.8rem', color: colors.primary, display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent, flexShrink: 0 }}><polyline points="20 6 9 17 4 12" /></svg>
-                    <span><strong>{selectedHsProduct.hsCode}</strong> — {selectedHsProduct.name}</span>
+                  <div style={{ marginTop: ds.spacing.sm, color: ds.colors.textMuted }}>
+                    <strong>{selectedHsProduct.hsCode}</strong> — {selectedHsProduct.name}
                   </div>
                 )}
               </div>
@@ -433,26 +367,15 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         {/* ── Step 4: Markets ───────────────────────────────────────────────── */}
         {step === 4 && (
           <>
-            <p style={title}>Which markets do you target?</p>
-            <p style={subtitle}>Select all countries you sell to. We'll show compliance rules only for your chosen markets.</p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.sm }}>
+            <p style={intro}>Select all countries you sell to. We'll show compliance rules only for your chosen markets.</p>
+            <div style={stack}>
               {MARKETS.map(m => (
-                <button key={m.code} onClick={() => toggleCountry(m.code)} style={card(countries.includes(m.code))}>
-                  <CountryChip code={m.code} name={m.name} />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 600, fontSize: '0.875rem', color: colors.text }}>{m.name}</div>
-                    <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>{m.note}</div>
-                  </div>
-                  {countries.includes(m.code) && (
-                    <span style={{ color: colors.primary, display: 'inline-flex', alignItems: 'center' }}>
-                      <DsIcon icon={Check} size={16} />
-                    </span>
-                  )}
-                </button>
+                <OptionCard key={m.code} selected={countries.includes(m.code)} onSelect={() => toggleCountry(m.code)}
+                  title={m.name} description={m.note} leading={<CountryChip code={m.code} name={m.name} />} />
               ))}
             </div>
             {countries.length > 0 && (
-              <div style={{ fontSize: '0.75rem', color: colors.primary, marginTop: spacing.sm, fontWeight: 500 }}>
+              <div style={{ marginTop: ds.spacing.sm, ...hint }}>
                 {countries.length} market{countries.length !== 1 ? 's' : ''} selected
               </div>
             )}
@@ -462,47 +385,40 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         {/* ── Step 5: Compliance Assessment ────────────────────────────────── */}
         {step === 5 && (
           <>
-            <p style={title}>Your compliance situation</p>
-            <p style={subtitle}>Help us understand your current setup so we can flag what matters most.</p>
+            <p style={intro}>Help us understand your current setup so we can flag what matters most.</p>
 
-            <div style={{ marginBottom: spacing.lg }}>
-              <div style={label}>Which regulations are you aware of but not yet compliant with?</div>
-              <div>
-                {KNOWN_REGULATIONS.map(r => (
-                  <button key={r} onClick={() => toggleChip(knownRegulations, setKnownRegulations, r)} style={chip(knownRegulations.includes(r))}>{r}</button>
-                ))}
-              </div>
+            <div style={group}>
+              <p style={heading}>Which regulations are you aware of but not yet compliant with?</p>
+              {KNOWN_REGULATIONS.map(r => (
+                <ToggleChip key={r} selected={knownRegulations.includes(r)} onToggle={() => toggleChip(knownRegulations, setKnownRegulations, r)}>{r}</ToggleChip>
+              ))}
             </div>
 
-            <div style={{ marginBottom: spacing.lg }}>
-              <div style={{ ...label, marginBottom: spacing.sm }}>
+            <div style={group}>
+              <label htmlFor="ob-confidence" style={{ ...heading, display: 'block' }}>
                 How confident are you in your current compliance setup?
-                <span style={{ fontWeight: 400, color: colors.primary, marginLeft: 8 }}>{confidenceLabels[complianceConfidence - 1]}</span>
-              </div>
-              <input type="range" min={1} max={5} value={complianceConfidence}
+                <span style={{ fontWeight: ds.fontWeight.regular, color: ds.colors.text, marginLeft: ds.spacing.sm }}>{confidenceLabels[complianceConfidence - 1]}</span>
+              </label>
+              <input id="ob-confidence" type="range" min={1} max={5} value={complianceConfidence}
                 onChange={e => setComplianceConfidence(Number(e.target.value))}
-                style={{ width: '100%', accentColor: colors.accent }} />
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: colors.textMuted, marginTop: 4 }}>
+                style={{ width: '100%', accentColor: ds.colors.accent }} />
+              <div style={{ display: 'flex', justifyContent: 'space-between', ...hint }}>
                 <span>Not at all</span><span>Very confident</span>
               </div>
             </div>
 
-            <div style={{ marginBottom: spacing.lg }}>
-              <div style={label}>Have you ever faced a compliance-related problem?</div>
-              <div>
-                {PAST_ISSUES.map(i => (
-                  <button key={i} onClick={() => toggleChip(pastIssues, setPastIssues, i)} style={chip(pastIssues.includes(i))}>{i}</button>
-                ))}
-              </div>
+            <div style={group}>
+              <p style={heading}>Have you ever faced a compliance-related problem?</p>
+              {PAST_ISSUES.map(i => (
+                <ToggleChip key={i} selected={pastIssues.includes(i)} onToggle={() => toggleChip(pastIssues, setPastIssues, i)}>{i}</ToggleChip>
+              ))}
             </div>
 
             <div>
-              <div style={label}>What's keeping you up at night about your exports?</div>
-              <div>
-                {PAIN_POINTS.map(p => (
-                  <button key={p} onClick={() => toggleChip(painPoints, setPainPoints, p)} style={chip(painPoints.includes(p))}>{p}</button>
-                ))}
-              </div>
+              <p style={heading}>What's keeping you up at night about your exports?</p>
+              {PAIN_POINTS.map(p => (
+                <ToggleChip key={p} selected={painPoints.includes(p)} onToggle={() => toggleChip(painPoints, setPainPoints, p)}>{p}</ToggleChip>
+              ))}
             </div>
           </>
         )}
@@ -510,40 +426,15 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         {/* ── Step 6: Credentials ──────────────────────────────────────────── */}
         {step === 6 && (
           <>
-            <p style={title}>Your export credentials</p>
-            <p style={subtitle}>Used for customs filing and document generation. You can add these later in Settings.</p>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: spacing.md }}>
-              <div>
-                <label style={label}>IEC Code (Import Export Code)</label>
-                <input type="text" value={iec} onChange={e => setIec(e.target.value)} placeholder="e.g. 0388277364" maxLength={10} style={inputStyle} />
-              </div>
-              <div>
-                <label style={label}>GSTIN</label>
-                <input type="text" value={gstin} onChange={e => setGstin(e.target.value)} placeholder="e.g. 27AABCU9603R1Z5" maxLength={15} style={inputStyle} />
-              </div>
-              <div style={{ fontSize: '0.75rem', color: colors.textMuted }}>
-                Both fields are optional — you can skip and add them later.
-              </div>
+            <p style={intro}>Used for customs filing and document generation. You can add these later in Settings.</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
+              <TextField id="ob-iec" label="IEC Code (Import Export Code)" type="text" value={iec} onChange={e => setIec(e.target.value)} placeholder="e.g. 0388277364" maxLength={10} />
+              <TextField id="ob-gstin" label="GSTIN" type="text" value={gstin} onChange={e => setGstin(e.target.value)} placeholder="e.g. 27AABCU9603R1Z5" maxLength={15} />
+              <div style={hint}>Both fields are optional — you can skip and add them later.</div>
             </div>
           </>
         )}
-
-        {/* Footer */}
-        <div style={footer}>
-          {step > 1 ? (
-            <button style={btnGhost} onClick={() => setStep(s => s - 1)}>← Back</button>
-          ) : <div />}
-          {step < TOTAL_STEPS ? (
-            <button style={btnPrimary} onClick={() => canProceed && setStep(s => s + 1)} disabled={!canProceed}>
-              Next →
-            </button>
-          ) : (
-            <button style={{ ...btnPrimary, backgroundColor: colors.accent, color: colors.white, cursor: 'pointer' }} onClick={handleFinish}>
-              Set up my dashboard →
-            </button>
-          )}
-        </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

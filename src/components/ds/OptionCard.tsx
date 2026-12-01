@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { DsIcon } from './icons'
@@ -13,9 +14,11 @@ interface OptionCardProps {
   description?: string
   disabled?: boolean
   testId?: string
+  /** Optional leading mark (an icon or a country chip) before the title. */
+  leading?: ReactNode
 }
 
-export function OptionCard({ selected, onSelect, title, description, disabled, testId }: OptionCardProps) {
+export function OptionCard({ selected, onSelect, title, description, disabled, testId, leading }: OptionCardProps) {
   return (
     <button
       type="button"
@@ -38,6 +41,7 @@ export function OptionCard({ selected, onSelect, title, description, disabled, t
         border: selected ? `2px solid ${ds.colors.selected}` : `1px solid ${ds.colors.divider}`,
       }}
     >
+      {leading && <span style={{ display: 'inline-flex', alignItems: 'center' }}>{leading}</span>}
       <span style={{ flex: 1, display: 'block' }}>
         <span style={{ display: 'block', fontSize: ds.fontSize.body, fontWeight: ds.fontWeight.strong }}>{title}</span>
         {description && (

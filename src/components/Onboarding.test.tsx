@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { Onboarding } from './Onboarding'
-import { colors } from '@theme/index'
+import { ds } from '@theme/ds'
 
 // Release B-2 plan 02.1-06 (D-11, D-12, D-17, D-08): role cards use lucide line icons,
 // markets are grey country chips (no flag emoji), the selected tick is a lucide Check,
@@ -50,7 +50,7 @@ describe('Onboarding role step', () => {
     fireEvent.click(screen.getByRole('button', { name: /Exporter/ }))
     const next = screen.getByRole('button', { name: /Next/ })
     expect(next).toBeEnabled()
-    expect(next).toHaveStyle({ backgroundColor: colors.accent })
+    expect(next).toHaveStyle({ backgroundColor: ds.colors.accent })
   })
 })
 
