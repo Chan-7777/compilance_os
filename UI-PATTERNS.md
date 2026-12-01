@@ -425,6 +425,16 @@ If an `X-Frame-Options` or `frame-ancestors` policy is ever added to the site, `
 
 ---
 
+## Navigation (Phase 3)
+
+- URLs are written only in `src/lib/routes.ts`. A screen is reached by its address; the address decides the screen.
+- The sidebar is one list in `src/components/nav-config.ts`. A reorder is an edit to that file.
+- A screen's plan rule is one entry in `src/lib/feature-access.ts`. A locked screen is shown in the sidebar with a lock and at its own URL as a locked card with Upgrade plan, never hidden. The map is presentation only; the edge functions do not read it.
+- The Router lives inside the default export of `App.tsx`. Tests set the address with `history.pushState` and the shared setup resets it.
+- A new view needs a path, a nav slot, an icon, a title and a plan rule. The typed records and the contract test refuse it otherwise.
+
+---
+
 ## Guardrail
 
 ```bash
@@ -438,6 +448,7 @@ The script scans every `.ts`, `.tsx` and `.css` file under `src` and counts, per
 - Run it before you commit UI work.
 - The files retrofitted in Release B-3.1 are held at zero by the `B-3.1 zero guard` in `src/check-tokens.test.ts`: `IGSTTracker`, `LicenseTracker`, `RoDTEPCalculator`, `ShipmentPicker`, `ErrorBoundary`, `page-titles.ts`, `ds/FormPanel`, `ds/ProgressBar` and `ds/use-confirm` must have no count in any category and no baseline entry. Edit one of them and the test names the one that broke.
 - Release B-3.2 added the `B-3.2 zero guard` in the same file: `Invoices.tsx`, `Masters.tsx`, `src/hooks/useRun.ts`, `src/hooks/useFocusReturn.ts`, `ds/useDateGuard.ts` and `ds/status-tone.ts` must have no count in any category and no baseline entry. The B-2 and B-3.1 guards are unchanged.
+- Phase 3 added `src/test/navigation-contract.test.ts`: the five lists (URLs, titles, icons, navigation list, plan map) must hold the same 19 views, the five NAV-06 features stay open to every plan, and App.tsx keeps no view-state hook or per-screen paywall helper.
 - Release B-3.3 added the `B-3.3 zero guard`: `ShipmentsPage.tsx`, `ShipmentsList.tsx`, `ShipmentForm.tsx` and `src/lib/plural.ts` must have no count in any category and no baseline entry. The earlier guards are unchanged.
 
 - Release B-3.4 added the `B-3.4 zero guard`: `RiskAnalysis.tsx`, `RiskEmissionsPanel.tsx`, `FTASchemes.tsx`, `FTAScheduleTables.tsx`, `FTASavingsPanel.tsx`, `FTASchemes.helpers.ts`, `LabelValidator.tsx`, `LabelRuleRow.tsx`, `LabelValidator.helpers.ts`, `src/lib/risk-load.ts`, `GateStamp.tsx`, `JargonTip.tsx`, `RiskGauge.tsx` and `RiskScoreLegend.tsx` must have no count in any category and no baseline entry. The earlier guards are unchanged.

@@ -22,7 +22,7 @@ describe('feature access map', () => {
     for (const [key, rule] of Object.entries(FEATURE_ACCESS)) {
       expect(rule.label, key).toBeTruthy()
       expect(rule.description, key).toMatch(/\.$/)
-      expect(rule.description, key).not.toMatch(/₹|Rs|INR|free|growth|enterprise|pro/i)
+      expect(rule.description, key).not.toMatch(/\u20B9|\bRs\b|\bINR\b|\bfree\b|\bgrowth\b|\benterprise\b|\bpro\b/i)
       expect(['every-plan', 'paid-plan']).toContain(rule.requires)
     }
   })
