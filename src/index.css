@@ -68,7 +68,7 @@ html { scroll-behavior: smooth; }
 .jargon-tip__trigger { border-bottom: 1px dashed var(--ds-placeholder); cursor: help; font-weight: 600; }
 .jargon-tip__popup {
   position: absolute; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
-  background: var(--ds-text); color: var(--ds-surface); font-size: 0.72rem; font-weight: 400;
+  background: var(--ds-text); color: var(--ds-surface); font-size: 12px; font-weight: 400;
   line-height: 1.4; padding: 6px 10px; border-radius: 6px;
   max-width: 220px; white-space: normal; text-align: center;
   z-index: 1000; pointer-events: none;

@@ -1240,7 +1240,7 @@ function App() {
           <ErrorBoundary label={currentView} title={pageOwnsTitle ? pageTitle(currentView) : undefined}>
             {content}
           </ErrorBoundary>
-          <div style={{ padding: '12px 24px 0', fontSize: '0.65rem', color: colors.textMuted, borderTop: `1px solid ${colors.border}`, marginTop: '24px' }}>
+          <div style={{ padding: '12px 24px 0', fontSize: ds.fontSize.caption, color: colors.textMuted, borderTop: `1px solid ${colors.border}`, marginTop: '24px' }}>
             ComplianceOS provides informational guidance only — not legal, tax, or trade advice. Always consult a qualified professional.
           </div>
         </>

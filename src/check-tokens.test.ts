@@ -441,4 +441,16 @@ describe('the real tree', () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
     expect(B35_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
   })
+  it('B-3.6 zero guard: the baseline holds only the Landing page, both dashboards, the Shipments detail panels (D-26), the theme file, regulatory-db and the 16px root in index.css', () => {
+    const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
+    expect(Object.keys(baseline.files).sort()).toEqual([
+      'src/components/LandingPage.tsx',
+      'src/components/views/CADashboard.tsx',
+      'src/components/views/Dashboard.tsx',
+      'src/components/views/Shipments.tsx',
+      'src/data/regulatory-db.ts',
+      'src/index.css',
+      'src/theme/index.ts',
+    ])
+  })
 })

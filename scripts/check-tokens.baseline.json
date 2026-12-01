@@ -11,9 +11,6 @@
     "fontWeight"
   ],
   "files": {
-    "src/App.tsx": {
-      "fontSize": 1
-    },
     "src/components/LandingPage.tsx": {
       "hex": 9,
       "shadow": 1,
@@ -38,7 +35,7 @@
       "emoji": 6
     },
     "src/index.css": {
-      "fontSize": 2
+      "fontSize": 1
     },
     "src/theme/index.ts": {
       "hex": 8

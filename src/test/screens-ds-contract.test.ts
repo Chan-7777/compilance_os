@@ -223,6 +223,20 @@ describe('contract rules (each catches a sample offence and spares a look-alike)
   })
 })
 
+describe('PAGE_HEADER_VIEWS', () => {
+  it('holds every view except the two dashboards, which own their own headers', () => {
+    const ALL: ViewType[] = [
+      'dashboard', 'risk', 'checklist', 'alerts', 'fta', 'shipments', 'doc-review', 'ca-dashboard', 'settings',
+      'label-validator', 'eu-compliance', 'invoices', 'masters', 'rodtep', 'igst-tracker', 'brc-firc',
+      'license-tracker', 'contract-review', 'upgrade',
+    ]
+    const missing = ALL.filter(v => v !== 'dashboard' && v !== 'ca-dashboard' && !PAGE_HEADER_VIEWS.has(v))
+    expect(missing).toEqual([])
+    expect(PAGE_HEADER_VIEWS.has('dashboard')).toBe(false)
+    expect(PAGE_HEADER_VIEWS.has('ca-dashboard')).toBe(false)
+  })
+})
+
 describe('VIEW_FILES', () => {
   it('has an entry for every view in PAGE_HEADER_VIEWS', () => {
     const missing = Array.from(PAGE_HEADER_VIEWS).filter(v => !VIEW_FILES[v] || VIEW_FILES[v]?.length === 0)
