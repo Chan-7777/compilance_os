@@ -20,6 +20,8 @@ const harness = vi.hoisted(() => ({
   settingsThrows: false,
   caLinksFail: false,
   refreshSearch: [] as string[],
+  shipments: [] as unknown[],
+  shipmentsFail: false,
 }))
 
 vi.mock('@/components/views/Settings', async (importOriginal) => {
@@ -66,11 +68,13 @@ vi.mock('@/lib/supabase', () => ({
       }
       return Promise.resolve({ data: name === 'list_ca_links' ? harness.caLinks : [], error: null })
     }),
-    from: () => ({
+    from: (table: string) => ({
       select: () => ({
         eq: () => ({
           single: noRows,
-          order: noRows,
+          order: table === 'shipments'
+            ? () => ({ then: (fn: (r: unknown) => unknown) => fn(harness.shipmentsFail ? { data: null, error: { message: 'x' } } : { data: harness.shipments, error: null }) })
+            : noRows,
           then: (fn: (result: NoRows) => unknown) => fn({ data: null }),
         }),
       }),
@@ -111,6 +115,8 @@ beforeEach(() => {
   harness.settingsThrows = false
   harness.caLinksFail = false
   harness.refreshSearch = []
+  harness.shipments = []
+  harness.shipmentsFail = false
   vi.mocked(fetchBatchRiskScore).mockResolvedValue({ results: [] })
   vi.mocked(fetchChecklist).mockResolvedValue({ items: [] })
   vi.mocked(fetchAlerts).mockResolvedValue({ alerts: [] })
@@ -183,6 +189,29 @@ describe('routing: the address decides the screen', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/dashboard'))
     expect(window.location.search).toBe('?payment=success')
     expect(window.location.hash).toBe('#x')
+  })
+})
+
+// Plan 04-02: /shipments/<id> is the shipment's own page (D-06).
+const shipRow = { id: 'Ab12-Cd34', name: 'Steel pipes batch 7', product: 'steel', country: 'DE', date: '2026-07-15', status: 'pending', risk_score: 20, hs_code: '7306', gate_status: null }
+describe('the shipment page at /shipments/<id> (04-02)', () => {
+  const ownerCo = { id: 'test-user', email: 'test@example.com', company_id: 'co-1', role: 'owner', company: { id: 'co-1', name: 'Acme Exports', size: 'small', iec: null, plan: 'free', onboarded_at: '2026-01-01T00:00:00Z' } }
+  beforeEach(() => { harness.auth.profile = ownerCo; harness.shipments = [shipRow] })
+
+  it('a mixed-case id opens that shipment and Back returns to the list', async () => {
+    window.history.pushState(null, '', '/shipments/Ab12-Cd34')
+    render(<App />)
+    expect(await h1('Steel pipes batch 7')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to shipments' }))
+    await waitFor(() => expect(window.location.pathname).toBe('/shipments'))
+    expect(await h1('Shipments')).toBeInTheDocument()
+  })
+
+  it('an unknown id reads as not found once loaded', async () => {
+    window.history.pushState(null, '', '/shipments/zz-unknown')
+    render(<App />)
+    expect(await screen.findByRole('heading', { level: 2, name: "We can't find that shipment" })).toBeInTheDocument()
+    expect(await h1('Shipments')).toBeInTheDocument()
   })
 })
 

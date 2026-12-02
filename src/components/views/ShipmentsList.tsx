@@ -8,14 +8,12 @@
 // ============================================================================
 
 import type { ReactNode } from 'react'
-import { ChevronDown, ChevronUp } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { CountryChip } from '@/components/ds/Chip'
 import { DataTable } from '@/components/ds/DataTable'
 import type { CardSpec, DataColumn } from '@/components/ds/DataTable'
-import { DsIcon } from '@/components/ds/icons'
 import { DateText, Money, Num } from '@/components/ds/Num'
 import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
 import {
@@ -78,23 +76,18 @@ function DestinationCell({ shipment, companyProfile }: { shipment: Shipment; com
 
 interface OpenerProps {
   shipment: Shipment
-  open: boolean
-  onToggle: (id: string) => void
+  onOpen: (id: string) => void
   /** Phone card title: one line, cut with an ellipsis (the full name is in the card's title text). */
   truncate?: boolean
 }
 
-// A real button: Enter and Space work and focus stays on it. It does what the whole
-// row did before: toggles the open shipment and tells the caller which one.
-function Opener({ shipment, open, onToggle, truncate = false }: OpenerProps) {
+// A real button: Enter and Space work. It opens the shipment's own page (04-02, D-06).
+function Opener({ shipment, onOpen, truncate = false }: OpenerProps) {
   return (
     <Button
       variant="ghost"
       size="sm"
-      aria-expanded={open}
-      aria-controls={shipmentDetailId(shipment.id)}
-      rightIcon={<DsIcon icon={open ? ChevronUp : ChevronDown} size={16} />}
-      onClick={() => onToggle(shipment.id)}
+      onClick={() => onOpen(shipment.id)}
       style={{
         whiteSpace: 'normal',
         textAlign: 'left',
@@ -119,13 +112,11 @@ export interface ShipmentsListProps {
   /** Already in display order (sortShipmentsForList). */
   shipments: Shipment[]
   companyProfile: CompanyProfile
-  expandedId: string | null
-  onToggle: (id: string) => void
-  /** The detail of the open shipment; sits under its row (table) or its card (phone). */
-  renderDetail: (shipment: Shipment) => ReactNode
+  /** Opens the shipment's own page. */
+  onOpen: (id: string) => void
 }
 
-export function ShipmentsList({ shipments, companyProfile, expandedId, onToggle, renderDetail }: ShipmentsListProps) {
+export function ShipmentsList({ shipments, companyProfile, onOpen }: ShipmentsListProps) {
   const columns: DataColumn<Shipment>[] = [
     {
       key: 'shipment',
@@ -133,7 +124,7 @@ export function ShipmentsList({ shipments, companyProfile, expandedId, onToggle,
       minWidth: '200px',
       render: s => (
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: ds.spacing.xs }}>
-          <Opener shipment={s} open={expandedId === s.id} onToggle={onToggle} />
+          <Opener shipment={s} onOpen={onOpen} />
           <span style={{ fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.regular, color: ds.colors.textMuted, paddingLeft: ds.spacing.sm }}>
             {describeShipment(s, companyProfile).productLabel}
           </span>
@@ -148,7 +139,7 @@ export function ShipmentsList({ shipments, companyProfile, expandedId, onToggle,
   ]
 
   const card: CardSpec<Shipment> = {
-    title: s => <Opener shipment={s} open={expandedId === s.id} onToggle={onToggle} truncate />,
+    title: s => <Opener shipment={s} onOpen={onOpen} truncate />,
     titleText: s => s.name,
     status: s => <StatusBadge shipment={s} />,
     lines: [
@@ -167,8 +158,6 @@ export function ShipmentsList({ shipments, companyProfile, expandedId, onToggle,
       rows={shipments}
       rowKey={s => s.id}
       card={card}
-      expandedKey={expandedId}
-      renderExpanded={renderDetail}
     />
   )
 }

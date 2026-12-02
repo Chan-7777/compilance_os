@@ -3,7 +3,7 @@
 // Phase 2: API-first architecture — all data fetched from FastAPI backend
 // ============================================================================
 
-import { BrowserRouter, Navigate, useLocation, useNavigate } from 'react-router'
+import { BrowserRouter, Navigate, matchPath, useLocation, useNavigate } from 'react-router'
 import { useState, useMemo, useCallback, useTransition, useEffect, useRef, lazy, Suspense } from 'react'
 import { getFTAMeta } from '@/data/fta'
 import { Sidebar } from '@/components/Sidebar'
@@ -93,6 +93,8 @@ function AppShell() {
   const location = useLocation()
   const navigate = useNavigate()
   const currentView: ViewType | null = viewForPath(location.pathname)
+  // The shipment id is read from the raw path: viewForPath lower-cases, ids keep their case.
+  const openShipmentId = matchPath('/shipments/:id', location.pathname)?.params.id ?? null
   const [, startTransition] = useTransition()
   // The address at which the phone drawer was opened; open only while it is still the address, so any
   // address change (a click, Back) closes it without an effect.
@@ -1105,6 +1107,10 @@ function AppShell() {
             onGateResult={handleGateResult}
             loadStatus={shipmentsStatus}
             onRetryLoad={() => { void loadShipments() }}
+            openShipmentId={openShipmentId}
+            onOpenShipment={id => navigate(id ? `/shipments/${encodeURIComponent(id)}` : pathFor('shipments'))}
+            onNavigate={handleNavigate}
+            companyId={auth.profile?.company_id ?? null}
           />
         )
       case 'settings':

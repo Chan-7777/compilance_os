@@ -10,6 +10,7 @@ import type { BannerMessage } from '@/components/ds/Banner'
 import { colors, spacing, borderRadius, fontFamily } from '@theme/index'
 import { ShipmentsList, ShipmentDetail } from './ShipmentsList'
 import { ShipmentsPage } from './ShipmentsPage'
+import { ShipmentPage } from '@/components/shipment/ShipmentPage'
 import { ShipmentForm } from './ShipmentForm'
 import type { LoadStatus } from './Dashboard'
 import { REGULATORY_DB } from '@/data/regulatory-db'
@@ -38,6 +39,13 @@ export interface ShipmentsProps {
   loadStatus?: LoadStatus
   /** Reloads the shipments after a failed load. */
   onRetryLoad?: () => void
+  /** The shipment id from /shipments/<id>, or null on the list (04-02). */
+  openShipmentId?: string | null
+  /** Opens a shipment's page, or the list when null. */
+  onOpenShipment?: (id: string | null) => void
+  /** Opens another screen (used by the stages built in later plans). */
+  onNavigate?: (view: import('@/types').ViewType) => void
+  companyId?: string | null
 }
 
 export function Shipments({
@@ -51,9 +59,10 @@ export function Shipments({
   onGateResult,
   loadStatus = 'ready',
   onRetryLoad,
+  openShipmentId = null,
+  onOpenShipment,
 }: ShipmentsProps) {
   const [showForm, setShowForm] = useState(false)
-  const [expandedId, setExpandedId] = useState<string | null>(null)
   const [formData, setFormData] = useState<{
     name: string
     product: string
@@ -107,16 +116,16 @@ export function Shipments({
   // when there is nothing to describe the product with. A failed read leaves the
   // check enabled; the check itself reads again and reports its own failure.
   useEffect(() => {
-    if (!expandedId || expandedId in shipmentFacts) return
-    const target = shipments.find(s => s.id === expandedId)
+    if (!openShipmentId || openShipmentId in shipmentFacts) return
+    const target = shipments.find(s => s.id === openShipmentId)
     if (!target?.hsCode) return
     let cancelled = false
-    loadShipmentFacts(expandedId)
-      .then(facts => { if (!cancelled) setShipmentFacts(prev => ({ ...prev, [expandedId]: facts })) })
+    loadShipmentFacts(openShipmentId)
+      .then(facts => { if (!cancelled) setShipmentFacts(prev => ({ ...prev, [openShipmentId]: facts })) })
       .catch(err => console.error('Could not read the shipment invoice', err))
     return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandedId])
+  }, [openShipmentId, shipments])
 
   // Restore draft from localStorage on mount
   useEffect(() => {
@@ -1207,14 +1216,28 @@ export function Shipments({
     <ShipmentsList
       shipments={sortShipmentsForList(shipments)}
       companyProfile={companyProfile}
-      expandedId={expandedId}
-      onToggle={id => {
-        setExpandedId(expandedId === id ? null : id)
+      onOpen={id => {
         onSelectShipment(id)
+        onOpenShipment?.(id)
       }}
-      renderDetail={renderDetail}
     />
   )
+
+  if (openShipmentId) {
+    const open = shipments.find(s => s.id === openShipmentId) ?? null
+    return (
+      <ShipmentPage
+        shipment={open}
+        loadStatus={loadStatus}
+        companyProfile={companyProfile}
+        onBack={() => onOpenShipment?.(null)}
+        onRetryLoad={onRetryLoad}
+        message={message}
+        messageRetry={messageRetry}
+        legacyDetail={open ? renderDetail(open) : null}
+      />
+    )
+  }
 
   return (
     <ShipmentsPage

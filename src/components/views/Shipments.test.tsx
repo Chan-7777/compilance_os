@@ -1,11 +1,25 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
-import { Shipments } from './Shipments'
+import { useState } from 'react'
+import { Shipments as ShipmentsScreen } from './Shipments'
 import type { Shipment, CountryCode, GateCheckResult } from '@/types'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 import { calculateRiskScore } from '@/utils/risk-scoring'
 import userEvent from '@testing-library/user-event'
 import { riskBand } from './ShipmentsList.helpers'
+
+// 04-02: the list and the shipment page are two screens. App keeps the open id in the address;
+// this wrapper keeps it in state so a test can click an opener and land on the page.
+function Shipments(props: React.ComponentProps<typeof ShipmentsScreen>) {
+  const [openId, setOpenId] = useState<string | null>(props.openShipmentId ?? null)
+  return (
+    <ShipmentsScreen
+      {...props}
+      openShipmentId={openId}
+      onOpenShipment={id => { setOpenId(id); props.onOpenShipment?.(id) }}
+    />
+  )
+}
 
 // Only the network calls the tests drive are replaced; the rest of the module stays real.
 vi.mock('@/lib/api', async () => {
@@ -414,11 +428,11 @@ describe('Shipments', () => {
       expect(screen.queryByText('36')).not.toBeInTheDocument()
     })
 
-    it('the expanded row has a "Destination risk" heading with N/100 and no "Risk Score" heading', () => {
+    it('the shipment page has a "Destination risk" heading with N/100 and no "Risk Score" heading', () => {
       render(<Shipments {...defaultProps} shipments={[stored]} />)
       fireEvent.click(screen.getByText(stored.name))
-      // the column header and the summary label
-      expect(screen.getAllByText('Destination risk')).toHaveLength(2)
+      // the summary label (the list's column header is on the other screen)
+      expect(screen.getAllByText('Destination risk')).toHaveLength(1)
       expect(screen.getByText(`${computed}/100`)).toBeInTheDocument()
       expect(screen.queryByText('36/100')).not.toBeInTheDocument()
       expect(screen.queryByText('Risk Score')).not.toBeInTheDocument()
@@ -820,7 +834,7 @@ describe('Shipments', () => {
     it('the card title is the opener and the lines read Product, Destination, Date, Destination risk, Checks', () => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
       const item = screen.getByRole('listitem')
-      expect(within(item).getByRole('button', { name: 'Phone Lot' })).toHaveAttribute('aria-expanded', 'false')
+      expect(within(item).getByRole('button', { name: 'Phone Lot' })).not.toHaveAttribute('aria-expanded')
       const labels = Array.from(item.querySelectorAll('dt')).map(d => d.textContent)
       expect(labels).toEqual(['Product', 'Destination', 'Date', 'Destination risk', 'Checks'])
       expect(within(item).getByText(score)).toBeInTheDocument()
@@ -839,10 +853,11 @@ describe('Shipments', () => {
       expect(title).toHaveAttribute('title', 'A'.repeat(80))
     })
 
-    it('the opened detail sits inside the same list item as its card', () => {
+    it('the opened shipment is its own page, not a detail inside the card (04-02, D-06)', () => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
       fireEvent.click(screen.getByRole('button', { name: 'Phone Lot' }))
-      expect(screen.getByRole('listitem').querySelector('#shipment-detail-p1')).not.toBeNull()
+      expect(screen.queryByRole('listitem')).toBeNull()
+      expect(document.querySelector('#shipment-detail-p1')).not.toBeNull()
     })
 
     it('the needs-action order holds in the cards', () => {
@@ -855,44 +870,33 @@ describe('Shipments', () => {
     })
   })
 
-  describe('Opener and accordion (02.4-04)', () => {
-    it('the opener is a real button with aria-expanded and aria-controls naming the detail id', () => {
+  describe('Opener opens the shipment page (04-02, D-06)', () => {
+    it('the opener is a real button with no disclosure attributes and no chevron', () => {
       window.innerWidth = 1280
       render(<Shipments {...defaultProps} />)
       const opener = screen.getByRole('button', { name: 'Steel Export Batch 1' })
       expect(opener.tagName).toBe('BUTTON')
-      expect(opener).toHaveAttribute('aria-expanded', 'false')
-      expect(opener).toHaveAttribute('aria-controls', 'shipment-detail-ship-1')
+      expect(opener).not.toHaveAttribute('aria-expanded')
+      expect(opener).not.toHaveAttribute('aria-controls')
+      expect(opener.querySelector('svg')).toBeNull()
     })
 
-    it('opening puts one full-width row directly under that row, holding the detail', () => {
+    it('clicking it calls onSelectShipment and onOpenShipment with the id and leaves no in-place detail', () => {
+      const onSelectShipment = vi.fn()
+      const onOpenShipment = vi.fn()
+      render(<ShipmentsScreen {...defaultProps} onSelectShipment={onSelectShipment} onOpenShipment={onOpenShipment} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Steel Export Batch 1' }))
+      expect(onSelectShipment).toHaveBeenCalledWith('ship-1')
+      expect(onOpenShipment).toHaveBeenCalledWith('ship-1')
+      expect(document.querySelector('[id^="shipment-detail-"]')).toBeNull()
+    })
+
+    it('the page opens, and Back to shipments returns to the list', () => {
       render(<Shipments {...defaultProps} />)
       fireEvent.click(screen.getByRole('button', { name: 'Steel Export Batch 1' }))
-      const rows = within(screen.getByRole('table', { name: 'Shipments' })).getAllByRole('row')
-      // header, ship-2 (pending sorts first), ship-1, its detail
-      expect(rows).toHaveLength(4)
-      expect(within(rows[2]).getByRole('button', { name: 'Steel Export Batch 1' })).toBeInTheDocument()
-      const cell = rows[3].querySelector('td') as HTMLElement
-      expect(cell).toHaveAttribute('colspan', '6')
-      expect(cell.querySelector('#shipment-detail-ship-1')).not.toBeNull()
-    })
-
-    it('opening another shipment closes the first; the open one closes on a second click', () => {
-      render(<Shipments {...defaultProps} />)
-      fireEvent.click(screen.getByRole('button', { name: 'Steel Export Batch 1' }))
-      fireEvent.click(screen.getByRole('button', { name: 'Textiles to UAE' }))
-      expect(document.querySelector('#shipment-detail-ship-1')).toBeNull()
-      expect(document.querySelector('#shipment-detail-ship-2')).not.toBeNull()
-      fireEvent.click(screen.getByRole('button', { name: 'Textiles to UAE' }))
-      expect(document.querySelector('#shipment-detail-ship-2')).toBeNull()
-    })
-
-    it('the opener keeps focus after it is used', async () => {
-      const user = userEvent.setup()
-      render(<Shipments {...defaultProps} />)
-      const opener = screen.getByRole('button', { name: 'Steel Export Batch 1' })
-      await user.click(opener)
-      expect(screen.getByRole('button', { name: 'Steel Export Batch 1' })).toHaveFocus()
+      expect(screen.getByRole('heading', { level: 1, name: 'Steel Export Batch 1' })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Back to shipments' }))
+      expect(screen.getByRole('button', { name: 'Textiles to UAE' })).toBeInTheDocument()
     })
   })
 
@@ -935,49 +939,24 @@ describe('Shipments', () => {
     const createButton = () => screen.getByRole('button', { name: 'Save shipment' })
     const storedDraft = () => JSON.parse(localStorage.getItem('cos_shipment_draft') ?? 'null')
 
-    describe('accordion', () => {
-      it('opening a row sets aria-expanded and calls onSelectShipment with its id', () => {
+    describe('opener', () => {
+      it('opening a row calls onSelectShipment with its id and shows the shipment page', () => {
         const onSelectShipment = vi.fn()
         render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
-        expect(rowOf('Steel Export Batch 1')).toHaveAttribute('aria-expanded', 'false')
         fireEvent.click(rowOf('Steel Export Batch 1'))
-        expect(rowOf('Steel Export Batch 1')).toHaveAttribute('aria-expanded', 'true')
         expect(onSelectShipment).toHaveBeenCalledTimes(1)
         expect(onSelectShipment).toHaveBeenCalledWith('ship-1')
+        expect(document.querySelector('#shipment-detail-ship-1')).not.toBeNull()
       })
 
-      it('only one shipment is open at a time; the same row again closes it', () => {
-        const onSelectShipment = vi.fn()
-        render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
-        fireEvent.click(rowOf('Steel Export Batch 1'))
-        fireEvent.click(rowOf('Textiles to UAE'))
-        expect(rowOf('Steel Export Batch 1')).toHaveAttribute('aria-expanded', 'false')
-        expect(rowOf('Textiles to UAE')).toHaveAttribute('aria-expanded', 'true')
-        expect(onSelectShipment).toHaveBeenLastCalledWith('ship-2')
-        fireEvent.click(rowOf('Textiles to UAE'))
-        expect(rowOf('Textiles to UAE')).toHaveAttribute('aria-expanded', 'false')
-        // onSelectShipment fires on every toggle, closing included
-        expect(onSelectShipment).toHaveBeenCalledTimes(3)
-        expect(onSelectShipment).toHaveBeenLastCalledWith('ship-2')
-      })
-
-      it('Enter and Space on the focused opener toggle it and call onSelectShipment', async () => {
+      it('Enter on the focused opener opens the page and calls onSelectShipment', async () => {
         const user = userEvent.setup()
         const onSelectShipment = vi.fn()
         render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
-        const row = rowOf('Steel Export Batch 1')
-        row.focus()
+        rowOf('Steel Export Batch 1').focus()
         await user.keyboard('{Enter}')
-        expect(row).toHaveAttribute('aria-expanded', 'true')
-        await user.keyboard(' ')
-        expect(row).toHaveAttribute('aria-expanded', 'false')
-        await user.keyboard(' ')
-        expect(row).toHaveAttribute('aria-expanded', 'true')
-        await user.keyboard('{Enter}')
-        expect(row).toHaveAttribute('aria-expanded', 'false')
-        expect(onSelectShipment).toHaveBeenCalledTimes(4)
         expect(onSelectShipment).toHaveBeenCalledWith('ship-1')
-        expect(row).toHaveFocus()
+        expect(document.querySelector('#shipment-detail-ship-1')).not.toBeNull()
       })
 
       it('another key does nothing', async () => {
@@ -986,7 +965,7 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
         rowOf('Steel Export Batch 1').focus()
         await user.keyboard('a')
-        expect(rowOf('Steel Export Batch 1')).toHaveAttribute('aria-expanded', 'false')
+        expect(document.querySelector('#shipment-detail-ship-1')).toBeNull()
         expect(onSelectShipment).not.toHaveBeenCalled()
       })
     })
@@ -1005,8 +984,8 @@ describe('Shipments', () => {
         for (const label of ['Product', 'Destination', 'Ship date', 'Status', 'HS code']) {
           expect(detail.getByText(label)).toBeInTheDocument()
         }
-        // the column header plus the opened summary
-        expect(screen.getAllByText('Destination risk')).toHaveLength(2)
+        // the summary label (the column header is on the list screen)
+        expect(screen.getAllByText('Destination risk')).toHaveLength(1)
         const score = calculateRiskScore('steel', 'EU', profile).score
         expect(screen.getByText(`${score}/100`)).toBeInTheDocument()
         expect(screen.queryByText('Shipment value')).not.toBeInTheDocument()
@@ -1035,8 +1014,8 @@ describe('Shipments', () => {
         fireEvent.click(rowOf('Steel Export Batch 1'))
         expect(screen.queryByText('2025-03-15')).not.toBeInTheDocument()
         expect(screen.queryByText('in progress')).not.toBeInTheDocument()
-        expect(screen.getAllByText('15 Mar 2025')).toHaveLength(2) // the row and the summary
-        expect(screen.getAllByText('In progress')).toHaveLength(2)
+        expect(screen.getAllByText('15 Mar 2025')).toHaveLength(1) // the summary (the row is on the list screen)
+        expect(screen.getAllByText('In progress')).toHaveLength(1)
       })
 
       it('the frame: one section with the detail id, summary labels in sentence case, HS code as an id', () => {
@@ -1423,7 +1402,6 @@ describe('Shipments', () => {
         const onGateResult = vi.fn().mockResolvedValue(true)
         render(<Shipments {...defaultProps} shipments={[gateShip]} onAddShipment={onAddShipment} onGateResult={onGateResult} />)
 
-        fireEvent.click(rowOf('No Dialog Lot'))
         openForm()
         type(DESCRIPTION_LABEL, 'Hot rolled steel sheet')
         fireEvent.click(suggestButton())
@@ -1435,6 +1413,7 @@ describe('Shipments', () => {
         type('Date', '2026-11-01')
         fireEvent.click(createButton())
         expect(onAddShipment).toHaveBeenCalledTimes(1)
+        fireEvent.click(rowOf('No Dialog Lot'))
         fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
         await waitFor(() => expect(onGateResult).toHaveBeenCalledWith('nd1', 'approved'))
 
@@ -1450,13 +1429,13 @@ describe('Shipments', () => {
       // '+ New Shipment' (now 'Add shipment') and, with the form open, 'Create Shipment' ('Save shipment') are renamed on purpose.
       // Taken from the <button> elements only: the list row (a div role="button") is the
       // accordion pinned above.
-      const ACTION_BUTTON_NAMES = [
-        'Add shipment',
-        'Action Lot', // the shipment's own opener (02.4-04): the row is a button now
+      // 04-02: the split is on purpose. The list and the shipment page are two screens now.
+      const LIST_BUTTON_NAMES = ['Add shipment', 'Action Lot', 'Finance This Order']
+      const PAGE_BUTTON_NAMES = [
+        'Back to shipments',
         'Calculate Landed Cost',
         'Check HS Code',
         'Download Deal Pack',
-        'Finance This Order',
         'Generate Filing Payload',
         'Run Compliance Check',
       ]
@@ -1472,11 +1451,16 @@ describe('Shipments', () => {
         gateStatus: 'pending', hsCode: '7304', shipmentValue: 1000, valueCurrency: 'USD',
       }
 
-      it('an opened, fully populated shipment offers every pipeline action and the page-level buttons', async () => {
+      it('the list page offers Add shipment, Finance This Order and one opener per shipment', () => {
+        render(<Shipments {...defaultProps} shipments={[populated]} />)
+        expect(buttonNames()).toEqual([...LIST_BUTTON_NAMES].sort())
+      })
+
+      it('the shipment page of a fully populated shipment offers every pipeline action and Back', async () => {
         render(<Shipments {...defaultProps} shipments={[populated]} />)
         fireEvent.click(rowOf('Action Lot'))
         await waitFor(() => expect(loadShipmentFacts).toHaveBeenCalledWith('act1'))
-        expect(buttonNames()).toEqual([...ACTION_BUTTON_NAMES].sort())
+        expect(buttonNames()).toEqual([...PAGE_BUTTON_NAMES].sort())
         expect(screen.getByRole('button', { name: 'Calculate Landed Cost' })).toBeEnabled()
       })
 
