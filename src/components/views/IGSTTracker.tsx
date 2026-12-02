@@ -30,8 +30,7 @@ import { PageShell } from '@/components/ds/PageShell'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { StatStrip, type StatItem } from '@/components/ds/StatStrip'
 import { statusTone } from '@/components/ds/status-tone'
-
-type RefundStatus = 'filed' | 'under_processing' | 'sanctioned' | 'credited' | 'deficiency_memo'
+import { IGST_STATUS_LABEL, igstRefundShown, igstTotals, type RefundStatus } from '@/lib/igst-figures'
 
 interface IGSTClaim {
   id: string
@@ -48,14 +47,6 @@ interface IGSTClaim {
   credited_date: string | null
   notes: string | null
   created_at: string
-}
-
-const STATUS_LABELS: Record<RefundStatus, string> = {
-  filed: 'Filed',
-  under_processing: 'Processing',
-  sanctioned: 'Sanctioned',
-  credited: 'Credited',
-  deficiency_memo: 'Deficiency',
 }
 
 const TITLE = PAGE_TITLES['igst-tracker']
@@ -120,13 +111,12 @@ const withShipment = (f: IGSTForm, s: ShipmentOption | null): IGSTForm => ({
 
 // The refund cell: the recorded refund, else the amount paid once credited, else nothing.
 function refundCell(c: IGSTClaim): ReactNode {
-  if (c.refund_amount) return <Money amount={c.refund_amount} currency="INR" />
-  if (c.refund_status === 'credited') return <Money amount={c.igst_paid} currency="INR" />
-  return null
+  const shown = igstRefundShown(c)
+  return shown === null ? null : <Money amount={shown} currency="INR" />
 }
 
 const statusBadge = (c: IGSTClaim): ReactNode => (
-  <Badge variant={statusTone(c.refund_status)}>{STATUS_LABELS[c.refund_status]}</Badge>
+  <Badge variant={statusTone(c.refund_status)}>{IGST_STATUS_LABEL[c.refund_status]}</Badge>
 )
 
 const idCell = (value: string | null): ReactNode =>
@@ -422,10 +412,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
   }
 
   // Summary stats
-  const totalPaid      = claims.reduce((s, c) => s + Number(c.igst_paid), 0)
-  const totalPending   = claims.filter(c => !['credited'].includes(c.refund_status)).reduce((s, c) => s + Number(c.igst_paid), 0)
-  const totalSanctioned= claims.filter(c => c.refund_status === 'sanctioned').reduce((s, c) => s + Number(c.refund_amount ?? c.igst_paid), 0)
-  const totalCredited  = claims.filter(c => c.refund_status === 'credited').reduce((s, c) => s + Number(c.refund_amount ?? c.igst_paid), 0)
+  const { paid: totalPaid, pending: totalPending, sanctioned: totalSanctioned, credited: totalCredited } = igstTotals(claims)
 
   // While claims load every stat waits: the strip prints the en dash, never ₹0.
   const stats: StatItem[] = [
