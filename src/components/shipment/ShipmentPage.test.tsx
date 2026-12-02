@@ -1,5 +1,12 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+
+const rec = vi.hoisted(() => ({
+  loadShipmentRow: vi.fn(), loadInvoicesFor: vi.fn(), loadIgstClaimsFor: vi.fn(),
+  loadBrcRecordsFor: vi.fn(), loadLineFiguresFor: vi.fn(),
+}))
+vi.mock('./records', () => rec)
+
 import { ShipmentPage } from './ShipmentPage'
 import type { CompanyProfile, Shipment } from '@/types'
 
@@ -8,6 +15,14 @@ const shipment = {
   status: 'pending', riskScore: 20, hsCode: '7306',
 } as unknown as Shipment
 const profile = { name: 'Acme', products: [] } as unknown as CompanyProfile
+
+beforeEach(() => {
+  rec.loadShipmentRow.mockReset().mockResolvedValue(null)
+  rec.loadInvoicesFor.mockReset().mockResolvedValue([])
+  rec.loadIgstClaimsFor.mockReset().mockResolvedValue([])
+  rec.loadBrcRecordsFor.mockReset().mockResolvedValue([])
+  rec.loadLineFiguresFor.mockReset().mockResolvedValue(null)
+})
 
 const base = { companyProfile: profile, onBack: vi.fn(), onRetryLoad: vi.fn() }
 
@@ -52,5 +67,25 @@ describe('ShipmentPage frame (04-02)', () => {
     expect(screen.getByText('Saved.')).toBeInTheDocument()
     unmount()
     expect(document.title).toBe(prev)
+  })
+
+  it('strip: pre-Customs shipment with a draft invoice and no BRC (04-03)', async () => {
+    rec.loadInvoicesFor.mockResolvedValue([{ invoice: { status: 'draft' }, lines: [] }])
+    render(<ShipmentPage {...base} shipment={shipment} loadStatus="ready" />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /Docs/ })).toHaveTextContent('Done'))
+    expect(screen.getByRole('button', { name: /Order/ })).toHaveTextContent('Done')
+    expect(screen.getByRole('button', { name: /Checks/ })).toHaveTextContent('In progress')
+    expect(screen.getByRole('button', { name: /Customs/ })).toHaveTextContent('Not started')
+    expect(screen.getByRole('button', { name: /Shipped/ })).toHaveTextContent('No data yet')
+    expect(screen.getByRole('button', { name: /Realisation/ })).toHaveTextContent('Not started')
+    expect(screen.getByRole('button', { name: /Closure/ })).toHaveTextContent('No data yet')
+  })
+
+  it('strip: a failed invoices load shows the warning and Docs shows the en dash', async () => {
+    rec.loadInvoicesFor.mockRejectedValue(new Error("Couldn't load invoices."))
+    render(<ShipmentPage {...base} shipment={shipment} loadStatus="ready" />)
+    await waitFor(() =>
+      expect(screen.getByText('Some records did not load, so stage status may be incomplete.')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Docs/ })).toHaveTextContent('–')
   })
 })

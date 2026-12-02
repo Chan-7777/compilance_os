@@ -20,6 +20,10 @@ import { PAGE_TITLES } from '@/components/page-titles'
 import { describeShipment } from '@/components/views/ShipmentsList.helpers'
 import type { LoadStatus } from '@/components/views/Dashboard'
 import { useMobile } from '@/hooks/useMobile'
+import { PipelineStrip } from './PipelineStrip'
+import { stageStatusFor, type StageKey } from './stage-status'
+import { useShipmentRecords } from './useShipmentRecords'
+import type { Loadable } from './loadable'
 import { formatDate } from '@/lib/date'
 import type { CompanyProfile, Shipment } from '@/types'
 
@@ -33,6 +37,24 @@ export interface ShipmentPageProps {
   messageRetry?: (() => void) | null
   /** The tools the opened row used to offer, carried unchanged until the stages are built. */
   legacyDetail?: ReactNode
+}
+
+function mapLoadable<T, U>(l: Loadable<T>, f: (d: T) => U): Loadable<U> {
+  return l.state === 'ready' ? { state: 'ready', data: f(l.data) } : l
+}
+
+/** The strip: one records hook per shown shipment, status from recorded facts only (D-09). */
+function StripSection({ shipment }: { shipment: Shipment }) {
+  const records = useShipmentRecords(shipment.id)
+  const result = stageStatusFor({
+    shipment,
+    invoices: mapLoadable(records.invoices, (docs) => docs.map((d) => ({ status: d.invoice.status }))),
+    brc: mapLoadable(records.brc, (rows) => rows.map((r) => ({ status: r.status }))),
+  })
+  const select = (key: StageKey) => {
+    document.getElementById(`stage-${key}`)?.scrollIntoView?.({ block: 'start' })
+  }
+  return <PipelineStrip result={result} onSelect={select} onRetry={records.retryFailed} />
 }
 
 export function ShipmentPage({
@@ -87,7 +109,7 @@ export function ShipmentPage({
     body = (
       <>
         <div data-slot="ca-review" />
-        <div data-slot="strip" />
+        <StripSection shipment={found} />
         <div
           style={{
             display: 'grid',

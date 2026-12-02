@@ -856,7 +856,8 @@ describe('Shipments', () => {
     it('the opened shipment is its own page, not a detail inside the card (04-02, D-06)', () => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
       fireEvent.click(screen.getByRole('button', { name: 'Phone Lot' }))
-      expect(screen.queryByRole('listitem')).toBeNull()
+      // The pipeline strip (04-03) is a list of its own; no card list remains.
+      expect(screen.queryAllByRole('listitem').filter(li => !li.closest('nav[aria-label="Shipment pipeline"]'))).toHaveLength(0)
       expect(document.querySelector('#shipment-detail-p1')).not.toBeNull()
     })
 
@@ -1442,6 +1443,8 @@ describe('Shipments', () => {
       const buttonNames = () =>
         screen.getAllByRole('button')
           .filter(b => b.tagName === 'BUTTON')
+          // The pipeline strip (04-03) is pinned by its own tests.
+          .filter(b => !b.closest('nav[aria-label="Shipment pipeline"]'))
           .map(b => (b.textContent ?? '').replace(/\s+/g, ' ').trim())
           // The Finance toggle also holds its subtitle and a chevron; the name pinned is the heading.
           .map(n => (n.startsWith('Finance This Order') ? 'Finance This Order' : n))
