@@ -14,7 +14,7 @@ import { Button } from '@/components/ds/Button'
 import { CountryChip } from '@/components/ds/Chip'
 import { DataTable } from '@/components/ds/DataTable'
 import type { CardSpec, DataColumn } from '@/components/ds/DataTable'
-import { DateText, Money, Num } from '@/components/ds/Num'
+import { DateText, Num } from '@/components/ds/Num'
 import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
 import {
   RISK_TITLE, describeShipment, gateBadge, riskBand, sanctionsBadge,
@@ -162,33 +162,18 @@ export function ShipmentsList({ shipments, companyProfile, onOpen }: ShipmentsLi
   )
 }
 
-const summaryLabelStyle = {
-  fontSize: ds.fontSize.caption,
-  fontWeight: ds.fontWeight.strong,
-  color: ds.colors.textMuted,
-  marginBottom: ds.spacing.xs,
-} as const
-
-function SummaryItem({ label, title, children }: { label: string; title?: string; children: ReactNode }) {
-  return (
-    <div>
-      <div style={summaryLabelStyle} title={title}>{label}</div>
-      <div style={{ fontSize: ds.fontSize.body }}>{children}</div>
-    </div>
-  )
-}
-
 interface ShipmentDetailProps {
-  shipment: Shipment
-  companyProfile: CompanyProfile
-  /** The D-26 panels, below the summary, exactly as they were. */
+  shipment: Pick<Shipment, 'id'>
+  /** The tools that have not moved into a stage yet, exactly as they were. */
   children?: ReactNode
 }
 
-/** The opened shipment: a white section with a 1px divider border, the summary grid, then the panels. */
-export function ShipmentDetail({ shipment, companyProfile, children }: ShipmentDetailProps) {
+/**
+ * The frame the remaining tools of the opened shipment sit in: a white section with a 1px divider
+ * border. The details grid moved to the Order stage (04-07).
+ */
+export function ShipmentDetail({ shipment, children }: ShipmentDetailProps) {
   const phone = useMobile(641)
-  const { country, product, productLabel, countryName, risk } = describeShipment(shipment, companyProfile)
   return (
     <section
       id={shipmentDetailId(shipment.id)}
@@ -199,36 +184,6 @@ export function ShipmentDetail({ shipment, companyProfile, children }: ShipmentD
         padding: phone ? ds.spacing.md : ds.spacing.lg,
       }}
     >
-      <div
-        data-summary-grid=""
-        style={{
-          display: 'grid',
-          gridTemplateColumns: phone ? 'minmax(0, 1fr)' : 'repeat(3, minmax(0, 1fr))',
-          gap: ds.spacing.md,
-          marginBottom: ds.spacing.md,
-        }}
-      >
-        <SummaryItem label="Product">{productLabel}</SummaryItem>
-        <SummaryItem label="Destination">
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: ds.spacing.sm }}>
-            <CountryChip code={shipment.country} name={country?.name} />
-            <span style={{ overflowWrap: 'anywhere' }}>{countryName}</span>
-          </span>
-        </SummaryItem>
-        <SummaryItem label="Ship date"><DateText value={shipment.date} /></SummaryItem>
-        <SummaryItem label="Status"><StatusBadge shipment={shipment} /></SummaryItem>
-        <SummaryItem label="Destination risk" title={RISK_TITLE}>
-          <Num title={RISK_TITLE}>{`${risk}/100`}</Num>
-        </SummaryItem>
-        <SummaryItem label="HS code">
-          <span className="ds-id">{shipment.hsCode || product?.hsPrefix?.join(', ') || 'N/A'}</span>
-        </SummaryItem>
-        {shipment.shipmentValue ? (
-          <SummaryItem label="Shipment value">
-            <Money amount={shipment.shipmentValue} currency={shipment.valueCurrency} />
-          </SummaryItem>
-        ) : null}
-      </div>
       {children}
     </section>
   )

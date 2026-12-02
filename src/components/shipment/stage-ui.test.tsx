@@ -12,6 +12,8 @@ import { StageSection } from './StageSection'
 import { ToolPanel } from './ToolPanel'
 import { ShipmentStages, type StageDisclosure } from './ShipmentStages'
 import { ShipmentPage } from './ShipmentPage'
+import { OrderStage } from './OrderStage'
+import type { ShipmentTools } from './tools'
 import type { ShipmentRecords } from './useShipmentRecords'
 import type { StageKey, StageResult } from './stage-status'
 import type { CompanyProfile, Shipment } from '@/types'
@@ -338,5 +340,162 @@ describe('ShipmentStages with state kept by a parent', () => {
     expect(document.getElementById('stage-customs-body')).toHaveAttribute('hidden')
     fireEvent.click(toggleOf('Customs'))
     expect(document.getElementById('stage-customs-body')).not.toHaveAttribute('hidden')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Order stage (04-07 task 2)
+// ---------------------------------------------------------------------------
+
+function toolsOf(over: Partial<ShipmentTools> = {}): ShipmentTools {
+  return {
+    gate: { result: undefined, loading: false, canRun: true, run: vi.fn() },
+    landedCost: { result: undefined, loading: false, failed: false, calculate: vi.fn() },
+    hsMismatch: { result: undefined, loading: false, failed: false, check: vi.fn() },
+    filing: { result: undefined, loading: false, failed: false, generate: vi.fn() },
+    treds: { result: undefined, loading: false, submit: vi.fn() },
+    dealPack: { generate: vi.fn() },
+    coo: { download: vi.fn() },
+    lcTemplate: { downloading: false, download: vi.fn() },
+    facts: undefined,
+    ...over,
+  }
+}
+
+describe('OrderStage (04-07, D-05)', () => {
+  const full = {
+    ...shipment, hsCode: '73041900', shipmentValue: 1000, valueCurrency: 'EUR', buyerName: 'Acme GmbH',
+    quantity: 20, transportMode: 'sea',
+  } as unknown as Shipment
+
+  const renderOrder = (s: Shipment, tools: ShipmentTools | undefined, open: string[] = []) =>
+    render(
+      <OrderStage
+        shipment={s} companyProfile={profile} tools={tools}
+        toolOpen={(id) => open.includes(id)} onToggleTool={vi.fn()}
+      />,
+    )
+
+  it('shows the details grid labels, with the em dash for a missing value', () => {
+    renderOrder({ ...full, buyerName: undefined, quantity: undefined, transportMode: undefined } as Shipment, toolsOf())
+    for (const label of [
+      'Product', 'Destination', 'Ship date', 'Status', 'Destination risk', 'HS code', 'Shipment value', 'Buyer', 'Quantity', 'Transport mode',
+    ]) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
+    for (const label of ['Buyer', 'Quantity', 'Transport mode']) {
+      expect(screen.getByText(label).nextElementSibling).toHaveTextContent('—')
+    }
+    expect(screen.getByText('Shipment value').nextElementSibling).toHaveTextContent('EUR 1,000')
+  })
+
+  it('prints a shipment value as the em dash when there is none', () => {
+    renderOrder({ ...full, shipmentValue: undefined } as Shipment, toolsOf())
+    expect(screen.getByText('Shipment value').nextElementSibling).toHaveTextContent('—')
+  })
+
+  it('lists every line HS code when there are several', () => {
+    renderOrder({ ...full, lineHsCodes: ['73041900', '73042900'] } as Shipment, toolsOf())
+    const cell = screen.getByText('HS code').nextElementSibling as HTMLElement
+    expect(cell).toHaveTextContent('73041900')
+    expect(cell).toHaveTextContent('73042900')
+  })
+
+  it('without tools only the details show', () => {
+    renderOrder(full, undefined)
+    expect(screen.getByText('Product')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+  })
+
+  describe('Landed cost panel', () => {
+    it('reads Not calculated yet, and Calculate landed cost calls the handler', () => {
+      const tools = toolsOf()
+      renderOrder(full, tools, ['landed-cost'])
+      expect(screen.getByRole('heading', { level: 3, name: 'Landed cost' })).toBeInTheDocument()
+      expect(screen.getByText('Not calculated yet')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Calculate landed cost' }))
+      expect(tools.landedCost.calculate).toHaveBeenCalledTimes(1)
+    })
+
+    it('with no currency the button is disabled and the panel says why', () => {
+      const tools = toolsOf()
+      renderOrder({ ...full, valueCurrency: undefined } as Shipment, tools, ['landed-cost'])
+      expect(screen.getByText("Set the shipment's currency to calculate landed cost.")).toBeInTheDocument()
+      const button = screen.getByRole('button', { name: 'Calculate landed cost' })
+      expect(button).toBeDisabled()
+      fireEvent.click(button)
+      expect(tools.landedCost.calculate).not.toHaveBeenCalled()
+    })
+
+    it('a failure shows its fixed sentence with Retry landed cost', () => {
+      const tools = toolsOf({ landedCost: { result: undefined, loading: false, failed: true, calculate: vi.fn() } })
+      renderOrder(full, tools, ['landed-cost'])
+      expect(screen.getByRole('alert')).toHaveTextContent('Landed cost is unavailable right now.')
+      fireEvent.click(screen.getByRole('button', { name: 'Retry landed cost' }))
+      expect(tools.landedCost.calculate).toHaveBeenCalledTimes(1)
+    })
+
+    it('lists duties, taxes, fees and the total in the currency the result carries, with the Zonos sentence', () => {
+      const result = {
+        duties: [{ amount: 50, currency: 'EUR', description: 'Customs duty', type: 'duty' }],
+        taxes: [{ amount: 190, currency: 'EUR', description: 'VAT', type: 'tax' }],
+        fees: [{ amount: 10, currency: 'EUR', description: 'Handling', type: 'fee' }],
+        total_duties: 50, total_taxes: 190, total_fees: 10, grand_total: 1250, currency: 'EUR',
+      }
+      const tools = toolsOf({ landedCost: { result, loading: false, failed: false, calculate: vi.fn() } })
+      renderOrder(full, tools, ['landed-cost'])
+      expect(screen.getByText('Customs duty')).toBeInTheDocument()
+      expect(screen.getByText('VAT')).toBeInTheDocument()
+      expect(screen.getByText('Handling')).toBeInTheDocument()
+      expect(screen.getByText('EUR 50')).toBeInTheDocument()
+      expect(screen.getAllByText('EUR 1,250').length).toBeGreaterThanOrEqual(1)
+      expect(screen.getByText(/Duty and tax estimates based on Zonos classification data/)).toBeInTheDocument()
+    })
+
+    it('while a calculation runs the button is disabled', () => {
+      const tools = toolsOf({ landedCost: { result: undefined, loading: true, failed: false, calculate: vi.fn() } })
+      renderOrder(full, tools, ['landed-cost'])
+      expect(screen.getByRole('button', { name: /calculating/i })).toBeDisabled()
+    })
+  })
+
+  describe('LC template panel', () => {
+    it('is filled from the shipment and the newest issued invoice, and downloads with those values', () => {
+      const tools = toolsOf({ facts: { invoiceNumber: 'INV-9', buyerName: 'Invoice buyer' } as never })
+      renderOrder(full, tools, ['lc-template'])
+      expect(screen.getByRole('heading', { level: 3, name: 'LC template' })).toBeInTheDocument()
+      const body = within(document.getElementById('tool-lc-template-body') as HTMLElement)
+      expect(body.getByText('Acme GmbH')).toBeInTheDocument()
+      expect(body.getByText('INV-9')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Download LC template' }))
+      expect(tools.lcTemplate.download).toHaveBeenCalledWith({ invoiceValue: '1000', buyerName: 'Acme GmbH', invoiceRef: 'INV-9' })
+    })
+
+    it('with no buyer, value or invoice it sends empty strings', () => {
+      const tools = toolsOf({ facts: null })
+      renderOrder({ ...full, buyerName: undefined, shipmentValue: undefined } as Shipment, tools, ['lc-template'])
+      fireEvent.click(screen.getByRole('button', { name: 'Download LC template' }))
+      expect(tools.lcTemplate.download).toHaveBeenCalledWith({ invoiceValue: '', buyerName: '', invoiceRef: '' })
+    })
+
+    it('the buyer falls back to the invoice buyer when the shipment has none', () => {
+      const tools = toolsOf({ facts: { invoiceNumber: null, buyerName: 'Invoice buyer' } as never })
+      renderOrder({ ...full, buyerName: undefined } as Shipment, tools, ['lc-template'])
+      fireEvent.click(screen.getByRole('button', { name: 'Download LC template' }))
+      expect(tools.lcTemplate.download).toHaveBeenCalledWith({ invoiceValue: '1000', buyerName: 'Invoice buyer', invoiceRef: '' })
+    })
+  })
+
+  it('the Order stage on the page holds the details and both tools', () => {
+    render(
+      <ShipmentStages
+        result={resultOf('docs')} shipment={full} companyProfile={profile} records={recordsOf()} tools={toolsOf()}
+        disclosure={{ stages: { order: true }, tools: {} }} onToggleStage={vi.fn()} onToggleTool={vi.fn()}
+      />,
+    )
+    const body = document.getElementById('stage-order-body') as HTMLElement
+    expect(within(body).getByText('Transport mode')).toBeInTheDocument()
+    expect(within(body).getByRole('button', { name: 'Open landed cost' })).toBeInTheDocument()
+    expect(within(body).getByRole('button', { name: 'Open LC template' })).toBeInTheDocument()
   })
 })

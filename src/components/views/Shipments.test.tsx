@@ -66,6 +66,16 @@ function gateResult(status: GateCheckResult['gate_status']): GateCheckResult {
   }
 }
 
+// 04-07: the tools live inside collapsible stages. These open a stage by its h2 button and
+// a tool by its "Open {name}" button.
+function openStage(title: string) {
+  const heading = screen.getAllByRole('heading', { level: 2 }).find(h => h.textContent?.startsWith(title))
+  fireEvent.click(within(heading as HTMLElement).getByRole('button'))
+}
+function openTool(name: string) {
+  fireEvent.click(screen.getByRole('button', { name: `Open ${name}` }))
+}
+
 describe('Shipments', () => {
   const mockShipments: Shipment[] = [
     {
@@ -204,6 +214,7 @@ describe('Shipments', () => {
       const s: Shipment = { ...mockShipments[0], shipmentValue: value, valueCurrency }
       render(<Shipments {...defaultProps} shipments={[s]} />)
       fireEvent.click(screen.getByText(/steel export batch 1/i))
+      openStage('Order') // 04-07: the shipment value is a detail of the Order stage
     }
 
     it('a USD shipment prints USD, not ₹', () => {
@@ -431,6 +442,7 @@ describe('Shipments', () => {
     it('the shipment page has a "Destination risk" heading with N/100 and no "Risk Score" heading', () => {
       render(<Shipments {...defaultProps} shipments={[stored]} />)
       fireEvent.click(screen.getByText(stored.name))
+      openStage('Order')
       // the summary label (the list's column header is on the other screen)
       expect(screen.getAllByText('Destination risk')).toHaveLength(1)
       expect(screen.getByText(`${computed}/100`)).toBeInTheDocument()
@@ -464,9 +476,12 @@ describe('Shipments', () => {
       duties: [{ amount: 50, currency: 'EUR', description: 'Customs duty', type: 'duty' }],
       taxes: [], fees: [], total_duties: 50, total_taxes: 0, total_fees: 0, grand_total: 1050, currency: 'EUR',
     }
+    // 04-07: Landed cost is a tool of the Order stage; open the stage, then the tool.
     const open = (s: Shipment) => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
       fireEvent.click(screen.getByText(s.name))
+      openStage('Order')
+      openTool('landed cost')
     }
     const calcButton = () => screen.getByRole('button', { name: /calculate landed cost|calculating/i })
 
@@ -981,7 +996,8 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} />)
         expect(screen.queryByText('Ship date')).not.toBeInTheDocument()
         fireEvent.click(rowOf('Steel Export Batch 1'))
-        const detail = within(document.querySelector('#shipment-detail-ship-1') as HTMLElement)
+        openStage('Order') // 04-07: the summary grid is the Order stage's details
+        const detail = within(document.querySelector('#stage-order') as HTMLElement)
         for (const label of ['Product', 'Destination', 'Ship date', 'Status', 'HS code']) {
           expect(detail.getByText(label)).toBeInTheDocument()
         }
@@ -989,13 +1005,15 @@ describe('Shipments', () => {
         expect(screen.getAllByText('Destination risk')).toHaveLength(1)
         const score = calculateRiskScore('steel', 'EU', profile).score
         expect(screen.getByText(`${score}/100`)).toBeInTheDocument()
-        expect(screen.queryByText('Shipment value')).not.toBeInTheDocument()
+        // 04-07: a missing value prints the em dash (it no longer hides the row)
+        expect(detail.getByText('Shipment value').nextElementSibling).toHaveTextContent('—')
       })
 
       it('a shipment with an HS code and a value also shows Shipment Value in its own currency', async () => {
         render(<Shipments {...defaultProps} shipments={[full]} />)
         fireEvent.click(rowOf('Sum Lot'))
         await waitFor(() => expect(loadShipmentFacts).toHaveBeenCalledWith('sum1'))
+        openStage('Order')
         expect(screen.getByText('Shipment value')).toBeInTheDocument()
         expect(screen.getByText('USD 48,500')).toBeInTheDocument()
         expect(screen.getByText('72081000')).toBeInTheDocument()
@@ -1013,6 +1031,7 @@ describe('Shipments', () => {
       it('the opened summary prints the formatted date and the sentence-case status as well (DS-03)', () => {
         render(<Shipments {...defaultProps} />)
         fireEvent.click(rowOf('Steel Export Batch 1'))
+        openStage('Order')
         expect(screen.queryByText('2025-03-15')).not.toBeInTheDocument()
         expect(screen.queryByText('in progress')).not.toBeInTheDocument()
         expect(screen.getAllByText('15 Mar 2025')).toHaveLength(1) // the summary (the row is on the list screen)
@@ -1022,7 +1041,8 @@ describe('Shipments', () => {
       it('the frame: one section with the detail id, summary labels in sentence case, HS code as an id', () => {
         render(<Shipments {...defaultProps} shipments={[full]} />)
         fireEvent.click(rowOf('Sum Lot'))
-        const detail = document.querySelector('#shipment-detail-sum1') as HTMLElement
+        openStage('Order')
+        const detail = document.querySelector('#stage-order') as HTMLElement
         expect(detail.tagName).toBe('SECTION')
         expect(within(detail).getByText('72081000')).toHaveClass('ds-id')
         expect(detail.style.border).not.toContain('15, 118, 110') // no teal border
@@ -1037,12 +1057,14 @@ describe('Shipments', () => {
           window.innerWidth = 1280
           const { unmount } = render(<Shipments {...defaultProps} shipments={[full]} />)
           fireEvent.click(rowOf('Sum Lot'))
-          const grid = () => document.querySelector('#shipment-detail-sum1 [data-summary-grid]') as HTMLElement
+          openStage('Order')
+          const grid = () => document.querySelector('#stage-order [data-summary-grid]') as HTMLElement
           expect(grid().style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))')
           unmount()
           window.innerWidth = 390
           render(<Shipments {...defaultProps} shipments={[full]} />)
           fireEvent.click(rowOf('Sum Lot'))
+          openStage('Order')
           expect(grid().style.gridTemplateColumns).toBe('minmax(0, 1fr)')
         } finally {
           window.innerWidth = original
@@ -1432,11 +1454,15 @@ describe('Shipments', () => {
       // accordion pinned above.
       // 04-02: the split is on purpose. The list and the shipment page are two screens now.
       const LIST_BUTTON_NAMES = ['Add shipment', 'Action Lot', 'Finance This Order']
+      // 04-07: three names are renamed on purpose (sentence case): Run compliance check,
+      // Calculate landed cost, Check HS code. Download LC template joins them once the
+      // LC template tool is open (it is a tool of the Order stage now).
       const PAGE_BUTTON_NAMES = [
         'Back to shipments',
-        'Calculate Landed Cost',
+        'Calculate landed cost', // renamed on purpose (04-07, sentence case)
         'Check HS Code',
         'Download Deal Pack',
+        'Download LC template',
         'Generate Filing Payload',
         // 04-06: the right-column Finance panel has one ghost link on each of its two rows.
         'Go to finance documents',
@@ -1450,6 +1476,8 @@ describe('Shipments', () => {
           .filter(b => !b.closest('nav[aria-label="Shipment pipeline"]'))
           // 04-07: the stage headers (disclosures) are pinned by the stage tests.
           .filter(b => !(b.getAttribute('aria-controls') ?? '').startsWith('stage-'))
+          // ... and so are the Open / Close buttons of the tool panels.
+          .filter(b => !(b.getAttribute('aria-controls') ?? '').startsWith('tool-'))
           .map(b => (b.textContent ?? '').replace(/\s+/g, ' ').trim())
           // The Finance toggle also holds its subtitle and a chevron; the name pinned is the heading.
           .map(n => (n.startsWith('Finance This Order') ? 'Finance This Order' : n))
@@ -1468,18 +1496,24 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} shipments={[populated]} />)
         fireEvent.click(rowOf('Action Lot'))
         await waitFor(() => expect(loadShipmentFacts).toHaveBeenCalledWith('act1'))
+        openStage('Order')
+        openTool('landed cost')
+        openTool('LC template')
         expect(buttonNames()).toEqual([...PAGE_BUTTON_NAMES].sort())
-        expect(screen.getByRole('button', { name: 'Calculate Landed Cost' })).toBeEnabled()
+        expect(screen.getByRole('button', { name: 'Calculate landed cost' })).toBeEnabled()
       })
 
       it('one primary in an opened detail: Run Compliance Check; the other three actions are secondary (02.4-04)', async () => {
         render(<Shipments {...defaultProps} shipments={[populated]} />)
         fireEvent.click(rowOf('Action Lot'))
         await waitFor(() => expect(loadShipmentFacts).toHaveBeenCalledWith('act1'))
-        const detail = within(document.querySelector('#shipment-detail-act1') as HTMLElement)
+        openStage('Order')
+        openTool('landed cost')
+        // 04-07: the tools sit in stages now, so the page is the scope.
+        const detail = within(document.body)
         const variantOf = (name: string) => detail.getByRole('button', { name }).getAttribute('data-variant')
         expect(variantOf('Run Compliance Check')).toBe('primary')
-        expect(variantOf('Calculate Landed Cost')).toBe('secondary')
+        expect(variantOf('Calculate landed cost')).toBe('secondary')
         expect(variantOf('Download Deal Pack')).toBe('secondary')
         expect(variantOf('Check HS Code')).toBe('ghost')
         expect(variantOf('Generate Filing Payload')).toBe('secondary')

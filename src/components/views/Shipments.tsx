@@ -19,6 +19,8 @@ import type { HSMismatchResult } from '@/lib/api'
 import type { Shipment, CountryCode, GateCheckResult, GateStatus, LandedCostResult, CompanyProfile } from '@/types'
 import { GateStamp } from '@/components/GateStamp'
 import { buildLCTemplateHtml } from '@/lib/lc-template'
+import type { LCTemplateForm } from '@/lib/lc-template'
+import type { ShipmentTools } from '@/components/shipment/tools'
 import { formatMoney } from '@/lib/money'
 import { isBeforeCustoms, sortShipmentsForList } from '@/lib/shipment-stage'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
@@ -467,13 +469,54 @@ export function Shipments({
   }
 
 
-  const handleDownloadLCTemplate = () => {
+  // The same template for any form: the list's Finance block passes its own, the Order stage
+  // passes the shipment's (04-07).
+  const handleDownloadLCTemplateFor = (form: LCTemplateForm) => {
     setLcDownloading(true)
-    const html = buildLCTemplateHtml(financeForm, companyProfile)
+    const html = buildLCTemplateHtml(form, companyProfile)
     const win = window.open('', '_blank')
     if (win) { win.document.write(html); win.document.close(); win.print() }
     setLcDownloading(false)
   }
+  const handleDownloadLCTemplate = () => handleDownloadLCTemplateFor(financeForm)
+
+  // The per-shipment state and handlers the stages read (04-07). No handler is changed here;
+  // this only maps what this screen already holds into the shape the stages take.
+  const toolsFor = (shipment: Shipment): ShipmentTools => ({
+    gate: {
+      result: gateResults[shipment.id],
+      loading: !!gateLoading[shipment.id],
+      canRun: isBeforeCustoms(shipment),
+      run: () => { void handleRunGateCheck(shipment.id) },
+    },
+    landedCost: {
+      result: landedCosts[shipment.id],
+      loading: !!landedCostLoading[shipment.id],
+      failed: !!landedCostFailed[shipment.id],
+      calculate: () => { void handleCalculateLandedCost(shipment) },
+    },
+    hsMismatch: {
+      result: hsMismatchResults[shipment.id],
+      loading: !!hsMismatchLoading[shipment.id],
+      failed: !!hsMismatchFailed[shipment.id],
+      check: () => { void handleCheckHSMismatch(shipment) },
+    },
+    filing: {
+      result: filingResults[shipment.id],
+      loading: !!filingLoading[shipment.id],
+      failed: !!filingFailed[shipment.id],
+      generate: () => { void handleFileToCustoms(shipment) },
+    },
+    treds: {
+      result: tredsResults[shipment.id],
+      loading: !!tredsLoading[shipment.id],
+      submit: () => { void handleSubmitTReDS(shipment) },
+    },
+    dealPack: { generate: () => handleGenerateDealPack(shipment) },
+    coo: { download: () => { void handleDownloadCOO(shipment.id) } },
+    lcTemplate: { downloading: lcDownloading, download: handleDownloadLCTemplateFor },
+    facts: shipmentFacts[shipment.id],
+  })
 
   const renderGateCheckPanel = (shipment: Shipment) => {
     const gate = gateResults[shipment.id]
@@ -761,101 +804,7 @@ export function Shipments({
       && productDescriptionFor(shipment, shipmentFacts[shipment.id]) === null
 
     return (
-      <ShipmentDetail shipment={shipment} companyProfile={companyProfile}>
-        {/* ── Landed Cost Panel ── */}
-        {shipment.hsCode && shipment.shipmentValue && (
-          <div style={{ marginBottom: spacing.md, padding: spacing.md, backgroundColor: colors.white, borderRadius: borderRadius.md, border: `1px solid ${colors.border}` }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent }}><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>Landed Cost Breakdown</h4>
-              </div>
-              <Button
-                variant="secondary"
-                className="tap-44"
-                onClick={() => handleCalculateLandedCost(shipment)}
-                disabled={landedCostLoading[shipment.id] || !shipment.valueCurrency?.trim()}
-              >
-                {landedCostLoading[shipment.id] ? 'Calculating...' : (
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-                    Calculate Landed Cost
-                  </span>
-                )}
-              </Button>
-            </div>
-
-            {!shipment.valueCurrency?.trim() && (
-              <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginBottom: spacing.sm }}>
-                Set the shipment's currency to calculate landed cost.
-              </div>
-            )}
-
-            {landedCostFailed[shipment.id] && (
-              <Banner kind="error" text="Landed cost is unavailable right now." onRetry={() => { void handleCalculateLandedCost(shipment) }} />
-            )}
-
-            {landedCosts[shipment.id] && (() => {
-              const lc = landedCosts[shipment.id]
-              // Printed in the currency the function returned for these figures.
-              const fmt = (n: number) => formatMoney(n, lc.currency, { maximumFractionDigits: 0 })
-              return (
-                <div style={{ display: 'grid', gap: spacing.sm }}>
-                  {/* Product Value */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surface, borderRadius: borderRadius.sm }}>
-                    <span style={{ fontWeight: 500 }}>Product Value</span>
-                    <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{formatMoney(shipment.shipmentValue!, shipment.valueCurrency, { maximumFractionDigits: 0 })}</span>
-                  </div>
-                  {/* Duties */}
-                  {lc.duties.map((d, i) => (
-                    <div key={`d-${i}`} style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surfaces.warningBg, borderRadius: borderRadius.sm }}>
-                      <span>{d.description}</span>
-                      <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{fmt(d.amount)}</span>
-                    </div>
-                  ))}
-                  {/* Taxes */}
-                  {lc.taxes.map((t, i) => (
-                    <div key={`t-${i}`} style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surfaces.infoBg, borderRadius: borderRadius.sm }}>
-                      <span>{t.description}</span>
-                      <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{fmt(t.amount)}</span>
-                    </div>
-                  ))}
-                  {/* Fees */}
-                  {lc.fees.map((f, i) => (
-                    <div key={`f-${i}`} style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.sm, backgroundColor: colors.surfaces.neutralBg, borderRadius: borderRadius.sm }}>
-                      <span>{f.description}</span>
-                      <span style={{ fontWeight: 600, fontFamily: "'JetBrains Mono', monospace" }}>{fmt(f.amount)}</span>
-                    </div>
-                  ))}
-                  {/* Grand Total */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', padding: spacing.md, backgroundColor: colors.surfaces.successBg, borderRadius: borderRadius.md, border: `1px solid ${colors.status.success}44`, marginTop: spacing.xs }}>
-                    <span style={{ fontWeight: 700, fontSize: '1.05rem' }}>Total Landed Cost</span>
-                    <span style={{ fontWeight: 700, fontSize: '1.15rem', fontFamily: "'JetBrains Mono', monospace", color: colors.surfaces.successText }}>{fmt(lc.grand_total)}</span>
-                  </div>
-                  {/* Zonos Data Attribution */}
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: spacing.sm,
-                    padding: spacing.sm,
-                    backgroundColor: colors.surface,
-                    borderRadius: borderRadius.sm,
-                    border: `1px solid ${colors.border}`,
-                    color: colors.textMuted,
-                  }}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent, flexShrink: 0 }}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                    <div>
-                      <strong style={{ display: 'block', fontSize: '0.85rem' }}>Powered by Zonos</strong>
-                      <span style={{ fontSize: '0.75rem', color: colors.textMuted }}>
-                        Duty and tax estimates based on Zonos classification data. Verify final amounts with your freight forwarder before invoicing.
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              )
-            })()}
-          </div>
-        )}
+      <ShipmentDetail shipment={shipment}>
         {country?.cbam?.active && (
           <div style={{ padding: spacing.sm, backgroundColor: `${colors.risk.high}11`, border: `1px solid ${colors.risk.high}33`, borderRadius: borderRadius.md, fontSize: '0.875rem', marginBottom: spacing.sm }}>
             <strong>CBAM Notice:</strong> This destination has active CBAM requirements. Ensure carbon emissions data is prepared.
@@ -1240,6 +1189,7 @@ export function Shipments({
         onNavigate={onNavigate}
         onClearMessage={clearMessage}
         legacyDetail={open ? renderDetail(open) : null}
+        tools={open ? toolsFor(open) : undefined}
       />
     )
   }

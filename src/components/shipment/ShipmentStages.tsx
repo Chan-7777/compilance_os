@@ -10,6 +10,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
+import { OrderStage } from './OrderStage'
 import { StageSection } from './StageSection'
 import { STAGE_ORDER, STAGE_TITLE, type StageKey, type StageResult } from './stage-status'
 import { stageSummary } from './stage-summary'
@@ -54,7 +55,7 @@ function NoDataBody({ caption }: { caption: string }) {
 }
 
 export function ShipmentStages({
-  result, shipment, companyProfile, records, tools, disclosure, onToggleStage,
+  result, shipment, companyProfile, records, tools, disclosure, onToggleStage, onToggleTool,
 }: ShipmentStagesProps) {
   // The stage that was current before the present one, so a toggle on it is remembered.
   const [track, setTrack] = useState<{ current: StageKey | null; previous: StageKey | null }>({
@@ -70,12 +71,23 @@ export function ShipmentStages({
     if (key !== result.current) return false
     return !(track.previous && disclosure.stages[track.previous] !== undefined)
   }
+  // The gate is the page's main tool: open while Checks is the current stage.
+  const toolOpen = (id: string): boolean => disclosure.tools[id] ?? (id === 'gate' && result.current === 'checks')
+
   const summaryOf = (key: StageKey) =>
     stageSummary(key, { result, shipment, companyProfile, records, gateResult: tools?.gate.result })
 
   const bodyOf = (key: StageKey): ReactNode => {
     const caption = NO_DATA_CAPTION[key]
     if (caption) return <NoDataBody caption={caption} />
+    if (key === 'order') {
+      return (
+        <OrderStage
+          shipment={shipment} companyProfile={companyProfile} tools={tools}
+          toolOpen={toolOpen} onToggleTool={onToggleTool}
+        />
+      )
+    }
     // Until a stage's own tools arrive here, its body is the recorded fact it summarises.
     return <Note>{summaryOf(key)}</Note>
   }
