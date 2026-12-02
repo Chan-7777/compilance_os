@@ -105,3 +105,80 @@ export async function loadLineFiguresFor(row: ShipmentRow): Promise<ShipmentLine
     return failed('figures', e)
   }
 }
+
+// ---- Linking (plan 04-05, D-10) ---------------------------------------------
+//
+// One click links one unlinked record to this shipment by writing shipment_id
+// and nothing else. RLS drops a non-matching UPDATE silently (no error, zero
+// rows), so the write selects the id and a result of anything but one row is a
+// failure. The update only touches rows whose shipment_id is still null.
+
+export type LinkKind = 'invoices' | 'igst' | 'brc'
+
+export const LINK_ERROR: Record<LinkKind, string> = {
+  invoices: "Couldn't link the invoice. Nothing was changed. Try again.",
+  igst: "Couldn't link the IGST claim. Nothing was changed. Try again.",
+  brc: "Couldn't link the BRC record. Nothing was changed. Try again.",
+}
+
+const LINK_TABLE: Record<LinkKind, string> = {
+  invoices: 'invoices',
+  igst: 'igst_claims',
+  brc: 'brc_firc_records',
+}
+
+export interface LinkCandidate {
+  id: string
+  identifier: string
+  /** Null when the list for this kind carries no amount (invoices keep totals on their lines). */
+  amount: number | null
+  currency: string | null
+  date: string | null
+}
+
+export async function linkRecord(kind: LinkKind, recordId: string, shipmentId: string): Promise<void> {
+  if (isOfflineShipmentId(shipmentId)) throw new Error(LINK_ERROR[kind])
+  const { data, error } = await supabase
+    .from(LINK_TABLE[kind])
+    .update({ shipment_id: shipmentId })
+    .eq('id', recordId)
+    .is('shipment_id', null)
+    .select('id')
+  if (error || !data || data.length !== 1) {
+    console.error(`shipment records: ${kind} link failed`, error ?? `${data?.length ?? 0} rows written`)
+    throw new Error(LINK_ERROR[kind])
+  }
+}
+
+type Raw = Record<string, unknown>
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null)
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+const CANDIDATE_COLUMNS: Record<LinkKind, string> = {
+  invoices: 'id, invoice_number, invoice_date, currency, created_at',
+  igst: 'id, shipping_bill_no, arn_no, igst_paid, shipping_bill_date, created_at',
+  brc: 'id, invoice_no, document_no, invoice_amount, invoice_currency, invoice_date, created_at',
+}
+
+function toCandidate(kind: LinkKind, r: Raw): LinkCandidate {
+  const id = String(r.id)
+  if (kind === 'invoices') {
+    return { id, identifier: str(r.invoice_number) ?? 'Draft invoice', amount: null, currency: str(r.currency), date: str(r.invoice_date) }
+  }
+  if (kind === 'igst') {
+    return { id, identifier: str(r.shipping_bill_no) ?? str(r.arn_no) ?? 'IGST claim', amount: num(r.igst_paid), currency: 'INR', date: str(r.shipping_bill_date) }
+  }
+  return { id, identifier: str(r.invoice_no) ?? str(r.document_no) ?? 'BRC record', amount: num(r.invoice_amount), currency: str(r.invoice_currency), date: str(r.invoice_date) }
+}
+
+/** The company's unlinked records of one kind, newest first. No amount, name or number filter, no ranking. */
+export async function listLinkCandidates(kind: LinkKind, companyId: string): Promise<LinkCandidate[]> {
+  const { data, error } = await supabase
+    .from(LINK_TABLE[kind])
+    .select(CANDIDATE_COLUMNS[kind])
+    .eq('company_id', companyId)
+    .is('shipment_id', null)
+    .order('created_at', { ascending: false })
+  if (error || !data) failed(kind, error)
+  return (data as unknown as Raw[]).map((r) => toCandidate(kind, r))
+}
