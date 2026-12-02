@@ -1,0 +1,103 @@
+// ============================================================================
+// ShipmentStages (Phase 4, plan 04-07, SHIP-02, D-04)
+//
+// The seven stages stacked in strip order. The current stage is open and every
+// other one is collapsed to a one-line summary. The user's own toggles last for
+// the visit (they live in the parent and always win). When the current stage
+// moves, the new one opens by itself only if the user toggled neither it nor
+// the old current stage. Zero-token.
+// ============================================================================
+
+import { useState, type ReactNode } from 'react'
+import { ds } from '@theme/ds'
+import { StageSection } from './StageSection'
+import { STAGE_ORDER, STAGE_TITLE, type StageKey, type StageResult } from './stage-status'
+import { stageSummary } from './stage-summary'
+import type { ShipmentTools } from './tools'
+import type { ShipmentRecords } from './useShipmentRecords'
+import type { CompanyProfile, Shipment } from '@/types'
+
+/** What the user opened or closed by hand this visit. A missing key means "not touched". */
+export interface StageDisclosure {
+  stages: Partial<Record<StageKey, boolean>>
+  tools: Partial<Record<string, boolean>>
+}
+
+export interface ShipmentStagesProps {
+  result: StageResult
+  shipment: Shipment
+  companyProfile: CompanyProfile
+  records: ShipmentRecords
+  /** The tool state and actions; undefined where the page is shown without them. */
+  tools?: ShipmentTools
+  disclosure: StageDisclosure
+  onToggleStage: (key: StageKey, open: boolean) => void
+  onToggleTool: (id: string, open: boolean) => void
+}
+
+const NO_DATA_CAPTION: Partial<Record<StageKey, string>> = {
+  shipped: 'ComplianceOS does not record EGM or transit for this shipment yet.',
+  closure: 'ComplianceOS does not record EDPMS closure for this shipment yet.',
+}
+
+function Note({ children }: { children: ReactNode }) {
+  return <p style={{ margin: 0, color: ds.colors.text }}>{children}</p>
+}
+
+function NoDataBody({ caption }: { caption: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.xs }}>
+      <Note>No data yet.</Note>
+      <span style={{ fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>{caption}</span>
+    </div>
+  )
+}
+
+export function ShipmentStages({
+  result, shipment, companyProfile, records, tools, disclosure, onToggleStage,
+}: ShipmentStagesProps) {
+  // The stage that was current before the present one, so a toggle on it is remembered.
+  const [track, setTrack] = useState<{ current: StageKey | null; previous: StageKey | null }>({
+    current: result.current, previous: null,
+  })
+  if (result.current !== null && result.current !== track.current) {
+    setTrack({ current: result.current, previous: track.current })
+  }
+
+  const stageOpen = (key: StageKey): boolean => {
+    const touched = disclosure.stages[key]
+    if (touched !== undefined) return touched
+    if (key !== result.current) return false
+    return !(track.previous && disclosure.stages[track.previous] !== undefined)
+  }
+  const summaryOf = (key: StageKey) =>
+    stageSummary(key, { result, shipment, companyProfile, records, gateResult: tools?.gate.result })
+
+  const bodyOf = (key: StageKey): ReactNode => {
+    const caption = NO_DATA_CAPTION[key]
+    if (caption) return <NoDataBody caption={caption} />
+    // Until a stage's own tools arrive here, its body is the recorded fact it summarises.
+    return <Note>{summaryOf(key)}</Note>
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
+      {STAGE_ORDER.map((key) => {
+        const open = stageOpen(key)
+        return (
+          <StageSection
+            key={key}
+            stageKey={key}
+            title={STAGE_TITLE[key]}
+            state={result.loading ? 'loading' : result.stages[key]}
+            summary={summaryOf(key)}
+            open={open}
+            onToggle={() => onToggleStage(key, !open)}
+          >
+            {bodyOf(key)}
+          </StageSection>
+        )
+      })}
+    </div>
+  )
+}

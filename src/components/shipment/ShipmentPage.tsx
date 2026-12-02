@@ -6,7 +6,7 @@
 // Until the stages are built the existing tools ride in legacyDetail.
 // ============================================================================
 
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { Banner } from '@/components/ds/Banner'
@@ -27,7 +27,9 @@ import { KIND_WORD } from './link-words'
 import { PipelineStrip } from './PipelineStrip'
 import { RecoveriesPanel } from './RecoveriesPanel'
 import { linkRecord, type LinkCandidate, type LinkKind } from './records'
+import { ShipmentStages, type StageDisclosure } from './ShipmentStages'
 import { stageStatusFor, type StageKey } from './stage-status'
+import type { ShipmentTools } from './tools'
 import { useShipmentRecords } from './useShipmentRecords'
 import type { Loadable } from './loadable'
 import { formatDate } from '@/lib/date'
@@ -49,6 +51,8 @@ export interface ShipmentPageProps {
   onNavigate?: (view: ViewType) => void
   /** Clears the tools message when a link starts, so one message shows at a time. */
   onClearMessage?: () => void
+  /** The state and actions of the tools inside the stages, for this shipment. */
+  tools?: ShipmentTools
 }
 
 function mapLoadable<T, U>(l: Loadable<T>, f: (d: T) => U): Loadable<U> {
@@ -57,12 +61,14 @@ function mapLoadable<T, U>(l: Loadable<T>, f: (d: T) => U): Loadable<U> {
 
 /** Strip and records for one shown shipment: one records hook, status from recorded facts only (D-09). */
 function FoundBody({
-  shipment, wide, phone, legacyDetail, companyId, onNavigate, onClearMessage, onLinkMessage,
+  shipment, companyProfile, wide, phone, legacyDetail, tools, companyId, onNavigate, onClearMessage, onLinkMessage,
 }: {
   shipment: Shipment
+  companyProfile: CompanyProfile
   wide: boolean
   phone: boolean
   legacyDetail?: ReactNode
+  tools?: ShipmentTools
   companyId: string | null
   onNavigate: (view: ViewType) => void
   onClearMessage?: () => void
@@ -75,9 +81,40 @@ function FoundBody({
     invoices: mapLoadable(records.invoices, (docs) => docs.map((d) => ({ status: d.invoice.status }))),
     brc: mapLoadable(records.brc, (rows) => rows.map((r) => ({ status: r.status }))),
   })
-  const select = (key: StageKey) => {
-    document.getElementById(`stage-${key}`)?.scrollIntoView?.({ block: 'start' })
-  }
+
+  // What the user opened or closed by hand this visit; reloading restores the default.
+  const [disclosure, setDisclosure] = useState<StageDisclosure>({ stages: {}, tools: {} })
+  const [jump, setJump] = useState<{ key: StageKey; toolId?: string; n: number } | null>(null)
+
+  const toggleStage = useCallback((key: StageKey, open: boolean) => {
+    setDisclosure((d) => ({ ...d, stages: { ...d.stages, [key]: open } }))
+  }, [])
+  const toggleTool = useCallback((id: string, open: boolean) => {
+    setDisclosure((d) => ({ ...d, tools: { ...d.tools, [id]: open } }))
+  }, [])
+  // Open the stage (and the tool when one is named); the effect below scrolls and moves focus.
+  const jumpTo = useCallback((key: StageKey, toolId?: string) => {
+    setDisclosure((d) => ({
+      stages: { ...d.stages, [key]: true },
+      tools: toolId ? { ...d.tools, [toolId]: true } : d.tools,
+    }))
+    setJump((j) => ({ key, toolId, n: (j?.n ?? 0) + 1 }))
+  }, [])
+
+  // DOM only: scroll the stage to the top (no animation when reduced motion is asked for)
+  // and focus its heading, or the tool's heading. It never changes the address.
+  useEffect(() => {
+    if (!jump) return
+    const stage = document.getElementById(`stage-${jump.key}`)
+    const tool = jump.toolId ? document.getElementById(`tool-${jump.toolId}`) : null
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const target = tool ?? stage
+    target?.scrollIntoView?.({ block: 'start', behavior: reduced ? 'auto' : 'smooth' })
+    const heading = (jump.toolId && document.getElementById(`tool-${jump.toolId}-heading`))
+      || document.getElementById(`stage-${jump.key}-heading`)
+    heading?.focus({ preventScroll: true })
+  }, [jump])
 
   const link = async (kind: LinkKind, candidate: LinkCandidate) => {
     onClearMessage?.()
@@ -91,13 +128,18 @@ function FoundBody({
   useEffect(() => { onLinkMessage(message) }, [message, onLinkMessage])
 
   const recoveries = <RecoveriesPanel records={records} onRetry={(kind) => records.reload(kind)} />
-  // Plan 04-07 makes this open the stage and its finance tool; until then it scrolls to the stage.
-  const finance = <FinancePanel shipment={shipment} onGoTo={select} />
+  // Order opens the LC template tool; Realisation opens its stage (its finance tool arrives in 04-08).
+  const finance = (
+    <FinancePanel
+      shipment={shipment}
+      onGoTo={(stage) => (stage === 'order' ? jumpTo('order', 'lc-template') : jumpTo(stage))}
+    />
+  )
 
   return (
     <>
       <div data-slot="ca-review" />
-      <PipelineStrip result={result} onSelect={select} onRetry={records.retryFailed} />
+      <PipelineStrip result={result} onSelect={(key) => jumpTo(key)} onRetry={records.retryFailed} />
       {/* Under 1024px Recoveries and Finance sit directly under the strip and above the records (D-07). */}
       {!wide && !phone && (
         <div
@@ -133,6 +175,18 @@ function FoundBody({
             onLink={link}
             busy={busy}
           />
+          <div style={{ margin: `${ds.spacing.lg} 0` }}>
+            <ShipmentStages
+              result={result}
+              shipment={shipment}
+              companyProfile={companyProfile}
+              records={records}
+              tools={tools}
+              disclosure={disclosure}
+              onToggleStage={toggleStage}
+              onToggleTool={toggleTool}
+            />
+          </div>
           {legacyDetail}
         </div>
         {wide && (
@@ -151,7 +205,7 @@ function FoundBody({
 
 export function ShipmentPage({
   shipment, loadStatus, companyProfile, onBack, onRetryLoad, message, messageRetry, legacyDetail,
-  companyId = null, onNavigate, onClearMessage,
+  companyId = null, onNavigate, onClearMessage, tools,
 }: ShipmentPageProps) {
   const [linkMessage, setLinkMessage] = useState<BannerMessage | null>(null)
   const wide = !useMobile(1024)
@@ -206,7 +260,9 @@ export function ShipmentPage({
   } else {
     body = (
       <FoundBody
-        shipment={found} wide={wide} phone={phone} legacyDetail={legacyDetail} companyId={companyId}
+        key={found.id}
+        shipment={found} companyProfile={companyProfile} wide={wide} phone={phone} legacyDetail={legacyDetail}
+        tools={tools} companyId={companyId}
         onNavigate={onNavigate ?? (() => {})} onClearMessage={onClearMessage} onLinkMessage={setLinkMessage}
       />
     )

@@ -1448,6 +1448,8 @@ describe('Shipments', () => {
           .filter(b => b.tagName === 'BUTTON')
           // The pipeline strip (04-03) is pinned by its own tests.
           .filter(b => !b.closest('nav[aria-label="Shipment pipeline"]'))
+          // 04-07: the stage headers (disclosures) are pinned by the stage tests.
+          .filter(b => !(b.getAttribute('aria-controls') ?? '').startsWith('stage-'))
           .map(b => (b.textContent ?? '').replace(/\s+/g, ' ').trim())
           // The Finance toggle also holds its subtitle and a chevron; the name pinned is the heading.
           .map(n => (n.startsWith('Finance This Order') ? 'Finance This Order' : n))
