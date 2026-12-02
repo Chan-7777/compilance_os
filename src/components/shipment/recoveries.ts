@@ -140,7 +140,8 @@ function rodtepFor(row: ShipmentRow, figures: ShipmentLineFigures | null, now: D
   }
 }
 
-function igstFor(claims: IgstClaimRow[]): IgstRecovery[] {
+/** Exported so the IGST group can read its own source alone (04-06): it needs no shipment row. */
+export function igstFor(claims: IgstClaimRow[]): IgstRecovery[] {
   // created_at is an ISO timestamp, so a text compare orders it; newest first.
   return [...claims]
     .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
