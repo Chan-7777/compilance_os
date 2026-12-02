@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
 const rec = vi.hoisted(() => ({
@@ -87,5 +87,55 @@ describe('ShipmentPage frame (04-02)', () => {
     await waitFor(() =>
       expect(screen.getByText('Some records did not load, so stage status may be incomplete.')).toBeInTheDocument())
     expect(screen.getByRole('button', { name: /Docs/ })).toHaveTextContent('–')
+  })
+})
+
+describe('right column by width (04-06, D-07)', () => {
+  const original = window.innerWidth
+  afterEach(() => { window.innerWidth = original })
+
+  const headings = () => ({
+    strip: screen.getByRole('navigation', { name: /./ }),
+    recoveries: screen.getByRole('heading', { level: 2, name: 'Recoveries' }),
+    finance: screen.getByRole('heading', { level: 2, name: 'Finance' }),
+    records: screen.getByRole('heading', { level: 2, name: 'Records for this shipment' }),
+    legacy: screen.getByText('old tools'),
+  })
+  const before = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  const renderAt = (width: number) => {
+    window.innerWidth = width
+    render(<ShipmentPage {...base} shipment={shipment} loadStatus="ready" legacyDetail={<div>old tools</div>} />)
+  }
+
+  it('at 1280px an aside after the main column holds Recoveries then Finance', () => {
+    renderAt(1280)
+    const h = headings()
+    const aside = screen.getByRole('complementary')
+    expect(aside).toContainElement(h.recoveries)
+    expect(aside).toContainElement(h.finance)
+    expect(before(h.recoveries, h.finance)).toBe(true)
+    expect(before(h.records, aside)).toBe(true)
+    expect(before(h.legacy, aside)).toBe(true)
+  })
+
+  it('at 390px the order is strip, Recoveries, Finance, Records for this shipment, then the stages area', () => {
+    renderAt(390)
+    const h = headings()
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(before(h.strip, h.recoveries)).toBe(true)
+    expect(before(h.recoveries, h.finance)).toBe(true)
+    expect(before(h.finance, h.records)).toBe(true)
+    expect(before(h.records, h.legacy)).toBe(true)
+  })
+
+  it('at 800px Recoveries and Finance come before Records, side by side in two columns', () => {
+    renderAt(800)
+    const h = headings()
+    expect(before(h.strip, h.recoveries)).toBe(true)
+    expect(before(h.finance, h.records)).toBe(true)
+    const pair = h.recoveries.closest('section')!.parentElement!
+    expect(pair).toContainElement(h.finance)
+    expect(pair.style.gridTemplateColumns).toContain('280px')
   })
 })

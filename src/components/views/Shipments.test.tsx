@@ -1438,6 +1438,9 @@ describe('Shipments', () => {
         'Check HS Code',
         'Download Deal Pack',
         'Generate Filing Payload',
+        // 04-06: the right-column Finance panel has one ghost link on each of its two rows.
+        'Go to finance documents',
+        'Go to finance documents',
         'Run Compliance Check',
       ]
       const buttonNames = () =>

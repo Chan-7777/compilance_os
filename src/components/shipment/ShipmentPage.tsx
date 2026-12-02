@@ -21,9 +21,11 @@ import { describeShipment } from '@/components/views/ShipmentsList.helpers'
 import type { LoadStatus } from '@/components/views/Dashboard'
 import { useMobile } from '@/hooks/useMobile'
 import { useRun } from '@/hooks/useRun'
+import { FinancePanel } from './FinancePanel'
 import { LinkedRecords } from './LinkedRecords'
 import { KIND_WORD } from './link-words'
 import { PipelineStrip } from './PipelineStrip'
+import { RecoveriesPanel } from './RecoveriesPanel'
 import { linkRecord, type LinkCandidate, type LinkKind } from './records'
 import { stageStatusFor, type StageKey } from './stage-status'
 import { useShipmentRecords } from './useShipmentRecords'
@@ -55,10 +57,11 @@ function mapLoadable<T, U>(l: Loadable<T>, f: (d: T) => U): Loadable<U> {
 
 /** Strip and records for one shown shipment: one records hook, status from recorded facts only (D-09). */
 function FoundBody({
-  shipment, wide, legacyDetail, companyId, onNavigate, onClearMessage, onLinkMessage,
+  shipment, wide, phone, legacyDetail, companyId, onNavigate, onClearMessage, onLinkMessage,
 }: {
   shipment: Shipment
   wide: boolean
+  phone: boolean
   legacyDetail?: ReactNode
   companyId: string | null
   onNavigate: (view: ViewType) => void
@@ -87,10 +90,32 @@ function FoundBody({
   // The link result goes up to the page's one message slot.
   useEffect(() => { onLinkMessage(message) }, [message, onLinkMessage])
 
+  const recoveries = <RecoveriesPanel records={records} onRetry={(kind) => records.reload(kind)} />
+  // Plan 04-07 makes this open the stage and its finance tool; until then it scrolls to the stage.
+  const finance = <FinancePanel shipment={shipment} onGoTo={select} />
+
   return (
     <>
       <div data-slot="ca-review" />
       <PipelineStrip result={result} onSelect={select} onRetry={records.retryFailed} />
+      {/* Under 1024px Recoveries and Finance sit directly under the strip and above the records (D-07). */}
+      {!wide && !phone && (
+        <div
+          style={{
+            display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+            gap: ds.spacing.md, alignItems: 'start', marginBottom: ds.spacing.lg,
+          }}
+        >
+          {recoveries}
+          {finance}
+        </div>
+      )}
+      {phone && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md, marginBottom: ds.spacing.lg }}>
+          {recoveries}
+          {finance}
+        </div>
+      )}
       <div
         style={{
           display: 'grid',
@@ -110,6 +135,15 @@ function FoundBody({
           />
           {legacyDetail}
         </div>
+        {wide && (
+          <aside
+            aria-label="Recoveries and finance"
+            style={{ minWidth: 0, display: 'flex', flexDirection: 'column', gap: ds.spacing.lg, alignSelf: 'start' }}
+          >
+            {recoveries}
+            {finance}
+          </aside>
+        )}
       </div>
     </>
   )
@@ -121,6 +155,7 @@ export function ShipmentPage({
 }: ShipmentPageProps) {
   const [linkMessage, setLinkMessage] = useState<BannerMessage | null>(null)
   const wide = !useMobile(1024)
+  const phone = useMobile(641)
   const headRef = useRef<HTMLDivElement>(null)
   const found = loadStatus === 'ready' && shipment ? shipment : null
   const foundId = found?.id ?? null
@@ -171,7 +206,7 @@ export function ShipmentPage({
   } else {
     body = (
       <FoundBody
-        shipment={found} wide={wide} legacyDetail={legacyDetail} companyId={companyId}
+        shipment={found} wide={wide} phone={phone} legacyDetail={legacyDetail} companyId={companyId}
         onNavigate={onNavigate ?? (() => {})} onClearMessage={onClearMessage} onLinkMessage={setLinkMessage}
       />
     )
