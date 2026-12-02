@@ -3726,6 +3726,13 @@ Phases 02.3 (eight plans) and 02.4 (six plans). PREPARED at 687a758, export `%TE
 - Owner go: 1 Dec 2026. Owner ok: 1 Dec 2026. Signed-in checks (chrome-devtools, owner signed in): sidebar groups, refresh and Back/Forward on /shipments and /risk, no CA Dashboard, no lock marks at 390 and 1440 OK; 930 not run.
 - Open: D-06 first-request gap (/ca-dashboard reachable by address for any signed-in account); locks are presentation only, server checks are Phase 7; 6 stale edge functions (not touched).
 
+## Mockup review (Phase 4, gate M)
+
+- M2 settled 1 Dec 2026 at discuss-phase (D-02): keep the Phase 3 sidebar order (PIPELINE before CHECKS, BRC / FIRC under RECOVERIES). No reorder release.
+- M3 left to D1 / Phase 5 (D-03). The exporter home mockup draws the Free first run as assumed and is flagged "Depends on D1".
+- Mockups of the shipment page (D), exporter home (E) and CA home are under .planning/phases/04-d-shipment-page/mockups/ (local, not committed). Open index.html; it lists Q1 to Q15 with the default each build plan assumes.
+- Approval: approved, all defaults, Q1 to Q15 (2026-12-02, owner reply "approved").
+
 ## Next work (phase 2), in order
 - MOVED (29 Oct 2026, owner's decision on D2, plan 01-17): FIX-28 (one list of plan names and prices for landing, Upgrade and the Razorpay link) moves to the start of Phase 7; no code changed. Direction: Claude-style plans, each a monthly price plus a usage allowance that resets on a schedule (AI actions metered: document review, contract review, OCR, HS checks, compliance AI; possibly shipments and seats), a usage meter, and the server refuses past the limit. Names, prices and allowances are still to be decided. Until then landing (₹0 / ₹999 / ₹2,499) and Upgrade (₹2,999 / ₹9,999) still disagree; the paywall is off, so nobody is charged.
 1. DONE (found 29 Sept; this list was stale): migration
