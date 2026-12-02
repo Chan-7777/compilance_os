@@ -53,7 +53,8 @@ export function useShipmentRecords(shipmentId: string): ShipmentRecords {
     setSlots((prev) => ({ ...(prev.id === id ? prev : fresh(id)), [kind]: value }) as Slots)
   }, [])
 
-  const run = useCallback((kind: RecordKind, id: string) => {
+  // Named so the figures follow-up can call itself without reading `run` inside its own initialiser.
+  const run = useCallback(function runKind(kind: RecordKind, id: string) {
     const n = ++seq.current[kind]
     const live = () => seq.current[kind] === n && idRef.current === id
     let p: Promise<unknown>
@@ -69,7 +70,7 @@ export function useShipmentRecords(shipmentId: string): ShipmentRecords {
         put(id, kind, ready(data))
         if (kind === 'row') {
           rowRef.current = data as ShipmentRow | null
-          if (data) run('figures', id)
+          if (data) runKind('figures', id)
           else put(id, 'figures', ready(null))
         }
       },
