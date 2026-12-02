@@ -10,6 +10,7 @@
 
 import { useState, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
+import { ChecksStage } from './ChecksStage'
 import { OrderStage } from './OrderStage'
 import { StageSection } from './StageSection'
 import { STAGE_ORDER, STAGE_TITLE, type StageKey, type StageResult } from './stage-status'
@@ -80,6 +81,14 @@ export function ShipmentStages({
   const bodyOf = (key: StageKey): ReactNode => {
     const caption = NO_DATA_CAPTION[key]
     if (caption) return <NoDataBody caption={caption} />
+    if (key === 'checks') {
+      return (
+        <ChecksStage
+          shipment={shipment} companyProfile={companyProfile} tools={tools} current={result.current === 'checks'}
+          toolOpen={toolOpen} onToggleTool={onToggleTool}
+        />
+      )
+    }
     if (key === 'order') {
       return (
         <OrderStage

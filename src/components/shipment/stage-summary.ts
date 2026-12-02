@@ -12,7 +12,7 @@ import { describeShipment } from '@/components/views/ShipmentsList.helpers'
 import { formatDate } from '@/lib/date'
 import { PENDING } from '@/lib/glyphs'
 import { formatMoney } from '@/lib/money'
-import { isBeforeCustoms } from '@/lib/shipment-stage'
+import { checksLine } from './ChecksStage'
 import { RECORD_LOAD_ERROR } from './records'
 import type { StageKey, StageResult } from './stage-status'
 import type { ShipmentRecords } from './useShipmentRecords'
@@ -25,24 +25,6 @@ export interface SummaryContext {
   records: ShipmentRecords
   /** The gate result of a run in this visit, when there is one. */
   gateResult?: GateCheckResult
-}
-
-/** The Checks line, shared with the gate panel's own result line. */
-export function checksLine(
-  shipment: Pick<Shipment, 'gateStatus' | 'status' | 'shippingBillNo'>,
-  gateResult?: Pick<GateCheckResult, 'gate_status'>,
-): string {
-  const before = isBeforeCustoms(shipment)
-  if (before && gateResult) {
-    if (gateResult.gate_status === 'approved') return 'Gate approved.'
-    if (gateResult.gate_status === 'blocked') return 'Gate blocked. Open to see why.'
-    return 'Gate pending. Open to see the checks.'
-  }
-  if (shipment.gateStatus === 'approved') return 'Gate approved.'
-  if (shipment.gateStatus === 'blocked') {
-    return before ? 'Gate blocked. Run the check again to see why.' : 'Gate blocked. Reasons were not saved.'
-  }
-  return before ? 'Compliance check not run yet.' : 'Compliance check was not run before Customs.'
 }
 
 export function stageSummary(key: StageKey, ctx: SummaryContext): string {

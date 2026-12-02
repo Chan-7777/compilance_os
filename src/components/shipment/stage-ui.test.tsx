@@ -13,6 +13,8 @@ import { ToolPanel } from './ToolPanel'
 import { ShipmentStages, type StageDisclosure } from './ShipmentStages'
 import { ShipmentPage } from './ShipmentPage'
 import { OrderStage } from './OrderStage'
+import { ChecksStage } from './ChecksStage'
+import { ReadOnlyScope } from '@/components/ds/plan'
 import type { ShipmentTools } from './tools'
 import type { ShipmentRecords } from './useShipmentRecords'
 import type { StageKey, StageResult } from './stage-status'
@@ -497,5 +499,116 @@ describe('OrderStage (04-07, D-05)', () => {
     expect(within(body).getByText('Transport mode')).toBeInTheDocument()
     expect(within(body).getByRole('button', { name: 'Open landed cost' })).toBeInTheDocument()
     expect(within(body).getByRole('button', { name: 'Open LC template' })).toBeInTheDocument()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Checks stage (04-07 task 3)
+// ---------------------------------------------------------------------------
+
+describe('ChecksStage (04-07, D-05, HR-12)', () => {
+  const eu = { ...shipment, country: 'EU', hsCode: '73041900', gateStatus: 'pending' } as unknown as Shipment
+
+  const renderChecks = (s: Shipment, tools: ShipmentTools | undefined, open: string[] = ['gate'], current = true) =>
+    render(
+      <ChecksStage
+        shipment={s} companyProfile={profile} tools={tools} current={current}
+        toolOpen={(id) => open.includes(id)} onToggleTool={vi.fn()}
+      />,
+    )
+
+  it('shows the CBAM notice line for a destination with CBAM in force, then both panels', () => {
+    renderChecks(eu, toolsOf(), [])
+    expect(screen.getByText('CBAM notice: This destination has active CBAM requirements. Ensure carbon emissions data is prepared.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'Pre-shipment compliance gate' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 3, name: 'HS code check' })).toBeInTheDocument()
+  })
+
+  it('has no CBAM notice for a destination without it and no HS panel without an HS code', () => {
+    renderChecks({ ...eu, country: 'US', hsCode: undefined } as Shipment, toolsOf(), [])
+    expect(screen.queryByText(/CBAM notice/)).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'HS code check' })).toBeNull()
+  })
+
+  it('Checks current: Run compliance check is the primary; otherwise the same button is secondary', () => {
+    const { unmount } = renderChecks(eu, toolsOf(), ['gate'], true)
+    expect(screen.getByRole('button', { name: 'Run compliance check' })).toHaveAttribute('data-variant', 'primary')
+    unmount()
+    renderChecks(eu, toolsOf(), ['gate'], false)
+    expect(screen.getByRole('button', { name: 'Run compliance check' })).toHaveAttribute('data-variant', 'secondary')
+  })
+
+  it('Run compliance check calls the handler', () => {
+    const tools = toolsOf()
+    renderChecks(eu, tools)
+    fireEvent.click(screen.getByRole('button', { name: 'Run compliance check' }))
+    expect(tools.gate.run).toHaveBeenCalledTimes(1)
+  })
+
+  it('a viewer sees Run compliance check greyed, not removed, with the reason, and the click does nothing (T-04-22)', () => {
+    const tools = toolsOf()
+    render(
+      <ReadOnlyScope readOnly>
+        <ChecksStage
+          shipment={eu} companyProfile={profile} tools={tools} current
+          toolOpen={() => true} onToggleTool={vi.fn()}
+        />
+      </ReadOnlyScope>,
+    )
+    const run = screen.getByRole('button', { name: 'Run compliance check' })
+    expect(run).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText('View only - ask the owner')).toBeInTheDocument()
+    fireEvent.click(run)
+    expect(tools.gate.run).not.toHaveBeenCalled()
+  })
+
+  it('past Customs there is no run button and the stored result stands (T-04-21)', () => {
+    const tools = toolsOf({ gate: { result: undefined, loading: false, canRun: false, run: vi.fn() } })
+    renderChecks({ ...eu, shippingBillNo: 'SB-1', gateStatus: 'blocked' } as Shipment, tools)
+    expect(screen.queryByRole('button', { name: /Run compliance check/ })).toBeNull()
+    expect(screen.getByText('Gate status on file: Blocked')).toBeInTheDocument()
+    expect(screen.getByText('The stored result stands. The reasons were not saved.')).toBeInTheDocument()
+  })
+
+  it('a run shows the stamp, the check lines, the CoO worksheet button and the blocking reasons', () => {
+    const result = {
+      shipment_id: 'x', gate_status: 'blocked', blocking_reasons: ['Missing CoO'],
+      hs_validation: { valid: true, description: 'ok' },
+      fta_eligibility: { eligible: false, in_force: false, agreement: 'None', saving_note: 'n/a' },
+      coo_requirement: { required: true, issuing_authority: 'EPC', document_type: 'Non-preferential CoO' },
+      rules_of_origin: { applicable: false, rule_text: 'n/a' },
+      checklist_progress: { completed_items: 1, total_items: 4, completion_percentage: 25, critical_pending: 2 },
+      checked_at: '2026-10-28T00:00:00Z',
+    } as never
+    const tools = toolsOf({ gate: { result, loading: false, canRun: true, run: vi.fn() } })
+    renderChecks(eu, tools)
+    for (const line of ['HS code validation', 'FTA eligibility', 'Certificate of origin', 'Rules of origin', 'Checklist completion']) {
+      expect(screen.getByText(line)).toBeInTheDocument()
+    }
+    expect(screen.getByText('Blocking reasons:')).toBeInTheDocument()
+    expect(screen.getByText('Missing CoO')).toBeInTheDocument()
+    expect(screen.getByText(/2 critical pending/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'CoO application worksheet' }))
+    expect(tools.coo.download).toHaveBeenCalledTimes(1)
+  })
+
+  it('HS code check: failure shows its sentence with Retry HS code check', () => {
+    const tools = toolsOf({ hsMismatch: { result: undefined, loading: false, failed: true, check: vi.fn() } })
+    renderChecks(eu, tools, ['hs-check'])
+    expect(screen.getByRole('alert')).toHaveTextContent('This check is unavailable right now.')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry HS code check' }))
+    expect(tools.hsMismatch.check).toHaveBeenCalledTimes(1)
+  })
+
+  it('the gate panel is open by default on the page while Checks is current, and closed otherwise', () => {
+    const props = {
+      shipment: eu, companyProfile: profile, records: recordsOf(), tools: toolsOf(),
+      disclosure: { stages: {}, tools: {} } as StageDisclosure, onToggleStage: vi.fn(), onToggleTool: vi.fn(),
+    }
+    const { rerender } = render(<ShipmentStages {...props} result={resultOf('checks')} />)
+    expect(screen.getByRole('button', { name: 'Run compliance check' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Close compliance gate' })).toHaveAttribute('aria-expanded', 'true')
+    rerender(<ShipmentStages {...props} result={resultOf('docs', { checks: 'done' })} disclosure={{ stages: { checks: true }, tools: {} }} />)
+    expect(screen.getByRole('button', { name: 'Open compliance gate' })).toHaveAttribute('aria-expanded', 'false')
   })
 })

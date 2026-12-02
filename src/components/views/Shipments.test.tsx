@@ -43,6 +43,34 @@ vi.mock('@/lib/shipment-facts', async () => {
 import { loadShipmentFacts } from '@/lib/shipment-facts'
 import type { ShipmentFacts } from '@/lib/shipment-facts'
 
+// 04-07: the stages open by the current stage, which comes from the records of the shipment. By
+// default the loaders are the real ones (as before); a test that needs the records settled
+// calls settleRecords().
+vi.mock('@/components/shipment/records', async () => {
+  const actual = await vi.importActual<typeof import('@/components/shipment/records')>('@/components/shipment/records')
+  return {
+    ...actual,
+    loadShipmentRow: vi.fn(actual.loadShipmentRow),
+    loadInvoicesFor: vi.fn(actual.loadInvoicesFor),
+    loadIgstClaimsFor: vi.fn(actual.loadIgstClaimsFor),
+    loadBrcRecordsFor: vi.fn(actual.loadBrcRecordsFor),
+    loadLineFiguresFor: vi.fn(actual.loadLineFiguresFor),
+  }
+})
+
+import * as records from '@/components/shipment/records'
+
+const recordLoaders = () => [
+  records.loadShipmentRow, records.loadInvoicesFor, records.loadIgstClaimsFor, records.loadBrcRecordsFor, records.loadLineFiguresFor,
+]
+function settleRecords() {
+  vi.mocked(records.loadShipmentRow).mockResolvedValue(null)
+  vi.mocked(records.loadInvoicesFor).mockResolvedValue([])
+  vi.mocked(records.loadIgstClaimsFor).mockResolvedValue([])
+  vi.mocked(records.loadBrcRecordsFor).mockResolvedValue([])
+  vi.mocked(records.loadLineFiguresFor).mockResolvedValue(null)
+}
+
 function factsOf(currency: string | null, description = 'Seamless steel tubes', hsCode = '73041900'): ShipmentFacts {
   return {
     invoiceNumber: 'INV-1', currency, fxRateInr: null, fxRateDate: null, buyerName: null, portOfLoading: null,
@@ -70,13 +98,25 @@ function gateResult(status: GateCheckResult['gate_status']): GateCheckResult {
 // a tool by its "Open {name}" button.
 function openStage(title: string) {
   const heading = screen.getAllByRole('heading', { level: 2 }).find(h => h.textContent?.startsWith(title))
-  fireEvent.click(within(heading as HTMLElement).getByRole('button'))
+  const button = within(heading as HTMLElement).getByRole('button')
+  if (button.getAttribute('aria-expanded') === 'false') fireEvent.click(button)
 }
 function openTool(name: string) {
-  fireEvent.click(screen.getByRole('button', { name: `Open ${name}` }))
+  const button = screen.queryByRole('button', { name: `Open ${name}` })
+  if (button) fireEvent.click(button)
+}
+// The pre-shipment compliance gate is a tool of the Checks stage.
+function openGate() {
+  openStage('Checks')
+  openTool('compliance gate')
 }
 
 describe('Shipments', () => {
+  beforeEach(() => {
+    // back to the real loaders
+    for (const f of recordLoaders()) vi.mocked(f).mockReset()
+  })
+
   const mockShipments: Shipment[] = [
     {
       id: 'ship-1',
@@ -267,9 +307,11 @@ describe('Shipments', () => {
 
   describe('Gate before Customs only (FIX-08)', () => {
     const base: Shipment = { id: 'g1', name: 'Gate Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', gateStatus: 'pending' }
+    // 04-07: the gate is a tool of the Checks stage; open the stage and the tool.
     const open = (s: Shipment, extra: Partial<React.ComponentProps<typeof Shipments>> = {}) => {
       render(<Shipments {...defaultProps} shipments={[s]} {...extra} />)
       fireEvent.click(screen.getByText(s.name))
+      openGate()
     }
 
     beforeEach(() => {
@@ -290,10 +332,50 @@ describe('Shipments', () => {
       expect(screen.getByText('Gate status on file: Blocked')).toBeInTheDocument()
     })
 
-    it('an in_transit shipment is past Customs and a pending gate reads not cleared', () => {
+    // Q11 (04-07): past Customs with no passed gate, Checks says the check was not run and offers no primary.
+    it('an in_transit shipment is past Customs and a pending gate reads not run before Customs', () => {
       open({ ...base, name: 'Transit Lot', status: 'in_transit', gateStatus: 'pending' })
       expect(screen.queryByRole('button', { name: /run compliance check/i })).not.toBeInTheDocument()
-      expect(screen.getByText('Gate status on file: Pending (not cleared before Customs)')).toBeInTheDocument()
+      expect(screen.getAllByText('Compliance check was not run before Customs.').length).toBeGreaterThanOrEqual(1)
+      expect(screen.queryByText(/Pending \(not cleared before Customs\)/)).not.toBeInTheDocument()
+    })
+
+    // Q1 (04-07, T-04-20): a stored blocked gate after a reload shows the stored status and never invented reasons.
+    it('a blocked gate after Customs says the reasons were not saved, with no reasons and no run button', () => {
+      open({ ...base, name: 'Billed Blocked Lot', shippingBillNo: 'SB-9', gateStatus: 'blocked' })
+      expect(screen.queryByRole('button', { name: /run compliance check/i })).not.toBeInTheDocument()
+      expect(screen.getByText('Gate status on file: Blocked')).toBeInTheDocument()
+      expect(screen.getByText('The stored result stands. The reasons were not saved.')).toBeInTheDocument()
+      expect(screen.getAllByText('Gate blocked. Reasons were not saved.').length).toBeGreaterThanOrEqual(1)
+      expect(screen.queryByText(/Blocking reasons/i)).not.toBeInTheDocument()
+    })
+
+    it('a blocked gate before Customs after a reload says to run the check again and offers it', () => {
+      open({ ...base, name: 'Reloaded Lot', gateStatus: 'blocked' })
+      expect(screen.getAllByText('Gate blocked. Run the check again to see why.').length).toBeGreaterThanOrEqual(1)
+      expect(screen.getByRole('button', { name: /run compliance check/i })).toBeInTheDocument()
+      expect(screen.queryByText(/Blocking reasons/i)).not.toBeInTheDocument()
+    })
+
+    it('a pending shipment with no gate result opens the Checks stage and the gate by itself, with the one primary', async () => {
+      settleRecords()
+      render(<Shipments {...defaultProps} shipments={[base]} />)
+      fireEvent.click(screen.getByText(base.name))
+      const run = await screen.findByRole('button', { name: 'Run compliance check' })
+      expect(run).toHaveAttribute('data-variant', 'primary')
+      expect(screen.getByRole('button', { name: 'Close compliance gate' })).toHaveAttribute('aria-expanded', 'true')
+    })
+
+    it('when Checks is not the current stage the same button is secondary', async () => {
+      // A pre-Customs shipment whose gate passed: the current stage moves on (an invoice is not linked, so Docs is
+      // unknown only while loading; with settled records Docs is the current stage).
+      settleRecords()
+      render(<Shipments {...defaultProps} shipments={[{ ...base, gateStatus: 'approved' }]} />)
+      fireEvent.click(screen.getByText(base.name))
+      await waitFor(() => expect(document.querySelector('nav[aria-label="Shipment pipeline"] [aria-current="step"]')).not.toBeNull())
+      expect(document.querySelector('nav[aria-label="Shipment pipeline"] [aria-current="step"]')).toHaveTextContent('Docs')
+      openGate()
+      expect(screen.getByRole('button', { name: 'Run compliance check' })).toHaveAttribute('data-variant', 'secondary')
     })
 
     it('a pending shipment without a shipping bill offers the gate and stores the result', async () => {
@@ -335,6 +417,7 @@ describe('Shipments', () => {
       })
       render(<Shipments {...defaultProps} shipments={[eu]} />)
       fireEvent.click(screen.getByText(eu.name))
+      openGate()
       fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
       expect(await screen.findByText(/823 CBAM levy/)).toBeInTheDocument()
       expect(screen.getByText(CBAM_LEVY_BASIS.label)).toBeInTheDocument()
@@ -347,8 +430,9 @@ describe('Shipments', () => {
       })
       render(<Shipments {...defaultProps} shipments={[eu]} />)
       fireEvent.click(screen.getByText(eu.name))
+      openGate()
       fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
-      expect(await screen.findByText(/EU CBAM Required/)).toBeInTheDocument()
+      expect(await screen.findByText(/EU CBAM required/)).toBeInTheDocument()
       expect(screen.queryByText(CBAM_LEVY_BASIS.label)).not.toBeInTheDocument()
     })
 
@@ -361,8 +445,9 @@ describe('Shipments', () => {
       })
       const { container } = render(<Shipments {...defaultProps} shipments={[eu]} />)
       fireEvent.click(screen.getByText(eu.name))
+      openGate()
       fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
-      expect(await screen.findByText(/EU CBAM Required/)).toBeInTheDocument()
+      expect(await screen.findByText(/EU CBAM required/)).toBeInTheDocument()
       expect(container.textContent).not.toMatch(/submit embedded emissions declaration/i)
       expect(container.textContent).not.toMatch(/CBAM portal/i)
       expect(screen.getByText('Non-compliance: penalty up to 3× carbon price per tCO₂e.')).toBeInTheDocument()
@@ -378,8 +463,9 @@ describe('Shipments', () => {
       })
       render(<Shipments {...defaultProps} shipments={[eu]} />)
       fireEvent.click(screen.getByText(eu.name))
+      openGate()
       fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
-      await screen.findByText('FTA Eligibility')
+      await screen.findByText('FTA eligibility')
     }
 
     beforeEach(() => {
@@ -538,9 +624,12 @@ describe('Shipments', () => {
 
   describe('HS mismatch check sends the real product and fails visibly (FIX-14)', () => {
     const hsShip: Shipment = { id: 'h1', name: 'Hs Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', hsCode: '7304.19', shipmentValue: 5000, valueCurrency: 'USD' }
+    // 04-07: the HS code check is a tool of the Checks stage.
     const open = (s: Shipment = hsShip) => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
       fireEvent.click(screen.getByText(s.name))
+      openStage('Checks')
+      openTool('HS code check')
     }
     const checkButton = () => screen.getByRole('button', { name: /check hs code|analysing|re-check/i })
     const hsResult = { mismatch: false, risk: 'clear' as const, confidence: 90, currentCode: { code: '7304', description: 'Tubes' }, suggestedCodes: [], findings: [], penaltyRisk: '', summary: 'Looks right' }
@@ -1437,6 +1526,7 @@ describe('Shipments', () => {
         fireEvent.click(createButton())
         expect(onAddShipment).toHaveBeenCalledTimes(1)
         fireEvent.click(rowOf('No Dialog Lot'))
+        openGate()
         fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
         await waitFor(() => expect(onGateResult).toHaveBeenCalledWith('nd1', 'approved'))
 
@@ -1460,14 +1550,19 @@ describe('Shipments', () => {
       const PAGE_BUTTON_NAMES = [
         'Back to shipments',
         'Calculate landed cost', // renamed on purpose (04-07, sentence case)
-        'Check HS Code',
+        'Check HS code', // renamed on purpose (04-07, sentence case)
         'Download Deal Pack',
         'Download LC template',
         'Generate Filing Payload',
         // 04-06: the right-column Finance panel has one ghost link on each of its two rows.
         'Go to finance documents',
         'Go to finance documents',
-        'Run Compliance Check',
+        // 04-05: Records for this shipment, once its records have loaded (the test settles them).
+        'Import shipping bill',
+        'Link BRC record',
+        'Link IGST claim',
+        'Link invoice',
+        'Run compliance check', // renamed on purpose (04-07, sentence case)
       ]
       const buttonNames = () =>
         screen.getAllByRole('button')
@@ -1493,29 +1588,37 @@ describe('Shipments', () => {
       })
 
       it('the shipment page of a fully populated shipment offers every pipeline action and Back', async () => {
+        settleRecords()
         render(<Shipments {...defaultProps} shipments={[populated]} />)
         fireEvent.click(rowOf('Action Lot'))
         await waitFor(() => expect(loadShipmentFacts).toHaveBeenCalledWith('act1'))
+        await screen.findByRole('button', { name: 'Run compliance check' }) // Checks is current: the gate opens itself
         openStage('Order')
         openTool('landed cost')
         openTool('LC template')
+        openStage('Checks')
+        openTool('HS code check')
         expect(buttonNames()).toEqual([...PAGE_BUTTON_NAMES].sort())
         expect(screen.getByRole('button', { name: 'Calculate landed cost' })).toBeEnabled()
       })
 
-      it('one primary in an opened detail: Run Compliance Check; the other three actions are secondary (02.4-04)', async () => {
+      it('one primary in an opened detail: Run compliance check; the other actions are secondary (02.4-04)', async () => {
+        settleRecords()
         render(<Shipments {...defaultProps} shipments={[populated]} />)
         fireEvent.click(rowOf('Action Lot'))
         await waitFor(() => expect(loadShipmentFacts).toHaveBeenCalledWith('act1'))
+        await screen.findByRole('button', { name: 'Run compliance check' })
         openStage('Order')
         openTool('landed cost')
+        openStage('Checks')
+        openTool('HS code check')
         // 04-07: the tools sit in stages now, so the page is the scope.
         const detail = within(document.body)
         const variantOf = (name: string) => detail.getByRole('button', { name }).getAttribute('data-variant')
-        expect(variantOf('Run Compliance Check')).toBe('primary')
+        expect(variantOf('Run compliance check')).toBe('primary')
         expect(variantOf('Calculate landed cost')).toBe('secondary')
         expect(variantOf('Download Deal Pack')).toBe('secondary')
-        expect(variantOf('Check HS Code')).toBe('ghost')
+        expect(variantOf('Check HS code')).toBe('ghost')
         expect(variantOf('Generate Filing Payload')).toBe('secondary')
         expect(detail.getByRole('button', { name: 'Generate Filing Payload' }).style.backgroundColor).not.toBe('rgb(13, 148, 136)')
         expect(detail.getByRole('button', { name: 'Generate Filing Payload' }).style.color).not.toBe('white')
@@ -1540,6 +1643,7 @@ describe('Shipments', () => {
         })
         render(<Shipments {...defaultProps} shipments={[{ ...populated, hsCode: undefined, shipmentValue: undefined }]} />)
         fireEvent.click(rowOf('Action Lot'))
+        openGate()
         expect(screen.queryByRole('button', { name: /coo application worksheet/i })).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
         expect(await screen.findByRole('button', { name: /coo application worksheet/i })).toBeInTheDocument()
@@ -1549,8 +1653,9 @@ describe('Shipments', () => {
         vi.mocked(runGateCheck).mockResolvedValue(gateResult('pending'))
         render(<Shipments {...defaultProps} shipments={[{ ...populated, hsCode: undefined, shipmentValue: undefined }]} />)
         fireEvent.click(rowOf('Action Lot'))
+        openGate()
         fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
-        await screen.findByText('Certificate of Origin')
+        await screen.findByText('Certificate of origin')
         expect(screen.queryByRole('button', { name: /coo application worksheet/i })).not.toBeInTheDocument()
       })
 
