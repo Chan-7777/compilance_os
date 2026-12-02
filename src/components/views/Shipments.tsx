@@ -61,6 +61,8 @@ export function Shipments({
   onRetryLoad,
   openShipmentId = null,
   onOpenShipment,
+  companyId = null,
+  onNavigate,
 }: ShipmentsProps) {
   const [showForm, setShowForm] = useState(false)
   const [formData, setFormData] = useState<{
@@ -1234,6 +1236,9 @@ export function Shipments({
         onRetryLoad={onRetryLoad}
         message={message}
         messageRetry={messageRetry}
+        companyId={companyId}
+        onNavigate={onNavigate}
+        onClearMessage={clearMessage}
         legacyDetail={open ? renderDetail(open) : null}
       />
     )

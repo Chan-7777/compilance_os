@@ -6,7 +6,7 @@
 // Until the stages are built the existing tools ride in legacyDetail.
 // ============================================================================
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { Banner } from '@/components/ds/Banner'
@@ -20,12 +20,16 @@ import { PAGE_TITLES } from '@/components/page-titles'
 import { describeShipment } from '@/components/views/ShipmentsList.helpers'
 import type { LoadStatus } from '@/components/views/Dashboard'
 import { useMobile } from '@/hooks/useMobile'
+import { useRun } from '@/hooks/useRun'
+import { LinkedRecords } from './LinkedRecords'
+import { KIND_WORD } from './link-words'
 import { PipelineStrip } from './PipelineStrip'
+import { linkRecord, type LinkCandidate, type LinkKind } from './records'
 import { stageStatusFor, type StageKey } from './stage-status'
 import { useShipmentRecords } from './useShipmentRecords'
 import type { Loadable } from './loadable'
 import { formatDate } from '@/lib/date'
-import type { CompanyProfile, Shipment } from '@/types'
+import type { CompanyProfile, Shipment, ViewType } from '@/types'
 
 export interface ShipmentPageProps {
   shipment: Shipment | null
@@ -37,15 +41,32 @@ export interface ShipmentPageProps {
   messageRetry?: (() => void) | null
   /** The tools the opened row used to offer, carried unchanged until the stages are built. */
   legacyDetail?: ReactNode
+  /** The signed-in company, for the Link lists. */
+  companyId?: string | null
+  /** Opens another screen by view id (invoices, igst-tracker, brc-firc, rodtep). */
+  onNavigate?: (view: ViewType) => void
+  /** Clears the tools message when a link starts, so one message shows at a time. */
+  onClearMessage?: () => void
 }
 
 function mapLoadable<T, U>(l: Loadable<T>, f: (d: T) => U): Loadable<U> {
   return l.state === 'ready' ? { state: 'ready', data: f(l.data) } : l
 }
 
-/** The strip: one records hook per shown shipment, status from recorded facts only (D-09). */
-function StripSection({ shipment }: { shipment: Shipment }) {
+/** Strip and records for one shown shipment: one records hook, status from recorded facts only (D-09). */
+function FoundBody({
+  shipment, wide, legacyDetail, companyId, onNavigate, onClearMessage, onLinkMessage,
+}: {
+  shipment: Shipment
+  wide: boolean
+  legacyDetail?: ReactNode
+  companyId: string | null
+  onNavigate: (view: ViewType) => void
+  onClearMessage?: () => void
+  onLinkMessage: (m: BannerMessage | null) => void
+}) {
   const records = useShipmentRecords(shipment.id)
+  const { busy, message, run } = useRun('Shipment page')
   const result = stageStatusFor({
     shipment,
     invoices: mapLoadable(records.invoices, (docs) => docs.map((d) => ({ status: d.invoice.status }))),
@@ -54,12 +75,51 @@ function StripSection({ shipment }: { shipment: Shipment }) {
   const select = (key: StageKey) => {
     document.getElementById(`stage-${key}`)?.scrollIntoView?.({ block: 'start' })
   }
-  return <PipelineStrip result={result} onSelect={select} onRetry={records.retryFailed} />
+
+  const link = async (kind: LinkKind, candidate: LinkCandidate) => {
+    onClearMessage?.()
+    return run(async () => {
+      await linkRecord(kind, candidate.id, shipment.id)
+      records.reload(kind)
+    }, `Linked ${KIND_WORD[kind].one} ${candidate.identifier} to this shipment.`)
+  }
+
+  // The link result goes up to the page's one message slot.
+  useEffect(() => { onLinkMessage(message) }, [message, onLinkMessage])
+
+  return (
+    <>
+      <div data-slot="ca-review" />
+      <PipelineStrip result={result} onSelect={select} onRetry={records.retryFailed} />
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: wide ? 'minmax(0, 1fr) 320px' : 'minmax(0, 1fr)',
+          gap: ds.spacing.lg,
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <LinkedRecords
+            shipmentId={shipment.id}
+            companyId={companyId}
+            records={records}
+            onRetry={(kind) => records.reload(kind)}
+            onNavigate={onNavigate}
+            onLink={link}
+            busy={busy}
+          />
+          {legacyDetail}
+        </div>
+      </div>
+    </>
+  )
 }
 
 export function ShipmentPage({
   shipment, loadStatus, companyProfile, onBack, onRetryLoad, message, messageRetry, legacyDetail,
+  companyId = null, onNavigate, onClearMessage,
 }: ShipmentPageProps) {
+  const [linkMessage, setLinkMessage] = useState<BannerMessage | null>(null)
   const wide = !useMobile(1024)
   const headRef = useRef<HTMLDivElement>(null)
   const found = loadStatus === 'ready' && shipment ? shipment : null
@@ -90,6 +150,9 @@ export function ShipmentPage({
     subtitle = `${productLabel} to ${countryName}, shipped ${formatDate(found.date)}.`
   }
 
+  // One message at a time: the tools message when set, otherwise the latest link result.
+  const shown = message ?? (found ? linkMessage : null)
+
   let body: ReactNode = null
   if (loadStatus === 'loading') {
     body = <StateLoading />
@@ -107,19 +170,10 @@ export function ShipmentPage({
     )
   } else {
     body = (
-      <>
-        <div data-slot="ca-review" />
-        <StripSection shipment={found} />
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: wide ? 'minmax(0, 1fr) 320px' : 'minmax(0, 1fr)',
-            gap: ds.spacing.lg,
-          }}
-        >
-          <div style={{ minWidth: 0 }}>{legacyDetail}</div>
-        </div>
-      </>
+      <FoundBody
+        shipment={found} wide={wide} legacyDetail={legacyDetail} companyId={companyId}
+        onNavigate={onNavigate ?? (() => {})} onClearMessage={onClearMessage} onLinkMessage={setLinkMessage}
+      />
     )
   }
 
@@ -132,9 +186,9 @@ export function ShipmentPage({
           action={found ? back : undefined}
         />
       </div>
-      {message && (
+      {shown && (
         <div style={{ position: 'sticky', top: 0, zIndex: 1, marginBottom: ds.spacing.md }}>
-          <Banner kind={message.kind} text={message.text} onRetry={messageRetry ?? undefined} />
+          <Banner kind={shown.kind} text={shown.text} onRetry={message ? messageRetry ?? undefined : undefined} />
         </div>
       )}
       {body}

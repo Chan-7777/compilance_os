@@ -5,7 +5,7 @@ const rec = vi.hoisted(() => ({
   loadShipmentRow: vi.fn(), loadInvoicesFor: vi.fn(), loadIgstClaimsFor: vi.fn(),
   loadBrcRecordsFor: vi.fn(), loadLineFiguresFor: vi.fn(),
 }))
-vi.mock('./records', () => rec)
+vi.mock('./records', async () => ({ ...(await vi.importActual<typeof import('./records')>('./records')), ...rec }))
 
 import { ShipmentPage } from './ShipmentPage'
 import type { CompanyProfile, Shipment } from '@/types'
