@@ -2,9 +2,8 @@
 // Shipments list (Release B-3.3, plan 02.4-04, D-24 / D-26)
 //
 // The list of shipments as a ds DataTable (a table above 640px, one card per
-// shipment at 640px and under) with the shipment name as the opener of its detail.
-// The detail under it is built by the caller (the D-26 panels stay in Shipments.tsx
-// as they are). Nothing here uses a legacy theme token: ds tokens only.
+// shipment at 640px and under) with the shipment name as the opener of its own
+// page (04-02). Nothing here uses a legacy theme token: ds tokens only.
 // ============================================================================
 
 import type { ReactNode } from 'react'
@@ -18,9 +17,8 @@ import { DateText, Num } from '@/components/ds/Num'
 import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
 import {
   RISK_TITLE, describeShipment, gateBadge, riskBand, sanctionsBadge,
-  shipmentDetailId, shipmentStatusLabel, shipmentStatusTone,
+  shipmentStatusLabel, shipmentStatusTone,
 } from './ShipmentsList.helpers'
-import { useMobile } from '@/hooks/useMobile'
 import type { CompanyProfile, Shipment } from '@/types'
 
 const badgeRowStyle = {
@@ -159,32 +157,5 @@ export function ShipmentsList({ shipments, companyProfile, onOpen }: ShipmentsLi
       rowKey={s => s.id}
       card={card}
     />
-  )
-}
-
-interface ShipmentDetailProps {
-  shipment: Pick<Shipment, 'id'>
-  /** The tools that have not moved into a stage yet, exactly as they were. */
-  children?: ReactNode
-}
-
-/**
- * The frame the remaining tools of the opened shipment sit in: a white section with a 1px divider
- * border. The details grid moved to the Order stage (04-07).
- */
-export function ShipmentDetail({ shipment, children }: ShipmentDetailProps) {
-  const phone = useMobile(641)
-  return (
-    <section
-      id={shipmentDetailId(shipment.id)}
-      style={{
-        backgroundColor: ds.colors.surface,
-        border: `1px solid ${ds.colors.divider}`,
-        borderRadius: ds.radius.base,
-        padding: phone ? ds.spacing.md : ds.spacing.lg,
-      }}
-    >
-      {children}
-    </section>
   )
 }

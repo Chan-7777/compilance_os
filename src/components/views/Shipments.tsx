@@ -5,7 +5,7 @@
 import { useState, useEffect } from 'react'
 import type { BannerMessage } from '@/components/ds/Banner'
 import { colors, spacing, borderRadius } from '@theme/index'
-import { ShipmentsList, ShipmentDetail } from './ShipmentsList'
+import { ShipmentsList } from './ShipmentsList'
 import { ShipmentsPage } from './ShipmentsPage'
 import { ShipmentPage } from '@/components/shipment/ShipmentPage'
 import { ShipmentForm } from './ShipmentForm'
@@ -501,15 +501,6 @@ export function Shipments({
     facts: shipmentFacts[shipment.id],
   })
 
-  // The opened shipment: summary and every D-26 panel. The list (ShipmentsList) renders this
-  // under the row or card of the shipment that is open.
-  const renderDetail = (shipment: Shipment) => {
-    return (
-      <ShipmentDetail shipment={shipment}>
-      </ShipmentDetail>
-    )
-  }
-
   const financePanel = (
       <div style={{ marginBottom: spacing.lg }}>
         <button
@@ -652,7 +643,6 @@ export function Shipments({
         companyId={companyId}
         onNavigate={onNavigate}
         onClearMessage={clearMessage}
-        legacyDetail={open ? renderDetail(open) : null}
         tools={open ? toolsFor(open) : undefined}
       />
     )

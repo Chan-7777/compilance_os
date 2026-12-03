@@ -986,7 +986,8 @@ describe('Shipments', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Phone Lot' }))
       // The pipeline strip (04-03) is a list of its own; no card list remains.
       expect(screen.queryAllByRole('listitem').filter(li => !li.closest('nav[aria-label="Shipment pipeline"]'))).toHaveLength(0)
-      expect(document.querySelector('#shipment-detail-p1')).not.toBeNull()
+      expect(screen.getByRole('heading', { level: 1, name: 'Phone Lot' })).toBeInTheDocument()
+      expect(document.querySelector('[id^="shipment-detail-"]')).toBeNull() // 04-08: the old detail is gone
     })
 
     it('the needs-action order holds in the cards', () => {
@@ -1075,7 +1076,8 @@ describe('Shipments', () => {
         fireEvent.click(rowOf('Steel Export Batch 1'))
         expect(onSelectShipment).toHaveBeenCalledTimes(1)
         expect(onSelectShipment).toHaveBeenCalledWith('ship-1')
-        expect(document.querySelector('#shipment-detail-ship-1')).not.toBeNull()
+        expect(screen.getByRole('heading', { level: 1, name: 'Steel Export Batch 1' })).toBeInTheDocument()
+        expect(document.querySelector('[id^="shipment-detail-"]')).toBeNull() // 04-08: the old detail is gone
       })
 
       it('Enter on the focused opener opens the page and calls onSelectShipment', async () => {
@@ -1085,7 +1087,7 @@ describe('Shipments', () => {
         rowOf('Steel Export Batch 1').focus()
         await user.keyboard('{Enter}')
         expect(onSelectShipment).toHaveBeenCalledWith('ship-1')
-        expect(document.querySelector('#shipment-detail-ship-1')).not.toBeNull()
+        expect(screen.getByRole('heading', { level: 1, name: 'Steel Export Batch 1' })).toBeInTheDocument()
       })
 
       it('another key does nothing', async () => {
@@ -1094,7 +1096,7 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} onSelectShipment={onSelectShipment} />)
         rowOf('Steel Export Batch 1').focus()
         await user.keyboard('a')
-        expect(document.querySelector('#shipment-detail-ship-1')).toBeNull()
+        expect(screen.queryByRole('heading', { level: 1, name: 'Steel Export Batch 1' })).toBeNull()
         expect(onSelectShipment).not.toHaveBeenCalled()
       })
     })
@@ -1583,10 +1585,13 @@ describe('Shipments', () => {
         'Go to finance documents',
         // 04-05: Records for this shipment, once its records have loaded (the test settles them).
         'Import shipping bill',
+        'Import shipping bill', // 04-08: the Customs stage's own next action
         'Link BRC record',
         'Link IGST claim',
         'Link invoice',
         'Link invoice', // 04-08: the Documents stage has its own jump to the Invoice row
+        // 04-08 (Q8): the next-step actions of Documents and Customs, secondary while their stage is not current.
+        'Create invoice',
         'Run compliance check', // renamed on purpose (04-07, sentence case)
       ]
       const buttonNames = () =>
@@ -1653,6 +1658,7 @@ describe('Shipments', () => {
         expect(variantOf('Download deal pack')).toBe('secondary')
         expect(variantOf('Check HS code')).toBe('ghost')
         expect(variantOf('Generate filing payload')).toBe('secondary')
+        expect(variantOf('Create invoice')).toBe('secondary') // 04-08: not the current stage
         expect(detail.getByRole('button', { name: 'Generate filing payload' }).style.backgroundColor).not.toBe('rgb(13, 148, 136)')
         expect(detail.getByRole('button', { name: 'Generate filing payload' }).style.color).not.toBe('white')
         expect(detail.getAllByRole('button').filter(b => b.getAttribute('data-variant') === 'primary')).toHaveLength(1)

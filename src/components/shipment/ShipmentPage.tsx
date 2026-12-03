@@ -3,7 +3,7 @@
 //
 // One shipment at /shipments/<id>: header, sticky message slot, the reserved
 // (empty) Phase 6 CA review slot, the strip slot (04-03), then the body grid.
-// Until the stages are built the existing tools ride in legacyDetail.
+// The stages hold every tool; nothing rides below them any more.
 // ============================================================================
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
@@ -43,8 +43,6 @@ export interface ShipmentPageProps {
   onRetryLoad?: () => void
   message?: BannerMessage | null
   messageRetry?: (() => void) | null
-  /** The tools the opened row used to offer, carried unchanged until the stages are built. */
-  legacyDetail?: ReactNode
   /** The signed-in company, for the Link lists. */
   companyId?: string | null
   /** Opens another screen by view id (invoices, igst-tracker, brc-firc, rodtep). */
@@ -61,13 +59,12 @@ function mapLoadable<T, U>(l: Loadable<T>, f: (d: T) => U): Loadable<U> {
 
 /** Strip and records for one shown shipment: one records hook, status from recorded facts only (D-09). */
 function FoundBody({
-  shipment, companyProfile, wide, phone, legacyDetail, tools, companyId, onNavigate, onClearMessage, onLinkMessage,
+  shipment, companyProfile, wide, phone, tools, companyId, onNavigate, onClearMessage, onLinkMessage,
 }: {
   shipment: Shipment
   companyProfile: CompanyProfile
   wide: boolean
   phone: boolean
-  legacyDetail?: ReactNode
   tools?: ShipmentTools
   companyId: string | null
   onNavigate: (view: ViewType) => void
@@ -197,9 +194,9 @@ function FoundBody({
               onToggleTool={toggleTool}
               onRetry={(kind) => records.reload(kind)}
               onJumpToRecord={jumpToRecord}
+              onNavigate={onNavigate}
             />
           </div>
-          {legacyDetail}
         </div>
         {wide && (
           <aside
@@ -216,7 +213,7 @@ function FoundBody({
 }
 
 export function ShipmentPage({
-  shipment, loadStatus, companyProfile, onBack, onRetryLoad, message, messageRetry, legacyDetail,
+  shipment, loadStatus, companyProfile, onBack, onRetryLoad, message, messageRetry,
   companyId = null, onNavigate, onClearMessage, tools,
 }: ShipmentPageProps) {
   const [linkMessage, setLinkMessage] = useState<BannerMessage | null>(null)
@@ -273,7 +270,7 @@ export function ShipmentPage({
     body = (
       <FoundBody
         key={found.id}
-        shipment={found} companyProfile={companyProfile} wide={wide} phone={phone} legacyDetail={legacyDetail}
+        shipment={found} companyProfile={companyProfile} wide={wide} phone={phone}
         tools={tools} companyId={companyId}
         onNavigate={onNavigate ?? (() => {})} onClearMessage={onClearMessage} onLinkMessage={setLinkMessage}
       />

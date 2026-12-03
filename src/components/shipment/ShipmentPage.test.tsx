@@ -50,11 +50,11 @@ describe('ShipmentPage frame (04-02)', () => {
     expect(onBack).toHaveBeenCalled()
   })
 
-  it('found: h1 name with focus, description, title, empty review slot, legacy detail, message', () => {
+  it('found: h1 name with focus, description, title, empty review slot, the stages, message', () => {
     const prev = document.title
     const { unmount } = render(
       <ShipmentPage {...base} shipment={shipment} loadStatus="ready"
-        message={{ kind: 'ok', text: 'Saved.' }} legacyDetail={<div>old tools</div>} />,
+        message={{ kind: 'ok', text: 'Saved.' }} />,
     )
     const h1 = screen.getByRole('heading', { level: 1, name: 'Steel pipes batch 7' })
     expect(h1.closest('[tabindex="-1"]')).toBe(document.activeElement)
@@ -63,7 +63,7 @@ describe('ShipmentPage frame (04-02)', () => {
     const slot = document.querySelector('[data-slot="ca-review"]')
     expect(slot).not.toBeNull()
     expect(slot!.textContent).toBe('')
-    expect(screen.getByText('old tools')).toBeInTheDocument()
+    expect(document.getElementById('stage-order')).not.toBeNull()
     expect(screen.getByText('Saved.')).toBeInTheDocument()
     unmount()
     expect(document.title).toBe(prev)
@@ -101,13 +101,13 @@ describe('right column by width (04-06, D-07)', () => {
     recoveries: screen.getByRole('heading', { level: 2, name: 'Recoveries' }),
     finance: screen.getByRole('heading', { level: 2, name: 'Finance' }),
     records: screen.getByRole('heading', { level: 2, name: 'Records for this shipment' }),
-    legacy: screen.getByText('old tools'),
+    legacy: document.getElementById('stage-order') as HTMLElement,
   })
   const before = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
 
   const renderAt = (width: number) => {
     window.innerWidth = width
-    render(<ShipmentPage {...base} shipment={shipment} loadStatus="ready" legacyDetail={<div>old tools</div>} />)
+    render(<ShipmentPage {...base} shipment={shipment} loadStatus="ready" />)
   }
 
   it('at 1280px an aside after the main column holds Recoveries then Finance', () => {

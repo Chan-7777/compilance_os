@@ -976,3 +976,107 @@ describe('stage summaries for Customs and Realisation (04-08)', () => {
     expect(stageSummary('customs', ctx(recordsOf()))).toBe('No shipping bill recorded.')
   })
 })
+
+
+// ---------------------------------------------------------------------------
+// One primary per page, Checks before Documents, legacy detail gone (04-08 task 3)
+// ---------------------------------------------------------------------------
+
+describe('the page has one primary: the current stage next action (04-08, Q8)', () => {
+  const props = (current: StageKey | null, over: Record<string, unknown> = {}) => ({
+    result: resultOf(current),
+    shipment: { ...shipment, country: 'US' } as unknown as Shipment,
+    companyProfile: profile,
+    records: recordsOf(),
+    tools: toolsOf(),
+    disclosure: { stages: {}, tools: {} } as StageDisclosure,
+    onToggleStage: vi.fn(),
+    onToggleTool: vi.fn(),
+    onNavigate: vi.fn(),
+    ...over,
+  })
+  const primaries = () => screen.getAllByRole('button').filter((b) => b.getAttribute('data-variant') === 'primary')
+
+  it.each([
+    ['checks', 'Run compliance check'],
+    ['docs', 'Create invoice'],
+    ['customs', 'Import shipping bill'],
+    ['realisation', 'Add BRC record'],
+  ] as const)('with %s current exactly one primary is on the page: %s', (current, name) => {
+    render(<ShipmentStages {...props(current)} />)
+    const found = primaries()
+    expect(found).toHaveLength(1)
+    expect(found[0]).toHaveAccessibleName(name)
+  })
+
+  it.each([['order'], ['shipped'], ['closure'], [null]] as const)('with %s current there is no primary', (current) => {
+    render(<ShipmentStages {...props(current)} />)
+    expect(screen.queryAllByRole('button').filter((b) => b.getAttribute('data-variant') === 'primary')).toHaveLength(0)
+  })
+
+  it('Create invoice, Import shipping bill and Add BRC record open Invoices, RoDTEP Recovery and BRC / FIRC', () => {
+    const p = props('checks', { disclosure: { stages: { docs: true, customs: true, realisation: true }, tools: {} } })
+    render(<ShipmentStages {...p} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Create invoice' }))
+    expect(p.onNavigate).toHaveBeenLastCalledWith('invoices')
+    fireEvent.click(screen.getByRole('button', { name: 'Import shipping bill' }))
+    expect(p.onNavigate).toHaveBeenLastCalledWith('rodtep')
+    fireEvent.click(screen.getByRole('button', { name: 'Add BRC record' }))
+    expect(p.onNavigate).toHaveBeenLastCalledWith('brc-firc')
+  })
+
+  it('when their stage is not current the same three actions are secondary, and only the gate button is primary', () => {
+    render(<ShipmentStages {...props('checks', { disclosure: { stages: { docs: true, customs: true, realisation: true }, tools: {} } })} />)
+    for (const name of ['Create invoice', 'Import shipping bill', 'Add BRC record']) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('data-variant', 'secondary')
+    }
+    expect(primaries()).toHaveLength(1)
+    expect(primaries()[0]).toHaveAccessibleName('Run compliance check')
+  })
+
+  it('Order, Shipped and Closure carry no next action', () => {
+    render(<ShipmentStages {...props('checks', { disclosure: { stages: { order: true, shipped: true, closure: true }, tools: {} } })} />)
+    for (const key of ['order', 'shipped', 'closure']) {
+      const body = document.getElementById(`stage-${key}-body`) as HTMLElement
+      for (const name of ['Create invoice', 'Import shipping bill', 'Add BRC record']) {
+        expect(within(body).queryByRole('button', { name })).toBeNull()
+      }
+    }
+  })
+
+  it('stage order on the page is Order, Checks, Documents, Customs, Shipped, Realisation, Closure', () => {
+    render(<ShipmentStages {...props('docs')} />)
+    const ids = Array.from(document.querySelectorAll('section[id^="stage-"]')).map((e) => e.id)
+    expect(ids).toEqual(['order', 'checks', 'docs', 'customs', 'shipped', 'realisation', 'closure'].map((k) => `stage-${k}`))
+  })
+})
+
+describe('the page no longer carries the old opened-row detail (04-08)', () => {
+  beforeEach(() => {
+    rec.loadShipmentRow.mockReset().mockResolvedValue(null)
+    rec.loadInvoicesFor.mockReset().mockResolvedValue([])
+    rec.loadIgstClaimsFor.mockReset().mockResolvedValue([])
+    rec.loadBrcRecordsFor.mockReset().mockResolvedValue([])
+    rec.loadLineFiguresFor.mockReset().mockResolvedValue(null)
+  })
+
+  it('renders no element whose id starts with shipment-detail-, and every tool is inside a stage', async () => {
+    render(<ShipmentPage companyProfile={profile} onBack={vi.fn()} shipment={shipment} loadStatus="ready" tools={toolsOf()} />)
+    await waitFor(() => expect(toggleOf('Checks')).toHaveAttribute('aria-expanded', 'true'))
+    expect(document.querySelector('[id^="shipment-detail-"]')).toBeNull()
+    for (const h3 of Array.from(document.querySelectorAll('h3'))) {
+      expect(h3.closest('section[id^="stage-"]')).not.toBeNull()
+    }
+  })
+
+  it('Add BRC record on the page opens BRC / FIRC when Realisation is current', async () => {
+    const onNavigate = vi.fn()
+    rec.loadInvoicesFor.mockResolvedValue([{ invoice: { id: 'i', status: 'draft', kind: 'commercial', invoiceNumber: 'INV-1', currency: 'USD' }, lines: [] }])
+    const billed = { ...shipment, shippingBillNo: 'SB-1', gateStatus: 'approved' } as unknown as Shipment
+    render(<ShipmentPage companyProfile={profile} onBack={vi.fn()} shipment={billed} loadStatus="ready" onNavigate={onNavigate} tools={toolsOf()} />)
+    const add = await screen.findByRole('button', { name: 'Add BRC record' })
+    expect(add).toHaveAttribute('data-variant', 'primary')
+    fireEvent.click(add)
+    expect(onNavigate).toHaveBeenCalledWith('brc-firc')
+  })
+})

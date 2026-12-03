@@ -21,7 +21,8 @@ import { STAGE_ORDER, STAGE_TITLE, type StageKey, type StageResult } from './sta
 import { stageSummary } from './stage-summary'
 import type { ShipmentTools } from './tools'
 import type { ShipmentRecords } from './useShipmentRecords'
-import type { CompanyProfile, Shipment } from '@/types'
+import { Button } from '@/components/ds/Button'
+import type { CompanyProfile, Shipment, ViewType } from '@/types'
 
 /** What the user opened or closed by hand this visit. A missing key means "not touched". */
 export interface StageDisclosure {
@@ -43,6 +44,30 @@ export interface ShipmentStagesProps {
   onRetry?: (kind: RecordKind) => void
   /** Scrolls to a row of Records for this shipment (its Link action). */
   onJumpToRecord?: (kind: 'invoices') => void
+  /** Opens another screen: the next-step actions of Documents, Customs and Realisation (Q8). */
+  onNavigate?: (view: ViewType) => void
+}
+
+export interface StageActionSpec {
+  label: string
+  view: ViewType
+}
+
+/**
+ * The next action of a stage (Q8). Checks has none here: its Run compliance check lives in the
+ * gate tool, which marks itself primary while Checks is current. Order, Shipped and Closure have none.
+ * The record is then linked from the shipment page; opening these screens with this shipment
+ * already picked is Phase 8.
+ */
+// A small pure lookup the stage tests read; kept with the page that renders it.
+// eslint-disable-next-line react-refresh/only-export-components
+export function stageAction(key: StageKey): StageActionSpec | null {
+  switch (key) {
+    case 'docs': return { label: 'Create invoice', view: 'invoices' }
+    case 'customs': return { label: 'Import shipping bill', view: 'rodtep' }
+    case 'realisation': return { label: 'Add BRC record', view: 'brc-firc' }
+    default: return null
+  }
 }
 
 const NO_DATA_CAPTION: Partial<Record<StageKey, string>> = {
@@ -64,7 +89,7 @@ function NoDataBody({ caption }: { caption: string }) {
 }
 
 export function ShipmentStages({
-  result, shipment, companyProfile, records, tools, disclosure, onToggleStage, onToggleTool, onRetry, onJumpToRecord,
+  result, shipment, companyProfile, records, tools, disclosure, onToggleStage, onToggleTool, onRetry, onJumpToRecord, onNavigate,
 }: ShipmentStagesProps) {
   // The stage that was current before the present one, so a toggle on it is remembered.
   const [track, setTrack] = useState<{ current: StageKey | null; previous: StageKey | null }>({
@@ -88,7 +113,7 @@ export function ShipmentStages({
 
   const retry = (kind: RecordKind) => (onRetry ?? records.reload)(kind)
 
-  const bodyOf = (key: StageKey): ReactNode => {
+  const stageBody = (key: StageKey): ReactNode => {
     const caption = NO_DATA_CAPTION[key]
     if (caption) return <NoDataBody caption={caption} />
     if (key === 'checks') {
@@ -129,6 +154,24 @@ export function ShipmentStages({
         shipment={shipment} records={records} tools={tools}
         toolOpen={toolOpen} onToggleTool={onToggleTool} onRetry={retry}
       />
+    )
+  }
+
+  // The stage's next action sits at the top of its body: the page's one primary while the stage is
+  // current, a secondary button otherwise.
+  const bodyOf = (key: StageKey): ReactNode => {
+    const action = stageAction(key)
+    const body = stageBody(key)
+    if (!action) return body
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
+        <div>
+          <Button variant={result.current === key ? 'primary' : 'secondary'} onClick={() => onNavigate?.(action.view)}>
+            {action.label}
+          </Button>
+        </div>
+        {body}
+      </div>
     )
   }
 

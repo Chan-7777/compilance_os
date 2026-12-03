@@ -27,9 +27,8 @@
       "fontWeight": 3
     },
     "src/components/views/Shipments.tsx": {
-      "radius": 2,
-      "fontSize": 71,
-      "fontWeight": 11
+      "fontSize": 19,
+      "fontWeight": 4
     },
     "src/data/regulatory-db.ts": {
       "emoji": 6

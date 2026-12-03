@@ -57,9 +57,6 @@ export function riskBand(score: number | undefined): BadgeSpec | null {
   return { label: 'Low', tone: 'success' }
 }
 
-/** The id the opener names in aria-controls and the opened detail carries. */
-export const shipmentDetailId = (id: string): string => `shipment-detail-${id}`
-
 /** Product label, destination and risk as the row and the opened summary both print them. */
 export function describeShipment(shipment: Shipment, companyProfile: CompanyProfile) {
   const country = REGULATORY_DB[shipment.country as CountryCode]
