@@ -14,6 +14,7 @@ import { SelectField } from '@/components/ds/Field'
 import { DsIcon } from '@/components/ds/icons'
 import { PageHeader } from '@/components/ds/PageHeader'
 import { PageShell } from '@/components/ds/PageShell'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { ProgressBar } from '@/components/ds/ProgressBar'
 import { StatStrip } from '@/components/ds/StatStrip'
 import { PAGE_TITLES } from '@/components/page-titles'
@@ -31,6 +32,8 @@ export interface LabelValidatorProps {
     selectedProduct: string
     selectedCountries: CountryCode[]
     shipments?: { id: string; name: string; country: string }[]
+    /** The shipment page opens the checker already linked to its shipment. Only the starting value. */
+    initialLinkedShipmentId?: string | null
 }
 
 const SUBTITLE = 'Check if your product label meets destination country requirements'
@@ -56,7 +59,7 @@ const h2Style: React.CSSProperties = {
     color: ds.colors.text,
 }
 
-export function LabelValidator({ selectedProduct, selectedCountries, shipments }: LabelValidatorProps) {
+export function LabelValidator({ selectedProduct, selectedCountries, shipments, initialLinkedShipmentId = null }: LabelValidatorProps) {
     const phone = useMobile(641)
     const ids = useId()
     const [activeCountry, setActiveCountry] = useState<CountryCode>(selectedCountries[0] || 'EU')
@@ -68,7 +71,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
     const [isScanning, setIsScanning] = useState(false)
     // One message for upload, scan and scanner-unavailable outcomes; shown under the header.
     const [message, setMessage] = useState<BannerMessage | null>(null)
-    const [linkedShipmentId, setLinkedShipmentId] = useState<string | null>(null)
+    const [linkedShipmentId, setLinkedShipmentId] = useState<string | null>(initialLinkedShipmentId)
     const [savedToShipment, setSavedToShipment] = useState(false)
     // True once an uploaded image has been read by the scanner and its answers applied.
     const [imageChecked, setImageChecked] = useState(false)
@@ -324,7 +327,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                 ) : (
                     <>
                         <div>
-                            <h2 style={h2Style}>Upload label artwork</h2>
+                            <ScreenHeading level={2} style={h2Style}>Upload label artwork</ScreenHeading>
                             <p style={{ ...body, margin: `${ds.spacing.xs} 0 0`, color: ds.colors.textMuted }}>
                                 Drag and drop a label image here, or upload from your computer to automatically verify compliance using AI.
                             </p>
@@ -407,7 +410,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                         borderRadius: ds.radius.base,
                     }}
                 >
-                    <h2 id={`${ids}-link`} style={{ ...h2Style, marginBottom: ds.spacing.sm }}>Link to shipment</h2>
+                    <ScreenHeading level={2} id={`${ids}-link`} style={{ ...h2Style, marginBottom: ds.spacing.sm }}>Link to shipment</ScreenHeading>
                     <div style={{ display: 'flex', gap: ds.spacing.sm, alignItems: 'flex-end', flexWrap: 'wrap', minWidth: 0 }}>
                         <div style={{ flex: '1 1 200px', minWidth: 0 }}>
                             <SelectField
@@ -480,11 +483,11 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
 
                 return (
                     <section key={category} style={{ marginBottom: ds.spacing.lg }}>
-                        <h2 style={{ ...h2Style, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: ds.spacing.sm, marginBottom: ds.spacing.sm }}>
+                        <ScreenHeading level={2} style={{ ...h2Style, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: ds.spacing.sm, marginBottom: ds.spacing.sm }}>
                             <DsIcon icon={Icon} size={16} />
                             <span>{category}</span>
                             <Badge variant={categoryTone(catPassed, catTotal)}>{catPassed}/{catTotal}</Badge>
-                        </h2>
+                        </ScreenHeading>
                         <ul style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.xs, margin: 0, padding: 0 }}>
                             {categoryResults.map(({ rule }) => (
                                 <LabelRuleRow
@@ -512,7 +515,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments }
                         borderRadius: ds.radius.base,
                     }}
                 >
-                    <h2 style={{ ...h2Style, marginBottom: ds.spacing.sm }}>{plural(result.failedRules, 'issue')} found</h2>
+                    <ScreenHeading level={2} style={{ ...h2Style, marginBottom: ds.spacing.sm }}>{plural(result.failedRules, 'issue')} found</ScreenHeading>
                     <ul style={{ ...body, margin: 0, paddingLeft: ds.spacing.lg }}>
                         {result.results
                             .filter(r => r.status === 'fail' && answers[r.rule.id] === false)

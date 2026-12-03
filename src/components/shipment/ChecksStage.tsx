@@ -27,6 +27,7 @@ import { GateStamp } from '@/components/GateStamp'
 import { ContractReview } from '@/components/views/ContractReview'
 import { EUCompliance } from '@/components/views/EUCompliance'
 import { FTASchemes } from '@/components/views/FTASchemes'
+import { LabelValidator } from '@/components/views/LabelValidator'
 import { PRODUCT_CATEGORIES } from '@/data/products'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
@@ -439,6 +440,23 @@ function ftaLine(gate: GateCheckResult | undefined): string {
   return `${fta.agreement}${rates}`
 }
 
+/**
+ * The score the Label checker saved for this shipment, read from the key the screen itself writes
+ * (label_validation_{id}, this browser only). A missing, damaged or foreign value reads as not checked.
+ */
+function labelLine(shipmentId: string): string {
+  try {
+    const raw = localStorage.getItem(`label_validation_${shipmentId}`)
+    if (!raw) return 'Not checked yet'
+    const saved = JSON.parse(raw) as { score?: unknown }
+    return typeof saved.score === 'number' && Number.isFinite(saved.score)
+      ? `Label score ${saved.score}%, saved in this browser`
+      : 'Not checked yet'
+  } catch {
+    return 'Not checked yet'
+  }
+}
+
 const CBAM_ACTIVE_LINE = 'This destination has active CBAM requirements.'
 const CBAM_NONE_LINE = 'No CBAM requirement for this destination.'
 const CBAM_EU_ONLY = 'CBAM and EU rules apply to EU destinations only.'
@@ -527,6 +545,23 @@ export function ChecksStage({ shipment, companyProfile, tools, current, toolOpen
             ) : (
               <div>{CBAM_EU_ONLY}</div>
             )}
+          </ToolPanel>
+          <ToolPanel
+            id="label-check"
+            name="label check"
+            title="Label check"
+            result={labelLine(shipment.id)}
+            open={toolOpen('label-check')}
+            onToggle={() => onToggleTool('label-check', !toolOpen('label-check'))}
+          >
+            <EmbeddedScope>
+              <LabelValidator
+                selectedProduct={shipment.product}
+                selectedCountries={[shipment.country as CountryCode]}
+                shipments={[{ id: shipment.id, name: shipment.name, country: shipment.country }]}
+                initialLinkedShipmentId={shipment.id}
+              />
+            </EmbeddedScope>
           </ToolPanel>
         </>
       )}

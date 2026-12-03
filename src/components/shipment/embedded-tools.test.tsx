@@ -13,6 +13,8 @@ vi.mock('@/lib/api', () => ({
   fetchIndiaMFNRate: vi.fn(),
   fetchRodtepRateDetailed: vi.fn(),
   reviewExportContract: vi.fn(),
+  analyzeLabelVision: vi.fn(),
+  reviewDocuments: vi.fn(),
 }))
 vi.mock('@/lib/eu-documents', () => ({
   generateEUDRDueDiligenceStatement: vi.fn(),
@@ -34,6 +36,7 @@ import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCoun
 import { ChecksStage } from './ChecksStage'
 import { EmbeddedScope } from '@/components/ds/embedded'
 import { CBAMReadiness } from '@/components/views/CBAMReadiness'
+import { LabelValidator } from '@/components/views/LabelValidator'
 import { PageShell } from '@/components/ds/PageShell'
 import { PageHeader } from '@/components/ds/PageHeader'
 import type { ShipmentTools } from './tools'
@@ -183,5 +186,58 @@ describe('CBAM and EU rules inside Checks (04-09, D-05)', () => {
     expect(await screen.findByRole('heading', { level: 5, name: 'Company profile needed' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 5, name: 'Supplier emissions data' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+  })
+})
+
+describe('Label check inside Checks (04-10, D-05)', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('lists the panel after CBAM and EU rules with "Not checked yet" and no saved result', () => {
+    renderChecks(eu, [])
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(titles.indexOf('Label check')).toBeGreaterThan(titles.indexOf('CBAM and EU rules'))
+    expect(screen.getByRole('button', { name: 'Open label check' })).toBeInTheDocument()
+    const panel = document.getElementById('tool-label-check') as HTMLElement
+    expect(within(panel).getByText('Not checked yet')).toBeInTheDocument()
+  })
+
+  it("the result line is the score saved for this shipment, read from the screen's own storage key", () => {
+    localStorage.setItem(
+      `label_validation_${eu.id}`,
+      JSON.stringify({ score: 80, status: 'warning', country: 'EU', product: 'steel', savedAt: '2026-12-01T00:00:00Z', failedRules: 2, totalRules: 10 }),
+    )
+    renderChecks(eu, [])
+    const panel = document.getElementById('tool-label-check') as HTMLElement
+    expect(within(panel).getByText('Label score 80%, saved in this browser')).toBeInTheDocument()
+    expect(within(panel).queryByText('Not checked yet')).toBeNull()
+  })
+
+  it('a score saved for another shipment is not shown, and a damaged value reads as not checked', () => {
+    localStorage.setItem('label_validation_other', JSON.stringify({ score: 100 }))
+    localStorage.setItem(`label_validation_${eu.id}`, '{not json')
+    renderChecks(eu, [])
+    const panel = document.getElementById('tool-label-check') as HTMLElement
+    expect(within(panel).getByText('Not checked yet')).toBeInTheDocument()
+  })
+
+  it('opens the label checker with no h1, headings from h4, and this shipment already chosen to link', () => {
+    renderChecks(eu, ['label-check'])
+    const body = bodyOf('label-check')
+    expect(within(body).queryByRole('heading', { level: 1 })).toBeNull()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(Math.min(...levelsIn(body))).toBeGreaterThanOrEqual(4)
+    expect(within(body).getByRole('heading', { level: 4, name: 'Link to shipment' })).toBeInTheDocument()
+    expect(within(body).getByRole('combobox', { name: 'Shipment to link' })).toHaveValue(eu.id)
+  })
+
+  it('opened from the sidebar the checker starts with no shipment chosen, as before', () => {
+    render(
+      <LabelValidator
+        selectedProduct="steel" selectedCountries={['EU']}
+        shipments={[{ id: eu.id, name: eu.name, country: 'EU' }]}
+      />,
+    )
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Shipment to link' })).toHaveValue('')
   })
 })
