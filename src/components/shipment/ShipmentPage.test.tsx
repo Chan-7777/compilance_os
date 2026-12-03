@@ -141,3 +141,15 @@ describe('right column by width (04-06, D-07)', () => {
     expect(pair.style.gridTemplateColumns).toContain('280px')
   })
 })
+
+describe('ShipmentPage body size (04-11, Q12)', () => {
+  it('the page root carries ds-shipment-page and ds.css holds exactly one rule setting body to 16px', async () => {
+    const { container } = render(<ShipmentPage {...base} shipment={shipment} loadStatus="ready" />)
+    expect(container.querySelector('.ds-shipment-page')).not.toBeNull()
+    const { readFileSync } = await import('node:fs')
+    const css = readFileSync('src/components/ds/ds.css', 'utf8')
+    const rules = css.match(/\.ds-shipment-page\s*\{[^}]*\}/g) ?? []
+    expect(rules).toHaveLength(1)
+    expect(rules[0]).toMatch(/--ds-fs-body:\s*16px/)
+  })
+})

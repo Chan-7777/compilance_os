@@ -230,7 +230,7 @@ function GateResultView({ gate, shipment, companyProfile }: {
             <strong style={{ fontWeight: ds.fontWeight.strong }}>{`EU CBAM required — ${gate.cbam_scope.sector}`}</strong>
             {gate.cbam_scope.emissions_formatted && <Badge variant="success-soft">{gate.cbam_scope.emissions_formatted}</Badge>}
             {gate.cbam_scope.estimated_levy_eur !== undefined && (
-              <Badge variant="warning-soft">{`≈ €${gate.cbam_scope.estimated_levy_eur.toLocaleString()} CBAM levy`}</Badge>
+              <Badge variant="warning-soft">{`≈ ${formatMoney(gate.cbam_scope.estimated_levy_eur, 'EUR', { maximumFractionDigits: 0 })} CBAM levy`}</Badge>
             )}
           </div>
           {gate.cbam_scope.estimated_levy_eur !== undefined && <Sub>{CBAM_LEVY_BASIS.label}</Sub>}

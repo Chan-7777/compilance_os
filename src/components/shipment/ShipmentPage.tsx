@@ -292,6 +292,7 @@ export function ShipmentPage({
 
   return (
     <ShipmentPageContext.Provider value={pageContext}>
+      <div className="ds-shipment-page">
       <PageShell>
         <div ref={headRef} tabIndex={-1} style={{ outline: 'none' }}>
           <PageHeader
@@ -307,6 +308,7 @@ export function ShipmentPage({
         )}
         {body}
       </PageShell>
+      </div>
     </ShipmentPageContext.Provider>
   )
 }

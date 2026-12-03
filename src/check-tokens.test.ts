@@ -441,6 +441,45 @@ describe('the real tree', () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
     expect(B35_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
   })
+  // Release D-1 (04-11): the shipment page files, the IGST figures and the embedded scope stay at zero.
+  const B4_FILES = [
+    'src/components/shipment/ChecksStage.tsx',
+    'src/components/shipment/CustomsStage.tsx',
+    'src/components/shipment/DocumentsStage.tsx',
+    'src/components/shipment/Figure.tsx',
+    'src/components/shipment/FinancePanel.tsx',
+    'src/components/shipment/LinkCandidates.tsx',
+    'src/components/shipment/LinkedRecords.tsx',
+    'src/components/shipment/OrderStage.tsx',
+    'src/components/shipment/PipelineStrip.tsx',
+    'src/components/shipment/RealisationStage.tsx',
+    'src/components/shipment/RecoveriesPanel.tsx',
+    'src/components/shipment/ShipmentPage.tsx',
+    'src/components/shipment/ShipmentStages.tsx',
+    'src/components/shipment/StageSection.tsx',
+    'src/components/shipment/ToolPanel.tsx',
+    'src/components/shipment/finance-text.ts',
+    'src/components/shipment/link-words.ts',
+    'src/components/shipment/loadable.ts',
+    'src/components/shipment/page-context.ts',
+    'src/components/shipment/records.ts',
+    'src/components/shipment/recoveries.ts',
+    'src/components/shipment/stage-status.ts',
+    'src/components/shipment/stage-summary.ts',
+    'src/components/shipment/tools.ts',
+    'src/components/shipment/useShipmentRecords.ts',
+    'src/lib/igst-figures.ts',
+    'src/components/ds/embedded.tsx',
+  ]
+
+  it('B-4 zero guard: the shipment page files exist, have zero counts in every category and no baseline entry', () => {
+    const missing = B4_FILES.filter(f => !existsSync(join(ROOT, f)))
+    expect(missing).toEqual([])
+    const nonZero = B4_FILES.filter(f => real.counts[f] !== undefined).map(f => `${f} ${JSON.stringify(real.counts[f])}`)
+    expect(nonZero).toEqual([])
+    const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
+    expect(B4_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
+  })
   it('B-3.6 zero guard: the baseline holds only the Landing page, both dashboards, the Shipments detail panels (D-26), the theme file, regulatory-db and the 16px root in index.css', () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
     expect(Object.keys(baseline.files).sort()).toEqual([
