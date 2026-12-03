@@ -4,6 +4,7 @@
 // ============================================================================
 
 import { ds } from '@theme/ds'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { useMobile } from '@/hooks/useMobile'
 import { Badge } from '@/components/ds/Badge'
 import { Banner } from '@/components/ds/Banner'
@@ -98,7 +99,7 @@ export function EuGspShipments({ shipments, today, onUse }: { shipments: Shipmen
 
   return (
     <div data-testid="eu-gsp-shipments" style={{ marginBottom: ds.spacing.md }}>
-      <h3
+      <ScreenHeading level={3}
         style={{
           margin: `0 0 ${ds.spacing.sm}`,
           fontSize: ds.fontSize.body,
@@ -107,7 +108,7 @@ export function EuGspShipments({ shipments, today, onUse }: { shipments: Shipmen
         }}
       >
         {PANEL_LABEL}
-      </h3>
+      </ScreenHeading>
       <DataTable label={PANEL_LABEL} columns={columns} rows={rows} rowKey={r => r.shipment.id} card={card} />
     </div>
   )

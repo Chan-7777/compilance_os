@@ -7,6 +7,7 @@ import { Badge } from '@/components/ds/Badge'
 import { CountryChip } from '@/components/ds/Chip'
 import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
 import { EmptyState } from '@/components/ds/EmptyState'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { DateText } from '@/components/ds/Num'
 import { ftaStatusTone, schemeStatusTone } from '@/components/ds/status-tone'
 import { NO_VALUE } from '@/lib/glyphs'
@@ -79,7 +80,7 @@ export function FTAAgreementsTable({ selectedCountries, agreements, countries }:
 
   return (
     <section aria-labelledby="fta-agreements-heading" style={{ marginBottom: ds.spacing.xl }}>
-      <h2 id="fta-agreements-heading" style={headingStyle}>Free trade agreements</h2>
+      <ScreenHeading level={2} id="fta-agreements-heading" style={headingStyle}>Free trade agreements</ScreenHeading>
       {rows.length === 0 ? (
         <EmptyState
           headingLevel={3}
@@ -123,7 +124,7 @@ export function ExportSchemesTable({ schemes }: ExportSchemesTableProps) {
 
   return (
     <section aria-labelledby="fta-schemes-heading" style={{ marginBottom: ds.spacing.xl }}>
-      <h2 id="fta-schemes-heading" style={headingStyle}>Indian export schemes and benefits</h2>
+      <ScreenHeading level={2} id="fta-schemes-heading" style={headingStyle}>Indian export schemes and benefits</ScreenHeading>
       {schemes.length === 0 ? (
         <EmptyState
           headingLevel={3}

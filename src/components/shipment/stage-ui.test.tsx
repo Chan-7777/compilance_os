@@ -594,7 +594,8 @@ describe('ChecksStage (04-07, D-05, HR-12)', () => {
     const tools = toolsOf({ gate: { result, loading: false, canRun: true, run: vi.fn() } })
     renderChecks(eu, tools)
     for (const line of ['HS code validation', 'FTA eligibility', 'Certificate of origin', 'Rules of origin', 'Checklist completion']) {
-      expect(screen.getByText(line)).toBeInTheDocument()
+      // 04-09: the FTA eligibility panel has the same title, so the gate's lines are read inside the gate panel.
+      expect(within(document.getElementById('tool-gate-body') as HTMLElement).getByText(line)).toBeInTheDocument()
     }
     expect(screen.getByText('Blocking reasons:')).toBeInTheDocument()
     expect(screen.getByText('Missing CoO')).toBeInTheDocument()

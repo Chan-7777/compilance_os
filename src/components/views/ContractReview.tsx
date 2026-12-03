@@ -10,6 +10,7 @@ import { Banner, type BannerMessage } from '@/components/ds/Banner'
 import { Button } from '@/components/ds/Button'
 import { EmptyState } from '@/components/ds/EmptyState'
 import { SelectField, TextAreaField, TextField } from '@/components/ds/Field'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { DsIcon } from '@/components/ds/icons'
 import { PageHeader } from '@/components/ds/PageHeader'
 import { PageShell } from '@/components/ds/PageShell'
@@ -134,7 +135,7 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
           background: ds.colors.surface,
         }}
       >
-        <h2 id={`${ids}-details`} style={sectionTitle}>Contract details</h2>
+        <ScreenHeading level={2} id={`${ids}-details`} style={sectionTitle}>Contract details</ScreenHeading>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.md, marginBottom: ds.spacing.lg }}>
           <div style={{ flex: '1 1 200px', minWidth: 0 }}>
             <SelectField

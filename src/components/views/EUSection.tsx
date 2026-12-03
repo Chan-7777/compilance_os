@@ -5,6 +5,7 @@
 
 import { useId, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { useMobile } from '@/hooks/useMobile'
 
 export function EUSection({
@@ -32,12 +33,12 @@ export function EUSection({
       }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: ds.spacing.sm, flexWrap: 'wrap', marginBottom: ds.spacing.xs }}>
-        <h2
+        <ScreenHeading level={2}
           id={titleId}
           style={{ margin: 0, fontSize: ds.fontSize.heading, fontWeight: ds.fontWeight.strong, color: ds.colors.text }}
         >
           {title}
-        </h2>
+        </ScreenHeading>
         {badge}
       </div>
       {description ? (

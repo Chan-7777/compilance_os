@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { ds } from '@theme/ds'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { DsIcon } from '@/components/ds/icons'
@@ -92,7 +93,7 @@ export function ContractReviewResult({ result }: { result: ContractReviewResultD
     <div>
       {result.rbi_fema_flags.length > 0 && (
         <section style={{ marginBottom: ds.spacing.lg }}>
-          <h3 style={h3}>RBI / FEMA compliance flags</h3>
+          <ScreenHeading level={3} style={h3}>RBI / FEMA compliance flags</ScreenHeading>
           <ul style={{ margin: 0, paddingLeft: ds.spacing.md, display: 'flex', flexDirection: 'column', gap: ds.spacing.xs }}>
             {result.rbi_fema_flags.map((flag, i) => (
               <li key={i} style={body}>{flag}</li>
@@ -103,7 +104,7 @@ export function ContractReviewResult({ result }: { result: ContractReviewResultD
 
       {result.incoterms_notes && (
         <section style={{ marginBottom: ds.spacing.lg }}>
-          <h3 style={h3}>INCOTERMS analysis</h3>
+          <ScreenHeading level={3} style={h3}>INCOTERMS analysis</ScreenHeading>
           <p style={body}>{result.incoterms_notes}</p>
         </section>
       )}

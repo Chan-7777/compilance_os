@@ -456,6 +456,8 @@ describe('Shipments', () => {
 
   describe('FTA line in the Gate says what is in force (FIX-18)', () => {
     const eu: Shipment = { id: 'ft1', name: 'Fta Lot', product: 'steel', country: 'EU', date: '2026-10-01', status: 'pending', hsCode: '72081000' }
+    // 04-09: the FTA eligibility panel repeats the gate's FTA line in its result line, so these read the gate panel only.
+    const gateBody = () => within(document.getElementById('tool-gate-body') as HTMLElement)
     const runWith = async (fta: Partial<GateCheckResult['fta_eligibility']>) => {
       vi.mocked(runGateCheck).mockResolvedValue({
         ...gateResult('pending'),
@@ -465,7 +467,7 @@ describe('Shipments', () => {
       fireEvent.click(screen.getByText(eu.name))
       openGate()
       fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
-      await screen.findByText('FTA eligibility')
+      await gateBody().findByText('FTA eligibility')
     }
 
     beforeEach(() => {
@@ -479,7 +481,7 @@ describe('Shipments', () => {
         agreement: 'No FTA in force', mfn_rate: null, preferential_rate: null,
         saving_note: "No FTA in force with this destination; the importing country's standard (MFN) duty applies.",
       })
-      expect(screen.getByText('No FTA in force')).toBeInTheDocument()
+      expect(gateBody().getByText('No FTA in force')).toBeInTheDocument()
       expect(screen.queryByText(/Pref/)).not.toBeInTheDocument()
       expect(screen.queryByText(/India-EU/)).not.toBeInTheDocument()
     })
@@ -494,7 +496,7 @@ describe('Shipments', () => {
         in_force: true, agreement: 'India-UK CETA',
         saving_note: "In force; the preferential rate depends on the HS line. Check the partner's official tariff tool.",
       })
-      expect(screen.getByText(/India-UK CETA/)).toBeInTheDocument()
+      expect(gateBody().getByText(/India-UK CETA/)).toBeInTheDocument()
       expect(screen.getByText(/the preferential rate depends on the HS line/)).toBeInTheDocument()
       expect(screen.queryByText(/Pref:/)).not.toBeInTheDocument()
     })

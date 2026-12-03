@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { ds } from '@theme/ds'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { useMobile } from '@/hooks/useMobile'
 import { Badge } from '@/components/ds/Badge'
 import { Num } from '@/components/ds/Num'
@@ -35,7 +36,7 @@ export function ReviewVerdict({ verdictLabel, verdictTone, counts, score, detect
         minWidth: 0,
       }}
     >
-      <h2
+      <ScreenHeading level={2}
         id={headingId}
         style={{
           margin: `0 0 ${ds.spacing.sm}`,
@@ -46,7 +47,7 @@ export function ReviewVerdict({ verdictLabel, verdictTone, counts, score, detect
         }}
       >
         Review result
-      </h2>
+      </ScreenHeading>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: ds.spacing.sm, marginBottom: ds.spacing.sm }}>
         <Badge variant={verdictTone}>{verdictLabel}</Badge>
         {counts.map(c => (

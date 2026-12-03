@@ -6,6 +6,7 @@
 import { useId } from 'react'
 import { Check, Info } from 'lucide-react'
 import { ds } from '@theme/ds'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { useMobile } from '@/hooks/useMobile'
 import { Banner } from '@/components/ds/Banner'
 import { Button } from '@/components/ds/Button'
@@ -137,7 +138,7 @@ export function FTASavingsPanel({
         <Section headingId={calcHeading}>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-start', gap: ds.spacing.md, marginBottom: ds.spacing.md }}>
             <div>
-              <h2 id={calcHeading} style={h2Style}>Landed cost and margin calculator</h2>
+              <ScreenHeading level={2} id={calcHeading} style={h2Style}>Landed cost and margin calculator</ScreenHeading>
               <p style={{ ...label, margin: `${ds.spacing.xs} 0 0` }}>
                 Full cost of exporting - duty, savings and government rebates
               </p>
@@ -276,8 +277,8 @@ export function FTASavingsPanel({
 
       {showRebates && (
         <Section headingId={rebateHeading}>
-          <h2 id={rebateHeading} style={h2Style}>Government export rebates (estimated)</h2>
-          <h3 style={{ ...strong, margin: `${ds.spacing.md} 0 ${ds.spacing.sm}` }}>RoDTEP and export rebates</h3>
+          <ScreenHeading level={2} id={rebateHeading} style={h2Style}>Government export rebates (estimated)</ScreenHeading>
+          <ScreenHeading level={3} style={{ ...strong, margin: `${ds.spacing.md} 0 ${ds.spacing.sm}` }}>RoDTEP and export rebates</ScreenHeading>
 
           <dl style={{ margin: 0 }}>
             <div style={rowStyle(true)}>

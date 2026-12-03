@@ -22,7 +22,12 @@ import { DsIcon } from '@/components/ds/icons'
 import { Num } from '@/components/ds/Num'
 import { ReadOnlyNote } from '@/components/ds/plan'
 import type { Tone } from '@/components/ds/status-tone'
+import { EmbeddedScope } from '@/components/ds/embedded'
 import { GateStamp } from '@/components/GateStamp'
+import { ContractReview } from '@/components/views/ContractReview'
+import { EUCompliance } from '@/components/views/EUCompliance'
+import { FTASchemes } from '@/components/views/FTASchemes'
+import { PRODUCT_CATEGORIES } from '@/data/products'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { CBAM_LEVY_BASIS } from '@/data/cbam-price'
 import { NO_VALUE } from '@/lib/glyphs'
@@ -32,7 +37,7 @@ import { isBeforeCustoms } from '@/lib/shipment-stage'
 import { ToolPanel } from './ToolPanel'
 import type { ShipmentTools } from './tools'
 import type { HSMismatchResult } from '@/lib/api'
-import type { CompanyProfile, CountryCode, GateCheckResult, GateStatus, Shipment } from '@/types'
+import type { CompanyProfile, CountryCode, GateCheckResult, GateStatus, ProductCode, Shipment } from '@/types'
 
 export interface ChecksStageProps {
   shipment: Shipment
@@ -423,8 +428,25 @@ function hsLine(shipment: Shipment, tools: ShipmentTools): string {
     : 'Not checked yet'
 }
 
+/** The gate's FTA eligibility line when the gate ran this visit, else what the panel has not done yet. */
+function ftaLine(gate: GateCheckResult | undefined): string {
+  const fta = gate?.fta_eligibility
+  if (!fta) return 'Not checked yet'
+  if (!fta.in_force) return 'No FTA in force'
+  const rates = fta.mfn_rate != null && fta.preferential_rate != null
+    ? ` - MFN ${fta.mfn_rate}%, preferential ${fta.preferential_rate}%`
+    : ''
+  return `${fta.agreement}${rates}`
+}
+
+const CBAM_ACTIVE_LINE = 'This destination has active CBAM requirements.'
+const CBAM_NONE_LINE = 'No CBAM requirement for this destination.'
+const CBAM_EU_ONLY = 'CBAM and EU rules apply to EU destinations only.'
+
 export function ChecksStage({ shipment, companyProfile, tools, current, toolOpen, onToggleTool }: ChecksStageProps) {
   const country = REGULATORY_DB[shipment.country as CountryCode]
+  const cbamActive = !!country?.cbam?.active
+  const productLabel = PRODUCT_CATEGORIES.find((p) => p.id === shipment.product)?.label ?? shipment.product
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
       {country?.cbam?.active && (
@@ -455,6 +477,57 @@ export function ChecksStage({ shipment, companyProfile, tools, current, toolOpen
               <HsCheckBody shipment={shipment} tools={tools} />
             </ToolPanel>
           )}
+          {/* 04-09: the check screens open here, filled from the shipment, with no page frame of their own. */}
+          <ToolPanel
+            id="fta-eligibility"
+            name="FTA eligibility"
+            title="FTA eligibility"
+            result={ftaLine(tools.gate.result)}
+            open={toolOpen('fta-eligibility')}
+            onToggle={() => onToggleTool('fta-eligibility', !toolOpen('fta-eligibility'))}
+          >
+            <EmbeddedScope>
+              <FTASchemes
+                selectedCountries={[shipment.country as CountryCode]}
+                selectedProduct={shipment.product as ProductCode}
+                selectedHsCode={shipment.hsCode ?? null}
+                selectedHsProductName={productLabel}
+              />
+            </EmbeddedScope>
+          </ToolPanel>
+          <ToolPanel
+            id="contract-review"
+            name="contract review"
+            title="Contract review"
+            result="Not reviewed yet"
+            open={toolOpen('contract-review')}
+            onToggle={() => onToggleTool('contract-review', !toolOpen('contract-review'))}
+          >
+            <EmbeddedScope>
+              <ContractReview selectedProduct={shipment.product} selectedCountries={[country?.name ?? shipment.country]} />
+            </EmbeddedScope>
+          </ToolPanel>
+          <ToolPanel
+            id="cbam-eu"
+            name="CBAM and EU rules"
+            title="CBAM and EU rules"
+            result={cbamActive ? CBAM_ACTIVE_LINE : CBAM_NONE_LINE}
+            open={toolOpen('cbam-eu')}
+            onToggle={() => onToggleTool('cbam-eu', !toolOpen('cbam-eu'))}
+          >
+            {cbamActive ? (
+              <EmbeddedScope>
+                <EUCompliance
+                  companyProfile={companyProfile}
+                  selectedProduct={productLabel}
+                  selectedCountries={[shipment.country as CountryCode]}
+                  shipments={[shipment]}
+                />
+              </EmbeddedScope>
+            ) : (
+              <div>{CBAM_EU_ONLY}</div>
+            )}
+          </ToolPanel>
         </>
       )}
     </div>

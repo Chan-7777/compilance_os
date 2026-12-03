@@ -6,6 +6,7 @@
 
 import { useId, useState } from 'react'
 import { ds } from '@theme/ds'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { useMobile } from '@/hooks/useMobile'
 import { Badge } from '@/components/ds/Badge'
 import { Banner, type BannerMessage } from '@/components/ds/Banner'
@@ -71,9 +72,9 @@ export function EUDRSection({ selectedProduct }: { selectedProduct: string }) {
             kind="warn"
             text="Your product category falls under EUDR scope. EU buyers will require a Due Diligence Statement before accepting shipment from Jan 2025."
           />
-          <h3 style={{ margin: `${ds.spacing.md} 0 ${ds.spacing.xs}`, fontSize: ds.fontSize.body, fontWeight: ds.fontWeight.strong, color: ds.colors.text }}>
+          <ScreenHeading level={3} style={{ margin: `${ds.spacing.md} 0 ${ds.spacing.xs}`, fontSize: ds.fontSize.body, fontWeight: ds.fontWeight.strong, color: ds.colors.text }}>
             Required documents
-          </h3>
+          </ScreenHeading>
           <ul style={{ margin: `0 0 ${ds.spacing.md}`, paddingLeft: ds.spacing.lg, fontSize: ds.fontSize.body, lineHeight: ds.lineHeight.body, color: ds.colors.text }}>
             {REQUIRED_DOCUMENTS.map(d => <li key={d}>{d}</li>)}
           </ul>

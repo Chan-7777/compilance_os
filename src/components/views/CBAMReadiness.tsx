@@ -1,6 +1,7 @@
 import { useState, useEffect, useId } from 'react'
 import { Smartphone } from 'lucide-react'
 import { ds } from '@theme/ds'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { Badge } from '@/components/ds/Badge'
 import { Banner, type BannerMessage } from '@/components/ds/Banner'
 import { Button } from '@/components/ds/Button'
@@ -230,7 +231,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
       {/* ── Which of my SKUs are actually in CBAM scope? ── */}
       <section aria-labelledby="cbam-scope-heading" style={sectionStyle}>
         <div style={{ marginBottom: ds.spacing.md, minWidth: 0 }}>
-          <h3 id="cbam-scope-heading" style={headingStyle}>Which shipments need a CBAM declaration</h3>
+          <ScreenHeading level={3} id="cbam-scope-heading" style={headingStyle}>Which shipments need a CBAM declaration</ScreenHeading>
           <p style={introStyle}>
             Every HS code on file checked against Annex I of Regulation (EU) 2023/956. Only EU-bound goods in these headings need a declaration.
           </p>
@@ -302,7 +303,7 @@ export function CBAMReadiness({ product, companyProfile, companyId, children }: 
       <section aria-labelledby="cbam-supplier-heading" style={sectionStyle}>
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: ds.spacing.md, gap: ds.spacing.md, flexWrap: 'wrap', minWidth: 0 }}>
           <div style={{ minWidth: 0 }}>
-            <h3 id="cbam-supplier-heading" style={headingStyle}>Supplier emissions data</h3>
+            <ScreenHeading level={3} id="cbam-supplier-heading" style={headingStyle}>Supplier emissions data</ScreenHeading>
             <p style={introStyle}>
               Replace default emission values with actual data from your input suppliers. Collect it via WhatsApp.
             </p>
