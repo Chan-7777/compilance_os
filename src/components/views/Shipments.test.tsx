@@ -1551,7 +1551,7 @@ describe('Shipments', () => {
         'Back to shipments',
         'Calculate landed cost', // renamed on purpose (04-07, sentence case)
         'Check HS code', // renamed on purpose (04-07, sentence case)
-        'Download Deal Pack',
+        'Download deal pack', // renamed on purpose (04-08, sentence case)
         'Download LC template',
         'Generate Filing Payload',
         // 04-06: the right-column Finance panel has one ghost link on each of its two rows.
@@ -1562,6 +1562,7 @@ describe('Shipments', () => {
         'Link BRC record',
         'Link IGST claim',
         'Link invoice',
+        'Link invoice', // 04-08: the Documents stage has its own jump to the Invoice row
         'Run compliance check', // renamed on purpose (04-07, sentence case)
       ]
       const buttonNames = () =>
@@ -1598,6 +1599,8 @@ describe('Shipments', () => {
         openTool('LC template')
         openStage('Checks')
         openTool('HS code check')
+        openStage('Documents') // 04-08: the deal pack is a tool of the Documents stage
+        openTool('deal pack')
         expect(buttonNames()).toEqual([...PAGE_BUTTON_NAMES].sort())
         expect(screen.getByRole('button', { name: 'Calculate landed cost' })).toBeEnabled()
       })
@@ -1612,12 +1615,14 @@ describe('Shipments', () => {
         openTool('landed cost')
         openStage('Checks')
         openTool('HS code check')
+        openStage('Documents')
+        openTool('deal pack')
         // 04-07: the tools sit in stages now, so the page is the scope.
         const detail = within(document.body)
         const variantOf = (name: string) => detail.getByRole('button', { name }).getAttribute('data-variant')
         expect(variantOf('Run compliance check')).toBe('primary')
         expect(variantOf('Calculate landed cost')).toBe('secondary')
-        expect(variantOf('Download Deal Pack')).toBe('secondary')
+        expect(variantOf('Download deal pack')).toBe('secondary')
         expect(variantOf('Check HS code')).toBe('ghost')
         expect(variantOf('Generate Filing Payload')).toBe('secondary')
         expect(detail.getByRole('button', { name: 'Generate Filing Payload' }).style.backgroundColor).not.toBe('rgb(13, 148, 136)')
@@ -1646,6 +1651,11 @@ describe('Shipments', () => {
         openGate()
         expect(screen.queryByRole('button', { name: /coo application worksheet/i })).not.toBeInTheDocument()
         fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
+        await screen.findByText('Certificate of origin') // the gate's own line
+        // 04-08: the worksheet is under Documents, in the Certificate of origin tool.
+        expect(screen.getByText('The CoO application worksheet is under Documents.')).toBeInTheDocument()
+        openStage('Documents')
+        openTool('certificate of origin')
         expect(await screen.findByRole('button', { name: /coo application worksheet/i })).toBeInTheDocument()
       })
 
@@ -1656,7 +1666,10 @@ describe('Shipments', () => {
         openGate()
         fireEvent.click(screen.getByRole('button', { name: /run compliance check/i }))
         await screen.findByText('Certificate of origin')
+        openStage('Documents')
+        openTool('certificate of origin')
         expect(screen.queryByRole('button', { name: /coo application worksheet/i })).not.toBeInTheDocument()
+        expect(screen.queryByText('The CoO application worksheet is under Documents.')).not.toBeInTheDocument()
       })
 
       it('a submitted filing offers the TReDS request button', async () => {

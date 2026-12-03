@@ -12,7 +12,7 @@
 
 import type { ReactNode } from 'react'
 import {
-  CircleCheck, CircleX, Clock, Download, FileText, Ban, Minus, Play, TriangleAlert, type LucideIcon,
+  CircleCheck, CircleX, Clock, FileText, Ban, Minus, Play, TriangleAlert, type LucideIcon,
 } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { Badge } from '@/components/ds/Badge'
@@ -111,11 +111,10 @@ function Sub({ children, color }: { children: ReactNode; color?: string }) {
 const GATE_WORD: Record<GateStatus, string> = { approved: 'Approved', blocked: 'Blocked', pending: 'Pending' }
 const GATE_TONE: Record<GateStatus, Tone> = { approved: 'success', blocked: 'danger', pending: 'warning' }
 
-function GateResultView({ gate, shipment, companyProfile, onDownloadCoo }: {
+function GateResultView({ gate, shipment, companyProfile }: {
   gate: GateCheckResult
   shipment: Shipment
   companyProfile: CompanyProfile
-  onDownloadCoo: () => void
 }) {
   const fta = gate.fta_eligibility
   const sanctions = gate.sanctions_check
@@ -181,17 +180,14 @@ function GateResultView({ gate, shipment, companyProfile, onDownloadCoo }: {
         icon={gate.coo_requirement?.required ? FileText : Minus}
         mark={gate.coo_requirement?.required ? 'done' : 'muted'}
         title="Certificate of origin"
-        action={gate.coo_requirement?.required ? (
-          <Button variant="ghost" size="sm" leftIcon={<DsIcon icon={Download} />} onClick={onDownloadCoo}>
-            CoO application worksheet
-          </Button>
-        ) : undefined}
       >
         <Sub>
           {gate.coo_requirement?.required
             ? `Required — ${gate.coo_requirement.issuing_authority} (${gate.coo_requirement.document_type})`
             : 'Not required'}
         </Sub>
+        {/* 04-08: the worksheet is a tool of the Documents stage now. */}
+        {gate.coo_requirement?.required && <Sub>The CoO application worksheet is under Documents.</Sub>}
       </CheckLine>
 
       <CheckLine icon={gate.rules_of_origin?.applicable ? CircleCheck : Minus} mark={gate.rules_of_origin?.applicable ? 'done' : 'muted'} title="Rules of origin">
@@ -309,7 +305,7 @@ function GateBody({ shipment, companyProfile, tools, current }: {
         <ReadOnlyNote />
       </div>
       {gate.result ? (
-        <GateResultView gate={gate.result} shipment={shipment} companyProfile={companyProfile} onDownloadCoo={tools.coo.download} />
+        <GateResultView gate={gate.result} shipment={shipment} companyProfile={companyProfile} />
       ) : (
         <Sub>{shipment.gateStatus === 'approved' || shipment.gateStatus === 'blocked'
           ? 'Only the stored status is kept. Run the check to see every line.'

@@ -13,7 +13,6 @@ import { ShipmentsPage } from './ShipmentsPage'
 import { ShipmentPage } from '@/components/shipment/ShipmentPage'
 import { ShipmentForm } from './ShipmentForm'
 import type { LoadStatus } from './Dashboard'
-import { REGULATORY_DB } from '@/data/regulatory-db'
 import { runGateCheck, generateCoOApplicationSheet, generateDealPack, classifyProductHSCode, calculateLandedCost, generateCustomsPayload, processInvoiceOCR, submitTReDSFinancing, checkHSMismatch } from '@/lib/api'
 import type { HSMismatchResult } from '@/lib/api'
 import type { Shipment, CountryCode, GateCheckResult, GateStatus, LandedCostResult, CompanyProfile } from '@/types'
@@ -507,29 +506,8 @@ export function Shipments({
   // The opened shipment: summary and every D-26 panel. The list (ShipmentsList) renders this
   // under the row or card of the shipment that is open.
   const renderDetail = (shipment: Shipment) => {
-    const country = REGULATORY_DB[shipment.country as CountryCode]
-
     return (
       <ShipmentDetail shipment={shipment}>
-        {country?.packaging && country.packaging.length > 0 && (
-          <div style={{ fontSize: '0.875rem', color: colors.textMuted, marginBottom: spacing.sm }}>
-            <strong>Packaging:</strong> {country.packaging.join(' · ')}
-          </div>
-        )}
-
-        {/* Bank-Ready Deal Pack */}
-        <div style={{ marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.surface, borderRadius: borderRadius.md, border: `1px solid ${colors.border}`, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md }}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: '0.95rem', marginBottom: spacing.xs }}>Bank-Ready Export Deal Pack</div>
-            <div style={{ fontSize: '0.8rem', color: colors.textMuted }}>
-              One-click PDF — compliance score, checklist, FTA eligibility & CBAM status for lenders
-            </div>
-          </div>
-          <Button variant="secondary" onClick={() => handleGenerateDealPack(shipment)}>
-            Download Deal Pack
-          </Button>
-        </div>
-
         {/* ICEGATE Customs Filing Panel */}
         <div style={{ marginTop: spacing.lg, paddingTop: spacing.md, borderTop: `1px solid ${colors.border}` }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: spacing.md }}>

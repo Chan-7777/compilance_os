@@ -116,6 +116,16 @@ function FoundBody({
     heading?.focus({ preventScroll: true })
   }, [jump])
 
+  // Scroll to a row of Records for this shipment and focus its Link action (the Documents stage's Link invoice).
+  const jumpToRecord = useCallback((kind: 'invoices') => {
+    const row = document.querySelector<HTMLElement>(`[data-record="${kind}"]`)
+    if (!row) return
+    const reduced = typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    row.scrollIntoView?.({ block: 'start', behavior: reduced ? 'auto' : 'smooth' })
+    row.querySelector<HTMLElement>('[data-link-control]')?.focus({ preventScroll: true })
+  }, [])
+
   const link = async (kind: LinkKind, candidate: LinkCandidate) => {
     onClearMessage?.()
     return run(async () => {
@@ -185,6 +195,8 @@ function FoundBody({
               disclosure={disclosure}
               onToggleStage={toggleStage}
               onToggleTool={toggleTool}
+              onRetry={(kind) => records.reload(kind)}
+              onJumpToRecord={jumpToRecord}
             />
           </div>
           {legacyDetail}

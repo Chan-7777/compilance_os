@@ -11,8 +11,10 @@
 import { useState, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { ChecksStage } from './ChecksStage'
+import { DocumentsStage } from './DocumentsStage'
 import { OrderStage } from './OrderStage'
 import { StageSection } from './StageSection'
+import type { RecordKind } from './records'
 import { STAGE_ORDER, STAGE_TITLE, type StageKey, type StageResult } from './stage-status'
 import { stageSummary } from './stage-summary'
 import type { ShipmentTools } from './tools'
@@ -35,6 +37,10 @@ export interface ShipmentStagesProps {
   disclosure: StageDisclosure
   onToggleStage: (key: StageKey, open: boolean) => void
   onToggleTool: (id: string, open: boolean) => void
+  /** Reloads one record source after a failed read. */
+  onRetry?: (kind: RecordKind) => void
+  /** Scrolls to a row of Records for this shipment (its Link action). */
+  onJumpToRecord?: (kind: 'invoices') => void
 }
 
 const NO_DATA_CAPTION: Partial<Record<StageKey, string>> = {
@@ -56,7 +62,7 @@ function NoDataBody({ caption }: { caption: string }) {
 }
 
 export function ShipmentStages({
-  result, shipment, companyProfile, records, tools, disclosure, onToggleStage, onToggleTool,
+  result, shipment, companyProfile, records, tools, disclosure, onToggleStage, onToggleTool, onRetry, onJumpToRecord,
 }: ShipmentStagesProps) {
   // The stage that was current before the present one, so a toggle on it is remembered.
   const [track, setTrack] = useState<{ current: StageKey | null; previous: StageKey | null }>({
@@ -94,6 +100,15 @@ export function ShipmentStages({
         <OrderStage
           shipment={shipment} companyProfile={companyProfile} tools={tools}
           toolOpen={toolOpen} onToggleTool={onToggleTool}
+        />
+      )
+    }
+    if (key === 'docs') {
+      return (
+        <DocumentsStage
+          shipment={shipment} records={records} tools={tools}
+          toolOpen={toolOpen} onToggleTool={onToggleTool}
+          onRetry={(kind) => (onRetry ?? records.reload)(kind)} onJumpToRecord={(kind) => onJumpToRecord?.(kind)}
         />
       )
     }

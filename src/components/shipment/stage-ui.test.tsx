@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react'
 import { useState } from 'react'
 
 const rec = vi.hoisted(() => ({
@@ -7,7 +7,14 @@ const rec = vi.hoisted(() => ({
   loadBrcRecordsFor: vi.fn(), loadLineFiguresFor: vi.fn(),
 }))
 vi.mock('./records', async () => ({ ...(await vi.importActual<typeof import('./records')>('./records')), ...rec }))
+// 04-08: the packing list prints through a new window; the test only watches the call.
+vi.mock('@/lib/invoice-documents', async () => ({
+  ...(await vi.importActual<typeof import('@/lib/invoice-documents')>('@/lib/invoice-documents')),
+  printPackingList: vi.fn(),
+}))
 
+import { printPackingList } from '@/lib/invoice-documents'
+import { DocumentsStage } from './DocumentsStage'
 import { StageSection } from './StageSection'
 import { ToolPanel } from './ToolPanel'
 import { ShipmentStages, type StageDisclosure } from './ShipmentStages'
@@ -570,7 +577,7 @@ describe('ChecksStage (04-07, D-05, HR-12)', () => {
     expect(screen.getByText('The stored result stands. The reasons were not saved.')).toBeInTheDocument()
   })
 
-  it('a run shows the stamp, the check lines, the CoO worksheet button and the blocking reasons', () => {
+  it('a run shows the stamp, the check lines, the pointer to the CoO worksheet and the blocking reasons', () => {
     const result = {
       shipment_id: 'x', gate_status: 'blocked', blocking_reasons: ['Missing CoO'],
       hs_validation: { valid: true, description: 'ok' },
@@ -588,8 +595,9 @@ describe('ChecksStage (04-07, D-05, HR-12)', () => {
     expect(screen.getByText('Blocking reasons:')).toBeInTheDocument()
     expect(screen.getByText('Missing CoO')).toBeInTheDocument()
     expect(screen.getByText(/2 critical pending/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'CoO application worksheet' }))
-    expect(tools.coo.download).toHaveBeenCalledTimes(1)
+    // 04-08: the worksheet moved to Documents; the Checks line only points to it.
+    expect(screen.getByText('The CoO application worksheet is under Documents.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /CoO application worksheet/ })).toBeNull()
   })
 
   it('HS code check: failure shows its sentence with Retry HS code check', () => {
@@ -610,5 +618,131 @@ describe('ChecksStage (04-07, D-05, HR-12)', () => {
     expect(screen.getByRole('button', { name: 'Close compliance gate' })).toHaveAttribute('aria-expanded', 'true')
     rerender(<ShipmentStages {...props} result={resultOf('docs', { checks: 'done' })} disclosure={{ stages: { checks: true }, tools: {} }} />)
     expect(screen.getByRole('button', { name: 'Open compliance gate' })).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+
+// ---------------------------------------------------------------------------
+// Documents stage (04-08 task 1)
+// ---------------------------------------------------------------------------
+
+describe('DocumentsStage (04-08, SHIP-02, D-05)', () => {
+  const doc = (id: string, status: string, number: string | null, amount: number, currency: string) => ({
+    invoice: { id, kind: 'commercial', status, invoiceNumber: number, currency },
+    lines: [{ lineNo: 1, amount }],
+  })
+  const eu = { ...shipment, country: 'EU' } as unknown as Shipment
+
+  const renderDocs = (
+    s: Shipment, records: ShipmentRecords, tools: ShipmentTools | undefined, open: string[] = [],
+    over: { onRetry?: () => void; onJumpToRecord?: () => void } = {},
+  ) =>
+    render(
+      <DocumentsStage
+        shipment={s} records={records} tools={tools}
+        toolOpen={(id) => open.includes(id)} onToggleTool={vi.fn()}
+        onRetry={over.onRetry ?? vi.fn()} onJumpToRecord={over.onJumpToRecord ?? vi.fn()}
+      />,
+    )
+
+  beforeEach(() => { vi.mocked(printPackingList).mockReset() })
+
+  it('lists each invoice with number, kind, status and total in its own currency; the packing list is for the draft only', () => {
+    const draft = doc('i1', 'draft', 'INV-2', 1250, 'USD')
+    const cancelled = doc('i2', 'cancelled', 'INV-1', 300, 'EUR')
+    renderDocs(eu, recordsOf({ invoices: ready([draft, cancelled] as never) }), toolsOf())
+    expect(screen.getByText('INV-2')).toBeInTheDocument()
+    expect(screen.getByText('INV-1')).toBeInTheDocument()
+    expect(screen.getByText('Draft')).toBeInTheDocument()
+    expect(screen.getByText('Cancelled')).toBeInTheDocument()
+    expect(screen.getByText('USD 1,250')).toBeInTheDocument()
+    expect(screen.getByText('EUR 300')).toBeInTheDocument()
+    const prints = screen.getAllByRole('button', { name: 'Print packing list' })
+    expect(prints).toHaveLength(1)
+    fireEvent.click(prints[0])
+    expect(printPackingList).toHaveBeenCalledTimes(1)
+    expect(printPackingList).toHaveBeenCalledWith(draft)
+  })
+
+  it('with no invoice it says so and Link invoice jumps to the records section', () => {
+    const onJumpToRecord = vi.fn()
+    renderDocs(eu, recordsOf(), toolsOf(), [], { onJumpToRecord })
+    expect(screen.getByText('No invoice linked.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Print packing list' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Link invoice' }))
+    expect(onJumpToRecord).toHaveBeenCalledWith('invoices')
+  })
+
+  it('a failed invoices read says so with Retry loading, and a loading one shows the en dash', () => {
+    const onRetry = vi.fn()
+    const { unmount } = renderDocs(eu, recordsOf({ invoices: { state: 'failed' } }), toolsOf(), [], { onRetry })
+    expect(screen.getByText("Couldn't load invoices.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(onRetry).toHaveBeenCalledWith('invoices')
+    unmount()
+    renderDocs(eu, recordsOf({ invoices: { state: 'loading' } }), toolsOf())
+    expect(screen.queryByText('No invoice linked.')).toBeNull()
+  })
+
+  it('prints the destination packaging line when the destination has packaging rules', () => {
+    renderDocs(eu, recordsOf(), toolsOf())
+    expect(screen.getByText('Packaging:')).toBeInTheDocument()
+    expect(screen.getByText(/EU Packaging & Packaging Waste Directive/)).toBeInTheDocument()
+    cleanup()
+    renderDocs({ ...eu, country: 'XX' } as unknown as Shipment, recordsOf(), toolsOf())
+    expect(screen.queryByText('Packaging:')).toBeNull()
+  })
+
+  describe('Certificate of origin panel', () => {
+    const required = {
+      coo_requirement: { required: true, issuing_authority: 'EPC', document_type: 'Non-preferential CoO' },
+    } as never
+
+    it('without a gate result it tells the exporter to run the check, and offers no worksheet', () => {
+      renderDocs(eu, recordsOf(), toolsOf(), ['coo'])
+      expect(screen.getByRole('heading', { level: 3, name: 'Certificate of origin' })).toBeInTheDocument()
+      expect(screen.getAllByText('Run the compliance check to see whether a certificate of origin is needed.').length).toBeGreaterThanOrEqual(1)
+      expect(screen.queryByRole('button', { name: 'CoO application worksheet' })).toBeNull()
+    })
+
+    it('a requirement from the gate shows the authority and the worksheet button calls the download', () => {
+      const tools = toolsOf({ gate: { result: required, loading: false, canRun: true, run: vi.fn() } })
+      renderDocs(eu, recordsOf(), tools, ['coo'])
+      expect(screen.getAllByText(/Required — EPC \(Non-preferential CoO\)/).length).toBeGreaterThanOrEqual(1)
+      fireEvent.click(screen.getByRole('button', { name: 'CoO application worksheet' }))
+      expect(tools.coo.download).toHaveBeenCalledTimes(1)
+    })
+
+    it('a gate result with no requirement says not required and offers no worksheet', () => {
+      const none = { coo_requirement: { required: false } } as never
+      renderDocs(eu, recordsOf(), toolsOf({ gate: { result: none, loading: false, canRun: true, run: vi.fn() } }), ['coo'])
+      expect(screen.getAllByText('Not required').length).toBeGreaterThanOrEqual(1)
+      expect(screen.queryByRole('button', { name: 'CoO application worksheet' })).toBeNull()
+    })
+  })
+
+  it('Download deal pack calls the existing handler', () => {
+    const tools = toolsOf()
+    renderDocs(eu, recordsOf(), tools, ['deal-pack'])
+    expect(screen.getByRole('heading', { level: 3, name: 'Deal pack' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Download deal pack' }))
+    expect(tools.dealPack.generate).toHaveBeenCalledTimes(1)
+  })
+
+  it('without tools the invoices and packaging still show and no tool panel does', () => {
+    renderDocs(eu, recordsOf(), undefined)
+    expect(screen.getByText('No invoice linked.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+  })
+
+  it('on the page Documents comes after Checks and before Customs', () => {
+    render(<ShipmentStages {...{
+      result: resultOf('docs', { checks: 'done' }), shipment: eu, companyProfile: profile, records: recordsOf(), tools: toolsOf(),
+      disclosure: { stages: {}, tools: {} } as StageDisclosure, onToggleStage: vi.fn(), onToggleTool: vi.fn(),
+    }} />)
+    const ids = Array.from(document.querySelectorAll('section[id^="stage-"]')).map((s) => s.id)
+    expect(ids.indexOf('stage-checks')).toBeLessThan(ids.indexOf('stage-docs'))
+    expect(ids.indexOf('stage-docs')).toBeLessThan(ids.indexOf('stage-customs'))
+    expect(within(document.getElementById('stage-docs') as HTMLElement).getByRole('heading', { level: 3, name: 'Deal pack' })).toBeInTheDocument()
   })
 })
