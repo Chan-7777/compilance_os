@@ -13,6 +13,7 @@ import { SelectField, TextField } from '@/components/ds/Field'
 import { DsIcon } from '@/components/ds/icons'
 import { PageHeader } from '@/components/ds/PageHeader'
 import { PageShell } from '@/components/ds/PageShell'
+import { ScreenHeading } from '@/components/ds/embedded'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { reviewSeverityTone } from '@/components/ds/status-tone'
 import { PAGE_TITLES } from '@/components/page-titles'
@@ -166,7 +167,7 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
           background: ds.colors.surface,
         }}
       >
-        <h2 id={`${ids}-upload`} style={sectionTitle}>Upload documents</h2>
+        <ScreenHeading level={2} id={`${ids}-upload`} style={sectionTitle}>Upload documents</ScreenHeading>
 
         <input
           ref={fileInputRef}
@@ -286,7 +287,7 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
           />
           {result.issues.length > 0 && (
             <section style={{ marginBottom: ds.spacing.lg }}>
-              <h2 style={sectionTitle}>Issues</h2>
+              <ScreenHeading level={2} style={sectionTitle}>Issues</ScreenHeading>
               <ul style={listStyle}>
                 {result.issues.map((issue: DocumentReviewIssue, idx: number) => (
                   <li

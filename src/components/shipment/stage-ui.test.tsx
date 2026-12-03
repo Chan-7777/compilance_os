@@ -644,7 +644,7 @@ describe('DocumentsStage (04-08, SHIP-02, D-05)', () => {
   ) =>
     render(
       <DocumentsStage
-        shipment={s} records={records} tools={tools}
+        shipment={s} companyProfile={profile} records={records} tools={tools}
         toolOpen={(id) => open.includes(id)} onToggleTool={vi.fn()}
         onRetry={over.onRetry ?? vi.fn()} onJumpToRecord={over.onJumpToRecord ?? vi.fn()}
       />,

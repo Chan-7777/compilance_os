@@ -135,7 +135,7 @@ export function ShipmentStages({
     if (key === 'docs') {
       return (
         <DocumentsStage
-          shipment={shipment} records={records} tools={tools}
+          shipment={shipment} companyProfile={companyProfile} records={records} tools={tools}
           toolOpen={toolOpen} onToggleTool={onToggleTool}
           onRetry={retry} onJumpToRecord={(kind) => onJumpToRecord?.(kind)}
         />

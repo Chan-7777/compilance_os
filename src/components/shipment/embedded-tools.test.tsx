@@ -34,9 +34,12 @@ vi.mock('@/lib/supabase', () => {
 
 import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCountries, fetchIndiaMFNRate, fetchRodtepRateDetailed } from '@/lib/api'
 import { ChecksStage } from './ChecksStage'
+import { DocumentsStage } from './DocumentsStage'
+import { ready } from './loadable'
 import { EmbeddedScope } from '@/components/ds/embedded'
 import { CBAMReadiness } from '@/components/views/CBAMReadiness'
 import { LabelValidator } from '@/components/views/LabelValidator'
+import { DocumentReview } from '@/components/views/DocumentReview'
 import { PageShell } from '@/components/ds/PageShell'
 import { PageHeader } from '@/components/ds/PageHeader'
 import type { ShipmentTools } from './tools'
@@ -239,5 +242,46 @@ describe('Label check inside Checks (04-10, D-05)', () => {
     )
     expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
     expect(screen.getByRole('combobox', { name: 'Shipment to link' })).toHaveValue('')
+  })
+})
+
+describe('Document review inside Documents (04-10, D-05)', () => {
+  const renderDocs = (s: Shipment, open: string[]) =>
+    render(
+      <Page>
+        <DocumentsStage
+          shipment={s} companyProfile={profile} records={{ invoices: ready([]) } as never} tools={toolsOf()}
+          toolOpen={(id) => open.includes(id)} onToggleTool={vi.fn()} onRetry={vi.fn()} onJumpToRecord={vi.fn()}
+        />
+      </Page>,
+    )
+
+  it('lists the invoice summary, the packaging line, Document review, Certificate of origin, Deal pack in that order', () => {
+    renderDocs(eu, [])
+    const invoice = screen.getByText('No invoice linked.')
+    const packaging = screen.getByText('Packaging:')
+    const titles = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(titles).toEqual(['Document review', 'Certificate of origin', 'Deal pack'])
+    const review = screen.getByRole('heading', { level: 3, name: 'Document review' })
+    expect(invoice.compareDocumentPosition(packaging) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(packaging.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Open document review' })).toBeInTheDocument()
+    const panel = document.getElementById('tool-document-review') as HTMLElement
+    expect(within(panel).getByText('Not reviewed yet')).toBeInTheDocument()
+  })
+
+  it('opens the uploader with no h1 and headings from h4', () => {
+    renderDocs(eu, ['document-review'])
+    const body = bodyOf('document-review')
+    expect(within(body).getByRole('heading', { level: 4, name: 'Upload documents' })).toBeInTheDocument()
+    expect(within(body).queryByRole('heading', { level: 1 })).toBeNull()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(Math.min(...levelsIn(body))).toBeGreaterThanOrEqual(4)
+  })
+
+  it('opened from the sidebar the review screen keeps its own h1 and h2', () => {
+    render(<DocumentReview companyProfile={profile} selectedProduct="steel" selectedCountries={['EU']} />)
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: 'Upload documents' })).toBeInTheDocument()
   })
 })

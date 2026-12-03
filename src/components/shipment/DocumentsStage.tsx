@@ -18,6 +18,8 @@ import { Button } from '@/components/ds/Button'
 import { DsIcon } from '@/components/ds/icons'
 import { Num } from '@/components/ds/Num'
 import { invoiceStatusTone } from '@/components/ds/status-tone'
+import { EmbeddedScope } from '@/components/ds/embedded'
+import { DocumentReview } from '@/components/views/DocumentReview'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { PENDING } from '@/lib/glyphs'
 import { invoiceTotals, printPackingList } from '@/lib/invoice-documents'
@@ -27,10 +29,11 @@ import { RECORD_LOAD_ERROR, type RecordKind } from './records'
 import { ToolPanel } from './ToolPanel'
 import type { ShipmentTools } from './tools'
 import type { ShipmentRecords } from './useShipmentRecords'
-import type { CountryCode, GateCheckResult, Shipment } from '@/types'
+import type { CompanyProfile, CountryCode, GateCheckResult, Shipment } from '@/types'
 
 export interface DocumentsStageProps {
   shipment: Shipment
+  companyProfile: CompanyProfile
   records: Pick<ShipmentRecords, 'invoices'>
   /** Absent where the page is shown without its tools: then only the invoices and the packaging line show. */
   tools?: ShipmentTools
@@ -110,7 +113,7 @@ function Invoices({ records, onRetry, onJumpToRecord }: Pick<DocumentsStageProps
   )
 }
 
-export function DocumentsStage({ shipment, records, tools, toolOpen, onToggleTool, onRetry, onJumpToRecord }: DocumentsStageProps) {
+export function DocumentsStage({ shipment, companyProfile, records, tools, toolOpen, onToggleTool, onRetry, onJumpToRecord }: DocumentsStageProps) {
   const country = REGULATORY_DB[shipment.country as CountryCode]
   const coo = tools?.gate.result?.coo_requirement
   return (
@@ -123,6 +126,23 @@ export function DocumentsStage({ shipment, records, tools, toolOpen, onToggleToo
       )}
       {tools && (
         <>
+          {/* 04-10: the document review screen opens here, filled from the shipment, with no page frame of its own. */}
+          <ToolPanel
+            id="document-review"
+            name="document review"
+            title="Document review"
+            result="Not reviewed yet"
+            open={toolOpen('document-review')}
+            onToggle={() => onToggleTool('document-review', !toolOpen('document-review'))}
+          >
+            <EmbeddedScope>
+              <DocumentReview
+                companyProfile={companyProfile}
+                selectedProduct={shipment.product}
+                selectedCountries={[shipment.country]}
+              />
+            </EmbeddedScope>
+          </ToolPanel>
           <ToolPanel
             id="coo"
             name="certificate of origin"
