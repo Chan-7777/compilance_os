@@ -36,6 +36,7 @@ import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCoun
 import { ChecksStage } from './ChecksStage'
 import { DocumentsStage } from './DocumentsStage'
 import { ready } from './loadable'
+import { ShipmentPageContext } from './page-context'
 import { EmbeddedScope } from '@/components/ds/embedded'
 import { CBAMReadiness } from '@/components/views/CBAMReadiness'
 import { LabelValidator } from '@/components/views/LabelValidator'
@@ -137,6 +138,30 @@ describe('FTA eligibility inside Checks (04-09, D-05)', () => {
     // The screen was filled for the shipment: the RoDTEP rate lookup used its HS code, the table its destination.
     await waitFor(() => expect(fetchRodtepRateDetailed).toHaveBeenCalledWith('73041900'))
     expect(within(bodyOf('fta-eligibility')).getAllByText(/India-EU FTA/).length).toBeGreaterThan(0)
+  })
+})
+
+describe('FTA source line on the shipment page (04-10)', () => {
+  it("shows App's agreement-source line when the page context carries ftaMeta, as Trade Deals does", async () => {
+    render(
+      <ShipmentPageContext.Provider
+        value={{ lockedViews: new Set(), onUpgrade: () => {}, ftaMeta: { source: 'database', updatedAt: new Date().toISOString() } }}
+      >
+        <Page>
+          <ChecksStage
+            shipment={eu} companyProfile={profile} tools={toolsOf()} current={false}
+            toolOpen={(id) => id === 'fta-eligibility'} onToggleTool={vi.fn()}
+          />
+        </Page>
+      </ShipmentPageContext.Provider>,
+    )
+    expect(await within(bodyOf('fta-eligibility')).findByText(/Agreement status from your records/)).toBeInTheDocument()
+    expect(within(bodyOf('fta-eligibility')).queryByText(/built-in table/)).toBeNull()
+  })
+
+  it('without ftaMeta in the context the screen reads its own source, as before', async () => {
+    renderChecks(eu, ['fta-eligibility'])
+    expect(await within(bodyOf('fta-eligibility')).findByText(/Agreement status from the built-in table/)).toBeInTheDocument()
   })
 })
 

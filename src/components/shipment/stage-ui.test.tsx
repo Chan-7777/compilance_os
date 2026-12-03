@@ -25,6 +25,8 @@ import { ShipmentStages, type StageDisclosure } from './ShipmentStages'
 import { ShipmentPage } from './ShipmentPage'
 import { OrderStage } from './OrderStage'
 import { ChecksStage } from './ChecksStage'
+import { ShipmentPageContext } from './page-context'
+import { FEATURE_ACCESS } from '@/lib/feature-access'
 import { ReadOnlyScope } from '@/components/ds/plan'
 import type { ShipmentTools } from './tools'
 import type { ShipmentRecords } from './useShipmentRecords'
@@ -1079,5 +1081,108 @@ describe('the page no longer carries the old opened-row detail (04-08)', () => {
     expect(add).toHaveAttribute('data-variant', 'primary')
     fireEvent.click(add)
     expect(onNavigate).toHaveBeenCalledWith('brc-firc')
+  })
+})
+
+describe('locked tools shown in their stage (04-10, D-05, UI-SPEC plan rule)', () => {
+  const locked = (...views: string[]) => ({
+    lockedViews: new Set(views) as never, onUpgrade: vi.fn(), ftaMeta: undefined,
+  })
+  const inChecks = (ctx: ReturnType<typeof locked>, open: string[] = []) =>
+    render(
+      <ShipmentPageContext.Provider value={ctx}>
+        <ChecksStage
+          shipment={{ ...shipment, country: 'EU' } as Shipment} companyProfile={profile} tools={toolsOf()} current={false}
+          toolOpen={(id) => open.includes(id)} onToggleTool={vi.fn()}
+        />
+      </ShipmentPageContext.Provider>,
+    )
+
+  it('a ToolPanel with a feature the context locks shows the locked card with the FEATURE_ACCESS sentence and Upgrade plan', () => {
+    const ctx = locked('label-validator')
+    render(
+      <ShipmentPageContext.Provider value={ctx}>
+        <ToolPanel id="x" name="x" title="Label check" result="r" open feature="label-validator" onToggle={vi.fn()}>
+          <p>panel body</p>
+        </ToolPanel>
+      </ShipmentPageContext.Provider>,
+    )
+    expect(screen.getByRole('heading', { level: 3, name: 'Label check' })).toBeInTheDocument()
+    expect(screen.getByText(FEATURE_ACCESS['label-validator'].description)).toBeInTheDocument()
+    expect(screen.queryByText('panel body')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Upgrade plan' }))
+    expect(ctx.onUpgrade).toHaveBeenCalledTimes(1)
+  })
+
+  it('with the default context (nothing locked) no panel is locked, feature or not', () => {
+    render(
+      <ToolPanel id="x" name="x" title="Label check" result="r" open feature="label-validator" onToggle={vi.fn()}>
+        <p>panel body</p>
+      </ToolPanel>,
+    )
+    expect(screen.getByText('panel body')).toBeVisible()
+    expect(screen.queryByRole('button', { name: 'Upgrade plan' })).toBeNull()
+  })
+
+  it('Checks: a locked Label check stays in the stage as a locked card; the other four embedded tools are not locked', () => {
+    inChecks(locked('label-validator'))
+    expect(screen.getByRole('heading', { level: 3, name: 'Label check' })).toBeInTheDocument()
+    expect(screen.getByText(FEATURE_ACCESS['label-validator'].description)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Upgrade plan' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Open label check' })).toBeNull()
+    for (const name of ['Open FTA eligibility', 'Open contract review', 'Open CBAM and EU rules']) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument()
+    }
+  })
+
+  it('Checks: each of the four Checks tools locks by its own feature key', () => {
+    inChecks(locked('fta', 'contract-review', 'eu-compliance', 'label-validator'))
+    expect(screen.getAllByRole('button', { name: 'Upgrade plan' })).toHaveLength(4)
+    for (const key of ['fta', 'contract-review', 'eu-compliance', 'label-validator'] as const) {
+      expect(screen.getByText(FEATURE_ACCESS[key].description)).toBeInTheDocument()
+    }
+    // The gate and the HS code check are not embedded screens: never locked by this plan.
+    expect(screen.getByRole('button', { name: 'Open compliance gate' })).toBeInTheDocument()
+  })
+
+  it('Checks: with nothing locked no lock shows', () => {
+    inChecks(locked())
+    expect(screen.queryByRole('button', { name: 'Upgrade plan' })).toBeNull()
+  })
+
+  it('Documents: a locked Document review stays in the stage; Certificate of origin and Deal pack are not locked', () => {
+    render(
+      <ShipmentPageContext.Provider value={locked('doc-review')}>
+        <DocumentsStage
+          shipment={{ ...shipment, country: 'EU' } as Shipment} companyProfile={profile} records={recordsOf()} tools={toolsOf()}
+          toolOpen={() => false} onToggleTool={vi.fn()} onRetry={vi.fn()} onJumpToRecord={vi.fn()}
+        />
+      </ShipmentPageContext.Provider>,
+    )
+    expect(screen.getByRole('heading', { level: 3, name: 'Document review' })).toBeInTheDocument()
+    expect(screen.getByText(FEATURE_ACCESS['doc-review'].description)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Upgrade plan' })).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Open certificate of origin' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open deal pack' })).toBeInTheDocument()
+  })
+
+  it('the page provides the context from its props: a locked Label check shows and Upgrade plan calls onUpgrade', async () => {
+    rec.loadShipmentRow.mockReset().mockResolvedValue(null)
+    rec.loadInvoicesFor.mockReset().mockResolvedValue([])
+    rec.loadIgstClaimsFor.mockReset().mockResolvedValue([])
+    rec.loadBrcRecordsFor.mockReset().mockResolvedValue([])
+    rec.loadLineFiguresFor.mockReset().mockResolvedValue(null)
+    const onUpgrade = vi.fn()
+    render(
+      <ShipmentPage
+        companyProfile={profile} onBack={vi.fn()} shipment={shipment} loadStatus="ready" tools={toolsOf()}
+        lockedViews={new Set(['label-validator']) as never} onUpgrade={onUpgrade}
+      />,
+    )
+    await waitFor(() => expect(toggleOf('Checks')).toHaveAttribute('aria-expanded', 'true'))
+    const panel = document.getElementById('tool-label-check') as HTMLElement
+    expect(within(panel).getByText(FEATURE_ACCESS['label-validator'].description)).toBeInTheDocument()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Upgrade plan' }))
+    expect(onUpgrade).toHaveBeenCalledTimes(1)
   })
 })

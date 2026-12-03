@@ -14,6 +14,9 @@ import { ds } from '@theme/ds'
 import { Button } from '@/components/ds/Button'
 import { DsIcon } from '@/components/ds/icons'
 import { LockedCard } from '@/components/ds/plan'
+import { FEATURE_ACCESS, type FeatureKey } from '@/lib/feature-access'
+import type { ViewType } from '@/types'
+import { useShipmentPageContext } from './page-context'
 
 export interface ToolPanelProps {
   /** Machine id, e.g. "landed-cost": the DOM ids derive from it. */
@@ -29,12 +32,21 @@ export interface ToolPanelProps {
   onToggle: () => void
   /** A tool the plan locks shows its LockedCard instead of the body and the Open button. */
   locked?: { description: string; onUpgrade: () => void }
+  /**
+   * The screen this tool is, by its feature key. When the page context's lock set holds it the panel
+   * shows the locked card (the FEATURE_ACCESS sentence and Upgrade plan) in place; it is never hidden.
+   */
+  feature?: FeatureKey
   children?: ReactNode
 }
 
-export function ToolPanel({ id, name, title, result, badge, open, onToggle, locked, children }: ToolPanelProps) {
+export function ToolPanel({ id, name, title, result, badge, open, onToggle, locked: lockedProp, feature, children }: ToolPanelProps) {
   const [opened, setOpened] = useState(open)
   if (open && !opened) setOpened(true)
+  const page = useShipmentPageContext()
+  const locked = lockedProp ?? (feature && page.lockedViews.has(feature as ViewType)
+    ? { description: FEATURE_ACCESS[feature].description, onUpgrade: page.onUpgrade }
+    : undefined)
 
   if (locked) {
     return (

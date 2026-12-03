@@ -129,6 +129,7 @@ export function DocumentsStage({ shipment, companyProfile, records, tools, toolO
           {/* 04-10: the document review screen opens here, filled from the shipment, with no page frame of its own. */}
           <ToolPanel
             id="document-review"
+            feature="doc-review"
             name="document review"
             title="Document review"
             result="Not reviewed yet"

@@ -1923,4 +1923,30 @@ describe('Shipments', () => {
       expect(isoDatesIn(pageText())).toEqual([])
     })
   })
+
+  describe('locks and the FTA source line reach the shipment page (04-10)', () => {
+    it('a locked Label check shows as a locked card in Checks and Upgrade plan calls onUpgrade', async () => {
+      const onUpgrade = vi.fn()
+      render(
+        <Shipments
+          {...defaultProps} openShipmentId="ship-1"
+          lockedViews={new Set(['label-validator']) as never} onUpgrade={onUpgrade}
+        />,
+      )
+      const panel = await waitFor(() => {
+        const el = document.getElementById('tool-label-check')
+        expect(el).not.toBeNull()
+        return el as HTMLElement
+      })
+      fireEvent.click(within(panel).getByRole('button', { name: 'Upgrade plan' }))
+      expect(onUpgrade).toHaveBeenCalledTimes(1)
+    })
+
+    it('with no lock set nothing on the page is locked', async () => {
+      render(<Shipments {...defaultProps} openShipmentId="ship-1" />)
+      await waitFor(() => expect(document.getElementById('tool-label-check')).not.toBeNull())
+      expect(screen.queryByRole('button', { name: 'Upgrade plan' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Open label check' })).toBeInTheDocument()
+    })
+  })
 })

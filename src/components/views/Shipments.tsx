@@ -42,6 +42,12 @@ export interface ShipmentsProps {
   /** Opens another screen (used by the stages built in later plans). */
   onNavigate?: (view: import('@/types').ViewType) => void
   companyId?: string | null
+  /** Screens the plan locks: their tools show as locked cards in their stage. */
+  lockedViews?: ReadonlySet<import('@/types').ViewType>
+  /** Where Upgrade plan on a locked tool goes. */
+  onUpgrade?: () => void
+  /** App's FTA source line, passed to the page's FTA eligibility panel. */
+  ftaMeta?: import('@/data/fta').FTASourceMeta
 }
 
 export function Shipments({
@@ -59,6 +65,9 @@ export function Shipments({
   onOpenShipment,
   companyId = null,
   onNavigate,
+  lockedViews,
+  onUpgrade,
+  ftaMeta,
 }: ShipmentsProps) {
   const [showForm, setShowForm] = useState(false)
   const [formData, setFormData] = useState<{
@@ -644,6 +653,9 @@ export function Shipments({
         onNavigate={onNavigate}
         onClearMessage={clearMessage}
         tools={open ? toolsFor(open) : undefined}
+        lockedViews={lockedViews}
+        onUpgrade={onUpgrade}
+        ftaMeta={ftaMeta}
       />
     )
   }

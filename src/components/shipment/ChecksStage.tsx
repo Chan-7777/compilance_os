@@ -35,6 +35,7 @@ import { NO_VALUE } from '@/lib/glyphs'
 import { formatMoney } from '@/lib/money'
 import { productDescriptionFor } from '@/lib/shipment-facts'
 import { isBeforeCustoms } from '@/lib/shipment-stage'
+import { useShipmentPageContext } from './page-context'
 import { ToolPanel } from './ToolPanel'
 import type { ShipmentTools } from './tools'
 import type { HSMismatchResult } from '@/lib/api'
@@ -465,6 +466,7 @@ export function ChecksStage({ shipment, companyProfile, tools, current, toolOpen
   const country = REGULATORY_DB[shipment.country as CountryCode]
   const cbamActive = !!country?.cbam?.active
   const productLabel = PRODUCT_CATEGORIES.find((p) => p.id === shipment.product)?.label ?? shipment.product
+  const { ftaMeta } = useShipmentPageContext()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
       {country?.cbam?.active && (
@@ -498,6 +500,7 @@ export function ChecksStage({ shipment, companyProfile, tools, current, toolOpen
           {/* 04-09: the check screens open here, filled from the shipment, with no page frame of their own. */}
           <ToolPanel
             id="fta-eligibility"
+            feature="fta"
             name="FTA eligibility"
             title="FTA eligibility"
             result={ftaLine(tools.gate.result)}
@@ -510,11 +513,13 @@ export function ChecksStage({ shipment, companyProfile, tools, current, toolOpen
                 selectedProduct={shipment.product as ProductCode}
                 selectedHsCode={shipment.hsCode ?? null}
                 selectedHsProductName={productLabel}
+                ftaMeta={ftaMeta}
               />
             </EmbeddedScope>
           </ToolPanel>
           <ToolPanel
             id="contract-review"
+            feature="contract-review"
             name="contract review"
             title="Contract review"
             result="Not reviewed yet"
@@ -527,6 +532,7 @@ export function ChecksStage({ shipment, companyProfile, tools, current, toolOpen
           </ToolPanel>
           <ToolPanel
             id="cbam-eu"
+            feature="eu-compliance"
             name="CBAM and EU rules"
             title="CBAM and EU rules"
             result={cbamActive ? CBAM_ACTIVE_LINE : CBAM_NONE_LINE}
@@ -548,6 +554,7 @@ export function ChecksStage({ shipment, companyProfile, tools, current, toolOpen
           </ToolPanel>
           <ToolPanel
             id="label-check"
+            feature="label-validator"
             name="label check"
             title="Label check"
             result={labelLine(shipment.id)}

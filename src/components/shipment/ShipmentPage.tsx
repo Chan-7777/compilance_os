@@ -6,7 +6,7 @@
 // The stages hold every tool; nothing rides below them any more.
 // ============================================================================
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { Banner } from '@/components/ds/Banner'
@@ -28,6 +28,7 @@ import { PipelineStrip } from './PipelineStrip'
 import { RecoveriesPanel } from './RecoveriesPanel'
 import { linkRecord, type LinkCandidate, type LinkKind } from './records'
 import { ShipmentStages, type StageDisclosure } from './ShipmentStages'
+import { ShipmentPageContext, type ShipmentPageContextValue } from './page-context'
 import { stageStatusFor, type StageKey } from './stage-status'
 import type { ShipmentTools } from './tools'
 import { useShipmentRecords } from './useShipmentRecords'
@@ -51,7 +52,15 @@ export interface ShipmentPageProps {
   onClearMessage?: () => void
   /** The state and actions of the tools inside the stages, for this shipment. */
   tools?: ShipmentTools
+  /** Screens the plan locks: their tools show as locked cards in their stage (default: none). */
+  lockedViews?: ReadonlySet<ViewType>
+  /** Where Upgrade plan on a locked tool goes. */
+  onUpgrade?: () => void
+  /** App's FTA source line, so FTA eligibility reads like Trade Deals. */
+  ftaMeta?: ShipmentPageContextValue['ftaMeta']
 }
+
+const NO_LOCKS: ReadonlySet<ViewType> = new Set<ViewType>()
 
 function mapLoadable<T, U>(l: Loadable<T>, f: (d: T) => U): Loadable<U> {
   return l.state === 'ready' ? { state: 'ready', data: f(l.data) } : l
@@ -214,8 +223,12 @@ function FoundBody({
 
 export function ShipmentPage({
   shipment, loadStatus, companyProfile, onBack, onRetryLoad, message, messageRetry,
-  companyId = null, onNavigate, onClearMessage, tools,
+  companyId = null, onNavigate, onClearMessage, tools, lockedViews, onUpgrade, ftaMeta,
 }: ShipmentPageProps) {
+  const pageContext = useMemo<ShipmentPageContextValue>(
+    () => ({ lockedViews: lockedViews ?? NO_LOCKS, onUpgrade: onUpgrade ?? (() => {}), ftaMeta }),
+    [lockedViews, onUpgrade, ftaMeta],
+  )
   const [linkMessage, setLinkMessage] = useState<BannerMessage | null>(null)
   const wide = !useMobile(1024)
   const phone = useMobile(641)
@@ -278,20 +291,22 @@ export function ShipmentPage({
   }
 
   return (
-    <PageShell>
-      <div ref={headRef} tabIndex={-1} style={{ outline: 'none' }}>
-        <PageHeader
-          title={found ? found.name : PAGE_TITLES.shipments}
-          subtitle={subtitle}
-          action={found ? back : undefined}
-        />
-      </div>
-      {shown && (
-        <div style={{ position: 'sticky', top: 0, zIndex: 1, marginBottom: ds.spacing.md }}>
-          <Banner kind={shown.kind} text={shown.text} onRetry={message ? messageRetry ?? undefined : undefined} />
+    <ShipmentPageContext.Provider value={pageContext}>
+      <PageShell>
+        <div ref={headRef} tabIndex={-1} style={{ outline: 'none' }}>
+          <PageHeader
+            title={found ? found.name : PAGE_TITLES.shipments}
+            subtitle={subtitle}
+            action={found ? back : undefined}
+          />
         </div>
-      )}
-      {body}
-    </PageShell>
+        {shown && (
+          <div style={{ position: 'sticky', top: 0, zIndex: 1, marginBottom: ds.spacing.md }}>
+            <Banner kind={shown.kind} text={shown.text} onRetry={message ? messageRetry ?? undefined : undefined} />
+          </div>
+        )}
+        {body}
+      </PageShell>
+    </ShipmentPageContext.Provider>
   )
 }

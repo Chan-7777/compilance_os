@@ -1111,6 +1111,9 @@ function AppShell() {
             onOpenShipment={id => navigate(id ? `/shipments/${encodeURIComponent(id)}` : pathFor('shipments'))}
             onNavigate={handleNavigate}
             companyId={auth.profile?.company_id ?? null}
+            lockedViews={sidebarLocked}
+            onUpgrade={() => handleNavigate('upgrade')}
+            ftaMeta={ftaMeta}
           />
         )
       case 'settings':
