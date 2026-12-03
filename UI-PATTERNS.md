@@ -353,7 +353,7 @@ The invoice editor is a bordered section on the page with a focused `h2`, not a 
 
 ## Keeping legacy panels while the chrome moves (D-26)
 
-Shipments is split so its page, list and form are on the design system while its in-card panels (landed cost, HS mismatch, gate, deal pack, ICEGATE, TReDS) keep their old styling until Phase 4. `ShipmentsPage.tsx`, `ShipmentsList.tsx` and `ShipmentForm.tsx` are zero-token files held by the screen contract; `Shipments.tsx` keeps the panels and a baseline entry that only goes down. Move chrome into new files and let the old file shrink; do not restyle a panel on the way.
+Shipments is split so its page, list and form are on the design system while its in-card panels (landed cost, HS mismatch, gate, deal pack, ICEGATE, TReDS) keep their old styling until Phase 4. Phase 4 moved them: the panels now live in the stages of the shipment page (see "Shipment page (Phase 4)" below) and the old opened-row detail is gone. `ShipmentsPage.tsx`, `ShipmentsList.tsx` and `ShipmentForm.tsx` are zero-token files held by the screen contract; `Shipments.tsx` keeps the panels and a baseline entry that only goes down. Move chrome into new files and let the old file shrink; do not restyle a panel on the way.
 
 ## Actions and messages (useRun)
 
@@ -435,6 +435,19 @@ If an `X-Frame-Options` or `frame-ancestors` policy is ever added to the site, `
 
 ---
 
+## Shipment page (Phase 4)
+
+- One page per shipment at `/shipments/<id>`; a list row opens it. Stages (Order, Checks, Documents, Customs, Realisation) are stacked and collapsible: the current stage is open, the others closed, and bodies stay mounted so a closed panel keeps its state.
+- Every tool is a `ToolPanel` in its stage. A full screen joins a stage through `EmbeddedScope` (`ds/embedded.tsx`): no page frame, `PageHeader` draws nothing, `PageShell` is a plain container and headings sit two levels down (`ScreenHeading`). A plan-locked tool shows its locked card in place, never hidden.
+- Records attach to a shipment by `shipment_id` only. A link must prove it changed exactly one unlinked row, otherwise it says so in one fixed sentence.
+- Every figure is tri-state through `Figure`: an en dash while loading, one fixed failure sentence, or "No data yet". A missing figure is never drawn as a zero.
+- Money and deadlines come only from the canonical functions (`brc.ts`, `brc-view-model.ts`, `rodtep-claims.ts`, `invoice-documents.ts`, `igst-figures.ts`) and through `formatMoney`; never convert or sum across currencies, and never call `toLocaleString` in a shipment file.
+- One primary button per page: the current stage's next action. The same actions are secondary on other stages.
+- Body text on the page is 16px at every width, set once by the `.ds-shipment-page` rule on the page root (Q12). Do not set a body size inside the page.
+- Release D-1 (04-11) added the `B-4 zero guard`: every non-test file in `src/components/shipment`, `src/lib/igst-figures.ts` and `ds/embedded.tsx` must have no count in any category and no baseline entry, and the shipment files are listed under `shipments` in the screens contract test.
+
+---
+
 ## Guardrail
 
 ```bash
@@ -454,6 +467,7 @@ The script scans every `.ts`, `.tsx` and `.css` file under `src` and counts, per
 - Release B-3.4 added the `B-3.4 zero guard`: `RiskAnalysis.tsx`, `RiskEmissionsPanel.tsx`, `FTASchemes.tsx`, `FTAScheduleTables.tsx`, `FTASavingsPanel.tsx`, `FTASchemes.helpers.ts`, `LabelValidator.tsx`, `LabelRuleRow.tsx`, `LabelValidator.helpers.ts`, `src/lib/risk-load.ts`, `GateStamp.tsx`, `JargonTip.tsx`, `RiskGauge.tsx` and `RiskScoreLegend.tsx` must have no count in any category and no baseline entry. The earlier guards are unchanged.
 
 - Release B-3.5 (02.6) added the `B-3.5 zero guard`: the EU Compliance files (`EUCompliance.tsx`, `.helpers.ts`, `EUDocumentDrafting.tsx`, `EUGspParts.tsx`, `EUGspSection.tsx`, `EURexSection.tsx`, `EUSection.tsx`, `EUSupplyChain.tsx`, `EUDRSection.tsx`, `CSDDDSection.tsx`, `ForcedLabourSection.tsx`), `CBAMReadiness.tsx` and `.helpers.ts`, `ContractReview.tsx`, `.helpers.ts`, `ContractReviewResult.tsx`, `ReviewVerdict.tsx`, `DocumentReview.tsx` and `.helpers.ts`, and `src/lib/number.ts` must have no count in any category and no baseline entry. The earlier guards are unchanged.
+- Release D-1 (Phase 4) added the `B-4 zero guard` for the shipment page files, `src/lib/igst-figures.ts` and `ds/embedded.tsx`. The earlier guards are unchanged.
 
 ### Review screens (B-3.5)
 
