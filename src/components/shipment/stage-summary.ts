@@ -14,6 +14,7 @@ import { PENDING } from '@/lib/glyphs'
 import { formatMoney } from '@/lib/money'
 import { checksLine } from './ChecksStage'
 import { RECORD_LOAD_ERROR } from './records'
+import { recoveriesFor } from './recoveries'
 import type { StageKey, StageResult } from './stage-status'
 import type { ShipmentRecords } from './useShipmentRecords'
 import type { CompanyProfile, GateCheckResult, Shipment } from '@/types'
@@ -25,6 +26,24 @@ export interface SummaryContext {
   records: ShipmentRecords
   /** The gate result of a run in this visit, when there is one. */
   gateResult?: GateCheckResult
+}
+
+/**
+ * "Payment due {date}." or, inside the 14 Nov 2025 to 4 Jun 2026 window with no AD-confirmed date, the
+ * wording that asks for the bank (Q4). The date and the window come from recoveriesFor, which calls the
+ * canonical realisation rule; nothing is worked out here.
+ */
+function unrealisedLine(records: ShipmentRecords): string {
+  const { row, brc } = records
+  if (row.state !== 'ready' || row.data === null || brc.state !== 'ready') {
+    return 'Payment not realised yet. Recoveries shows the due date.'
+  }
+  const lines = recoveriesFor({ row: row.data, figures: null, invoices: [], igst: [], brc: brc.data }).buyerPayment
+  if (lines.some((l) => l.unsettled && l.due?.dueSource === 'computed' && l.dates.alternateDue !== null)) {
+    return 'Confirm with your AD bank. Both dates shown.'
+  }
+  const due = lines.find((l) => l.dates.dueDate)?.dates.dueDate
+  return due ? `Payment due ${formatDate(due)}.` : 'Payment not realised yet. Recoveries shows the due date.'
 }
 
 export function stageSummary(key: StageKey, ctx: SummaryContext): string {
@@ -61,7 +80,7 @@ export function stageSummary(key: StageKey, ctx: SummaryContext): string {
       if (records.brc.state === 'failed') return RECORD_LOAD_ERROR.brc
       if (records.brc.data.length === 0) return 'No BRC record.'
       const realised = records.brc.data.find((r) => r.status === 'realized')
-      if (!realised) return 'Payment not realised yet. Recoveries shows the due date.'
+      if (!realised) return unrealisedLine(records)
       const amount = realised.realized_amount !== null
         ? ` ${formatMoney(realised.realized_amount, realised.realized_currency ?? realised.invoice_currency)}`
         : ''

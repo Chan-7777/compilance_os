@@ -729,6 +729,14 @@ describe('Shipments', () => {
     const open = (s: Shipment = cf) => {
       render(<Shipments {...defaultProps} shipments={[s]} />)
       fireEvent.click(screen.getByText(s.name))
+      // 04-08: the ICEGATE payload is a tool of the Customs stage.
+      openStage('Customs')
+      openTool('ICEGATE payload')
+    }
+    // 04-08: the TReDS request is in Realisation, under Post-shipment finance.
+    const openFinance = () => {
+      openStage('Realisation')
+      openTool('post-shipment finance')
     }
     const generateButton = () => screen.getByRole('button', { name: /generate filing payload|generating payload/i })
 
@@ -791,6 +799,7 @@ describe('Shipments', () => {
       fireEvent.click(generateButton())
       expect(await screen.findByText('Sample - not for filing')).toBeInTheDocument()
       expect(screen.getByText(/Missing:/)).toHaveTextContent('Container number')
+      openFinance()
       expect(screen.queryByText('Prepare TReDS Financing Request')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /generate treds request/i })).not.toBeInTheDocument()
     })
@@ -799,9 +808,24 @@ describe('Shipments', () => {
       vi.mocked(generateCustomsPayload).mockResolvedValue({ ...draft, status: 'submitted', reference_number: 'SB-2026-1234567', icegate_job_number: 1234567, sample: false, missing: [] })
       open()
       fireEvent.click(generateButton())
+      await waitFor(() => expect(generateCustomsPayload).toHaveBeenCalledTimes(1))
+      openFinance()
       expect(await screen.findByText('Prepare TReDS Financing Request')).toBeInTheDocument()
       expect(screen.getByRole('button', { name: /generate treds request/i })).toBeInTheDocument()
       expect(screen.queryByText('Sample - not for filing')).not.toBeInTheDocument()
+    })
+
+    // Characterisation (04-08): written against the screen before the TReDS panel moved. The request is offered
+    // only for a filing ICEGATE accepted; with no ICEGATE reference the handler says so and sends nothing.
+    it('a submitted filing with no ICEGATE reference answers the request with the draft sentence', async () => {
+      vi.mocked(generateCustomsPayload).mockResolvedValue({ ...draft, status: 'submitted', reference_number: null, sample: false, missing: [] })
+      open()
+      fireEvent.click(generateButton())
+      await waitFor(() => expect(generateCustomsPayload).toHaveBeenCalledTimes(1))
+      openFinance()
+      fireEvent.click(await screen.findByRole('button', { name: /generate treds request/i }))
+      expect(await screen.findByText('TReDS needs a submitted shipping bill. This filing is still a draft with no ICEGATE reference.')).toBeInTheDocument()
+      expect(screen.queryByText('Request Recorded')).not.toBeInTheDocument()
     })
   })
 
@@ -1553,7 +1577,7 @@ describe('Shipments', () => {
         'Check HS code', // renamed on purpose (04-07, sentence case)
         'Download deal pack', // renamed on purpose (04-08, sentence case)
         'Download LC template',
-        'Generate Filing Payload',
+        'Generate filing payload', // renamed on purpose (04-08, sentence case)
         // 04-06: the right-column Finance panel has one ghost link on each of its two rows.
         'Go to finance documents',
         'Go to finance documents',
@@ -1601,6 +1625,8 @@ describe('Shipments', () => {
         openTool('HS code check')
         openStage('Documents') // 04-08: the deal pack is a tool of the Documents stage
         openTool('deal pack')
+        openStage('Customs') // 04-08: so is the ICEGATE payload, of Customs
+        openTool('ICEGATE payload')
         expect(buttonNames()).toEqual([...PAGE_BUTTON_NAMES].sort())
         expect(screen.getByRole('button', { name: 'Calculate landed cost' })).toBeEnabled()
       })
@@ -1617,6 +1643,8 @@ describe('Shipments', () => {
         openTool('HS code check')
         openStage('Documents')
         openTool('deal pack')
+        openStage('Customs')
+        openTool('ICEGATE payload')
         // 04-07: the tools sit in stages now, so the page is the scope.
         const detail = within(document.body)
         const variantOf = (name: string) => detail.getByRole('button', { name }).getAttribute('data-variant')
@@ -1624,9 +1652,9 @@ describe('Shipments', () => {
         expect(variantOf('Calculate landed cost')).toBe('secondary')
         expect(variantOf('Download deal pack')).toBe('secondary')
         expect(variantOf('Check HS code')).toBe('ghost')
-        expect(variantOf('Generate Filing Payload')).toBe('secondary')
-        expect(detail.getByRole('button', { name: 'Generate Filing Payload' }).style.backgroundColor).not.toBe('rgb(13, 148, 136)')
-        expect(detail.getByRole('button', { name: 'Generate Filing Payload' }).style.color).not.toBe('white')
+        expect(variantOf('Generate filing payload')).toBe('secondary')
+        expect(detail.getByRole('button', { name: 'Generate filing payload' }).style.backgroundColor).not.toBe('rgb(13, 148, 136)')
+        expect(detail.getByRole('button', { name: 'Generate filing payload' }).style.color).not.toBe('white')
         expect(detail.getAllByRole('button').filter(b => b.getAttribute('data-variant') === 'primary')).toHaveLength(1)
         for (const b of detail.getAllByRole('button').filter(b => b.getAttribute('data-variant'))) {
           expect(b).toHaveClass('ds-btn')
@@ -1681,7 +1709,12 @@ describe('Shipments', () => {
         render(<Shipments {...defaultProps} shipments={[populated]} />)
         fireEvent.click(rowOf('Action Lot'))
         expect(screen.queryByRole('button', { name: /generate treds request/i })).not.toBeInTheDocument()
+        openStage('Customs')
+        openTool('ICEGATE payload')
         fireEvent.click(screen.getByRole('button', { name: /generate filing payload/i }))
+        await waitFor(() => expect(generateCustomsPayload).toHaveBeenCalledTimes(1))
+        openStage('Realisation')
+        openTool('post-shipment finance')
         const treds = await screen.findByRole('button', { name: 'Generate TReDS Request' })
         expect(treds).toHaveAttribute('data-variant', 'secondary')
         expect(treds.style.backgroundColor).not.toBe('rgb(22, 163, 74)')

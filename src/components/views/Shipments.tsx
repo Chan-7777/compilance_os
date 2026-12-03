@@ -3,11 +3,8 @@
 // ============================================================================
 
 import { useState, useEffect } from 'react'
-import { Badge } from '@/components/ds/Badge'
-import { Button } from '@/components/ds/Button'
-import { Banner } from '@/components/ds/Banner'
 import type { BannerMessage } from '@/components/ds/Banner'
-import { colors, spacing, borderRadius, fontFamily } from '@theme/index'
+import { colors, spacing, borderRadius } from '@theme/index'
 import { ShipmentsList, ShipmentDetail } from './ShipmentsList'
 import { ShipmentsPage } from './ShipmentsPage'
 import { ShipmentPage } from '@/components/shipment/ShipmentPage'
@@ -19,6 +16,7 @@ import type { Shipment, CountryCode, GateCheckResult, GateStatus, LandedCostResu
 import { buildLCTemplateHtml } from '@/lib/lc-template'
 import type { LCTemplateForm } from '@/lib/lc-template'
 import type { ShipmentTools } from '@/components/shipment/tools'
+import { ECGC_BODY, ECGC_LINK_TEXT, ECGC_URL, ITFS_BODY, ITFS_SOON } from '@/components/shipment/finance-text'
 import { isBeforeCustoms, sortShipmentsForList } from '@/lib/shipment-stage'
 import { loadShipmentFacts, productDescriptionFor } from '@/lib/shipment-facts'
 import type { ShipmentFacts } from '@/lib/shipment-facts'
@@ -508,110 +506,6 @@ export function Shipments({
   const renderDetail = (shipment: Shipment) => {
     return (
       <ShipmentDetail shipment={shipment}>
-        {/* ICEGATE Customs Filing Panel */}
-        <div style={{ marginTop: spacing.lg, paddingTop: spacing.md, borderTop: `1px solid ${colors.border}` }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: spacing.md }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent }}><path d="M4 22V4c0-.5.2-1 .6-1.4C5 2.2 5.5 2 6 2h12c.5 0 1 .2 1.4.6.4.4.6.9.6 1.4v18"/><path d="M18 22H6"/><path d="M8 6h8"/><path d="M8 10h8"/><path d="M8 14h8"/><path d="M8 18h8"/></svg>
-                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600 }}>ICEGATE Export Filing</h4>
-              </div>
-              <p style={{ margin: `${spacing.xs} 0 0`, fontSize: '0.875rem', color: colors.textMuted }}>
-                Generate compliant JSON schema payload for Indian Customs (DGFT / ICEGATE).
-              </p>
-            </div>
-            <Button
-              variant="secondary"
-              onClick={() => handleFileToCustoms(shipment)}
-              disabled={filingLoading[shipment.id]}
-            >
-              {filingLoading[shipment.id] ? 'Generating Payload...' : (
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                  Generate Filing Payload
-                </span>
-              )}
-            </Button>
-          </div>
-
-          {filingFailed[shipment.id] && (
-            <Banner kind="error" text="The customs draft could not be prepared right now." onRetry={() => { void handleFileToCustoms(shipment) }} />
-          )}
-
-          {filingResults[shipment.id] && (
-            <div style={{ marginTop: spacing.md, backgroundColor: colors.sidebar, borderRadius: borderRadius.md, padding: spacing.md, overflow: 'hidden' }}>
-              {filingResults[shipment.id].sample !== false && (
-                <div style={{ marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.8rem' }}>
-                  <strong style={{ display: 'block', color: colors.status.pending }}>Sample - not for filing</strong>
-                  {Array.isArray(filingResults[shipment.id].missing) && filingResults[shipment.id].missing.length > 0 && (
-                    <span>Missing: {filingResults[shipment.id].missing.join(', ')}</span>
-                  )}
-                </div>
-              )}
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.8rem', fontFamily: 'monospace' }}>
-                <span>Status: <strong style={{ color: filingResults[shipment.id].status === 'submitted' ? colors.status.success : colors.status.pending }}>
-                  {filingResults[shipment.id].status === 'submitted' ? 'SUBMITTED' : 'DRAFT — NOT SUBMITTED'}
-                </strong></span>
-                {filingResults[shipment.id].reference_number
-                  ? <span>Ref: {filingResults[shipment.id].reference_number}</span>
-                  : <span>No ICEGATE reference issued</span>}
-              </div>
-              {filingResults[shipment.id].note && (
-                <div style={{ marginBottom: spacing.sm, color: colors.sidebarText, fontSize: '0.75rem' }}>
-                  {filingResults[shipment.id].note}
-                </div>
-              )}
-              <pre style={{
-                margin: 0,
-                padding: spacing.sm,
-                backgroundColor: colors.surfaces.neutralBg,
-                borderRadius: borderRadius.sm,
-                color: colors.text,
-                fontFamily: fontFamily.code,
-                fontSize: '0.8rem',
-                maxHeight: '200px',
-                overflowY: 'auto',
-              }}>
-                {JSON.stringify(filingResults[shipment.id].payload, null, 2)}
-              </pre>
-            </div>
-          )}
-        </div>
-
-        {/* TReDS Financing Panel: only for a filing ICEGATE accepted, never for a draft */}
-        {filingResults[shipment.id]?.status === 'submitted' && (
-          <div style={{ marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.surfaces.successBg, borderRadius: borderRadius.md, border: `1px solid ${colors.status.success}44` }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <h4 style={{ margin: 0, fontSize: '1rem', fontWeight: 600, color: colors.surfaces.successText }}>Prepare TReDS Financing Request</h4>
-                <p style={{ margin: `${spacing.xs} 0 0`, fontSize: '0.875rem', color: colors.surfaces.successText }}>
-                  {"Your shipment is submitted to Customs. Generate a TReDS request to submit via your bank's RXIL or Invoicemart portal."}
-                </p>
-              </div>
-              {!tredsResults[shipment.id] ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => handleSubmitTReDS(shipment)}
-                  disabled={tredsLoading[shipment.id]}
-                >
-                  {tredsLoading[shipment.id] ? 'Preparing...' : 'Generate TReDS Request'}
-                </Button>
-              ) : (
-                <div style={{ textAlign: 'right' }}>
-                  <Badge key="treds-badge-success" variant="info">Request Recorded</Badge>
-                  <div style={{ fontSize: '0.75rem', color: colors.surfaces.successText, marginTop: spacing.xs }}>
-                    FU: {tredsResults[shipment.id].reference_id}
-                  </div>
-                </div>
-              )}
-            </div>
-            {tredsResults[shipment.id] && (
-              <div style={{ marginTop: spacing.sm, padding: spacing.sm, backgroundColor: colors.white, borderRadius: borderRadius.sm, border: `1px solid ${colors.status.success}33`, fontSize: '0.875rem', color: colors.surfaces.successText }}>
-                {tredsResults[shipment.id].message}
-              </div>
-            )}
-          </div>
-        )}
       </ShipmentDetail>
     )
   }
@@ -673,13 +567,10 @@ export function Shipments({
                     than saying so. */}
                 <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: spacing.xs }}>Export Invoice Financing</div>
                 <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginBottom: spacing.md }}>
-                  Discounting an export invoice to get paid before your buyer pays runs on an ITFS
-                  platform. We have not connected one yet, so we cannot check your eligibility or
-                  raise a financing request from here.
+                  {ITFS_BODY}
                 </div>
                 <div style={{ fontSize: '0.75rem', color: colors.surfaces.neutralText, backgroundColor: colors.surfaces.neutralBg, padding: '8px 10px', borderRadius: borderRadius.sm }}>
-                  Coming when an ITFS partner is live. In the meantime your AD bank can quote for
-                  post-shipment finance against the same invoice.
+                  {ITFS_SOON}
                 </div>
               </div>
 
@@ -700,10 +591,10 @@ export function Shipments({
                   risk, policy type, buyer rating and tenor. */}
               <div style={{ flex: '1 1 280px', padding: spacing.md, backgroundColor: colors.white, borderRadius: borderRadius.lg, border: `1px solid ${colors.border}` }}>
                 <div style={{ fontWeight: 700, fontSize: '0.9rem', marginBottom: spacing.xs }}>ECGC Export Cover</div>
-                <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginBottom: spacing.md }}>ECGC cover protects a share of your invoice if the buyer defaults. Premium depends on buyer country risk, policy type, buyer credit rating and payment tenor — we do not estimate it, because a wrong premium prices your deal wrongly.</div>
-                <a href="https://www.ecgc.in" target="_blank" rel="noopener noreferrer"
+                <div style={{ fontSize: '0.8rem', color: colors.textMuted, marginBottom: spacing.md }}>{ECGC_BODY}</div>
+                <a href={ECGC_URL} target="_blank" rel="noopener noreferrer"
                   style={{ fontSize: '0.8rem', fontWeight: 600, color: colors.accent }}>
-                  Get a quote from ECGC →
+                  {ECGC_LINK_TEXT}
                 </a>
               </div>
             </div>

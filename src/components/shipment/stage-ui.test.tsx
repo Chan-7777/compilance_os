@@ -14,7 +14,11 @@ vi.mock('@/lib/invoice-documents', async () => ({
 }))
 
 import { printPackingList } from '@/lib/invoice-documents'
+import { CustomsStage } from './CustomsStage'
 import { DocumentsStage } from './DocumentsStage'
+import { RealisationStage } from './RealisationStage'
+import { stageSummary } from './stage-summary'
+import { REALISATION_NOTE } from '@/components/ds/brc-view-model'
 import { StageSection } from './StageSection'
 import { ToolPanel } from './ToolPanel'
 import { ShipmentStages, type StageDisclosure } from './ShipmentStages'
@@ -744,5 +748,231 @@ describe('DocumentsStage (04-08, SHIP-02, D-05)', () => {
     expect(ids.indexOf('stage-checks')).toBeLessThan(ids.indexOf('stage-docs'))
     expect(ids.indexOf('stage-docs')).toBeLessThan(ids.indexOf('stage-customs'))
     expect(within(document.getElementById('stage-docs') as HTMLElement).getByRole('heading', { level: 3, name: 'Deal pack' })).toBeInTheDocument()
+  })
+})
+
+
+// ---------------------------------------------------------------------------
+// Customs and Realisation stages (04-08 task 2)
+// ---------------------------------------------------------------------------
+
+const shipmentRow = (over: Record<string, unknown> = {}) => ({
+  id: shipment.id, name: 'Steel pipes batch 7', date: '2026-07-15', date_source: 'shipping_bill', gate_status: null,
+  shipping_bill_no: 'SB-77', hs_code: '7306', shipment_value: 1000, value_currency: 'USD',
+  rodtep_rate: null, rodtep_match_type: null, rodtep_claimed: false, rodtep_claim_status: 'unclaimed', ...over,
+}) as never
+const brcRecord = (over: Record<string, unknown> = {}) => ({
+  id: 'brc-1', shipment_id: shipment.id, document_type: 'brc', document_no: 'BRC-1', invoice_no: 'INV-1',
+  invoice_date: '2026-07-20', invoice_amount: 5000, invoice_currency: 'USD', realized_amount: null,
+  realized_currency: 'INR', realization_date: null, bank_name: null, ad_code: null, status: 'pending', notes: null,
+  ad_extended_due_date: null, ad_confirmed_due_date: null, created_at: '2026-08-01T00:00:00Z', ...over,
+}) as never
+
+describe('CustomsStage (04-08, SHIP-02, D-05)', () => {
+  const billed = { ...shipment, shippingBillNo: 'SB-77' } as unknown as Shipment
+  const draft = {
+    status: 'payload_ready', reference_number: null, sample: true, missing: ['Container number', 'DSC signature'],
+    note: 'Draft only.', payload: { master: { portOfDischarge: null } },
+  }
+  const renderCustoms = (
+    s: Shipment, records: ShipmentRecords, tools: ShipmentTools | undefined, open: string[] = ['icegate'], onRetry = vi.fn(),
+  ) =>
+    render(
+      <CustomsStage
+        shipment={s} records={records} tools={tools}
+        toolOpen={(id) => open.includes(id)} onToggleTool={vi.fn()} onRetry={onRetry}
+      />,
+    )
+
+  it('the shipping bill row shows its number and the date only when the date came from the import (Q2)', () => {
+    const { unmount } = renderCustoms(billed, recordsOf({ row: ready(shipmentRow()) }), toolsOf())
+    expect(screen.getByText('SB-77')).toBeInTheDocument()
+    expect(screen.getByText('15 Jul 2026')).toBeInTheDocument()
+    unmount()
+    renderCustoms(billed, recordsOf({ row: ready(shipmentRow({ date_source: 'entered' })) }), toolsOf())
+    expect(screen.getByText('SB-77')).toBeInTheDocument()
+    expect(screen.getByText('SB date not recorded')).toBeInTheDocument()
+    expect(screen.queryByText('15 Jul 2026')).toBeNull()
+  })
+
+  it('with no shipping bill it says so, and the LEO row reads No data yet', () => {
+    renderCustoms(shipment, recordsOf(), toolsOf())
+    expect(screen.getByText('No shipping bill recorded.')).toBeInTheDocument()
+    expect(screen.getByText('LEO').nextElementSibling).toHaveTextContent('No data yet')
+  })
+
+  it('a failed shipment read says so with Retry loading', () => {
+    const onRetry = vi.fn()
+    renderCustoms(billed, recordsOf({ row: { state: 'failed' } }), toolsOf(), [], onRetry)
+    expect(screen.getByText("Couldn't load this shipment.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(onRetry).toHaveBeenCalledWith('row')
+  })
+
+  it('Generate filing payload calls the handler; while it runs the button is disabled', () => {
+    const tools = toolsOf()
+    const { unmount } = renderCustoms(shipment, recordsOf(), tools)
+    expect(screen.getByRole('heading', { level: 3, name: 'ICEGATE payload' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Generate filing payload' }))
+    expect(tools.filing.generate).toHaveBeenCalledTimes(1)
+    unmount()
+    renderCustoms(shipment, recordsOf(), toolsOf({ filing: { result: undefined, loading: true, failed: false, generate: vi.fn() } }))
+    expect(screen.getByRole('button', { name: /generating payload/i })).toBeDisabled()
+  })
+
+  it('a sample draft is labelled Sample - not for filing, lists what is missing, and the payload is in the mono font', () => {
+    renderCustoms(shipment, recordsOf(), toolsOf({ filing: { result: draft, loading: false, failed: false, generate: vi.fn() } }))
+    expect(screen.getByText('Sample - not for filing')).toBeInTheDocument()
+    expect(screen.getByText(/Missing:/)).toHaveTextContent('Container number, DSC signature')
+    expect(screen.getByText('No ICEGATE reference issued')).toBeInTheDocument()
+    const payload = screen.getByText(/portOfDischarge/)
+    expect(payload.tagName).toBe('PRE')
+    expect(payload.style.fontFamily).toContain('JetBrains Mono')
+  })
+
+  it('a response without the sample flag is still a sample; an accepted filing is not', () => {
+    const { sample: _drop, ...noFlag } = draft
+    void _drop
+    const { unmount } = renderCustoms(shipment, recordsOf(), toolsOf({ filing: { result: noFlag, loading: false, failed: false, generate: vi.fn() } }))
+    expect(screen.getByText('Sample - not for filing')).toBeInTheDocument()
+    unmount()
+    const accepted = { ...draft, status: 'submitted', reference_number: 'SB-2026-1', sample: false, missing: [] }
+    renderCustoms(shipment, recordsOf(), toolsOf({ filing: { result: accepted, loading: false, failed: false, generate: vi.fn() } }))
+    expect(screen.queryByText('Sample - not for filing')).toBeNull()
+    expect(screen.getByText('Ref: SB-2026-1')).toBeInTheDocument()
+  })
+
+  it('a failure shows the fixed sentence with Retry ICEGATE payload, and the payload panel has no TReDS request', () => {
+    const tools = toolsOf({ filing: { result: undefined, loading: false, failed: true, generate: vi.fn() } })
+    renderCustoms(shipment, recordsOf(), tools)
+    expect(screen.getByRole('alert')).toHaveTextContent('The customs draft could not be prepared right now.')
+    fireEvent.click(screen.getByRole('button', { name: 'Retry ICEGATE payload' }))
+    expect(tools.filing.generate).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Prepare TReDS Financing Request')).toBeNull()
+  })
+
+  it('without tools only the shipping bill and LEO rows show', () => {
+    renderCustoms(billed, recordsOf({ row: ready(shipmentRow()) }), undefined)
+    expect(screen.getByText('LEO')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3 })).toBeNull()
+  })
+})
+
+describe('RealisationStage (04-08, SHIP-02, D-11, Q4, Q13)', () => {
+  const renderReal = (
+    s: Shipment, records: ShipmentRecords, tools: ShipmentTools | undefined, open: string[] = [], onRetry = vi.fn(),
+  ) =>
+    render(
+      <RealisationStage
+        shipment={s} records={records} tools={tools}
+        toolOpen={(id) => open.includes(id)} onToggleTool={vi.fn()} onRetry={onRetry}
+      />,
+    )
+  // 10 Jan 2026 is inside the 14 Nov 2025 to 4 Jun 2026 window: 15 months is 10 Apr 2027, 9 months is 10 Oct 2026.
+  const windowRecords = () => recordsOf({ row: ready(shipmentRow({ date: '2026-01-10' })), brc: ready([brcRecord()]) })
+
+  it('no BRC record reads No BRC record.', () => {
+    renderReal(shipment, recordsOf({ row: ready(shipmentRow({ date: '2026-10-15' })), invoices: ready([]) }), toolsOf())
+    expect(screen.getByText('No BRC record.')).toBeInTheDocument()
+  })
+
+  it('one row per BRC record: label, status badge and the amount in its own currency', () => {
+    const rows = [
+      brcRecord({ id: 'b1', invoice_no: 'INV-1', status: 'realized', realized_amount: 4000, realized_currency: 'EUR', realization_date: '2026-08-03' }),
+      brcRecord({ id: 'b2', invoice_no: 'INV-2', invoice_amount: 900, invoice_currency: 'GBP' }),
+    ]
+    renderReal(shipment, recordsOf({ row: ready(shipmentRow({ date: '2026-10-15' })), brc: ready(rows as never) }), toolsOf())
+    const one = document.querySelector('[data-brc="b1"]') as HTMLElement
+    const two = document.querySelector('[data-brc="b2"]') as HTMLElement
+    expect(one).toHaveTextContent('INV-1')
+    expect(one).toHaveTextContent('EUR 4,000')
+    expect(one).toHaveTextContent('Realised')
+    expect(two).toHaveTextContent('INV-2')
+    expect(two).toHaveTextContent('GBP 900')
+  })
+
+  it('a window shipment shows both labelled dates, the confirm badge and the note, and never Overdue (T-04-24)', () => {
+    renderReal(shipment, windowRecords(), toolsOf())
+    const stage = document.querySelector('[data-brc="brc-1"]') as HTMLElement
+    expect(stage).toHaveTextContent('15 months: 10 Apr 2027')
+    expect(stage).toHaveTextContent('9 months: 10 Oct 2026')
+    expect(stage).toHaveTextContent('Confirm with your AD bank')
+    expect(screen.getByText(REALISATION_NOTE)).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/overdue/i)
+  })
+
+  it('outside the window it reads Payment due {date} with the existing badge and no note', () => {
+    // 1 Jun 2025 is before the window: due 1 Mar 2026 (9 months), long past, so the badge is the overdue one.
+    renderReal(shipment, recordsOf({ row: ready(shipmentRow({ date: '2025-06-01' })), brc: ready([brcRecord()]) }), toolsOf())
+    const row = document.querySelector('[data-brc="brc-1"]') as HTMLElement
+    expect(row).toHaveTextContent('Payment due 1 Mar 2026')
+    expect(row).toHaveTextContent(/Overdue/)
+    expect(screen.queryByText(REALISATION_NOTE)).toBeNull()
+  })
+
+  it('a failed BRC read says so with Retry loading', () => {
+    const onRetry = vi.fn()
+    renderReal(shipment, recordsOf({ brc: { state: 'failed' } }), toolsOf(), [], onRetry)
+    expect(screen.getByText("Couldn't load BRC records.")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(onRetry).toHaveBeenCalledWith('brc')
+  })
+
+  describe('Post-shipment finance panel', () => {
+    it('shows the ITFS note and the ECGC link that opens in a new tab with noopener (T-04-25)', () => {
+      renderReal(shipment, recordsOf(), toolsOf(), ['post-shipment-finance'])
+      expect(screen.getByRole('heading', { level: 3, name: 'Post-shipment finance' })).toBeInTheDocument()
+      expect(screen.getByText(/runs on an ITFS platform/)).toBeInTheDocument()
+      expect(screen.getByText(/Coming when an ITFS partner is live/)).toBeInTheDocument()
+      const link = screen.getByRole('link', { name: /Get a quote from ECGC/ })
+      expect(link).toHaveAttribute('href', 'https://www.ecgc.in')
+      expect(link).toHaveAttribute('target', '_blank')
+      expect(link.getAttribute('rel')).toContain('noopener')
+    })
+
+    it('offers the TReDS request only for an accepted filing, and the button calls the handler', () => {
+      const none = toolsOf({ filing: { result: { status: 'payload_ready', reference_number: null }, loading: false, failed: false, generate: vi.fn() } })
+      const { unmount } = renderReal(shipment, recordsOf(), none, ['post-shipment-finance'])
+      expect(screen.queryByText('Prepare TReDS Financing Request')).toBeNull()
+      unmount()
+      const tools = toolsOf({ filing: { result: { status: 'submitted', reference_number: 'SB-1' }, loading: false, failed: false, generate: vi.fn() } })
+      renderReal(shipment, recordsOf(), tools, ['post-shipment-finance'])
+      expect(screen.getByText('Prepare TReDS Financing Request')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Generate TReDS Request' }))
+      expect(tools.treds.submit).toHaveBeenCalledTimes(1)
+    })
+
+    it('a recorded request shows its badge, reference and message', () => {
+      const tools = toolsOf({
+        filing: { result: { status: 'submitted', reference_number: 'SB-1' }, loading: false, failed: false, generate: vi.fn() },
+        treds: { result: { reference_id: 'FU-9', message: 'Recorded with RXIL.' }, loading: false, submit: vi.fn() },
+      })
+      renderReal(shipment, recordsOf(), tools, ['post-shipment-finance'])
+      expect(screen.getByText('Request Recorded')).toBeInTheDocument()
+      expect(screen.getByText('FU: FU-9')).toBeInTheDocument()
+      expect(screen.getByText('Recorded with RXIL.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Generate TReDS Request' })).toBeNull()
+    })
+  })
+})
+
+describe('stage summaries for Customs and Realisation (04-08)', () => {
+  const ctx = (records: ShipmentRecords, s: Shipment = shipment) => ({
+    result: resultOf('realisation'), shipment: s, companyProfile: profile, records,
+  })
+
+  it('Realisation reads the realised amount and date, else the due date, else the window wording, else No BRC record.', () => {
+    const realised = brcRecord({ status: 'realized', realized_amount: 4000, realized_currency: 'EUR', realization_date: '2026-08-03' })
+    expect(stageSummary('realisation', ctx(recordsOf({ row: ready(shipmentRow()), brc: ready([realised]) })))).toBe('Realised EUR 4,000 on 3 Aug 2026.')
+    expect(stageSummary('realisation', ctx(recordsOf({ row: ready(shipmentRow({ date: '2026-10-15' })), brc: ready([brcRecord()]) })))).toBe('Payment due 15 Jul 2027.')
+    expect(stageSummary('realisation', ctx(recordsOf({ row: ready(shipmentRow({ date: '2026-01-10' })), brc: ready([brcRecord()]) })))).toBe('Confirm with your AD bank. Both dates shown.')
+    expect(stageSummary('realisation', ctx(recordsOf()))).toBe('No BRC record.')
+  })
+
+  it('Customs reads the shipping bill with its date only when it came from the import', () => {
+    const billed = { ...shipment, shippingBillNo: 'SB-77' } as unknown as Shipment
+    expect(stageSummary('customs', ctx(recordsOf({ row: ready(shipmentRow()) }), billed))).toBe('Shipping bill SB-77, 15 Jul 2026.')
+    expect(stageSummary('customs', ctx(recordsOf({ row: ready(shipmentRow({ date_source: 'entered' })) }), billed))).toBe('Shipping bill SB-77, SB date not recorded.')
+    expect(stageSummary('customs', ctx(recordsOf()))).toBe('No shipping bill recorded.')
   })
 })

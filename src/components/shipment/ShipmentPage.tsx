@@ -138,11 +138,11 @@ function FoundBody({
   useEffect(() => { onLinkMessage(message) }, [message, onLinkMessage])
 
   const recoveries = <RecoveriesPanel records={records} onRetry={(kind) => records.reload(kind)} />
-  // Order opens the LC template tool; Realisation opens its stage (its finance tool arrives in 04-08).
+  // Order opens the LC template tool; Realisation opens the Post-shipment finance tool.
   const finance = (
     <FinancePanel
       shipment={shipment}
-      onGoTo={(stage) => (stage === 'order' ? jumpTo('order', 'lc-template') : jumpTo(stage))}
+      onGoTo={(stage) => (stage === 'order' ? jumpTo('order', 'lc-template') : jumpTo('realisation', 'post-shipment-finance'))}
     />
   )
 

@@ -11,8 +11,10 @@
 import { useState, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { ChecksStage } from './ChecksStage'
+import { CustomsStage } from './CustomsStage'
 import { DocumentsStage } from './DocumentsStage'
 import { OrderStage } from './OrderStage'
+import { RealisationStage } from './RealisationStage'
 import { StageSection } from './StageSection'
 import type { RecordKind } from './records'
 import { STAGE_ORDER, STAGE_TITLE, type StageKey, type StageResult } from './stage-status'
@@ -84,6 +86,8 @@ export function ShipmentStages({
   const summaryOf = (key: StageKey) =>
     stageSummary(key, { result, shipment, companyProfile, records, gateResult: tools?.gate.result })
 
+  const retry = (kind: RecordKind) => (onRetry ?? records.reload)(kind)
+
   const bodyOf = (key: StageKey): ReactNode => {
     const caption = NO_DATA_CAPTION[key]
     if (caption) return <NoDataBody caption={caption} />
@@ -108,12 +112,24 @@ export function ShipmentStages({
         <DocumentsStage
           shipment={shipment} records={records} tools={tools}
           toolOpen={toolOpen} onToggleTool={onToggleTool}
-          onRetry={(kind) => (onRetry ?? records.reload)(kind)} onJumpToRecord={(kind) => onJumpToRecord?.(kind)}
+          onRetry={retry} onJumpToRecord={(kind) => onJumpToRecord?.(kind)}
         />
       )
     }
-    // Until a stage's own tools arrive here, its body is the recorded fact it summarises.
-    return <Note>{summaryOf(key)}</Note>
+    if (key === 'customs') {
+      return (
+        <CustomsStage
+          shipment={shipment} records={records} tools={tools}
+          toolOpen={toolOpen} onToggleTool={onToggleTool} onRetry={retry}
+        />
+      )
+    }
+    return (
+      <RealisationStage
+        shipment={shipment} records={records} tools={tools}
+        toolOpen={toolOpen} onToggleTool={onToggleTool} onRetry={retry}
+      />
+    )
   }
 
   return (
