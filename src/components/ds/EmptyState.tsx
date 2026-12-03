@@ -1,5 +1,6 @@
 import { ds } from '@theme/ds'
 import { Button } from './Button'
+import { useScreenHeadingLevel } from './embedded'
 
 // ds EmptyState (Release B-1): left-aligned, no icon or illustration, one plain
 // sentence and exactly one next step (DS-07, D-04, D-06). A new file beside the
@@ -14,7 +15,7 @@ interface EmptyStateProps {
   actionVariant?: 'primary' | 'secondary'
   /** The action changes data: it is greyed inside a read-only scope (DS-09). */
   actionWrite?: boolean
-  /** h2 by default; use 3 when the page already has an h2 above. */
+  /** h2 by default; use 3 when the page already has an h2 above. Inside an embedded scope it draws two levels lower. */
   headingLevel?: 2 | 3
 }
 
@@ -27,7 +28,7 @@ export function EmptyState({
   actionWrite = false,
   headingLevel = 2,
 }: EmptyStateProps) {
-  const Heading = headingLevel === 3 ? 'h3' : 'h2'
+  const Heading = `h${useScreenHeadingLevel(headingLevel)}` as 'h2' | 'h3' | 'h4' | 'h5'
   return (
     <section style={{ padding: `${ds.spacing['2xl']} 0` }}>
       <Heading
