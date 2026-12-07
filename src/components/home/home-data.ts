@@ -9,9 +9,10 @@ import { supabase } from '@/lib/supabase'
 import { fetchShipmentLineFigures, type ShipmentLineFigures } from '@/lib/api'
 import { invoiceDocumentFromRows, type InvoiceDocument } from '@/lib/invoice-documents'
 import type { BRCRecord } from '@/components/ds/brc-view-model'
+import type { AALicense, EPCGLicense } from '@/lib/licences'
 import type { IgstClaimRow, ShipmentRow } from '@/components/shipment/records'
 
-export type HomeSource = 'shipments' | 'invoices' | 'igst' | 'brc'
+export type HomeSource = 'shipments' | 'invoices' | 'igst' | 'brc' | 'aa' | 'epcg'
 
 export interface HomeShipmentRow extends ShipmentRow {
   status: string | null
@@ -28,6 +29,9 @@ export const HOME_LOAD_ERROR: Record<HomeSource, string> = {
   invoices: "Couldn't load invoices.",
   igst: "Couldn't load IGST claims.",
   brc: "Couldn't load BRC records.",
+  // The sentences AA & EPCG uses.
+  aa: "Couldn't load your AA licences.",
+  epcg: "Couldn't load your EPCG licences.",
 }
 
 const HOME_SHIPMENT_COLUMNS =
@@ -74,6 +78,18 @@ export async function loadHomeIgst(companyId: string | null): Promise<IgstClaimR
   if (error || !data) failed('igst', error)
   return data as unknown as IgstClaimRow[]
 }
+
+async function loadLicences<T>(source: 'aa' | 'epcg', companyId: string | null): Promise<T[]> {
+  if (!companyId) return []
+  const { data, error } = await supabase
+    .from(`${source}_licenses`).select('*').eq('company_id', companyId)
+    .order('validity_date', { ascending: true })
+  if (error || !data) failed(source, error)
+  return data as unknown as T[]
+}
+
+export const loadHomeAa = (companyId: string | null) => loadLicences<AALicense>('aa', companyId)
+export const loadHomeEpcg = (companyId: string | null) => loadLicences<EPCGLicense>('epcg', companyId)
 
 export async function loadHomeBrc(companyId: string | null): Promise<BRCRecord[]> {
   if (!companyId) return []

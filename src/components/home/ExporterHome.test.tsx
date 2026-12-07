@@ -60,6 +60,56 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); sessionStorage.clear() })
 
+const needs = () => screen.getByRole('region', { name: 'Needs you today' })
+const gated = (n: number) =>
+  Array.from({ length: n }, (_, i) => row({ id: `g${i}`, name: `Lot ${i}`, shipping_bill_no: null, gate_status: 'blocked', shipment_value: 100 - i }))
+
+describe('Needs you today on the home', () => {
+  it('lists rows in rank order with one button each, and opens what the row names', async () => {
+    showShipments(...gated(1))
+    h.results.invoices = { data: [{ id: 'i1', invoice_number: 'INV-7', shipment_id: null, status: 'issued' }], error: null }
+    const onOpenShipment = vi.fn()
+    render(<ExporterHome {...props({ onOpenShipment })} />)
+    const open = await within(needs()).findByRole('button', { name: 'Open shipment' })
+    expect(within(needs()).getAllByRole('listitem').map((li) => li.querySelector('span')?.textContent)).toEqual([
+      'Compliance check blocked on Lot 0.',
+      'Invoice INV-7 is not linked to a shipment.',
+    ])
+    await userEvent.click(open)
+    expect(onOpenShipment).toHaveBeenCalledWith('g0')
+    await userEvent.click(within(needs()).getByRole('button', { name: 'Link invoice' }))
+    expect(onNavigate).toHaveBeenCalledWith('invoices')
+    expect(needs().textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/)
+  })
+
+  it('says nothing needs you only when every source loaded', async () => {
+    render(<ExporterHome {...props()} />)
+    expect(await within(needs()).findByText('Nothing needs you today.')).toBeInTheDocument()
+  })
+
+  it('names a failed source and Retry re-reads only that one', async () => {
+    h.results.aa_licenses = { data: null, error: { message: 'boom' } }
+    render(<ExporterHome {...props()} />)
+    const retry = await within(needs()).findByRole('button', { name: 'Retry loading' })
+    expect(needs().textContent).toContain("Couldn't load AA licences. This list may be missing items.")
+    expect(needs().textContent).not.toContain('Nothing needs you today.')
+    h.calls.length = 0
+    delete h.results.aa_licenses
+    await userEvent.click(retry)
+    expect(await within(needs()).findByText('Nothing needs you today.')).toBeInTheDocument()
+    expect(h.calls).toEqual(['aa_licenses'])
+  })
+
+  it('shows 8 rows, then all', async () => {
+    showShipments(...gated(10))
+    render(<ExporterHome {...props()} />)
+    const more = await within(needs()).findByRole('button', { name: 'Show all 10' })
+    expect(within(needs()).getAllByRole('listitem')).toHaveLength(8)
+    await userEvent.click(more)
+    expect(within(needs()).getAllByRole('listitem')).toHaveLength(10)
+  })
+})
+
 describe('Money waiting on the home', () => {
   it('shows the unclaimed RoDTEP total with its source, above the legacy Dashboard', async () => {
     showShipments(row())

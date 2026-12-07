@@ -7,6 +7,8 @@ import { moneyWaiting } from './home-money'
 import { useHomeData } from './useHomeData'
 import { MoneyWaiting } from './MoneyWaiting'
 import { FirstRun } from './FirstRun'
+import { NeedsToday } from './NeedsToday'
+import { needsToday, type NeedsAction } from './needs-today'
 
 interface Props extends DashboardProps {
   companyId: string | null
@@ -19,9 +21,16 @@ function wasSkipped(companyId: string | null): boolean {
   try { return sessionStorage.getItem(skipKey(companyId)) === '1' } catch { return false }
 }
 
-export function ExporterHome({ companyId, onOpenShipment: _onOpenShipment, ...dashboard }: Props) {
+export function ExporterHome({ companyId, onOpenShipment, ...dashboard }: Props) {
   const data = useHomeData(companyId)
   const figures = moneyWaiting(data)
+  const needs = needsToday(data)
+
+  const retryNeeds = () => { for (const source of needs.failed) data.reload(source) }
+  const act = (action: NeedsAction) => {
+    if ('shipmentId' in action) onOpenShipment(action.shipmentId)
+    else dashboard.onNavigate(action.view)
+  }
   const [skippedNow, setSkippedNow] = useState<string | null>(null)
 
   // An unloaded or failed list is never "no shipping bills".
@@ -50,6 +59,7 @@ export function ExporterHome({ companyId, onOpenShipment: _onOpenShipment, ...da
           rodtepEstimateNote={dashboard.rodtepEstimateNote}
         />
         {firstRun && <FirstRun onImport={() => dashboard.onNavigate('rodtep')} onSkip={skip} />}
+        <NeedsToday {...needs} onRetry={retryNeeds} onAction={act} />
         {/* The indicative estimate moved up with the RoDTEP figure: shown once. */}
         <Dashboard {...dashboard} rodtepEstimate={null} rodtepEstimateNote={null} />
       </div>
