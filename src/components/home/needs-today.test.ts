@@ -154,7 +154,7 @@ describe('RoDTEP filing', () => {
       brc: ['a', 'b', 'c'].map((id) => brc({ id: `r-${id}`, shipment_id: id, status: 'realized' })),
     }))
     expect(rows).toHaveLength(1)
-    expect(rows[0].sentence.replace(/ /g, ' ')).toBe(
+    expect(rows[0].sentence.replace(/00a0/g, ' ')).toBe(
       `RoDTEP filing for 3 shipping bills: file by ~${formatDate('2027-01-13')} (est. from shipment date).`,
     )
     expect(rows[0]).toMatchObject({ tier: 1, inrAmount: 3000 })
