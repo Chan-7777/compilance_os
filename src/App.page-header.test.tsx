@@ -117,8 +117,8 @@ describe('PAGE_HEADER_VIEWS', () => {
     expect(PAGE_HEADER_VIEWS.has('brc-firc')).toBe(true)
   })
 
-  it('never holds the dashboard views (D-18: the dashboard top bar owns its h1)', () => {
-    expect(PAGE_HEADER_VIEWS.has('dashboard')).toBe(false)
+  it('holds the exporter dashboard, whose page owns the h1, and not the CA dashboard (D-18)', () => {
+    expect(PAGE_HEADER_VIEWS.has('dashboard')).toBe(true)
     expect(PAGE_HEADER_VIEWS.has('ca-dashboard')).toBe(false)
   })
 
@@ -128,28 +128,12 @@ describe('PAGE_HEADER_VIEWS', () => {
 })
 
 describe('App top bar title (D-21)', () => {
-  it('shows one h1 in the top bar on the default dashboard view', async () => {
+  it('draws no h1 in the top bar on the default dashboard view; the page owns it', async () => {
     render(<App />)
-    const bar = await screen.findByTestId('top-bar')
-    const headings = within(bar).getAllByRole('heading', { level: 1 })
-    expect(headings).toHaveLength(1)
-    expect(headings[0]).toHaveTextContent('Compliance Dashboard')
-  })
-
-  it('keeps the top bar h1 on another view after leaving a PageHeader view', async () => {
-    render(<App />)
-    await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())
-    const nav = screen.getByRole('navigation')
-    fireEvent.click(within(nav).getByRole('button', { name: /BRC \/ FIRC/i }))
-    // The first view that is not a PageHeader view (and not a dashboard or upgrade), so the case
-    // needs no edit when risk, fta and label-validator join PAGE_HEADER_VIEWS.
-    // Once every other view is a PageHeader view (end of B-3), the dashboard is the view that keeps the top bar title.
-    const skip = new Set<ViewType>(['dashboard', 'ca-dashboard', 'upgrade'])
-    const view = (Object.keys(NAV_LABEL) as ViewType[]).find(v => !PAGE_HEADER_VIEWS.has(v) && !skip.has(v)) ?? 'dashboard'
-    fireEvent.click(within(nav).getByRole('button', { name: new RegExp(`^${escapeRegExp(NAV_LABEL[view] ?? '')}$`, 'i') }))
-    const bar = await screen.findByTestId('top-bar')
-    await waitFor(() => expect(within(bar).getAllByRole('heading', { level: 1 })).toHaveLength(1))
-    expect(within(bar).getByRole('heading', { level: 1 })).toHaveTextContent(PAGE_TITLES[view])
+    await screen.findByRole('heading', { level: 1, name: 'Home' })
+    expect(within(screen.getByTestId('top-bar')).queryAllByRole('heading', { level: 1 })).toHaveLength(0)
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+    expect(screen.getByText('What needs you today, and the money waiting.')).toBeInTheDocument()
   })
 })
 
@@ -188,16 +172,6 @@ describe('App on the live BRC / FIRC screen (D-21)', () => {
     await screen.findByRole('heading', { level: 1, name: 'BRC / FIRC' })
     expect(screen.getByText(DESCRIPTION)).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /BRC \/ FIRC Tracker/ })).toBeNull()
-  })
-})
-
-describe('App keeps the top bar h1 as the only h1 on the dashboard (D-18, D-21)', () => {
-  it('has exactly one h1 on the dashboard, in the top bar', async () => {
-    render(<App />)
-    const bar = await screen.findByTestId('top-bar')
-    expect(within(bar).getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
-    expect(within(bar).getByRole('heading', { level: 1 })).toHaveTextContent('Compliance Dashboard')
   })
 })
 

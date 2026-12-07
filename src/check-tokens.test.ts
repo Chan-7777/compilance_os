@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
@@ -479,6 +479,18 @@ describe('the real tree', () => {
     expect(nonZero).toEqual([])
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
     expect(B4_FILES.filter(f => baseline.files[f] !== undefined)).toEqual([])
+  })
+  // Release E-1 (05-04): the exporter home files and the licence rule stay at zero.
+  it('E zero guard: the exporter home files exist, have zero counts in every category and no baseline entry', () => {
+    const home = readdirSync(join(ROOT, 'src/components/home'))
+      .filter(f => !/.test.tsx?$/.test(f))
+      .map(f => `src/components/home/${f}`)
+    expect(home.length).toBeGreaterThan(0)
+    const files = [...home, 'src/lib/licences.ts']
+    expect(files.filter(f => !existsSync(join(ROOT, f)))).toEqual([])
+    expect(files.filter(f => real.counts[f] !== undefined).map(f => `${f} ${JSON.stringify(real.counts[f])}`)).toEqual([])
+    const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
+    expect(files.filter(f => baseline.files[f] !== undefined)).toEqual([])
   })
   it('B-3.6 zero guard: the baseline holds only the Landing page, both dashboards, the Shipments detail panels (D-26), the theme file, regulatory-db and the 16px root in index.css', () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }

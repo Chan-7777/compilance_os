@@ -22,6 +22,10 @@ const COMPONENTS = join(ROOT, 'src', 'components')
  * existence until their release adds the view to the set.
  */
 const VIEW_FILES: Partial<Record<ViewType, string[]>> = {
+  dashboard: [
+    'home/ExporterHome.tsx', 'home/FirstRun.tsx', 'home/MoneyWaiting.tsx', 'home/NeedsToday.tsx', 'home/ShipmentsByStage.tsx',
+    'home/home-data.ts', 'home/home-money.ts', 'home/needs-today.ts', 'home/pipeline.ts', 'home/useHomeData.ts',
+  ],
   'brc-firc': ['views/BRCFIRCTracker.tsx', 'ds/BRCFIRCView.tsx'],
   'contract-review': ['views/ContractReview.tsx', 'views/ContractReview.helpers.ts', 'views/ContractReviewResult.tsx', 'views/ReviewVerdict.tsx'],
   'doc-review': ['views/DocumentReview.tsx', 'views/DocumentReview.helpers.ts'],
@@ -227,15 +231,15 @@ describe('contract rules (each catches a sample offence and spares a look-alike)
 })
 
 describe('PAGE_HEADER_VIEWS', () => {
-  it('holds every view except the two dashboards, which own their own headers', () => {
+  it('holds every view except the CA dashboard, which owns its own header', () => {
     const ALL: ViewType[] = [
       'dashboard', 'risk', 'checklist', 'alerts', 'fta', 'shipments', 'doc-review', 'ca-dashboard', 'settings',
       'label-validator', 'eu-compliance', 'invoices', 'masters', 'rodtep', 'igst-tracker', 'brc-firc',
       'license-tracker', 'contract-review', 'upgrade',
     ]
-    const missing = ALL.filter(v => v !== 'dashboard' && v !== 'ca-dashboard' && !PAGE_HEADER_VIEWS.has(v))
+    const missing = ALL.filter(v => v !== 'ca-dashboard' && !PAGE_HEADER_VIEWS.has(v))
     expect(missing).toEqual([])
-    expect(PAGE_HEADER_VIEWS.has('dashboard')).toBe(false)
+    expect(PAGE_HEADER_VIEWS.has('dashboard')).toBe(true)
     expect(PAGE_HEADER_VIEWS.has('ca-dashboard')).toBe(false)
   })
 })

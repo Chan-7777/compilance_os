@@ -448,6 +448,18 @@ If an `X-Frame-Options` or `frame-ancestors` policy is ever added to the site, `
 
 ---
 
+## Exporter home (Phase 5)
+
+- Section order: Money waiting, first run, Needs you today, Shipments by stage, Compliance context last. The page owns its one h1, "Home".
+- Figures come only from the canonical functions and are drawn through `Figure`: one cell per currency, never converted or summed.
+- The Needs you today order (tier, days left, rupee tie-break, input order) lives only in `home/needs-today.ts`.
+- An export in the unsettled realisation window with no AD-confirmed date is one undated row, never "Overdue".
+- The licence validity and obligation rule lives in `src/lib/licences.ts`.
+- The first run card is shown on every plan.
+- The `E zero guard`: every non-test file in `src/components/home` and `src/lib/licences.ts` has no token count and no baseline entry.
+
+---
+
 ## Guardrail
 
 ```bash

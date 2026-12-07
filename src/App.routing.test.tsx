@@ -135,7 +135,7 @@ describe('routing: the address decides the screen', () => {
   it('(a) the bare root ends at /dashboard and shows the Dashboard', async () => {
     render(<App />)
     await waitFor(() => expect(window.location.pathname).toBe('/dashboard'))
-    expect(await h1(/dashboard/i)).toBeInTheDocument()
+    expect(await h1('Home')).toBeInTheDocument()
   })
 
   it('(b) clicking Risk Score sets the address to /risk', async () => {
@@ -224,12 +224,12 @@ describe('routing: Not found and the other ways into a screen', () => {
     expect(document.querySelectorAll('[aria-current]')).toHaveLength(0)
     fireEvent.click(screen.getByRole('button', { name: 'Go to Dashboard' }))
     await waitFor(() => expect(window.location.pathname).toBe('/dashboard'))
-    expect(await h1(/dashboard/i)).toBeInTheDocument()
+    expect(await h1('Home')).toBeInTheDocument()
   })
 
   it('keyboard 2 opens /risk and comma opens /settings', async () => {
     render(<App />)
-    await h1(/dashboard/i)
+    await h1('Home')
     fireEvent.keyDown(document.body, { key: '2' })
     await waitFor(() => expect(window.location.pathname).toBe('/risk'))
     fireEvent.keyDown(document.body, { key: ',' })
@@ -294,7 +294,7 @@ describe('a crash, the drawer and Go to Settings (03-02)', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 375 })
     try {
       render(<App />)
-      await h1(/dashboard/i)
+      await h1('Home')
       fireEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
       fireEvent.click(within(nav()).getByRole('button', { name: 'Risk Score' }))
       await waitFor(() => expect(window.location.pathname).toBe('/risk'))

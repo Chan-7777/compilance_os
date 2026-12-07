@@ -61,7 +61,7 @@ describe('TopBar titles', () => {
 
   it('keeps the existing titles unchanged', () => {
     render(<TopBar title="dashboard" />)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Compliance Dashboard')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Home')
   })
 
   it('falls back to the given string for an unknown view', () => {

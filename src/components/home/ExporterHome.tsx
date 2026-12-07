@@ -2,6 +2,8 @@
 // compliance context.
 import { useState } from 'react'
 import { PageShell } from '@/components/ds/PageShell'
+import { PageHeader } from '@/components/ds/PageHeader'
+import { PAGE_TITLES } from '@/components/page-titles'
 import { ds } from '@theme/ds'
 import { ComplianceContext, type ComplianceContextProps, type RodtepEstimate } from '@/components/views/Dashboard'
 import { homeBuyerLines, moneyWaiting } from './home-money'
@@ -64,6 +66,7 @@ export function ExporterHome({ companyId, onOpenShipment, rodtepEstimate = null,
   return (
     <PageShell>
       <div className="ds-home-page">
+        <PageHeader title={PAGE_TITLES.dashboard} subtitle="What needs you today, and the money waiting." />
         <MoneyWaiting
           figures={figures}
           onRetry={data.reload}

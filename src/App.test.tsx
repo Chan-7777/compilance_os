@@ -179,7 +179,7 @@ describe('App Component', () => {
     it('renders dashboard by default', async () => {
       render(<App />)
       await waitFor(() => {
-        expect(screen.getAllByText(/compliance dashboard/i).length).toBeGreaterThan(0)
+        expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
       })
     })
   })

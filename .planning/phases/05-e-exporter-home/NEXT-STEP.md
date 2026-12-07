@@ -1,8 +1,21 @@
 # Phase 5 next step (lean mode: inline, no SUMMARY files, no verifier agent)
 
-DONE: 05-01, 05-02, 05-03 (Shipments by stage, compliance context last; full suite 4292 green).
-NEXT: 05-04. Run /gsd-execute-phase 5; skip 05-01 to 05-03.
-ESLint ratchet base 5f1f665. No deploy or push. Re-check the RoDTEP notified-until date before release.
+DONE: all four plans. NEXT: Release E-1 (steps below). Nothing deployed or pushed.
+Commits: 05-01 dcd778e; 05-02 ff26c7c, 0b5366c, 89dfd32; 05-03 88ba59c; 05-04 the commit "feat(05-04)".
+05-04 gate (7 Dec 2026): 4296 tests, tsc, token check, ESLint ratchet (base 5f1f665) and build all passed.
+The 7 Dec visual check was before 05-04, so the new "Home" title has not been seen in a browser.
+
+## Owner items
+- Backlog "From phase 05": undated IGST memos, rejected RoDTEP claims and AA import obligations not listed, sidebar still says "Dashboard".
+- "Skip for now" on the first run lasts one browser session.
+- The Stage column shows the current stage, as in the approved mockup.
+
+## Release steps (Release E-1)
+1. Re-check RoDTEP on content.dgft.gov.in. If DGFT extended past 31 Dec 2026, stop and ask the owner for a quick change to RODTEP_NOTIFIED_UNTIL first.
+2. Full gate, then node scripts/release.mjs prepare.
+3. Owner's go, then node scripts/release.mjs deploy.
+4. Read-only live checks in the owner's signed-in session (Claude in Chrome) at 390, 930, 1440: one h1 "Home"; each Money waiting cell has a source and no cross-currency total; Needs you today in deadline order, one button per row (open, write nothing); a stage row opens its shipment; Compliance context last; a shipment dated 14 Nov 2025 to 4 Jun 2026, if any, gives the AD-bank row and no Overdue. Never read the test-login file.
+5. Owner's ok or rollback url; HANDOFF entry "Release E-1", about ten lines.
 
 ## 05-02 mutation checks (each undone; 249 tests, tsc, tokens, ratchet green)
 - M6 amount before days, M7 D-02 row dated, M8 foreign amount used, M9 failed source silent,

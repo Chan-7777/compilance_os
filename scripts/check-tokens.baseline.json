@@ -23,8 +23,8 @@
       "fontWeight": 6
     },
     "src/components/views/Dashboard.tsx": {
-      "fontSize": 21,
-      "fontWeight": 3
+      "fontSize": 15,
+      "fontWeight": 2
     },
     "src/components/views/Shipments.tsx": {
       "fontSize": 19,

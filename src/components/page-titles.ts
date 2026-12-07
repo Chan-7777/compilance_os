@@ -7,7 +7,7 @@ import type { ViewType } from '@/types'
  */
 // Exhaustive: adding a ViewType without a title here is a compile error.
 export const PAGE_TITLES: Readonly<Record<ViewType, string>> = {
-  dashboard: 'Compliance Dashboard',
+  dashboard: 'Home',
   risk: 'Compliance Risk Analysis',
   checklist: 'My Compliance Checklist',
   alerts: 'Regulatory Updates',
