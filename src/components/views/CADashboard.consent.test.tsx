@@ -202,3 +202,14 @@ describe('CADashboard: money text (D-25)', () => {
     expect(within(row).getByText(/unclaimed rodtep/i).previousSibling?.textContent).toBe('\u20b91.25\u00a0L')
   })
 })
+
+describe('CADashboard: waiting for wider access', () => {
+  const waiting = 'Waiting for the client to approve wider access'
+
+  it.each([[1, true], [2, false]])('scope %s: notice shown is %s', async (scope_version, shown) => {
+    results['rpc:list_ca_links'] = ok([link({ status: 'accepted', client_company_id: 'c1', scope_version })])
+    render(<CADashboard companyId="ca-1" />)
+    await screen.findByText('Active')
+    expect(screen.queryByText(waiting) !== null).toBe(shown)
+  })
+})

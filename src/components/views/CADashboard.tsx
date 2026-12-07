@@ -8,6 +8,7 @@
 // 20260929000002_ca_consent.sql). Client data is shown only for accepted
 // links, and RLS enforces the same.
 
+import { ds } from '@theme/ds'
 import { useState, useEffect, useCallback } from 'react'
 import { Badge } from '@/components/Badge'
 import type { BadgeVariant } from '@/components/Badge'
@@ -32,6 +33,7 @@ interface CaLink {
   added_at: string
   decided_at: string | null
   client_company_id: string | null
+  scope_version?: number | null
 }
 
 interface ClientSummary {
@@ -342,6 +344,11 @@ export function CADashboard({ companyId, onLinksChange }: { companyId: string | 
                     <div style={{ marginTop: spacing.xs, fontSize: '0.72rem', color: colors.textMuted }}>
                       Requested {formatDate(link.added_at)}
                     </div>
+                    {link.status === 'accepted' && link.scope_version === 1 && (
+                      <div style={{ marginTop: spacing.xs, fontSize: ds.fontSize.caption, color: colors.textMuted }}>
+                        Waiting for the client to approve wider access
+                      </div>
+                    )}
                   </div>
 
                   {/* Stats: accepted links only */}
