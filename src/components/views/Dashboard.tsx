@@ -1,5 +1,5 @@
 // ============================================================================
-// Dashboard View — simplified: one priority action, savings, recent updates
+// Compliance context: the last section of the exporter home (HOME-05)
 // ============================================================================
 
 import { Badge } from '@/components/Badge'
@@ -7,12 +7,11 @@ import { Banner } from '@/components/Banner'
 import { Button } from '@/components/Button'
 import { EmptyState } from '@/components/EmptyState'
 import { CountryChip } from '@/components/ds/Chip'
-import { formatMoneyCompact } from '@/lib/money'
 import { formatDate } from '@/lib/date'
 import { J } from '@/components/JargonTip'
 import { colors, spacing, borderRadius, shadow, fontFamily } from '@theme/index'
 import { PRODUCT_CATEGORIES } from '@/data/products'
-import type { RiskResult, Alert, CompanyProfile, ViewType, CountryCode } from '@/types'
+import type { RiskResult, Alert, ViewType, CountryCode } from '@/types'
 
 export type LoadStatus = 'loading' | 'ready' | 'failed'
 
@@ -25,43 +24,26 @@ export interface RodtepEstimate {
   hsFromCategory: boolean
 }
 
-export interface DashboardProps {
-  companyProfile: CompanyProfile
+export interface ComplianceContextProps {
   selectedProduct: string
   selectedCountries: readonly CountryCode[] | CountryCode[]
   riskResults: RiskResult[]
   alerts: Alert[]
   onNavigate: (view: ViewType) => void
-  shipments?: { gateStatus?: string }[]
-  /** Load state of the shipments query: never read an unloaded list as "no shipments". */
-  shipmentsStatus?: LoadStatus
-  onRetryShipments?: () => void
   /** False until user_settings has been read; before that the product and markets are in-code defaults. */
   settingsLoaded?: boolean
   /** True when the user_settings read failed: the product and markets are unknown, not the defaults. */
   settingsLoadFailed?: boolean
   /** Re-runs only the user_settings read. */
   onRetrySettingsLoad?: () => void
-  /** Turnover-band guess with its basis. Shown only as a labelled secondary line, never as the headline. */
-  rodtepEstimate?: RodtepEstimate | null
-  /** Why there is no estimate (e.g. HS code not in the RoDTEP schedule). */
-  rodtepEstimateNote?: string | null
   riskStatus?: LoadStatus
   alertsStatus?: LoadStatus
   /** Re-runs the risk and alerts fetches. */
   onRetryInsights?: () => void
-  /** Real unclaimed RoDTEP from shipping bills on file. */
-  rodtepUnclaimed?: number | null
 }
 
 const CBAM_PRODUCTS = ['steel', 'chemicals', 'aluminium', 'cement', 'fertilizer', 'electricity']
 
-const RupeeIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="6" y1="5" x2="18" y2="5"/><line x1="6" y1="11" x2="18" y2="11"/>
-    <path d="M6 5h4.5a4.5 4.5 0 0 1 0 9H8l8 5"/>
-  </svg>
-)
 const GlobeHandshakeIcon = () => (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
     <circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/>
@@ -73,14 +55,7 @@ const ShieldIcon = () => (
     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
   </svg>
 )
-const TruckIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="1" y="3" width="15" height="13" rx="1"/><path d="M16 8h4l3 3v5h-7V8z"/>
-    <circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/>
-  </svg>
-)
-
-export function Dashboard({ companyProfile, selectedProduct, selectedCountries, riskResults, alerts, onNavigate, shipments = [], shipmentsStatus = 'ready', onRetryShipments, settingsLoaded = true, settingsLoadFailed = false, onRetrySettingsLoad, riskStatus = 'ready', alertsStatus = 'ready', onRetryInsights, rodtepEstimate = null, rodtepEstimateNote = null, rodtepUnclaimed = null }: DashboardProps) {
+export function ComplianceContext({ selectedProduct, selectedCountries, riskResults, alerts, onNavigate, settingsLoaded = true, settingsLoadFailed = false, onRetrySettingsLoad, riskStatus = 'ready', alertsStatus = 'ready', onRetryInsights }: ComplianceContextProps) {
   // Risk is computed for the in-code default markets until user_settings loads, so it is not the user's yet.
   const riskLoading = riskStatus === 'loading' || !settingsLoaded
   const riskFailed = riskStatus === 'failed'
@@ -95,12 +70,6 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
       return avg >= 60 ? 'high' : avg >= 30 ? 'medium' : 'low'
     })() as 'high' | 'medium' | 'low',
   } : null
-
-  // The headline is only money actually owed on shipping bills. The turnover-band
-  // guess is a secondary labelled line; it is never the headline.
-  const shipmentsFailed = shipmentsStatus === 'failed'
-  const shipmentsKnown = shipmentsStatus === 'ready'
-  const rodtepValue = shipmentsKnown ? rodtepUnclaimed : null
 
   const criticalAlerts = alertList.filter(a => a.severity === 'critical')
   const productId = PRODUCT_CATEGORIES.find(p => p.label === selectedProduct)?.id || selectedProduct
@@ -161,18 +130,12 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
   }
 
   return (
-    <div style={{ padding: spacing.lg, maxWidth: 800 }}>
-      {/* Header */}
-      <div style={{ marginBottom: spacing.xl }}>
-        <h2 style={{ fontSize: '1.4rem', fontWeight: 700, margin: 0, marginBottom: spacing.xs, color: colors.text }}>
-          Good to see you{companyProfile.name ? `, ${companyProfile.name.split(' ')[0]}` : ''}
-        </h2>
-        <p style={{ color: colors.textMuted, fontSize: '0.875rem', margin: 0 }}>
-          {settingsLoaded
-            ? <>{selectedProduct} · {selectedCountries.length} market{selectedCountries.length !== 1 ? 's' : ''}</>
-            : '–'}
-        </p>
-      </div>
+    <div>
+      <p style={{ color: colors.textMuted, fontSize: '0.875rem', margin: 0, marginBottom: spacing.md }}>
+        {settingsLoaded
+          ? <>{selectedProduct} · {selectedCountries.length} market{selectedCountries.length !== 1 ? 's' : ''}</>
+          : '–'}
+      </p>
 
       {settingsLoadFailed && (
         <Banner kind="error" text="Couldn't load your product and markets." onRetry={onRetrySettingsLoad} />
@@ -181,11 +144,6 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
       {/* Empty state */}
       {settingsLoaded && (selectedCountries.length === 0 || !selectedProduct) && (
         <EmptyState
-          icon={
-            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: colors.accent }}>
-              <path d="M4.5 16.5c-1.5 1.25-2.5 3.5-2.5 3.5s2.25-1 3.5-2.5M12 2C6.5 2 2 6.5 2 12c0 2.5.5 4.5 1.5 6l12.5-12.5C14.5 4.5 12.5 4 12 2zM22 2s-5.5 2-8 4.5L19.5 12C22 9.5 22 2 22 2zM9 15c-1 0-2-1-2-2" />
-            </svg>
-          }
           title="Welcome to ComplianceOS"
           description="Set up your profile to see your personalised risk score, compliance checklist, and trade deal savings."
           actionLabel="Get started"
@@ -230,9 +188,6 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
             </div>
           )}
 
-          {shipmentsFailed && (
-            <Banner kind="error" text="Couldn't load your shipments." onRetry={onRetryShipments} />
-          )}
           {riskFailed && (
             <Banner kind="error" text="Couldn't load risk scores." onRetry={onRetryInsights} />
           )}
@@ -245,47 +200,6 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
             display: 'flex', gap: spacing.md, flexWrap: 'wrap' as const,
             marginBottom: spacing.xl,
           }}>
-            {/* RoDTEP tile */}
-            <div
-              style={{
-                flex: '1 1 180px', padding: spacing.lg,
-                backgroundColor: colors.white, borderRadius: borderRadius.lg,
-                border: `1px solid ${colors.border}`,
-                borderTop: `2px solid ${colors.status.success}`,
-                boxShadow: shadow.sm,
-                transition: 'box-shadow 0.2s ease, transform 0.2s ease',
-              }}
-             
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
-                <span style={tileLabelStyle}>RoDTEP refund est.</span>
-                <span style={{ color: rodtepValue != null ? colors.status.success : colors.textSubtle }}><RupeeIcon /></span>
-              </div>
-              {shipmentsKnown && rodtepValue == null ? (
-                <div style={{ fontSize: '0.95rem', fontWeight: 600, lineHeight: 1.3, color: colors.textMuted }}>
-                  Import shipping bills to see what you are owed
-                </div>
-              ) : (
-                <div style={{ ...bigNum, color: rodtepValue != null ? colors.status.success : colors.textMuted }}>
-                  {rodtepValue != null ? formatMoneyCompact(rodtepValue, 'INR', { maximumFractionDigits: 0 }) : '–'}
-                </div>
-              )}
-              {rodtepValue != null && (
-                <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
-                  Unclaimed on your shipping bills
-                </div>
-              )}
-              {rodtepEstimate ? (
-                <div style={{ fontSize: '0.72rem', color: colors.textMuted, marginTop: spacing.sm, lineHeight: 1.4 }}>
-                  {`Indicative: ${formatMoneyCompact(rodtepEstimate.amountInr, 'INR', { maximumFractionDigits: 0 })} if your whole turnover band midpoint (${formatMoneyCompact(rodtepEstimate.turnoverMidpointInr, 'INR', { maximumFractionDigits: 0 })}) were exports at ${rodtepEstimate.ratePct}% RoDTEP for HS ${rodtepEstimate.hsCode}${rodtepEstimate.hsFromCategory ? ' (HS from your product category)' : ''}`}
-                </div>
-              ) : rodtepEstimateNote ? (
-                <div style={{ fontSize: '0.72rem', color: colors.textMuted, marginTop: spacing.sm, lineHeight: 1.4 }}>
-                  {rodtepEstimateNote}
-                </div>
-              ) : null}
-            </div>
-
             {/* Trade deals tile */}
             <div
               style={{
@@ -337,30 +251,6 @@ export function Dashboard({ companyProfile, selectedProduct, selectedCountries, 
               </div>
               <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
                 {riskLoading || riskFailed ? '' : overallRisk ? `Score ${overallRisk.score}/100` : 'Run risk analysis'}
-              </div>
-            </div>
-
-            {/* Shipments tile */}
-            <div
-              style={{
-                flex: '1 1 180px', padding: spacing.lg,
-                backgroundColor: colors.white, borderRadius: borderRadius.lg,
-                border: `1px solid ${colors.border}`,
-                borderTop: `2px solid ${colors.accent}`,
-                boxShadow: shadow.sm,
-                transition: 'box-shadow 0.2s ease, transform 0.2s ease',
-              }}
-             
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.md }}>
-                <span style={tileLabelStyle}>Active shipments</span>
-                <span style={{ color: shipmentsKnown && shipments.length > 0 ? colors.accent : colors.textSubtle }}><TruckIcon /></span>
-              </div>
-              <div style={{ ...bigNum, color: shipmentsKnown && shipments.length > 0 ? colors.accent : colors.textMuted }}>
-                {!shipmentsKnown ? '–' : shipments.length > 0 ? shipments.length : '—'}
-              </div>
-              <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
-                {!shipmentsKnown ? '' : shipments.length > 0 ? 'in progress' : 'No shipments yet'}
               </div>
             </div>
           </div>

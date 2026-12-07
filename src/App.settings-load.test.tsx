@@ -94,6 +94,18 @@ vi.mock('@/lib/api', async importOriginal => ({
   fetchNotificationSettings: () => Promise.resolve({ whatsapp_number: null, whatsapp_alerts: false }),
 }))
 
+// The home's own reads are not under test here: loaded and empty, so the only
+// alerts on screen are the ones these cases are about.
+vi.mock('@/components/home/home-data', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/components/home/home-data')>()),
+  loadHomeShipments: () => Promise.resolve({ rows: [], figures: new Map() }),
+  loadHomeInvoices: () => Promise.resolve([]),
+  loadHomeIgst: () => Promise.resolve([]),
+  loadHomeBrc: () => Promise.resolve([]),
+  loadHomeAa: () => Promise.resolve([]),
+  loadHomeEpcg: () => Promise.resolve([]),
+}))
+
 let App: typeof import('./App').default
 
 beforeAll(async () => {

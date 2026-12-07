@@ -43,7 +43,6 @@ const row = (over: Record<string, unknown> = {}) => ({
 const onNavigate = vi.fn()
 const props = (over: Record<string, unknown> = {}) => ({
   companyId: 'co-1', onOpenShipment: vi.fn(), onNavigate,
-  companyProfile: { companyName: 'Acme', plan: 'free' } as never,
   selectedProduct: 'Steel', selectedCountries: [], riskResults: [], alerts: [], ...over,
 }) as ComponentProps<typeof ExporterHome>
 
@@ -228,5 +227,65 @@ describe('first run (HOME-04, D-03)', () => {
     cleanup()
     render(<ExporterHome {...props({ companyId: 'co-2' })} />)
     await waitFor(() => expect(firstRun()).toBeInTheDocument())
+  })
+})
+
+const stages = () => screen.getByRole('region', { name: 'Shipments by stage' })
+
+describe('Shipments by stage on the home', () => {
+  it('shows each shipment with its stage, blocker and one next action', async () => {
+    showShipments(row({ gate_status: 'approved', shipping_bill_no: null }))
+    render(<ExporterHome {...props()} />)
+    const button = await within(stages()).findByRole('button', { name: 'Create invoice' })
+    expect(stages()).toHaveTextContent('Docs')
+    expect(stages()).toHaveTextContent('No invoice')
+    await userEvent.click(button)
+    expect(onNavigate).toHaveBeenCalledWith('invoices')
+  })
+
+  it('loading shows a dash, never "No shipments yet."', () => {
+    h.results.shipments = () => new Promise(() => {})
+    render(<ExporterHome {...props()} />)
+    expect(within(stages()).getByText('–')).toBeInTheDocument()
+    expect(stages()).not.toHaveTextContent('No shipments yet.')
+  })
+
+  it('a failed read says so with Retry loading, not an empty account', async () => {
+    h.results.shipments = { data: null, error: { message: 'boom' } }
+    render(<ExporterHome {...props()} />)
+    const retry = await within(stages()).findByRole('button', { name: 'Retry loading' })
+    expect(stages()).toHaveTextContent("Couldn't load your shipments.")
+    expect(stages()).not.toHaveTextContent('No shipments yet.')
+    showShipments()
+    await userEvent.click(retry)
+    expect(await within(stages()).findByText('No shipments yet.')).toBeInTheDocument()
+  })
+
+  it('failed invoices never read as "No invoice"', async () => {
+    showShipments(row({ gate_status: 'approved', shipping_bill_no: null }))
+    h.results.invoices = { data: null, error: { message: 'boom' } }
+    render(<ExporterHome {...props()} />)
+    expect(await within(stages()).findByText(/Some stages may be missing/)).toBeInTheDocument()
+    expect(stages()).not.toHaveTextContent('No invoice')
+  })
+
+  it('shows 10 rows and opens the Shipments list for the rest', async () => {
+    showShipments(...gated(11))
+    render(<ExporterHome {...props()} />)
+    await userEvent.click(await within(stages()).findByRole('button', { name: 'Open Shipments' }))
+    expect(onNavigate).toHaveBeenCalledWith('shipments')
+    expect(within(stages()).getAllByRole('button', { name: 'Open shipment' })).toHaveLength(10)
+  })
+})
+
+describe('section order (HOME-05)', () => {
+  it('puts compliance context last, below the money and the next actions', () => {
+    render(<ExporterHome {...props({ selectedCountries: ['EU'] })} />)
+    const names = ['Money waiting', 'Needs you today', 'Shipments by stage', 'Compliance context']
+    const sections = names.map((name) => screen.getByRole('region', { name }))
+    for (let i = 1; i < sections.length; i++) {
+      expect(sections[i - 1].compareDocumentPosition(sections[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    expect(within(sections[3]).getByText('Compliance risk')).toBeInTheDocument()
   })
 })

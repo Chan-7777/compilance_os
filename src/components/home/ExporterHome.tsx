@@ -1,16 +1,21 @@
-// The exporter home (Phase 5). Money waiting and the first run on top; today's
-// Dashboard stays underneath until the later plans have replaced its sections.
+// The exporter home (Phase 5): money, next actions, shipments by stage, then
+// compliance context.
 import { useState } from 'react'
 import { PageShell } from '@/components/ds/PageShell'
-import { Dashboard, type DashboardProps } from '@/components/views/Dashboard'
-import { moneyWaiting } from './home-money'
+import { ds } from '@theme/ds'
+import { ComplianceContext, type ComplianceContextProps, type RodtepEstimate } from '@/components/views/Dashboard'
+import { homeBuyerLines, moneyWaiting } from './home-money'
 import { useHomeData } from './useHomeData'
 import { MoneyWaiting } from './MoneyWaiting'
 import { FirstRun } from './FirstRun'
 import { NeedsToday } from './NeedsToday'
 import { needsToday, type NeedsAction } from './needs-today'
+import { pipelineRows } from './pipeline'
+import { ShipmentsByStage } from './ShipmentsByStage'
 
-interface Props extends DashboardProps {
+interface Props extends ComplianceContextProps {
+  rodtepEstimate?: RodtepEstimate | null
+  rodtepEstimateNote?: string | null
   companyId: string | null
   onOpenShipment: (id: string) => void
 }
@@ -21,7 +26,7 @@ function wasSkipped(companyId: string | null): boolean {
   try { return sessionStorage.getItem(skipKey(companyId)) === '1' } catch { return false }
 }
 
-export function ExporterHome({ companyId, onOpenShipment, ...dashboard }: Props) {
+export function ExporterHome({ companyId, onOpenShipment, rodtepEstimate = null, rodtepEstimateNote = null, ...context }: Props) {
   const data = useHomeData(companyId)
   const figures = moneyWaiting(data)
   const needs = needsToday(data)
@@ -29,8 +34,16 @@ export function ExporterHome({ companyId, onOpenShipment, ...dashboard }: Props)
   const retryNeeds = () => { for (const source of needs.failed) data.reload(source) }
   const act = (action: NeedsAction) => {
     if ('shipmentId' in action) onOpenShipment(action.shipmentId)
-    else dashboard.onNavigate(action.view)
+    else context.onNavigate(action.view)
   }
+  const stageRows = data.shipments.state === 'ready'
+    ? pipelineRows(
+      data.shipments.data.rows, data.invoices, data.brc,
+      data.invoices.state === 'ready' && data.brc.state === 'ready'
+        ? homeBuyerLines(data.shipments.data.rows, data.invoices.data, data.brc.data)
+        : [],
+    )
+    : []
   const [skippedNow, setSkippedNow] = useState<string | null>(null)
 
   // An unloaded or failed list is never "no shipping bills".
@@ -55,13 +68,27 @@ export function ExporterHome({ companyId, onOpenShipment, ...dashboard }: Props)
           figures={figures}
           onRetry={data.reload}
           onRetryBuyer={retryBuyer}
-          rodtepEstimate={dashboard.rodtepEstimate}
-          rodtepEstimateNote={dashboard.rodtepEstimateNote}
+          rodtepEstimate={rodtepEstimate}
+          rodtepEstimateNote={rodtepEstimateNote}
         />
-        {firstRun && <FirstRun onImport={() => dashboard.onNavigate('rodtep')} onSkip={skip} />}
+        {firstRun && <FirstRun onImport={() => context.onNavigate('rodtep')} onSkip={skip} />}
         <NeedsToday {...needs} onRetry={retryNeeds} onAction={act} />
-        {/* The indicative estimate moved up with the RoDTEP figure: shown once. */}
-        <Dashboard {...dashboard} rodtepEstimate={null} rodtepEstimateNote={null} />
+        <ShipmentsByStage
+          state={data.shipments.state}
+          rows={stageRows}
+          incomplete={data.invoices.state === 'failed' || data.brc.state === 'failed'}
+          onRetry={() => {
+            for (const source of ['shipments', 'invoices', 'brc'] as const) {
+              if (data[source].state === 'failed') data.reload(source)
+            }
+          }}
+          onAction={act}
+          onOpenList={() => context.onNavigate('shipments')}
+        />
+        <section aria-labelledby="home-context">
+          <h2 id="home-context" style={{ fontSize: ds.fontSize.heading, margin: `0 0 ${ds.spacing.sm}` }}>Compliance context</h2>
+          <ComplianceContext {...context} />
+        </section>
       </div>
     </PageShell>
   )

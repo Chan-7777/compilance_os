@@ -2,8 +2,8 @@
 // Views - Main application view components
 // ============================================================================
 
-export { Dashboard } from './Dashboard'
-export type { DashboardProps } from './Dashboard'
+export { ComplianceContext } from './Dashboard'
+export type { ComplianceContextProps } from './Dashboard'
 
 export { RiskAnalysis } from './RiskAnalysis'
 export type { RiskAnalysisProps } from './RiskAnalysis'

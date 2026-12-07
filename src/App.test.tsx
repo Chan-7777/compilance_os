@@ -259,7 +259,7 @@ describe('App Component', () => {
       fireEvent.click(within(sidebar).getByRole('button', { name: /risk score/i }))
       fireEvent.click(within(sidebar).getByRole('button', { name: /^dashboard$/i }))
 
-      expect(screen.getByText(/good to see you/i)).toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'Compliance context' })).toBeInTheDocument()
     })
   })
 
@@ -267,12 +267,12 @@ describe('App Component', () => {
     it('displays company profile', async () => {
       render(<App />)
       await waitFor(() => {
-        expect(screen.getByText(/good to see you/i)).toBeInTheDocument()
+        expect(screen.getByRole('region', { name: 'Compliance context' })).toBeInTheDocument()
       })
     })
 
     // The Dashboard shows product and markets only once user_settings has been read
-    // (Dashboard.test.tsx pins the before-load dash); a signed-in profile triggers that read.
+    // (Dashboard.test.tsx, now ComplianceContext, pins the before-load dash); a signed-in profile triggers that read.
     const settingsProfile = { id: 'test-user', email: 'test@example.com', company_id: 'co-1', role: 'member', company: null }
 
     it('displays selected product', async () => {
@@ -286,7 +286,7 @@ describe('App Component', () => {
     it('does not show the default product as a choice while settings have not loaded', async () => {
       render(<App />)
       await waitFor(() => {
-        expect(screen.getByText(/good to see you/i)).toBeInTheDocument()
+        expect(screen.getByRole('region', { name: 'Compliance context' })).toBeInTheDocument()
       })
       expect(screen.queryByText(/steel/i)).toBeNull()
       expect(screen.queryByText(/2 markets/i)).toBeNull()

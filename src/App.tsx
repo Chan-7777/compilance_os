@@ -50,7 +50,6 @@ import { getProductById } from '@/data'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { fetchBatchRiskScore, fetchChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
-import { unclaimedRodtepInr } from '@/lib/rodtep-claims'
 import { riskStatusFor } from '@/lib/risk-load'
 import { colors, spacing } from '@theme/index'
 import { ds } from '@theme/ds'
@@ -150,7 +149,6 @@ function AppShell() {
   const [rodtepEstimateState, setRodtepEstimateState] = useState<{ estimate: RodtepEstimate | null; note: string | null }>({ estimate: null, note: null })
   const rodtepEstimate = rodtepEstimateState.estimate
   const rodtepEstimateNote = rodtepEstimateState.note
-  const [rodtepUnclaimed, setRodtepUnclaimed] = useState<number | null>(null)
   const [ftaMeta, setFtaMeta] = useState(getFTAMeta())
 
   // -------------------------------------------------------------------------
@@ -406,14 +404,8 @@ function AppShell() {
     )
     setShipmentsStatus('ready')
 
-    // Real unclaimed RoDTEP: the same function RoDTEP Recovery totals with
-    // (src/lib/rodtep-claims.ts), so the two screens cannot disagree.
-    const unclaimed = unclaimedRodtepInr(data ?? [], new Map()).totalInr
-    setRodtepUnclaimed(unclaimed > 0 ? unclaimed : null)
-
     // Shipments with an issued commercial invoice: HS code of the
-    // highest-value line, every distinct line HS for the gate check, and
-    // RoDTEP per line. The rest keep the single-HS figures set above.
+    // highest-value line and every distinct line HS for the gate check.
     void fetchShipmentLineFigures((data ?? []).map((s: any) => ({ id: s.id, date: s.date }))).then(fig => {
       if (requestId !== shipmentsRequestRef.current) return
       if (fig.size === 0) return
@@ -421,8 +413,6 @@ function AppShell() {
         const f = fig.get(s.id)
         return f ? { ...s, hsCode: f.primaryHs ?? s.hsCode, lineHsCodes: f.hsCodes } : s
       }))
-      const total = unclaimedRodtepInr(data ?? [], fig).totalInr
-      setRodtepUnclaimed(total > 0 ? total : null)
     }, () => { /* invoice lines unavailable: single-HS figures stand */ })
   }, [shipmentsCompanyId])
 
@@ -1016,15 +1006,11 @@ function AppShell() {
           <ExporterHome
             companyId={auth.profile?.company_id ?? null}
             onOpenShipment={id => navigate(`/shipments/${encodeURIComponent(id)}`)}
-            companyProfile={companyProfile}
             selectedProduct={productInfo.label}
             selectedCountries={selectedCountries}
             riskResults={riskResults}
             alerts={alerts}
             onNavigate={handleNavigate}
-            shipments={shipments}
-            shipmentsStatus={shipmentsStatus}
-            onRetryShipments={loadShipments}
             settingsLoaded={settingsLoaded}
             settingsLoadFailed={settingsStatus === 'failed'}
             onRetrySettingsLoad={loadSettings}
@@ -1033,7 +1019,6 @@ function AppShell() {
             onRetryInsights={onRetryInsights}
             rodtepEstimate={rodtepEstimate}
             rodtepEstimateNote={rodtepEstimateNote}
-            rodtepUnclaimed={rodtepUnclaimed}
           />
         )
       case 'risk':

@@ -1,7 +1,7 @@
 # Phase 5 next step (lean mode: inline, no SUMMARY files, no verifier agent)
 
-DONE: 05-01 (Money waiting, first run), 05-02 (Needs you today).
-NEXT: 05-03, then 05-04. Run /gsd-execute-phase 5; skip 05-01 and 05-02.
+DONE: 05-01, 05-02, 05-03 (Shipments by stage, compliance context last; full suite 4292 green).
+NEXT: 05-04. Run /gsd-execute-phase 5; skip 05-01 to 05-03.
 ESLint ratchet base 5f1f665. No deploy or push. Re-check the RoDTEP notified-until date before release.
 
 ## 05-02 mutation checks (each undone; 249 tests, tsc, tokens, ratchet green)
