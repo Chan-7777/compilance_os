@@ -1054,6 +1054,36 @@ describe('RoDTEP Recovery: shipping-bill CSV import', () => {
     expect(h.reads).toHaveLength(2)
   })
 
+  it('after a successful import calls onImported once and offers the way back to the home', async () => {
+    h.api.bulkImportShippingBills.mockResolvedValue(IMPORTED)
+    const onImported = vi.fn()
+    const onGoHome = vi.fn()
+    showRows([])
+    const user = userEvent.setup()
+    const { container } = render(<RoDTEPCalculator companyProfile={profile} companyId="co-1" onImported={onImported} onGoHome={onGoHome} />)
+    await waitFor(() => expect(h.reads).toHaveLength(1))
+    expect(screen.queryByRole('button', { name: 'Back to Home' })).toBeNull()
+    await user.upload(fileInput(container), csvFile(BILLS_CSV))
+    const back = await screen.findByRole('button', { name: 'Back to Home' })
+    await waitFor(() => expect(onImported).toHaveBeenCalledTimes(1))
+    expect(back).toHaveAttribute('data-variant', 'secondary')
+    await user.click(back)
+    expect(onGoHome).toHaveBeenCalledTimes(1)
+  })
+
+  it('a failed import calls neither and offers no way back', async () => {
+    h.api.bulkImportShippingBills.mockRejectedValue(new Error('Import failed'))
+    const onImported = vi.fn()
+    showRows([])
+    const user = userEvent.setup()
+    const { container } = render(<RoDTEPCalculator companyProfile={profile} companyId="co-1" onImported={onImported} onGoHome={vi.fn()} />)
+    await waitFor(() => expect(h.reads).toHaveLength(1))
+    await user.upload(fileInput(container), csvFile(BILLS_CSV))
+    expect(await screen.findByText('Import failed')).toBeInTheDocument()
+    expect(onImported).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Back to Home' })).toBeNull()
+  })
+
   it('shows the linked, repeated, unchecked and unmatched counts and caps the rejected rows at five', async () => {
     h.api.bulkImportShippingBills.mockResolvedValue({
       ...IMPORTED, linked: 1, skippedDuplicates: 3, iecUnchecked: 2, invoiceNotFound: 1,

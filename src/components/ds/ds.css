@@ -351,6 +351,9 @@
 /* ---- Shipment page (Q12): body text is 16px at every width ---------------- */
 .ds-shipment-page { --ds-fs-body: 16px; }
 
+/* ---- Exporter home (Q12): the mockup body is 16px ------------------------- */
+.ds-home-page { --ds-fs-body: 16px; }
+
 /* ---- Tablet: 24px page padding ----------------------------------------- */
 @media (max-width: 1023px) {
   .ds-page { padding: 24px; }

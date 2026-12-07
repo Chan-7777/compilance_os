@@ -20,11 +20,11 @@ import { PAGE_HEADER_VIEWS } from '@/components/page-header-views'
 import { pageTitle, NOT_FOUND_TITLE } from '@/components/page-titles'
 import { Banner, type SaveState } from '@/components/Banner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { ExporterHome } from '@/components/home/ExporterHome'
 import { useMobile } from '@/hooks/useMobile'
 import { useChecklistProgress } from '@/hooks/useChecklistProgress'
 import { useCaAccount } from '@/hooks/useCaAccount'
 import {
-  Dashboard,
   RiskAnalysis,
   Checklist,
   Alerts,
@@ -1013,7 +1013,9 @@ function AppShell() {
     switch (currentView) {
       case 'dashboard':
         return (
-          <Dashboard
+          <ExporterHome
+            companyId={auth.profile?.company_id ?? null}
+            onOpenShipment={id => navigate(`/shipments/${encodeURIComponent(id)}`)}
             companyProfile={companyProfile}
             selectedProduct={productInfo.label}
             selectedCountries={selectedCountries}
@@ -1172,6 +1174,8 @@ function AppShell() {
           <RoDTEPCalculator
             companyProfile={companyProfile}
             companyId={auth.profile?.company_id ?? null}
+            onImported={() => { void loadShipments() }}
+            onGoHome={() => handleNavigate('dashboard')}
           />
         )
       case 'doc-review':

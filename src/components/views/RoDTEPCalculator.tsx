@@ -33,6 +33,10 @@ export interface RoDTEPCalculatorProps {
   companyProfile: CompanyProfile
   /** From the signed-in profile App already holds; null when there is none. */
   companyId: string | null
+  /** Called after a successful shipping bill import. */
+  onImported?: () => void
+  /** When given, a successful import offers the way back to the home. */
+  onGoHome?: () => void
 }
 
 interface ShipmentRow {
@@ -140,7 +144,7 @@ const STATUS_LABELS: Record<RodtepClaimStatus, string> = {
   rejected: 'Rejected',
 }
 
-export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculatorProps) {
+export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHome }: RoDTEPCalculatorProps) {
   const [hsCode, setHsCode] = useState('')
   const [exportValue, setExportValue] = useState(1_000_000)
   const [result, setResult] = useState<{ rate: number; entitlement: number; matchType: RodtepMatchType; matchedHs: string | null; noRate?: string; view: RodtepResultView } | null>(null)
@@ -306,6 +310,7 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
       const res = await bulkImportShippingBills(bills, companyId)
       setImportResult(res)
       await loadShipments(companyId)
+      onImported?.()
     } catch (e: any) {
       setImportError(e?.message ?? 'Import failed')
     } finally {
@@ -529,6 +534,11 @@ export function RoDTEPCalculator({ companyProfile, companyId }: RoDTEPCalculator
         {importResult && (
           <>
             <Banner kind="ok" text={importSummary(importResult)} />
+            {onGoHome && (
+              <div style={{ marginBottom: ds.spacing.md }}>
+                <Button variant="secondary" onClick={onGoHome}>Back to Home</Button>
+              </div>
+            )}
             {importResult.rejected.length > 0 && (
               <ul style={{ margin: `0 0 ${ds.spacing.md}`, paddingLeft: ds.spacing.lg, color: ds.colors.status.breach.text, fontSize: ds.fontSize.body }}>
                 {importResult.rejected.slice(0, 5).map((e, i) => <li key={i}>Row {e.row}: {e.reason}</li>)}

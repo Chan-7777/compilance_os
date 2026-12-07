@@ -1,0 +1,85 @@
+// ============================================================================
+// Company-wide reads for the exporter home (Phase 5, plan 05-01)
+//
+// Selects only, each filtered by company_id (RLS applies as well). A failed
+// read throws a fixed sentence; the real error goes to the log.
+// ============================================================================
+
+import { supabase } from '@/lib/supabase'
+import { fetchShipmentLineFigures, type ShipmentLineFigures } from '@/lib/api'
+import { invoiceDocumentFromRows, type InvoiceDocument } from '@/lib/invoice-documents'
+import type { BRCRecord } from '@/components/ds/brc-view-model'
+import type { IgstClaimRow, ShipmentRow } from '@/components/shipment/records'
+
+export type HomeSource = 'shipments' | 'invoices' | 'igst' | 'brc'
+
+export interface HomeShipmentRow extends ShipmentRow {
+  status: string | null
+  sanctions_risk: 'clear' | 'flag' | 'block' | null
+}
+
+export interface HomeShipments {
+  rows: HomeShipmentRow[]
+  figures: Map<string, ShipmentLineFigures>
+}
+
+export const HOME_LOAD_ERROR: Record<HomeSource, string> = {
+  shipments: "Couldn't load your shipments.",
+  invoices: "Couldn't load invoices.",
+  igst: "Couldn't load IGST claims.",
+  brc: "Couldn't load BRC records.",
+}
+
+const HOME_SHIPMENT_COLUMNS =
+  'id, name, date, date_source, shipping_bill_no, hs_code, shipment_value, value_currency, ' +
+  'rodtep_rate, rodtep_match_type, rodtep_claimed, rodtep_claim_status, gate_status, status, sanctions_risk'
+
+function failed(source: HomeSource, error: unknown): never {
+  console.error(`home: ${source} load failed`, error)
+  throw new Error(HOME_LOAD_ERROR[source])
+}
+
+export async function loadHomeShipments(companyId: string | null): Promise<HomeShipments> {
+  if (!companyId) return { rows: [], figures: new Map() }
+  const { data, error } = await supabase
+    .from('shipments').select(HOME_SHIPMENT_COLUMNS).eq('company_id', companyId)
+    .order('created_at', { ascending: false })
+  if (error || !data) failed('shipments', error)
+  const rows = data as unknown as HomeShipmentRow[]
+  // Same fallback as RoDTEP Recovery, so the two screens show one figure.
+  const figures = await fetchShipmentLineFigures(rows.map((s) => ({ id: s.id, date: s.date })))
+    .catch(() => new Map<string, ShipmentLineFigures>())
+  return { rows, figures }
+}
+
+export async function loadHomeInvoices(companyId: string | null): Promise<InvoiceDocument[]> {
+  if (!companyId) return []
+  const inv = await supabase
+    .from('invoices').select('*').eq('company_id', companyId).order('created_at', { ascending: false })
+  if (inv.error || !inv.data) failed('invoices', inv.error)
+  const rows = inv.data as Record<string, unknown>[]
+  const lines: Record<string, unknown>[] = []
+  const ids = rows.map((r) => String(r.id))
+  for (let i = 0; i < ids.length; i += 100) {
+    const res = await supabase.from('invoice_line_items').select('*').in('invoice_id', ids.slice(i, i + 100))
+    if (res.error || !res.data) failed('invoices', res.error)
+    lines.push(...(res.data as Record<string, unknown>[]))
+  }
+  return rows.map((r) => invoiceDocumentFromRows(r, lines.filter((l) => l.invoice_id === r.id)))
+}
+
+export async function loadHomeIgst(companyId: string | null): Promise<IgstClaimRow[]> {
+  if (!companyId) return []
+  const { data, error } = await supabase.from('igst_claims').select('*').eq('company_id', companyId)
+  if (error || !data) failed('igst', error)
+  return data as unknown as IgstClaimRow[]
+}
+
+export async function loadHomeBrc(companyId: string | null): Promise<BRCRecord[]> {
+  if (!companyId) return []
+  const { data, error } = await supabase
+    .from('brc_firc_records').select('*').eq('company_id', companyId)
+    .order('created_at', { ascending: false })
+  if (error || !data) failed('brc', error)
+  return data as unknown as BRCRecord[]
+}
