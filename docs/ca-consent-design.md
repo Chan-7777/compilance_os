@@ -139,3 +139,72 @@ Anti-abuse inside `request_ca_link`:
   no callback_url. Upgrade.tsx does send one, but the default should be
   corrected or removed. It also accepts any client-supplied
   `callback_url`: consider allow-listing the app origin.
+
+## Phase 6 design (D3) - 7 Dec 2026
+
+### What a CA reads
+| | Scope 1: link accepted before Phase 6 | Scope 2: approved or newly accepted |
+|---|---|---|
+| Company profile, shipments, invoices, invoice lines | yes | yes |
+| IGST claims, BRC/FIRC and realisation, AA and EPCG licences, checklist ticks | no | yes |
+| Product and markets (two values through a definer function, not the settings table) | no | yes |
+| Review, sign-off, comments, CA change history | no | yes |
+| Masters (buyers, products, bank accounts, signatories), Settings, API keys, audit log | never | never |
+
+- The client's plan never limits the view in this phase (D-01).
+- A new acceptance gets scope 2. An old link stays scope 1 until a client owner/admin presses approve; nothing new is disclosed before that (D-02).
+- All or nothing; the client does not pick areas (D-03).
+- A link covers the whole company, all branches. No branch work (D-16).
+
+### What a CA writes
+- A per-link "Can enter data" switch: off by default, set only by a client owner/admin, needs scope 2, cleared on revoke. Turning it off keeps read access (D-04).
+- IGST claims, BRC/FIRC, AA and EPCG by row policies, plus RoDTEP claim status on shipments through one definer function. No shipments, invoices or company profile. There is no other write path (D-05).
+- A CA never deletes; the database keeps the row (D-06).
+- A trigger logs every CA insert and update with old and new values. Rows show "Entered by <firm>, <date>" from that log (D-07).
+
+### Review and sign-off
+| Item | Where it is signed off |
+|---|---|
+| Issued invoice | Shipment strip when linked, else the client's Invoices screen |
+| IGST claim, BRC/FIRC row | Shipment strip when linked, else the client's own screen |
+| RoDTEP claim (a shipment with a shipping bill) | Shipment strip |
+| Checklist, one per company per country | The client's Checklist screen |
+
+- Items are as listed (D-08). Statuses: signed, or needs fix with a required comment; the exporter sees it and can reply (D-10).
+- Editing a meaningful field marks the sign-off "Changed since sign-off" (who, when), keeps history and returns the item to the CA's list (D-09).
+- Sign-offs from several firms stay separate. Sign-offs, comments and the log snapshot the firm id and name and never reference ca_relationships: the client keeps them after revoke or removal, the CA loses all access (D-11).
+- Firm viewers comment but cannot sign off.
+
+### Roles
+- Exporter, CA/CHA or Both is chosen at onboarding step 1; the sign-up form is unchanged (D-12).
+- Both = one company with account_role 'both' and a sidebar switch; no multi-company membership (D-13).
+- account_role NULL means not asked; owners/admins get a one-time prompt at next sign-in (D-14).
+- Optional ICAI membership or CHA licence number, unverified, shown to the client as "not verified" (D-15).
+
+### Research flags
+| Flag | Resolution | Built in |
+|---|---|---|
+| R1 | Open EDPMS has no data until Phase 9: filter shown disabled, "Not recorded yet", never a number | 06-09 |
+| R2 | CA writes RoDTEP status only through ca_set_rodtep_claim; no CA UPDATE policy on shipments | 06-03 |
+| R3 | A guard trigger freezes company_id, id and created_at and checks the shipment's company | 06-03 |
+| R4 | No foreign key from sign-offs, comments or log to ca_relationships | 06-03, 06-05 |
+| R5 | Checklist sign-off is per company per country | 06-05, 06-08 |
+| R6 | Product and markets come from ca_client_context, scope 2 only; no policy on user_settings | 06-02 |
+| R7 | The RoDTEP screen's on-load rate backfill and CSV import never run in the client view | 06-06 |
+| R8 | A denied CA delete returns 0 rows with no error: tests assert the row survives, no Delete for a CA, 0-row saves count as failures | 06-03, 06-07 |
+| R9 | "To sign off" = issued invoices, IGST claims, BRC/FIRC rows, shipments with a shipping bill and checklist rows, all dates, with no current signed sign-off from this firm, or one marked changed | 06-08, 06-09 |
+| R10 | Meaningful-field lists per table; a null-to-value RoDTEP rate backfill and shipment_id cascades are ignored; linking or unlinking an issued commercial invoice marks that shipment's RoDTEP sign-off changed | 06-05 |
+| R11 | Every review feature needs scope 2 | 06-05 |
+| R12 | Data entry is for CA-firm owners/admins only | 06-03 |
+
+### Consent wording (used verbatim)
+- Accepting a request: "{Firm} will be able to see your company profile, shipments, invoices and invoice lines, IGST refund claims, BRC/FIRC and payment records, Advance Authorisation and EPCG licences, checklist ticks, your product and export markets, and the history of changes it makes. It can review, comment on and sign off these records. It cannot see your buyers, products, bank accounts, signatories or settings. You can remove access at any time."
+- Approving wider access on an old link: "{Firm} can now see your company profile, shipments and invoices. If you approve, it will also see IGST refund claims, BRC/FIRC and payment records, Advance Authorisation and EPCG licences, checklist ticks, your product and export markets, and the history of changes it makes, and it can review, comment on and sign off your records. Nothing changes unless you approve."
+- Beside "Can enter data": "Let {firm} add and edit your IGST claims, BRC/FIRC and payment records, RoDTEP claim status and Advance Authorisation and EPCG entries. It cannot delete anything or change shipments, invoices or your company profile. Every change is recorded. You can turn this off at any time."
+
+### Owner to confirm (all confirmed as written, 7 Dec 2026)
+- Q1: Open EDPMS is shown as "Not recorded yet" until Phase 9 (R1).
+- Q2: Sign-off covers issued invoices only, not drafts.
+- Q3: CA-firm viewers cannot enter data (R12).
+- Q4: Branches are deferred to their own phase (D-16 was Claude's recommendation).
+- Q5: Onboarding step 1 offers Exporter, CA/CHA, Both (exporter and CA); the "I export and import" card goes, since the app has no import features (NAV-04).

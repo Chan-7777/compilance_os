@@ -34,6 +34,30 @@ scripts/rodtep_prod_check.mjs, the last script that read it.
 noUnusedLocals and catches more. Always `npm run build` before declaring
 done.
 
+## D3 settled (Phase 6 consent design, 7 Dec 2026)
+- The CA's view does not depend on the client's plan in Phase 6 (D-01).
+- Old links keep the old scope until the client approves; all or nothing (D-02, D-03).
+- Data entry needs a separate client-granted "Can enter data" switch: recovery records only, no delete, every change logged (D-04 to D-07).
+- Design: docs/ca-consent-design.md "Phase 6 design (D3)".
+- Owner confirmed Q1-Q5 as written (7 Dec 2026).
+
+## Release E-1 (exporter home) - LIVE 7 Dec 2026, HEAD d6ff6e3
+- Users now land on "Home": money waiting, what needs them today, shipments by stage, compliance context last.
+- RoDTEP re-checked: notified to 31 Dec 2026 (Notification 41/2026-27), no extension found. Re-check before the next release.
+- Gates: tsc, vitest 176 files / 4296 tests, check:tokens, eslint-ratchet 5f1f665, build: all passed.
+- Verify block: both hosts serve index-BGQym80p.css and index-CcHoAzgi.js, 18 of 18 files identical, /?demo and /?demo=brc noindex, /cbam-check 200, /shipments deep link 200.
+- Live (owner signed in, DevTools, read-only): 390, 930 and 1440 pass; six Needs-you-today buttons and a stage row open the right page; no writes, no console errors.
+- Owner go and ok: 7 Dec 2026. Rollback if needed: compilance-90nvvf91b-chandans-projects-8e0b4ca0.vercel.app.
+- Open: live-state.features.json still looks for the old RoDTEP marker, so it prints MISSING (false alarm). Cosmetics in BACKLOG. Nothing pushed.
+
+## Release: Phases 03 + 04 (navigation, routing, shipment page) - LIVE 4 Dec 2026, HEAD 5f1f665
+- Users now get a grouped sidebar (HOME, PIPELINE, CHECKS, RECOVERIES, UPDATES), real addresses (Back, refresh and pasted links work), a Not found page, locked-screen cards when the paywall is on (off in production), CA accounts recognised by their links, and the Shipment page with its stages.
+- Gates: tsc clean, vitest 171 files / 4234 tests passed, check:tokens passed, eslint-ratchet f1d7a83 no regressions.
+- Verify block: both hosts serve index-JMKR_y-T.css and index-N1g9dzoM.js, 18 of 18 files identical, /?demo and /?demo=brc noindex, /cbam-check 200, /shipments deep link 200.
+- Live (owner's signed-in session, DevTools, read-only): sidebar groups right, no CA Dashboard, /risk refresh and Back fine, /shipments pasted link fine, Not found page fine. 390 px not reachable (Chrome min 500 px); 930 px screenshot not taken.
+- Owner go: 4 Dec 2026. Owner ok: 4 Dec 2026.
+- Open: shipment titles look clipped at about 500 px (BACKLOG). Owner items D-06 (/ca-dashboard by address), role step keeps Both, locks presentation only until Phase 7.
+
 ## State as of 28 Sept 2026 (after the housekeeping release — LIVE)
 - Branch `recover-untracked-edge-functions`.
 - Money display / RoDTEP agreement fix is LIVE (29 Sept, owner approved). See
@@ -3816,3 +3840,22 @@ that company's demo rows and rebuilds them.
 - Jev skill: use ONLY for genuine structured decisions; loading it cost
   26% of a session's usage. The model router is permanently on.
 - Keep sessions short — >150k context is where the cost is.
+
+## Release D-1 (3 Dec 2026): the shipment page at /shipments/<id> (Phase 4) - LIVE as index-N1g9dzoM.js, owner ok 3 Dec 2026
+
+- For users: a shipment row opens its own page. Pipeline strip, collapsible stages (Order, Checks, Documents, Customs, Realisation), every tool opens inside its stage, Recoveries and Finance beside it, Records for this shipment with one-click link. Body text 16px. CBAM levy badge now reads "EUR n".
+- Gates: tsc clean, 171 files / 4234 tests pass, check:tokens pass, ESLint ratchet b2071ad ok, build ok. B-4 zero guard added; mutation checks 1 to 9 in .planning/phases/04-d-shipment-page/NEXT-STEP.md.
+- Commits: f50879c (guards), f1b30ac (patterns); HEAD f1b30ac. Phase verification (VERIFICATION.md) has not been run.
+- Verify block: both hosts serve index-JMKR_y-T.css and index-N1g9dzoM.js, 18 of 18 files identical; /?demo and /?demo=brc 200 noindex; / 200; /cbam-check 200; deep link /shipments 200.
+- Live checks (read-only, owner signed in to the DevTools browser, no Link clicked): open from list, pasted link + refresh + Back/Forward, strip jump, Records with Link list opened, Recoveries and Finance, FTA panel in Checks, window shipment MTA/EU/2603 shows both dates and no Overdue, 1440, 930 and 500 wide. 390 itself not checked (browser minimum 500).
+- Owner go: "deploy" (3 Dec 2026). Owner ok: "ok" (3 Dec 2026). Q7 answered "several fine".
+- Open: gate reasons not saved (backlog, compliance_gates); UK destination in embedded EU rules; Label check result line refreshes on toggle.
+
+## Release D-2 (4 Dec 2026): Phase 3 navigation and routing goes live with HEAD 5f1f665 - LIVE as index-N1g9dzoM.js, owner ok 4 Dec 2026
+
+- For users: the address bar decides the screen (flat URLs, Back, refresh and pasted links work); grouped sidebar (HOME, PIPELINE, CHECKS, RECOVERIES, UPDATES); Not found page; public pages stay public; /shipments deep link served by vercel.json rewrite.
+- Gates: tsc clean, 171 files / 4234 tests pass, release.mjs prepare build ok. check:tokens and the ESLint ratchet were not rerun this session.
+- Verify block: both hosts serve index-JMKR_y-T.css and index-N1g9dzoM.js, 18 of 18 identical; /?demo and /?demo=brc 200 noindex; / 200; /cbam-check 200; deep link /shipments 200.
+- Live checks (read-only, owner signed in to the DevTools browser, 1440 wide): pasted /risk, sidebar groups, no CA Dashboard in an exporter account, click-through, Back, refresh on /shipments, unknown address shows Page not found, no console errors. Signed out: /shipments and /risk keep their address. Not checked: 390 and 930 signed in, sign-in return-to-link.
+- Owner go: "deploy" (4 Dec 2026). Owner ok: "ok" (4 Dec 2026). Same bundle hash as D-1: the build already live matched HEAD.
+- Open: D-06 /ca-dashboard stays reachable by address (owner to confirm); Phase 3 has no VERIFICATION.md.
