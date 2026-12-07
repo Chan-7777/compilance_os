@@ -40,10 +40,12 @@ begin
   if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'ca_relationships') then
     raise exception 'FAIL: ca_relationships still has policies'; end if;
   foreach p in array array[
-      'public.request_ca_link(text, text)', 'public.respond_ca_link(uuid, boolean)',
+      'public.request_ca_link(text, text)', 'public.respond_ca_link(uuid, boolean, smallint)',
       'public.revoke_ca_link(uuid)', 'public.remove_ca_link(uuid)',
       'public.list_ca_links()', 'public.list_incoming_ca_links()',
-      'public.ca_accepted_client_ids()'] loop
+      'public.ca_accepted_client_ids()', 'public.ca_full_client_ids()',
+      'public.ca_writable_client_ids()', 'public.approve_ca_scope(uuid)',
+      'public.set_ca_write(uuid, boolean)', 'public.ca_client_context(uuid)'] loop
     if to_regprocedure(p) is null then raise exception 'FAIL: % is missing', p; end if;
     if not has_function_privilege('authenticated', p, 'EXECUTE') then
       raise exception 'FAIL: authenticated cannot execute %', p; end if;
@@ -263,6 +265,116 @@ end $$;
 reset role;
 
 -- ---------------------------------------------------------------------------
+-- 3b. Phase 6: old scope, wider scope, data-entry grant (D-02, D-04, D-15).
+-- ---------------------------------------------------------------------------
+-- Wider-scope rows and the never-shown tables, seeded for the client.
+insert into public.igst_claims (company_id, shipping_bill_no, shipping_bill_date, invoice_value, igst_paid)
+select cl_co, 'SB-CHK', current_date, 100, 18 from fx;
+insert into public.brc_firc_records (company_id, invoice_amount) select cl_co, 100 from fx;
+insert into public.aa_licenses (company_id, license_no, issue_date, validity_date)
+select cl_co, 'AA-CHK', current_date, current_date + 365 from fx;
+insert into public.epcg_licenses (company_id, license_no, issue_date, validity_date, duty_saved, export_obligation)
+select cl_co, 'EPCG-CHK', current_date, current_date + 365, 1, 6 from fx;
+insert into public.checklist_progress (company_id, country_code, product) select cl_co, 'EU', 'steel' from fx;
+insert into public.user_settings (company_id, selected_product, selected_countries)
+select cl_co, 'steel', array['EU'] from fx
+on conflict (company_id) do update set selected_product = 'steel', selected_countries = array['EU'];
+
+create function pg_temp.wider() returns int[] language sql as $$
+  select array[
+    (select count(*)::int from public.igst_claims where company_id = (select cl_co from fx)),
+    (select count(*)::int from public.brc_firc_records where company_id = (select cl_co from fx)),
+    (select count(*)::int from public.aa_licenses where company_id = (select cl_co from fx)),
+    (select count(*)::int from public.epcg_licenses where company_id = (select cl_co from fx)),
+    (select count(*)::int from public.checklist_progress where company_id = (select cl_co from fx)),
+    (select count(*)::int from public.ca_client_context((select cl_co from fx)))]
+$$;
+grant execute on function pg_temp.wider() to authenticated;
+
+-- Refused with the unknown-link answer, for whoever is signed in.
+create function pg_temp.refused(p_link uuid, p_who text) returns void language plpgsql as $$
+begin
+  begin
+    perform public.approve_ca_scope(p_link);
+    raise exception 'FAIL: % approved wider access', p_who;
+  exception when no_data_found then
+    if sqlerrm <> 'No access to change' then raise exception 'FAIL: % got %', p_who, sqlerrm; end if;
+  end;
+  begin
+    perform public.set_ca_write(p_link, true);
+    raise exception 'FAIL: % switched data entry on', p_who;
+  exception when no_data_found then
+    if sqlerrm <> 'No access to change' then raise exception 'FAIL: % got %', p_who, sqlerrm; end if;
+  end;
+end $$;
+grant execute on function pg_temp.refused(uuid, text) to authenticated;
+
+select pg_temp.become((select ca_uid from fx));
+do $$
+declare n int;
+begin
+  if pg_temp.wider() <> array[0,0,0,0,0,0] then
+    raise exception 'FAIL: scope 1 reads wider data %', pg_temp.wider(); end if;
+  perform pg_temp.refused((select id from ids where k = 'first'), 'the CA');
+  perform pg_temp.refused(gen_random_uuid(), 'an unknown id');
+  update public.companies set name = 'taken over' where id = (select cl_co from fx);
+  get diagnostics n = row_count;
+  if n <> 0 then raise exception 'FAIL: the CA updated the client company'; end if;
+  raise notice 'ok: scope 1 sees nothing new; the CA cannot widen itself or edit the client';
+end $$;
+reset role;
+select pg_temp.become((select vw_uid from fx));
+select pg_temp.refused((select id from ids where k = 'first'), 'a client viewer');
+reset role;
+select pg_temp.become((select ex_uid from fx));
+select pg_temp.refused((select id from ids where k = 'first'), 'an outsider');
+reset role;
+
+select pg_temp.become((select cl_uid from fx));
+do $$ begin
+  begin
+    perform public.set_ca_write((select id from ids where k = 'first'), true);
+    raise exception 'FAIL: data entry switched on for a scope-1 link';
+  exception when no_data_found then raise notice 'ok: scope 1 cannot get data entry'; end;
+  perform public.approve_ca_scope((select id from ids where k = 'first'));
+  perform public.set_ca_write((select id from ids where k = 'first'), true);
+end $$;
+reset role;
+
+select pg_temp.become((select ca_uid from fx));
+do $$
+declare t text; n int;
+begin
+  if pg_temp.wider() <> array[1,1,1,1,1,1] then
+    raise exception 'FAIL: scope 2 reads %', pg_temp.wider(); end if;
+  if not exists (select 1 from public.ca_writable_client_ids() x where x = (select cl_co from fx)) then
+    raise exception 'FAIL: owner of the CA firm is not writable after the grant'; end if;
+  foreach t in array array['buyers', 'products', 'bank_accounts', 'signatories', 'api_keys', 'audit_log', 'user_settings'] loop
+    begin
+      execute format('select count(*) from public.%I where company_id = $1', t) into n using (select cl_co from fx);
+    exception when insufficient_privilege then n := 0; end;
+    if n <> 0 then raise exception 'FAIL: CA reads % rows of %', n, t; end if;
+  end loop;
+  if exists (select 1 from pg_policies where schemaname = 'public'
+              and tablename in ('buyers', 'products', 'bank_accounts', 'signatories', 'api_keys', 'audit_log', 'user_settings')
+              and coalesce(qual, '') || coalesce(with_check, '') ~ 'ca_(accepted|full|writable)_client_ids') then
+    raise exception 'FAIL: a CA policy exists on a never-shown table'; end if;
+  raise notice 'ok: scope 2 reads the five areas; Masters and Settings stay closed';
+end $$;
+reset role;
+
+-- A viewer of the CA firm is never writable (R12).
+update public.user_profiles set role = 'viewer' where id = (select ca_uid from fx);
+select pg_temp.become((select ca_uid from fx));
+do $$ begin
+  if exists (select 1 from public.ca_writable_client_ids()) then
+    raise exception 'FAIL: a CA-firm viewer may enter data'; end if;
+  raise notice 'ok: CA-firm viewer cannot enter data';
+end $$;
+reset role;
+update public.user_profiles set role = 'owner' where id = (select ca_uid from fx);
+
+-- ---------------------------------------------------------------------------
 -- 4. Revoke; cool-down; reject; revoke a pending request; rate limit.
 -- ---------------------------------------------------------------------------
 select pg_temp.become((select cl_uid from fx));
@@ -277,6 +389,11 @@ select pg_temp.become((select ca_uid from fx));
 do $$ begin
   if pg_temp.reads() <> array[0,0,0,0] then
     raise exception 'FAIL: revoked link reads %', pg_temp.reads(); end if;
+  if pg_temp.wider() <> array[0,0,0,0,0,0] then
+    raise exception 'FAIL: revoked link reads wider data %', pg_temp.wider(); end if;
+  if exists (select 1 from public.list_ca_links() where can_write)
+     or exists (select 1 from public.ca_writable_client_ids()) then
+    raise exception 'FAIL: revoke left data entry on'; end if;
   if not exists (select 1 from public.list_ca_links() where status = 'revoked' and client_company_id is null) then
     raise exception 'FAIL: CA list does not show the link as revoked (without the client id)'; end if;
   if public.remove_ca_link((select id from ids where k = 'first')) <> 0 then
