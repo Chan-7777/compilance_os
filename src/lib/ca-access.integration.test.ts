@@ -94,3 +94,54 @@ describe('consent path', () => {
     await ok(ca.db.from('companies').update({ account_role: 'ca', ca_membership_no: '123456' }).eq('id', ca.companyId))
   })
 })
+
+describe('data entry (migration 20261207000002)', () => {
+  let firm: User
+  let owner: User
+  let link: string
+  let claimId: string
+  let shipmentId: string
+  const setRodtep = () => firm.db.rpc('ca_set_rodtep_claim', { p_shipment: shipmentId, p_status: 'filed', p_note: 'by CA' })
+
+  beforeAll(async () => {
+    firm = await signUp()
+    owner = await signUp()
+    const company_id = owner.companyId
+    const ship = await ok(owner.db.from('shipments')
+      .insert({ company_id, name: 'ca-write', product: 'steel', country: 'EU', date: today, shipping_bill_no: 'SB9' })
+      .select('id').single()) as { id: string }
+    shipmentId = ship.id
+    const claim = await ok(owner.db.from('igst_claims')
+      .insert({ company_id, shipping_bill_no: 'SB9', shipping_bill_date: today, invoice_value: 100, igst_paid: 18 })
+      .select('id').single()) as { id: string }
+    claimId = claim.id
+    await ok(firm.db.rpc('request_ca_link', { p_email: owner.email }))
+    link = (await ok(owner.db.rpc('list_incoming_ca_links')) as Array<{ id: string }>)[0].id
+    await ok(owner.db.rpc('respond_ca_link', { p_link_id: link, p_accept: true, p_scope: 2 }))
+  })
+
+  it('without the grant the RPC raises and an update changes nothing', async () => {
+    expect((await setRodtep()).error?.message).toBe('No access to change this claim')
+    expect(await ok(firm.db.from('igst_claims').update({ notes: 'x' }).eq('id', claimId).select('id'))).toEqual([])
+  })
+
+  it('with the grant the CA updates the claim and sets the RoDTEP status', async () => {
+    await ok(owner.db.rpc('set_ca_write', { p_link_id: link, p_on: true }))
+    expect(await ok(firm.db.from('igst_claims').update({ notes: 'x' }).eq('id', claimId).select('id'))).toHaveLength(1)
+    expect((await setRodtep()).error).toBeNull()
+    const row = await ok(owner.db.from('shipments').select('rodtep_claim_status, rodtep_claimed').eq('id', shipmentId).single())
+    expect(row).toEqual({ rodtep_claim_status: 'filed', rodtep_claimed: true })
+  })
+
+  it('a CA delete returns no error and leaves the row', async () => {
+    expect((await firm.db.from('igst_claims').delete().eq('id', claimId)).error).toBeNull()
+    expect(await ok(owner.db.from('igst_claims').select('id').eq('id', claimId))).toHaveLength(1)
+  })
+
+  it('both sides read the change log, and neither can write it', async () => {
+    const mine = await ok(owner.db.from('ca_change_log').select('table_name, op, user_id')) as Array<{ table_name: string }>
+    expect(mine.map(r => r.table_name).sort()).toEqual(['igst_claims', 'shipments'])
+    expect(await ok(firm.db.from('ca_change_log').select('id'))).toHaveLength(2)
+    expect((await owner.db.from('ca_change_log').delete().eq('table_name', 'shipments')).error).not.toBeNull()
+  })
+})
