@@ -21,3 +21,8 @@ ESLint ratchet base 5f1f665. No deploy or push. Re-check the RoDTEP notified-unt
 - M3 failed invoices read as empty: "a failed source fails only the figures that read it"
 - M4 unexported shipment included: "a shipment with no shipping bill and no BRC record is left out"
 - M5 not-covered count dropped: "equals unclaimedRodtepInr and counts the open bill after the notified window (R2)"
+
+## Visual check 7 Dec 2026 (local dev, owner signed in, read-only; desktop 1280 and phone 390)
+- All four sections render in order, real data, no console errors or warnings.
+- Page header still reads "Compliance Dashboard" and the nav "Dashboard": 05-04.
+- Backlog in 05-04: regulatory update rows are squeezed into a narrow column on a phone (legacy panel); shipment names are cut on phone cards.
