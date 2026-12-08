@@ -129,3 +129,17 @@
 
 ## Resume here
 - 06-10 (release). Run /clear, then /gsd-execute-phase 6.
+
+## 06-10 Task 1 (8 Dec 2026): rollback and live check proven locally
+- scripts/sql/rollback_phase6.sql and phase6_live_check.sql. State at 20261027000001 and after rollback: live check
+  output identical. After the three migrations: all outside_* rows identical, 68 -> 87 policies.
+- Found by the live check: four trigger functions had anon EXECUTE. REVOKE lines added to 20261207000002/3 (not yet
+  on production). After that: integration 52 passed; write, consent and (on a fresh reset) review checks
+  ALL CHECKS PASSED; pre-6 consent check passes after rollback.
+- check_ca_review.sql fails if run after check_ca_write.sql on the same database (leftover sign-off).
+
+## Release steps (H-1)
+1. Owner approves migrations -> live check "before" -> `npx supabase db push --linked` -> live check "after"
+   (only Phase 6 objects differ) -> `migration list --linked` -> `node scripts/live-state.mjs --record migration` x3.
+2. `node scripts/release.mjs prepare d6ff6e3` -> owner "go" -> `deploy`.
+3. Read-only live checks -> owner "ok" or "rollback <url>". Database way back: frontend first, then the SQL (owner's yes).

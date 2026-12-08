@@ -248,3 +248,7 @@ CREATE TRIGGER ca_stale_invoice_link AFTER UPDATE OF shipment_id ON public.invoi
   FOR EACH ROW
   WHEN (OLD.shipment_id IS DISTINCT FROM NEW.shipment_id AND NEW.kind = 'commercial' AND NEW.status = 'issued')
   EXECUTE FUNCTION public.ca_stale_invoice_link();
+
+-- Trigger functions: nobody calls them directly.
+REVOKE ALL ON FUNCTION public.ca_stale_signoff() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.ca_stale_invoice_link() FROM PUBLIC, anon, authenticated;

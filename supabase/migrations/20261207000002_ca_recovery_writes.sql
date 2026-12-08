@@ -178,3 +178,7 @@ CREATE TRIGGER ca_log_change AFTER INSERT OR UPDATE ON public.epcg_licenses
   FOR EACH ROW EXECUTE FUNCTION public.ca_log_change();
 CREATE TRIGGER ca_log_change AFTER UPDATE ON public.shipments
   FOR EACH ROW EXECUTE FUNCTION public.ca_log_change();
+
+-- Trigger functions: nobody calls them directly.
+REVOKE ALL ON FUNCTION public.ca_recovery_guard() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.ca_log_change() FROM PUBLIC, anon, authenticated;
