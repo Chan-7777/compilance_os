@@ -236,5 +236,44 @@ begin
   perform pg_temp.eq(jsonb_array_length(j->'spends'), 0, 'no foreign spends');
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- 07-03: new tables and functions are closed to clients; the number checks.
+-- ---------------------------------------------------------------------------
+do $$
+declare r text; t text; f text; p text;
+begin
+  foreach r in array array['anon', 'authenticated'] loop
+    foreach t in array array['free_import_claims', 'free_grant_claims'] loop
+      foreach p in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE'] loop
+        if has_table_privilege(r, 'public.' || t, p) then raise exception 'FAIL: % holds % on %', r, p, t; end if;
+      end loop;
+      if not (select relrowsecurity from pg_class where oid = ('public.' || t)::regclass) then
+        raise exception 'FAIL: RLS is off on %', t; end if;
+    end loop;
+    foreach f in array array['public.credit_ensure_free_grant(uuid,uuid)', 'public.shipment_billing_guard()',
+      'public.company_created_at_guard()', 'public.is_support()', 'public.sb_key(text)'] loop
+      if has_function_privilege(r, f, 'EXECUTE') then raise exception 'FAIL: % can execute %', r, f; end if;
+    end loop;
+  end loop;
+
+  -- The same examples as src/lib/gstin.test.ts.
+  perform pg_temp.eq(public.gstin_valid('27AAECM4512R1Z2'), true, 'valid gstin');
+  perform pg_temp.eq(public.gstin_valid('  27aaecm4512r1z2  '), true, 'case and spaces');
+  perform pg_temp.eq(public.gstin_valid('27AAECM4512R1Z'), false, 'short');
+  perform pg_temp.eq(public.gstin_valid(''), false, 'empty');
+  perform pg_temp.eq(public.gstin_valid(null), false, 'null');
+  perform pg_temp.eq(public.gstin_valid('2AAECM45127R1ZP'), false, 'structure');
+  perform pg_temp.eq(public.gstin_valid('99AAECM4512R1ZP'), false, 'state code');
+  perform pg_temp.eq(public.gstin_valid('27AAECM4512R1ZA'), false, 'changed check character');
+  perform pg_temp.eq(public.gstin_valid('27AAECM4512R1ZP'), false, 'old seed checksum');
+
+  perform pg_temp.eq(public.iec_valid('AAECM4512R'), true, 'PAN-format IEC');
+  perform pg_temp.eq(public.iec_valid(' aaecm4512r '), true, 'PAN-format IEC, lower case');
+  perform pg_temp.eq(public.iec_valid('0312345678'), true, 'numeric IEC');
+  perform pg_temp.eq(public.iec_valid('031234567'), false, 'nine digits');
+  perform pg_temp.eq(public.iec_valid('AAECM45121'), false, 'wrong shape');
+  perform pg_temp.eq(public.iec_valid(null), false, 'null IEC');
+end $$;
+
 rollback;
 \echo 'ALL CHECKS PASSED'
