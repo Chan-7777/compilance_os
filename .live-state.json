@@ -16,8 +16,8 @@
       "dirty": true
     },
     "document-ocr": {
-      "deployedAt": "2026-09-24T04:32:39.098Z",
-      "commit": "66e8edd",
+      "deployedAt": "2026-12-08T14:17:23.745Z",
+      "commit": "9c2ef48",
       "dirty": true
     },
     "hs-lookup": {
@@ -26,8 +26,8 @@
       "dirty": true
     },
     "hs-checklist": {
-      "deployedAt": "2026-09-24T04:32:39.526Z",
-      "commit": "66e8edd",
+      "deployedAt": "2026-12-08T14:17:24.440Z",
+      "commit": "9c2ef48",
       "dirty": true
     },
     "zonos-landed-cost": {
@@ -41,23 +41,23 @@
       "dirty": true
     },
     "compliance-ai": {
-      "deployedAt": "2026-10-01T07:20:10.026Z",
-      "commit": "c0783c1",
+      "deployedAt": "2026-12-08T14:17:23.154Z",
+      "commit": "9c2ef48",
       "dirty": true
     },
     "document-review": {
-      "deployedAt": "2026-09-24T04:32:40.462Z",
-      "commit": "66e8edd",
+      "deployedAt": "2026-12-08T14:17:24.135Z",
+      "commit": "9c2ef48",
       "dirty": true
     },
     "hs-mismatch-check": {
-      "deployedAt": "2026-09-24T04:32:40.689Z",
-      "commit": "66e8edd",
+      "deployedAt": "2026-12-08T14:17:24.713Z",
+      "commit": "9c2ef48",
       "dirty": true
     },
     "contract-review": {
-      "deployedAt": "2026-09-24T04:32:40.947Z",
-      "commit": "66e8edd",
+      "deployedAt": "2026-12-08T14:17:23.440Z",
+      "commit": "9c2ef48",
       "dirty": true
     },
     "razorpay-create-link": {
