@@ -36,7 +36,8 @@ function wasSkipped(companyId: string | null): boolean {
 export function ExporterHome({ companyId, onOpenShipment, rodtepEstimate = null, rodtepEstimateNote = null, clientView = false, notShared = null, ...context }: Props) {
   const data = useHomeData(companyId)
   const figures = moneyWaiting(data)
-  const needs = needsToday(data)
+  // "Needs you today" fix requests are the exporter's; an accountant's client view leaves them out.
+  const needs = needsToday(clientView ? { ...data, review: { state: 'ready', data: { items: [], review: { signoffs: [], comments: [] } } } } : data)
 
   const retryNeeds = () => { for (const source of needs.failed) data.reload(source) }
   const act = (action: NeedsAction) => {

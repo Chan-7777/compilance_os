@@ -15,6 +15,7 @@ const SOURCE_NAMES: Record<NeedsSource, string> = {
   brc: 'BRC records',
   aa: 'AA licences',
   epcg: 'EPCG licences',
+  review: "your accountant's review",
 }
 
 interface Props {

@@ -7,6 +7,7 @@ import type { IgstClaimRow } from '@/components/shipment/records'
 import type { InvoiceDocument } from '@/lib/invoice-documents'
 import type { HomeShipmentRow } from './home-data'
 import { needsToday, type NeedsSources } from './needs-today'
+import type { ReviewData, ReviewItem, SignOff } from '@/lib/ca-review'
 
 const ship = (over: Partial<HomeShipmentRow>): HomeShipmentRow => ({
   id: 's1', name: 'Ship one', date: '2026-10-01', date_source: null, shipping_bill_no: null,
@@ -34,7 +35,7 @@ const invoice = (number: string, shipmentId: string | null, status = 'issued'): 
 
 function sources(over: {
   rows?: HomeShipmentRow[]; invoices?: InvoiceDocument[]; igst?: IgstClaimRow[]
-  brc?: BRCRecord[]; aa?: AALicense[]; epcg?: EPCGLicense[]
+  brc?: BRCRecord[]; aa?: AALicense[]; epcg?: EPCGLicense[]; review?: ReviewData
 } = {}): NeedsSources {
   return {
     shipments: ready({ rows: over.rows ?? [], figures: new Map() }),
@@ -43,6 +44,7 @@ function sources(over: {
     brc: ready(over.brc ?? []),
     aa: ready(over.aa ?? []),
     epcg: ready(over.epcg ?? []),
+    review: ready(over.review ?? { items: [], review: { signoffs: [], comments: [] } }),
   }
 }
 
@@ -248,5 +250,56 @@ describe('sources', () => {
     expect(out.pending).toBe(true)
     expect(out.failed).toEqual(['aa'])
     expect(out.rows.map((r) => r.kind)).toEqual(['igst'])
+  })
+})
+
+describe('accountant asked for a fix (06-08, D-10)', () => {
+  const items: ReviewItem[] = [
+    { type: 'invoice', id: 'i1', label: 'invoice INV-1', shipmentId: 's1' },
+    { type: 'brc', id: 'b1', label: 'FIRC F-1', shipmentId: null },
+  ]
+  const fix = (over: Partial<SignOff> = {}): SignOff => ({
+    id: 'x', ca_company_id: 'f1', ca_display_name: 'Rao & Co', item_type: 'invoice', item_id: 'i1',
+    status: 'needs_fix', comment: 'Wrong HS code', signed_at: '2026-12-01T00:00:00Z',
+    changed_at: null, changed_by_name: null, ...over,
+  })
+  const rows = (...signoffs: SignOff[]) =>
+    run(sources({ review: { items, review: { signoffs, comments: [] } } })).rows
+
+  it('is one sentence with one button that opens the item', () => {
+    expect(rows(fix())).toEqual([{
+      key: 'review:f1:invoice:i1', kind: 'review', tier: 0, daysLeft: null, inrAmount: null,
+      sentence: 'Rao & Co asked for a fix on invoice INV-1: Wrong HS code',
+      action: { label: 'Open', shipmentId: 's1' },
+    }])
+    expect(rows(fix({ item_type: 'brc', item_id: 'b1' }))[0].action).toEqual({ label: 'Open', view: 'brc-firc' })
+  })
+
+  it('cuts a long comment to 80 characters', () => {
+    expect(rows(fix({ comment: 'a'.repeat(81) }))[0].sentence.endsWith(`: ${'a'.repeat(80)}\u2026`)).toBe(true)
+  })
+
+  it('goes once the item changed or the firm signed it off', () => {
+    expect(rows(fix({ changed_at: '2026-12-02T00:00:00Z' }))).toEqual([])
+    expect(rows(fix(), fix({ id: 'y', status: 'signed', signed_at: '2026-12-03T00:00:00Z' }))).toEqual([])
+  })
+
+  it('keeps one row per firm, whether or not the firm is still linked', () => {
+    expect(rows(fix(), fix({ ca_company_id: 'gone', ca_display_name: 'Old Firm' })).map(r => r.key))
+      .toEqual(['review:f1:invoice:i1', 'review:gone:invoice:i1'])
+  })
+
+  it('ranks with the blocked rows, above dated ones', () => {
+    const s = sources({
+      rows: [filingBill({})],
+      review: { items, review: { signoffs: [fix()], comments: [] } },
+    })
+    expect(run(s).rows.slice(0, 2).map(r => r.kind)).toEqual(['review', 'rodtep'])
+  })
+
+  it('names a failed review read and keeps the other rows', () => {
+    const out = run({ ...sources({ igst: [claim({})] }), review: FAILED })
+    expect(out.rows.map(r => r.kind)).toEqual(['igst'])
+    expect(out.failed).toEqual(['review'])
   })
 })

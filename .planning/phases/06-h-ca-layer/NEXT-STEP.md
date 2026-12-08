@@ -70,3 +70,18 @@
   (four tests in tracker-writes.test.tsx updated).
 - The exporter screens now read ca_change_log: one more reason not to release before 06-10.
 - Next: 06-08.
+
+## 06-08 (8 Dec 2026), two commits "feat(06-08)"
+- Review and sign-off on both sides: src/lib/ca-review.ts, src/components/review/, "Needs you today" fix rows.
+  Not seen in a browser yet.
+- Gate: full suite without integration tests 4424 passed, tsc, tokens, ratchet (base d6ff6e3), build.
+- Mutation checks (each killed, undone): M-N1 marked-changed needs-fix rows kept; M-N2 a revoked firm's rows
+  dropped; M-N3 review rows in tier 2. No dangerouslySetInnerHTML in src/components/review.
+- Differs from the plan: no per-row review in Invoices/Checklist; a ReviewPanel sits under each screen
+  (exporter Invoices lists all reviewed invoices, the CA's lists unlinked ones). It reloads on each visit.
+- The CA's client home leaves the fix rows out.
+- Tests came first for ca-review, the components and needs-today; the screen wiring tests came after the
+  code and were then shown to fail without it.
+- The exporter screens now read ca_signoffs and ca_comments: with those tables missing, production would
+  show "Couldn't load review." Do not release before 06-10.
+- Next: 06-09. Run /clear, then /gsd-execute-phase 6.

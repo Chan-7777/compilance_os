@@ -15,10 +15,12 @@ import {
 } from '@/lib/licences'
 import type { ViewType } from '@/types'
 import { homeBuyerLines, type MoneySources } from './home-money'
+import { itemSignoffs, type ItemType, type ReviewData } from '@/lib/ca-review'
 
 export interface NeedsSources extends MoneySources {
   aa: Loadable<AALicense[]>
   epcg: Loadable<EPCGLicense[]>
+  review: Loadable<ReviewData>
 }
 
 export type NeedsSource = keyof NeedsSources
@@ -27,7 +29,7 @@ export type NeedsAction = { label: string; view: ViewType } | { label: string; s
 
 export interface NeedsRow {
   key: string
-  kind: 'realisation' | 'rodtep' | 'licence' | 'igst' | 'gate' | 'invoice'
+  kind: 'realisation' | 'rodtep' | 'licence' | 'igst' | 'gate' | 'invoice' | 'review'
   /** 0 overdue or blocked, 1 dated, 2 undated. */
   tier: 0 | 1 | 2
   daysLeft: number | null
@@ -37,7 +39,7 @@ export interface NeedsRow {
   action: NeedsAction
 }
 
-const SOURCES: NeedsSource[] = ['shipments', 'invoices', 'igst', 'brc', 'aa', 'epcg']
+const SOURCES: NeedsSource[] = ['shipments', 'invoices', 'igst', 'brc', 'aa', 'epcg', 'review']
 
 const inr = (amount: unknown, currency: string | null | undefined = 'INR'): number | null => {
   if (amount === null || amount === undefined || currency !== 'INR') return null
@@ -184,10 +186,39 @@ function invoiceRows(sources: NeedsSources): NeedsRow[] {
   }]
 }
 
+const REVIEW_VIEW: Record<ItemType, ViewType> = {
+  invoice: 'invoices', igst: 'igst-tracker', brc: 'brc-firc', rodtep: 'rodtep', checklist: 'checklist',
+}
+
+/** A firm's latest word on an item is "needs fix" and the item is unchanged since (D-10). */
+function reviewRows(sources: NeedsSources): NeedsRow[] {
+  if (sources.review.state !== 'ready') return []
+  const { items, review } = sources.review.data
+  const firms = [...new Set(review.signoffs.map((s) => s.ca_company_id))]
+  return items.flatMap((item) => firms.flatMap((firm): NeedsRow[] => {
+    const latest = itemSignoffs(item, review.signoffs, firm)[0]
+    if (!latest || latest.status !== 'needs_fix' || latest.changed_at) return []
+    const comment = (latest.comment ?? '').replace(/\s+/g, ' ')
+    const short = comment.length > 80 ? `${comment.slice(0, 80)}\u2026` : comment
+    return [{
+      key: `review:${firm}:${item.type}:${item.id}`,
+      kind: 'review',
+      tier: 0,
+      daysLeft: null,
+      inrAmount: null,
+      sentence: `${latest.ca_display_name ?? 'Your accountant'} asked for a fix on ${item.label}: ${short}`,
+      action: item.shipmentId
+        ? { label: 'Open', shipmentId: item.shipmentId }
+        : { label: 'Open', view: REVIEW_VIEW[item.type] },
+    }]
+  }))
+}
+
 export function needsToday(sources: NeedsSources, today: string = localToday(), now: Date = new Date()) {
   const rows = [
     ...realisationRows(sources, today),
     ...gateRows(sources),
+    ...reviewRows(sources),
     ...igstRows(sources),
     ...(sources.aa.state === 'ready' ? licenceRows('aa', sources.aa.data, today) : []),
     ...(sources.epcg.state === 'ready' ? licenceRows('epcg', sources.epcg.data, today) : []),

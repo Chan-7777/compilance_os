@@ -6,13 +6,14 @@
 // ============================================================================
 
 import { supabase } from '@/lib/supabase'
+import { loadReviewData, NO_REVIEW, REVIEW_LOAD_ERROR, type ReviewData } from '@/lib/ca-review'
 import { fetchShipmentLineFigures, type ShipmentLineFigures } from '@/lib/api'
 import { invoiceDocumentFromRows, type InvoiceDocument } from '@/lib/invoice-documents'
 import type { BRCRecord } from '@/components/ds/brc-view-model'
 import type { AALicense, EPCGLicense } from '@/lib/licences'
 import type { IgstClaimRow, ShipmentRow } from '@/components/shipment/records'
 
-export type HomeSource = 'shipments' | 'invoices' | 'igst' | 'brc' | 'aa' | 'epcg'
+export type HomeSource = 'shipments' | 'invoices' | 'igst' | 'brc' | 'aa' | 'epcg' | 'review'
 
 export interface HomeShipmentRow extends ShipmentRow {
   status: string | null
@@ -32,6 +33,7 @@ export const HOME_LOAD_ERROR: Record<HomeSource, string> = {
   // The sentences AA & EPCG uses.
   aa: "Couldn't load your AA licences.",
   epcg: "Couldn't load your EPCG licences.",
+  review: REVIEW_LOAD_ERROR,
 }
 
 const HOME_SHIPMENT_COLUMNS =
@@ -98,4 +100,10 @@ export async function loadHomeBrc(companyId: string | null): Promise<BRCRecord[]
     .order('created_at', { ascending: false })
   if (error || !data) failed('brc', error)
   return data as unknown as BRCRecord[]
+}
+
+/** What accountants said, for the exporter's own list. */
+export async function loadHomeReview(companyId: string | null): Promise<ReviewData> {
+  if (!companyId) return { review: NO_REVIEW, items: [] }
+  return loadReviewData(companyId, 'exporter')
 }
