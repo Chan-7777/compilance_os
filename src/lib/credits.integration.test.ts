@@ -85,3 +85,36 @@ describe('a new shipment costs 10 credits', () => {
     expect(await shipmentCount(owner)).toBe(2)
   })
 })
+
+describe('the ledger through the API', () => {
+  let owner: User
+
+  beforeAll(async () => {
+    owner = await signUp()
+    setBilling(true)
+  })
+  afterAll(() => { setBilling(false) })
+
+  it('ten parallel holds against credit for three succeed exactly three times', async () => {
+    grant(owner.companyId, 3)
+    const service = client(SERVICE)
+    const results = await Promise.all(Array.from({ length: 10 }, () =>
+      service.rpc('credit_hold', { p_company: owner.companyId, p_actor: owner.userId, p_action: 'ai_check', p_key: randomUUID() })))
+    expect(results.filter(r => !r.error)).toHaveLength(3)
+    // Refused for lack of credit, not by a constraint tripping behind a race.
+    expect(results.filter(r => r.error).map(r => r.error!.code)).toEqual(Array(7).fill('PT402'))
+    expect(sql(`select sum(remaining) from public.credit_lots where company_id = '${owner.companyId}'`)).toBe('0')
+  })
+
+  it('gives clients no direct access to any credit table or money function', async () => {
+    for (const db of [owner.db, client(ANON)]) {
+      for (const table of ['billing_settings', 'credit_accounts', 'credit_lots', 'credit_spends', 'credit_spend_lots']) {
+        expect((await db.from(table).select('*')).error?.code, table).toBe('42501')
+        expect((await db.from(table).delete().not('company_id', 'is', null)).error, table).not.toBeNull()
+      }
+      expect((await db.rpc('credit_hold', { p_company: owner.companyId, p_actor: owner.userId, p_action: 'ai_check', p_key: 'x' })).error?.code).toBe('42501')
+    }
+    expect((await client(ANON).rpc('credit_summary')).error).not.toBeNull()
+    expect((await owner.db.rpc('credit_summary')).data).toMatchObject({ balance: 0, held: 3 })
+  })
+})

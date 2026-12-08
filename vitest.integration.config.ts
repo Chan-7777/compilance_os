@@ -22,5 +22,7 @@ export default defineConfig({
     include: ['src/**/*.integration.{test,spec}.{js,ts,jsx,tsx}'],
     exclude: ['node_modules', 'dist'],
     testTimeout: 10000,
+    // One database: the credit tests switch billing on for every connection.
+    fileParallelism: false,
   },
 })

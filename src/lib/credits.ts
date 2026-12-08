@@ -11,14 +11,14 @@ export interface CreditRefusal {
   buyCredits: boolean
 }
 
-const SHIPMENT_COST = 10
+import { CREDIT_PRICING } from '../../supabase/functions/_shared/plans'
 
 export function creditRefusal(error: unknown): CreditRefusal | null {
   const { code, hint } = (error ?? {}) as { code?: unknown; hint?: unknown }
   if (code === 'PT402' || hint === 'NOT_ENOUGH_CREDITS') {
     return {
       kind: 'NOT_ENOUGH_CREDITS',
-      text: `Not enough credits. A new shipment costs ${SHIPMENT_COST} credits.`,
+      text: `Not enough credits. A new shipment costs ${CREDIT_PRICING.cost.shipment} credits.`,
       buyCredits: true,
     }
   }
