@@ -1129,6 +1129,9 @@ function AppShell() {
             onNavigateToDashboard={() => handleNavigate('dashboard')}
             canManageAccountants={canManageAccountants}
             onAccountantAccessChange={refreshPendingCaRequests}
+            accountRole={account.role && auth.profile && (auth.profile.role === 'owner' || auth.profile.role === 'admin')
+              ? { companyId: auth.profile.company_id, role: account.role, onSaved: saveRole }
+              : undefined}
           />
           </Suspense>
         )

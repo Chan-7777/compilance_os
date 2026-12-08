@@ -23,6 +23,8 @@ import { resolveStatePick, resolvePortPick, applyStatePick } from '@/lib/referen
 import { fetchNotificationSettings, updateNotificationSettings, sendWhatsAppAlert } from '@/lib/api'
 import type { NotificationSettings } from '@/lib/api'
 import { AccountantAccess } from './AccountantAccess'
+import { AccountRoleSetting } from '@/components/AccountRoleSetting'
+import type { AccountRole } from '@/hooks/useAccountRole'
 import type { CountryCode, CompanyProfile, CompanySize } from '@/types'
 
 export interface SettingsProps {
@@ -49,6 +51,8 @@ export interface SettingsProps {
   canManageAccountants?: boolean
   /** Called after a CA request is accepted, rejected or revoked. */
   onAccountantAccessChange?: () => void
+  /** Owner/admin who has answered the role question: lets them change it. */
+  accountRole?: { companyId: string; role: AccountRole; onSaved: (role: AccountRole) => void }
 }
 
 const COUNTRY_LIST: Array<{ code: CountryCode; name: string }> = [
@@ -84,6 +88,7 @@ export function Settings({
   onNavigateToDashboard,
   canManageAccountants = false,
   onAccountantAccessChange,
+  accountRole,
 }: SettingsProps) {
   const [activeTab, setActiveTab] = useState(0)
 
@@ -226,6 +231,12 @@ export function Settings({
         <TabPanels>
           {/* Tab 1: Profile & Markets */}
           <TabPanel>
+            {accountRole && (
+              <div style={sectionStyle}>
+                <h2 style={sectionTitleStyle}>What best describes you?</h2>
+                <AccountRoleSetting {...accountRole} />
+              </div>
+            )}
             <div style={sectionStyle}>
               <h2 style={sectionTitleStyle}>Company Profile</h2>
               {profileSaveState === 'saving' && savingLine}
