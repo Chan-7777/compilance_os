@@ -1,5 +1,6 @@
 // ============================================================================
-// Onboarding — 6-step setup flow shown to first-time users
+// Onboarding — setup flow shown to first-time users. Step 1 picks the account role
+// (D-12): exporters get steps 2-6, a CA or CHA gets firm name and number, 'both' gets all.
 // Step 1: Who are you? (role)
 // Step 2: Company profile (name, designation, city, whatsapp, turnover, years)
 // Step 3: What do you trade? (product + HS code)
@@ -11,7 +12,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { useMobile } from '@/hooks/useMobile'
 import { ds } from '@theme/ds'
-import { ArrowLeftRight, ArrowRight } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, Briefcase } from 'lucide-react'
 import { CountryChip } from '@/components/ds/Chip'
 import { Button } from '@/components/ds/Button'
 import { Dialog } from '@/components/ds/Dialog'
@@ -23,10 +24,14 @@ import type { CountryCode } from '@/types'
 import { searchHSProducts } from '@/data/hs-product-db'
 import { fetchHSLookup } from '@/lib/api'
 import type { HSLookupResult } from '@/lib/api'
+import type { AccountRole } from '@/hooks/useAccountRole'
+import { ACCOUNT_ROLES, MEMBERSHIP_LABEL, MEMBERSHIP_NOTE } from '@/components/account-roles'
 
 export type TradeRole = 'exporter' | 'importer' | 'both'
 
-interface OnboardingDetails {
+export interface OnboardingDetails {
+  accountRole?: AccountRole
+  caMembershipNo?: string | null
   tradeRole?: TradeRole
   iec?: string
   gstin?: string
@@ -73,10 +78,27 @@ const MARKETS = [
   { code: 'Australia' as CountryCode, name: 'Australia', note: 'ECTA with India' },
 ]
 
-const ROLES = [
-  { id: 'exporter', label: 'Exporter', description: 'I sell goods to buyers in other countries', Icon: ArrowRight },
-  { id: 'both', label: 'Both', description: 'I export and import goods', Icon: ArrowLeftRight },
-]
+const ROLE_ICONS = { exporter: ArrowRight, ca: Briefcase, both: ArrowLeftRight }
+
+type StepId = 'role' | 'company' | 'product' | 'markets' | 'assessment' | 'credentials' | 'firm' | 'membership'
+
+const EXPORTER_STEPS: readonly StepId[] = ['role', 'company', 'product', 'markets', 'assessment', 'credentials']
+const STEPS: Record<AccountRole, readonly StepId[]> = {
+  exporter: EXPORTER_STEPS,
+  ca: ['role', 'firm', 'membership'],
+  both: [...EXPORTER_STEPS, 'membership'],
+}
+
+const STEP_TITLES: Record<StepId, string> = {
+  role: 'Welcome to ComplianceOS',
+  company: 'About your company',
+  product: 'What do you trade?',
+  markets: 'Which markets do you target?',
+  assessment: 'Your compliance situation',
+  credentials: 'Your export credentials',
+  firm: 'About your firm',
+  membership: 'Your professional number',
+}
 
 const TURNOVER_OPTIONS = ['< ₹1 Crore', '₹1–5 Crore', '₹5–25 Crore', '₹25–100 Crore', '₹100 Crore+']
 const YEARS_OPTIONS = ['Less than 1 year', '1–3 years', '3–10 years', '10+ years']
@@ -135,11 +157,13 @@ function ToggleChip({ selected, onToggle, children }: { selected: boolean; onTog
 
 export function Onboarding({ onComplete }: OnboardingProps) {
   const isMobile = useMobile()
-  const TOTAL_STEPS = 6
   const [step, setStep] = useState(1)
 
   // Step 1
-  const [role, setRole] = useState<TradeRole | null>(null)
+  const [role, setRole] = useState<AccountRole | null>(null)
+  const steps = STEPS[role ?? 'exporter']
+  const stepId = steps[step - 1]
+  const [membershipNo, setMembershipNo] = useState('')
 
   // Step 2
   const [companyName, setCompanyName] = useState('')
@@ -177,12 +201,13 @@ export function Onboarding({ onComplete }: OnboardingProps) {
     setArr(arr.includes(val) ? arr.filter(v => v !== val) : [...arr, val])
 
   const canProceed =
-    (step === 1 && role !== null) ||
-    (step === 2 && companyName.trim().length > 1) ||
-    (step === 3 && product !== null) ||
-    (step === 4 && countries.length > 0) ||
-    step === 5 ||
-    step === 6
+    (stepId === 'role' && role !== null) ||
+    ((stepId === 'company' || stepId === 'firm') && companyName.trim().length > 1) ||
+    (stepId === 'product' && product !== null) ||
+    (stepId === 'markets' && countries.length > 0) ||
+    stepId === 'assessment' ||
+    stepId === 'credentials' ||
+    stepId === 'membership'
 
   const handleHsQueryChange = (q: string) => {
     setHsQuery(q)
@@ -216,9 +241,15 @@ export function Onboarding({ onComplete }: OnboardingProps) {
   }
 
   const handleFinish = () => {
+    if (role === 'ca') {
+      onComplete('', [], { accountRole: 'ca', caMembershipNo: membershipNo.trim() || null, name: companyName })
+      return
+    }
     if (product && countries.length > 0) {
       onComplete(product, countries, {
-        tradeRole: role ?? undefined,
+        accountRole: role ?? undefined,
+        ...(role === 'both' && { caMembershipNo: membershipNo.trim() || null }),
+        tradeRole: 'exporter',
         iec: iec || undefined,
         gstin: gstin || undefined,
         name: companyName,
@@ -246,33 +277,24 @@ export function Onboarding({ onComplete }: OnboardingProps) {
 
   const confidenceLabels = ['Not at all', 'Somewhat', 'Moderate', 'Confident', 'Very confident']
 
-  const STEP_TITLES = [
-    'Welcome to ComplianceOS',
-    'About your company',
-    'What do you trade?',
-    'Which markets do you target?',
-    'Your compliance situation',
-    'Your export credentials',
-  ]
-
   const footer = (
     <>
       {step > 1 && <Button variant="ghost" onClick={() => setStep(s => s - 1)}>← Back</Button>}
-      {step < TOTAL_STEPS ? (
+      {step < steps.length ? (
         <Button onClick={() => setStep(s => s + 1)} disabled={!canProceed}>Next →</Button>
       ) : (
-        <Button onClick={handleFinish}>Set up my dashboard →</Button>
+        <Button onClick={handleFinish}>{role === 'ca' ? 'Finish' : 'Set up my dashboard →'}</Button>
       )}
     </>
   )
 
   return (
-    <Dialog open title={STEP_TITLES[step - 1]} onClose={() => {}} closeDisabled footer={footer}>
-      <ProgressBar label="Setup progress" percent={Math.round((step / TOTAL_STEPS) * 100)} valueText={`Step ${step} of ${TOTAL_STEPS}`} />
+    <Dialog open title={STEP_TITLES[stepId]} onClose={() => {}} closeDisabled footer={footer}>
+      <ProgressBar label="Setup progress" percent={Math.round((step / steps.length) * 100)} valueText={`Step ${step} of ${steps.length}`} />
       <div style={{ marginTop: ds.spacing.md }}>
 
         {/* ── Step 1: Role ──────────────────────────────────────────────────── */}
-        {step === 1 && (
+        {stepId === 'role' && (
           <>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: ds.spacing.md }}>
               <img src="/logo.png" alt="ComplianceOS" style={{ height: 44, width: 'auto' }} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
@@ -282,16 +304,27 @@ export function Onboarding({ onComplete }: OnboardingProps) {
             </p>
             <p style={heading}>What best describes you?</p>
             <div style={stack}>
-              {ROLES.map(r => (
-                <OptionCard key={r.id} selected={role === r.id} onSelect={() => setRole(r.id as TradeRole)}
-                  title={r.label} description={r.description} leading={<DsIcon icon={r.Icon} size={16} />} />
+              {ACCOUNT_ROLES.map(r => (
+                <OptionCard key={r.id} selected={role === r.id} onSelect={() => setRole(r.id)}
+                  title={r.label} description={r.description} leading={<DsIcon icon={ROLE_ICONS[r.id]} size={16} />} />
               ))}
             </div>
           </>
         )}
 
+        {stepId === 'firm' && (
+          <TextField id="ob-firm" label="Firm name *" value={companyName} onChange={e => setCompanyName(e.target.value)} placeholder="Rao & Co" />
+        )}
+
+        {stepId === 'membership' && (
+          <>
+            <TextField id="ob-membership" label={MEMBERSHIP_LABEL} value={membershipNo} maxLength={40} onChange={e => setMembershipNo(e.target.value)} />
+            <p style={{ ...intro, marginTop: ds.spacing.sm }}>{MEMBERSHIP_NOTE}</p>
+          </>
+        )}
+
         {/* ── Step 2: Company Profile ───────────────────────────────────────── */}
-        {step === 2 && (
+        {stepId === 'company' && (
           <>
             <p style={intro}>This helps us personalise your compliance dashboard.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
@@ -321,7 +354,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         )}
 
         {/* ── Step 3: Product ───────────────────────────────────────────────── */}
-        {step === 3 && (
+        {stepId === 'product' && (
           <>
             <p style={intro}>Choose your product category, then search for the exact product for HS code-specific compliance.</p>
             <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: ds.spacing.sm, maxHeight: 220, overflowY: 'auto' }}>
@@ -364,7 +397,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         )}
 
         {/* ── Step 4: Markets ───────────────────────────────────────────────── */}
-        {step === 4 && (
+        {stepId === 'markets' && (
           <>
             <p style={intro}>Select all countries you sell to. We'll show compliance rules only for your chosen markets.</p>
             <div style={stack}>
@@ -382,7 +415,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         )}
 
         {/* ── Step 5: Compliance Assessment ────────────────────────────────── */}
-        {step === 5 && (
+        {stepId === 'assessment' && (
           <>
             <p style={intro}>Help us understand your current setup so we can flag what matters most.</p>
 
@@ -423,7 +456,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         )}
 
         {/* ── Step 6: Credentials ──────────────────────────────────────────── */}
-        {step === 6 && (
+        {stepId === 'credentials' && (
           <>
             <p style={intro}>Used for customs filing and document generation. You can add these later in Settings.</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>

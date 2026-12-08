@@ -5,6 +5,7 @@ import { ds } from '@theme/ds'
 import type { ViewType } from '@/types'
 import { SideNavItem } from './ds/SideNavItem'
 import { DsIcon } from './ds/icons'
+import { Button } from './ds/Button'
 import { NAV_ICONS } from './ds/icon-map'
 import { NAV_PINNED, NAV_SECTIONS, type NavItemConfig, type NavSection } from './nav-config'
 
@@ -26,6 +27,9 @@ export interface SidebarProps {
   pinned?: readonly NavItemConfig[]
   /** Views not in the user's plan: shown with a lock, still clickable (they open the Locked card). */
   lockedViews?: ReadonlySet<ViewType>
+  /** Set only for a 'both' account: which side is open, and the switch to the other. */
+  mode?: 'exporter' | 'ca'
+  onModeChange?: (mode: 'exporter' | 'ca') => void
 }
 
 export function Sidebar({
@@ -33,6 +37,7 @@ export function Sidebar({
   isMobile = false, isOpen = false, onClose, onLogout, euEnabled = false, caEnabled = false,
   settingsBadge = 0,
   sections = NAV_SECTIONS, pinned = NAV_PINNED, lockedViews = new Set<ViewType>(),
+  mode = 'exporter', onModeChange,
 }: SidebarProps) {
   const headingBase = useId()
   const isActive = (id: string) => currentView === id
@@ -106,6 +111,23 @@ export function Sidebar({
           ComplianceOS
         </span>
       </div>
+
+      {onModeChange && (
+        <div role="group" aria-label="Exporter / CA" style={{ display: 'flex', gap: ds.spacing.xs, padding: `0 ${ds.spacing.md}`, marginBottom: ds.spacing.md }}>
+          {(['exporter', 'ca'] as const).map(m => (
+            <Button
+              key={m}
+              size="sm"
+              fullWidth
+              variant={mode === m ? 'primary' : 'secondary'}
+              aria-pressed={mode === m}
+              onClick={() => { onModeChange(m); if (isMobile && onClose) onClose() }}
+            >
+              {m === 'ca' ? 'CA' : 'Exporter'}
+            </Button>
+          ))}
+        </div>
+      )}
 
       {/* Grouped items, drawn from the one list in nav-config */}
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>

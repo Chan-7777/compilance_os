@@ -29,7 +29,7 @@ export const NAV_SECTIONS: readonly NavSection[] = [
     items: [
       { view: 'dashboard', label: 'Dashboard' },
       { view: 'checklist', label: 'My Checklist' },
-      // The CA home until Phase 6 reworks CA navigation.
+      // Only for a company not yet asked its role that holds CA links (D-14).
       { view: 'ca-dashboard', label: 'CA Dashboard', condition: 'ca-account' },
     ],
   },
@@ -76,6 +76,27 @@ export const NAV_PINNED: readonly NavItemConfig[] = [
   { view: 'settings', label: 'Settings' },
   { view: 'upgrade', label: 'Upgrade' },
 ]
+
+/** The menu of a CA account, or of a 'both' account in CA mode (CA-03). */
+export const CA_NAV_SECTIONS: readonly NavSection[] = [
+  { id: 'home', heading: 'HOME', items: [{ view: 'ca-dashboard', label: 'Clients' }] },
+  {
+    id: 'checks',
+    heading: 'CHECKS',
+    items: [
+      { view: 'fta', label: 'Trade Deals' },
+      { view: 'label-validator', label: 'Label Checker' },
+      { view: 'contract-review', label: 'Contract Review' },
+      { view: 'doc-review', label: 'Document Review' },
+    ],
+  },
+  { id: 'recoveries', heading: 'RECOVERIES', items: [{ view: 'rodtep', label: 'RoDTEP Recovery' }] },
+  { id: 'updates', heading: 'UPDATES', items: [{ view: 'alerts', label: 'Regulatory Updates' }] },
+]
+
+export function navFor(mode: 'exporter' | 'ca'): { sections: readonly NavSection[]; pinned: readonly NavItemConfig[] } {
+  return { sections: mode === 'ca' ? CA_NAV_SECTIONS : NAV_SECTIONS, pinned: NAV_PINNED }
+}
 
 /** Every view in navigation order: the sections' items, then the pinned items. */
 export function navViewsInOrder(

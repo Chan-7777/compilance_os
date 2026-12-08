@@ -13,6 +13,8 @@ interface UserProfile {
     size: string
     iec: string | null
     plan: string
+    account_role?: 'exporter' | 'ca' | 'both' | null
+    ca_membership_no?: string | null
   } | null
 }
 

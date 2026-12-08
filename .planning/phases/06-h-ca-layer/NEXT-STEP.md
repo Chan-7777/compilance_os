@@ -11,11 +11,16 @@
   Added beyond the plan: ca_change_log.client_company_id references companies ON DELETE CASCADE,
   so the log is erased with the client's account.
 
+- 06-04: account role in the app (useAccountRole, CA menu, onboarding CA path, sidebar switch, RolePrompt).
+  Commit "feat(06-04)". Gate: 2662 hooks, components and App tests, tsc, tokens, ratchet (base d6ff6e3), build.
+  New tests failed before the code. One routing test changed: a CA-link holder with no role now keeps
+  the Accountant access tab (D-13). Not seen in a browser yet.
+
 ## Owner items
 - Q1 to Q5 confirmed as written (7 Dec 2026).
 
 ## Next
-- 06-04 (account role, navigation; frontend). Run /gsd-execute-phase 6.
+- 06-05 (wave 4; 06-06 is also wave 4). Run /gsd-execute-phase 6.
 
 ## Mutation checks
 - 06-03, check_ca_write.sql, each red then undone (rolled back): M-W1 CA delete policy -> "CA delete removed rows";

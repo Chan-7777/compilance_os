@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { NAV_SECTIONS, NAV_PINNED, navViewsInOrder } from './nav-config'
+import { NAV_SECTIONS, NAV_PINNED, navViewsInOrder , navFor } from './nav-config'
 import { NAV_ICONS } from './ds/icon-map'
 
 describe('nav-config', () => {
@@ -52,5 +52,17 @@ describe('nav-config', () => {
     const listed = navViewsInOrder()
     expect(listed.slice(0, 3)).toEqual(['dashboard', 'checklist', 'ca-dashboard'])
     expect(listed.slice(-2)).toEqual(['settings', 'upgrade'])
+  })
+})
+
+describe('the CA menu (CA-03)', () => {
+  it('lists only the CA screens, in order, and navFor picks by mode', () => {
+    const ca = navFor('ca')
+    expect(navViewsInOrder(ca.sections, ca.pinned)).toEqual([
+      'ca-dashboard', 'fta', 'label-validator', 'contract-review', 'doc-review', 'rodtep', 'alerts', 'settings', 'upgrade',
+    ])
+    expect(ca.sections[0].items[0].label).toBe('Clients')
+    expect(ca.sections.flatMap(s => s.items).every(i => !i.condition)).toBe(true)
+    expect(navFor('exporter').sections).toBe(NAV_SECTIONS)
   })
 })

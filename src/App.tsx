@@ -23,7 +23,10 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { ExporterHome } from '@/components/home/ExporterHome'
 import { useMobile } from '@/hooks/useMobile'
 import { useChecklistProgress } from '@/hooks/useChecklistProgress'
-import { useCaAccount } from '@/hooks/useCaAccount'
+import { useAccountRole } from '@/hooks/useAccountRole'
+import { RolePrompt } from '@/components/RolePrompt'
+import { navFor, navViewsInOrder } from '@/components/nav-config'
+import type { OnboardingDetails } from '@/components/Onboarding'
 import {
   RiskAnalysis,
   Checklist,
@@ -174,11 +177,10 @@ function AppShell() {
   // Pending accountant (CA) access requests, for the badge on Settings.
   // Only owners/admins can answer them (list_incoming_ca_links returns
   // nothing to anyone else).
-  // A CA account (one that holds or has requested CA links, D-06) has its CA links on the CA Dashboard
-  // only and the exporter's Accountant access tab is not shown to it (D-07). While the read is loading
-  // or failed isCa is false, so an exporter keeps the tab.
-  const { isCa, refresh: refreshCaAccount } = useCaAccount(auth.profile?.company_id ?? null, SUPABASE_ENABLED && Boolean(auth.profile))
-  const canManageAccountants = (auth.profile?.role === 'owner' || auth.profile?.role === 'admin') && !isCa
+  // The account role picks the menu and home (CA-03, D-13). It is not a permission: access stays with
+  // row-level security. A CA account manages no accountants of its own; a 'both' account still does.
+  const account = useAccountRole(auth.profile, SUPABASE_ENABLED && Boolean(auth.profile))
+  const { isCaMode, canManageAccountants, saveRole, setMode } = account
   const [pendingCaRequests, setPendingCaRequests] = useState(0)
   const refreshPendingCaRequests = useCallback(async () => {
     if (!canManageAccountants || !auth.profile?.company_id) { setPendingCaRequests(0); return }
@@ -566,12 +568,13 @@ function AppShell() {
   // Resolves true only when the database confirms a changed row; the Settings
   // screen shows "Saved" from this and nothing else.
   const persistProfile = useCallback(
-    async (profile: CompanyProfile, markOnboarded = false): Promise<boolean> => {
+    async (profile: CompanyProfile, markOnboarded = false, caFields?: { account_role?: string; ca_membership_no?: string | null }): Promise<boolean> => {
       if (!SUPABASE_ENABLED || !auth.profile) return false
       const { data: savedRows, error: saveError } = await supabase
         .from('companies')
         .update({
           ...(markOnboarded && { onboarded_at: new Date().toISOString() }),
+          ...caFields,
           trade_role: profile.tradeRole ?? null,
           name: profile.name,
           size: profile.size,
@@ -610,7 +613,26 @@ function AppShell() {
   // -------------------------------------------------------------------------
 
   const handleOnboardingComplete = useCallback(
-    (product: string, countries: CountryCode[], companyDetails?: { tradeRole?: CompanyProfile['tradeRole']; iec?: string; gstin?: string; name?: string; designation?: string; city?: string; whatsapp?: string; turnoverRange?: string; yearsExporting?: string; knownRegulations?: string[]; complianceConfidence?: number; pastComplianceIssues?: string[]; painPoints?: string[] }, hsCode?: string, hsProductName?: string) => {
+    (product: string, countries: CountryCode[], companyDetails?: OnboardingDetails, hsCode?: string, hsProductName?: string) => {
+      const accountRole = companyDetails?.accountRole
+      const caFields = accountRole && {
+        account_role: accountRole,
+        ...(accountRole !== 'exporter' && { ca_membership_no: companyDetails?.caMembershipNo ?? null }),
+      }
+      if (accountRole) saveRole(accountRole)
+      // A CA or CHA answers no product or market questions: save the firm and open the CA home.
+      if (accountRole === 'ca') {
+        onboardingCompletedRef.current = true
+        setShowOnboarding(false)
+        if (auth.user?.id) localStorage.setItem(`cos_ob_${auth.user.id}`, '1')
+        setCompanyProfile(prev => {
+          const updated = { ...prev, name: companyDetails?.name || prev.name }
+          persistProfile(updated, true, caFields)
+          return updated
+        })
+        startTransition(() => navigate(pathFor('ca-dashboard')))
+        return
+      }
       setSelectedProduct(product)
       setSelectedCountries(countries)
       if (hsCode) setSelectedHsCode(hsCode)
@@ -643,7 +665,7 @@ function AppShell() {
             ...(companyDetails.pastComplianceIssues && { pastComplianceIssues: companyDetails.pastComplianceIssues }),
             ...(companyDetails.painPoints && { painPoints: companyDetails.painPoints }),
           }
-          persistProfile(updated, true)
+          persistProfile(updated, true, caFields)
           return updated
         })
       } else {
@@ -660,7 +682,7 @@ function AppShell() {
         setShowProblemSelector(true)
       }
     },
-    [persistSettings, persistProfile, auth.user, startTransition, navigate]
+    [persistSettings, persistProfile, auth.user, startTransition, navigate, saveRole]
   )
 
   const handleProblemSelect = useCallback(
@@ -690,6 +712,14 @@ function AppShell() {
       })
     },
     [startTransition, navigate, location.pathname]
+  )
+
+  const handleModeChange = useCallback(
+    (mode: 'exporter' | 'ca') => {
+      setMode(mode)
+      handleNavigate(mode === 'ca' ? 'ca-dashboard' : 'dashboard')
+    },
+    [setMode, handleNavigate]
   )
 
   const handleAddShipment = useCallback(
@@ -1172,10 +1202,10 @@ function AppShell() {
           />
         )
       case 'ca-dashboard':
-        // Not gated by isCa: a first-time accountant has no link yet and must reach the request form
+        // Not gated by the role: a first-time accountant has no link yet and must reach the request form
         // (D-06 first-request gap, owner to confirm). Reading a client's data still needs an accepted link
-        // under row-level security; Phase 6 replaces this rule with the CA sign-up role.
-        return <CADashboard companyId={auth.profile?.company_id ?? null} onLinksChange={refreshCaAccount} />
+        // under row-level security.
+        return <CADashboard companyId={auth.profile?.company_id ?? null} onLinksChange={account.refreshCaLinks} />
       case 'igst-tracker':
         return <IGSTTracker companyId={auth.profile?.company_id ?? null} />
       case 'brc-firc':
@@ -1203,6 +1233,17 @@ function AppShell() {
     return <Navigate to={{ pathname: HOME_PATH, search: location.search, hash: location.hash }} replace />
   }
 
+  // In CA mode the exporter screens are not offered: their addresses open the CA home.
+  const nav = navFor(isCaMode ? 'ca' : 'exporter')
+  if (isCaMode && currentView !== null && !navViewsInOrder(nav.sections, nav.pinned).includes(currentView)) {
+    return <Navigate to={pathFor('ca-dashboard')} replace />
+  }
+
+  // Asked once of an owner or admin whose onboarded company has no role yet (D-14). Strictly
+  // null: a profile without the column at all is not asked.
+  const askRole = SUPABASE_ENABLED && !showOnboarding && !showProblemSelector && account.role === null &&
+    auth.profile?.company?.account_role === null && Boolean(onboardedAt) && canManageAccountants
+
   const content = renderView()
   // The page owns its h1 (and the top bar drops its title) for Not found, a locked screen and any
   // screen that renders the ds PageHeader (one h1, D-21).
@@ -1221,6 +1262,10 @@ function AppShell() {
       {/* Problem selector — shown once per session after onboarding or on first login */}
       {!showOnboarding && showProblemSelector && (
         <ProblemSelector onSelect={handleProblemSelect} onSkip={handleProblemSkip} />
+      )}
+
+      {askRole && auth.profile && (
+        <RolePrompt companyId={auth.profile.company_id} holdsCaLinks={account.legacyCaLinks} onSaved={account.saveRole} />
       )}
 
       <TopBar
@@ -1254,7 +1299,11 @@ function AppShell() {
         onClose={() => setSidebarOpen(false)}
         onLogout={() => auth.signOut()}
         euEnabled={selectedCountries.includes('EU')}
-        caEnabled={isCa}
+        caEnabled={account.legacyCaLinks}
+        sections={nav.sections}
+        pinned={nav.pinned}
+        mode={account.mode}
+        onModeChange={account.role === 'both' ? handleModeChange : undefined}
         lockedViews={sidebarLocked}
         settingsBadge={pendingCaRequests}
       />

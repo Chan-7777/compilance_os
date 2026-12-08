@@ -334,14 +334,14 @@ describe('who sees CA Dashboard and the Accountant access tab (03-04)', () => {
     expect(caItem()).toBeNull()
   })
 
-  it('an account holding a pending link sees CA Dashboard under HOME and has no Accountant access tab', async () => {
+  it('an account holding a pending link sees CA Dashboard under HOME and keeps the Accountant access tab until the role is answered', async () => {
     harness.caLinks = [{ id: 'l1', status: 'pending' }]
     window.history.pushState(null, '', '/settings')
     render(<App />)
     await h1('Settings')
     const item = await within(nav()).findByRole('button', { name: 'CA Dashboard' })
     expect(within(screen.getByRole('group', { name: 'HOME' })).getByRole('button', { name: 'CA Dashboard' })).toBe(item)
-    expect(screen.queryByRole('tab', { name: 'Accountant access' })).toBeNull()
+    expect(screen.getByRole('tab', { name: 'Accountant access' })).toBeInTheDocument()
   })
 
   it('opening /ca-dashboard with no links shows the screen, and the first request surfaces the sidebar item', async () => {
