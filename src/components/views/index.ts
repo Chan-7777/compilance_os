@@ -43,7 +43,6 @@ export { PublicCBAMChecker } from './PublicCBAMChecker'
 export { DocumentReview } from './DocumentReview'
 export type { DocumentReviewProps } from './DocumentReview'
 
-export { CADashboard } from './CADashboard'
 
 export { IGSTTracker } from './IGSTTracker'
 export { BRCFIRCTracker } from './BRCFIRCTracker'

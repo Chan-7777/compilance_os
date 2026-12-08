@@ -32,7 +32,9 @@ vi.mock('@/lib/api', () => ({
   fetchShipmentLineFigures: () => Promise.resolve(new Map()),
 }))
 
-import { CADashboard } from './CADashboard'
+import { CAHome } from '../ca/CAHome'
+
+const CADashboard = ({ companyId }: { companyId: string }) => <CAHome companyId={companyId} onNavigatePath={() => {}} />
 
 const ok = (data: unknown) => ({ data, error: null })
 const failed = { data: null, error: { message: 'permission denied' } }
@@ -93,24 +95,24 @@ describe('CADashboard: link status', () => {
       link({ id: 'r', client_label: 'Declined Co', status: 'rejected', decided_at: daysAgo(1) }),
       link({ id: 'v', client_label: 'Revoked Co', status: 'revoked', decided_at: daysAgo(40) }),
     ])
-    results.companies = ok([{ id: 'c1', name: 'Client One Pvt Ltd', plan: 'growth' }])
+    results.companies = ok({ id: 'c1', name: 'Client One Pvt Ltd', plan: 'growth' })
     results.shipments = ok([])
     render(<CADashboard companyId="ca-1" />)
 
     const pending = await screen.findByTestId('ca-link-p')
     expect(within(pending).getByText(/awaiting approval/i)).toBeInTheDocument()
-    expect(within(pending).queryByText(/unclaimed rodtep/i)).toBeNull()
+    expect(within(pending).queryByText(/active shipments/i)).toBeNull()
 
     const active = screen.getByTestId('ca-link-a')
     expect(within(active).getByText(/^active$/i)).toBeInTheDocument()
-    expect(within(active).getByText('Client One Pvt Ltd')).toBeInTheDocument()
-    expect(within(active).getByText(/unclaimed rodtep/i)).toBeInTheDocument()
+    expect(await within(active).findByText('Client One Pvt Ltd')).toBeInTheDocument()
+    expect(within(active).getByText(/active shipments/i)).toBeInTheDocument()
 
     expect(within(screen.getByTestId('ca-link-r')).getByText('Declined')).toBeInTheDocument()
     expect(within(screen.getByTestId('ca-link-v')).getByText('Revoked')).toBeInTheDocument()
 
     // Only the accepted client counts as a client in the summary.
-    expect(screen.getByText('Clients').nextSibling).toHaveTextContent('1')
+    expect(screen.getByRole('button', { name: 'All 1' })).toBeInTheDocument()
   })
 
   it('does not offer Remove on a declined or revoked link during the 30-day cool-down', async () => {
@@ -175,20 +177,22 @@ describe('CADashboard: money text (D-25)', () => {
     id: 'a', client_label: 'Active Co', status: 'accepted', client_company_id: 'c1', decided_at: daysAgo(1),
   })
 
-  it('a zero total shows the em dash in the stat and in the client row', async () => {
+  const total = () => screen.findByText(/Total unclaimed RoDTEP:/)
+  const cell = async () => within((await screen.findByRole('button', { name: 'Open Active Co' })).closest('tr')!).getAllByRole('cell')[5]
+
+  it('a zero total shows the em dash in the total and in the client row', async () => {
     results['rpc:list_ca_links'] = ok([activeLink()])
-    results.companies = ok([{ id: 'c1', name: 'Client One Pvt Ltd', plan: 'growth' }])
+    results.companies = ok({ id: 'c1', name: 'Client One Pvt Ltd', plan: 'growth' })
     results.shipments = ok([])
     render(<CADashboard companyId="ca-1" />)
 
-    const row = await screen.findByTestId('ca-link-a')
-    expect(screen.getByText('Total unclaimed RoDTEP').nextSibling?.textContent).toBe('\u2014')
-    expect(within(row).getByText(/unclaimed rodtep/i).previousSibling?.textContent).toBe('\u2014')
+    expect((await total()).textContent).toMatch(/Total unclaimed RoDTEP: —$/)
+    expect((await cell()).textContent).toBe('—')
   })
 
   it('a non-zero total is compact, with a U+00A0 before L', async () => {
     results['rpc:list_ca_links'] = ok([activeLink()])
-    results.companies = ok([{ id: 'c1', name: 'Client One Pvt Ltd', plan: 'growth' }])
+    results.companies = ok({ id: 'c1', name: 'Client One Pvt Ltd', plan: 'growth' })
     results.shipments = ok([{
       id: 's1', company_id: 'c1', hs_code: '72081000', shipping_bill_no: 'SB-1', rodtep_rate: 1,
       rodtep_match_type: 'exact', shipment_value: 1_25_00_000, value_currency: 'INR',
@@ -196,10 +200,8 @@ describe('CADashboard: money text (D-25)', () => {
     }])
     render(<CADashboard companyId="ca-1" />)
 
-    const row = await screen.findByTestId('ca-link-a')
-    expect(await within(row).findByText(/unclaimed rodtep/i)).toBeInTheDocument()
-    expect(screen.getByText('Total unclaimed RoDTEP').nextSibling?.textContent).toBe('\u20b91.25\u00a0L')
-    expect(within(row).getByText(/unclaimed rodtep/i).previousSibling?.textContent).toBe('\u20b91.25\u00a0L')
+    expect((await total()).textContent).toContain('Total unclaimed RoDTEP: ₹1.25 L')
+    expect((await cell()).textContent).toBe('₹1.25 L')
   })
 })
 
@@ -209,7 +211,7 @@ describe('CADashboard: waiting for wider access', () => {
   it.each([[1, true], [2, false]])('scope %s: notice shown is %s', async (scope_version, shown) => {
     results['rpc:list_ca_links'] = ok([link({ status: 'accepted', client_company_id: 'c1', scope_version })])
     render(<CADashboard companyId="ca-1" />)
-    await screen.findByText('Active')
+    await screen.findByTestId('ca-link-l1')
     expect(screen.queryByText(waiting) !== null).toBe(shown)
   })
 })

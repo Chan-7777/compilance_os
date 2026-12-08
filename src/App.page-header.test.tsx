@@ -117,9 +117,9 @@ describe('PAGE_HEADER_VIEWS', () => {
     expect(PAGE_HEADER_VIEWS.has('brc-firc')).toBe(true)
   })
 
-  it('holds the exporter dashboard, whose page owns the h1, and not the CA dashboard (D-18)', () => {
+  it('holds the exporter dashboard, whose page owns the h1, and the CA home (06-09)', () => {
     expect(PAGE_HEADER_VIEWS.has('dashboard')).toBe(true)
-    expect(PAGE_HEADER_VIEWS.has('ca-dashboard')).toBe(false)
+    expect(PAGE_HEADER_VIEWS.has('ca-dashboard')).toBe(true)
   })
 
   it.each(Array.from(PAGE_HEADER_VIEWS))('has a sidebar label in this test for member %s', (view) => {
@@ -141,7 +141,8 @@ describe('App top bar title (D-21)', () => {
 // renders the ds PageHeader, that header is the page's one h1, it reads the shared title
 // (D-27) and the top bar leaves its title out. The fallback of a crashed screen also
 // carries the title, so the crash text is ruled out explicitly.
-describe.each(Array.from(PAGE_HEADER_VIEWS))('App on the PageHeader view %s (D-21, D-27)', (view) => {
+// The CA home has a sidebar item only for a CA account; App.routing.test opens it.
+describe.each(Array.from(PAGE_HEADER_VIEWS).filter(v => v !== 'ca-dashboard'))('App on the PageHeader view %s (D-21, D-27)', (view) => {
   async function openView() {
     render(<App />)
     await waitFor(() => expect(screen.getByTestId('app-container')).toBeInTheDocument())

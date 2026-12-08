@@ -40,7 +40,7 @@ import { IGSTTracker } from './IGSTTracker'
 import { BRCFIRCTracker } from './BRCFIRCTracker'
 import { LicenseTracker } from './LicenseTracker'
 import { CBAMReadiness } from './CBAMReadiness'
-import { CADashboard } from './CADashboard'
+import { CAHome } from '../ca/CAHome'
 
 const failed = { data: null, error: { message: 'permission denied' } }
 
@@ -162,7 +162,7 @@ describe('CBAMReadiness', () => {
 describe('CADashboard', () => {
   it('shows an error, not "No clients linked yet", when the client list fails', async () => {
     results['rpc:list_ca_links'] = failed
-    render(<CADashboard companyId="ca-1" />)
+    render(<CAHome companyId="ca-1" onNavigatePath={() => {}} />)
     expect(await screen.findByRole('alert')).toHaveTextContent(/could not load/i)
     expect(screen.queryByText(/no clients linked yet/i)).toBeNull()
     expect(screen.queryByText(/loading clients/i)).toBeNull()
@@ -172,20 +172,21 @@ describe('CADashboard', () => {
     results['rpc:list_ca_links'] = { data: [{ id: 'r1', client_company_id: 'c1', client_label: null, status: 'accepted', requested_email: null, added_at: '2026-09-01', decided_at: '2026-09-02' }], error: null }
     results.companies = { data: [{ id: 'c1', name: 'Client One', plan: 'free' }], error: null }
     results.shipments = failed
-    render(<CADashboard companyId="ca-1" />)
-    expect(await screen.findByRole('alert')).toHaveTextContent(/could not load/i)
+    render(<CAHome companyId="ca-1" onNavigatePath={() => {}} />)
+    expect(await screen.findByText(/couldn't load./i)).toBeInTheDocument()
+    expect(screen.queryByText('₹0')).toBeNull()
     expect(screen.queryByText(/total unclaimed rodtep/i)).toBeNull()
   })
 
   it('asks for a company profile when there is no company', async () => {
-    render(<CADashboard companyId={null} />)
+    render(<CAHome companyId={null} onNavigatePath={() => {}} />)
     expect(await screen.findByText(/complete your company profile/i)).toBeInTheDocument()
     expect(screen.queryByText(/no clients linked yet/i)).toBeNull()
     expect(screen.queryByText(/loading clients/i)).toBeNull()
   })
 
   it('still shows the empty state when the load succeeds with no links', async () => {
-    render(<CADashboard companyId="ca-1" />)
+    render(<CAHome companyId="ca-1" onNavigatePath={() => {}} />)
     expect(await screen.findByText(/no clients linked yet/i)).toBeInTheDocument()
   })
 })

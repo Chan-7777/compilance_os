@@ -347,7 +347,8 @@ describe('who sees CA Dashboard and the Accountant access tab (03-04)', () => {
   it('opening /ca-dashboard with no links shows the screen, and the first request surfaces the sidebar item', async () => {
     window.history.pushState(null, '', '/ca-dashboard')
     render(<App />)
-    expect(await h1('CA Dashboard')).toBeInTheDocument()
+    expect(await h1('Clients')).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
     expect(caItem()).toBeNull()
     fireEvent.change(await screen.findByLabelText('Client email'), { target: { value: 'owner@client.com' } })
     fireEvent.click(screen.getByRole('button', { name: 'Request access' }))

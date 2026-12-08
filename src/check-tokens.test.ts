@@ -496,7 +496,6 @@ describe('the real tree', () => {
     const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as { files: Record<string, Counts> }
     expect(Object.keys(baseline.files).sort()).toEqual([
       'src/components/LandingPage.tsx',
-      'src/components/views/CADashboard.tsx',
       'src/components/views/Dashboard.tsx',
       'src/components/views/Shipments.tsx',
       'src/data/regulatory-db.ts',

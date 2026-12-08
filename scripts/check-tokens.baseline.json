@@ -18,10 +18,6 @@
       "fontSize": 55,
       "fontWeight": 27
     },
-    "src/components/views/CADashboard.tsx": {
-      "fontSize": 26,
-      "fontWeight": 6
-    },
     "src/components/views/Dashboard.tsx": {
       "fontSize": 15,
       "fontWeight": 2

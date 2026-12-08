@@ -12,6 +12,7 @@ import { LockedScreen } from '@/components/LockedScreen'
 import { isFeatureLocked, lockedViews } from '@/lib/feature-access'
 import { HOME_PATH, clientPathParts, isPublicLocation, pathFor, viewForPath } from '@/lib/routes'
 import { ClientView } from '@/components/ca/ClientView'
+import { CAHome } from '@/components/ca/CAHome'
 import { ReviewPanel } from '@/components/review/ReviewPanel'
 import type { ReviewItem } from '@/lib/ca-review'
 import { toCompanyProfile, toShipment, withLineHs } from '@/components/ca/client-data'
@@ -44,7 +45,6 @@ import {
   RoDTEPCalculator,
   DocumentReview,
   ContractReview,
-  CADashboard,
   PublicCBAMChecker,
   IGSTTracker,
   BRCFIRCTracker,
@@ -1184,7 +1184,7 @@ function AppShell() {
         // Not gated by the role: a first-time accountant has no link yet and must reach the request form
         // (D-06 first-request gap, owner to confirm). Reading a client's data still needs an accepted link
         // under row-level security.
-        return <CADashboard companyId={auth.profile?.company_id ?? null} onLinksChange={account.refreshCaLinks} />
+        return <CAHome companyId={auth.profile?.company_id ?? null} onNavigatePath={p => navigate(p)} onLinksChange={account.refreshCaLinks} />
       case 'igst-tracker':
         return <IGSTTracker companyId={auth.profile?.company_id ?? null} />
       case 'brc-firc':

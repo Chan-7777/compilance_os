@@ -16,7 +16,7 @@ export const PAGE_TITLES: Readonly<Record<ViewType, string>> = {
   invoices: 'Invoices',
   masters: 'Buyers, Products, Banks & Signatories',
   'doc-review': 'Document Review',
-  'ca-dashboard': 'CA Dashboard',
+  'ca-dashboard': 'Clients',
   'label-validator': 'Label Checker',
   settings: 'Settings',
   'eu-compliance': 'EU Compliance',
