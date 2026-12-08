@@ -26,7 +26,7 @@
 - Q1 to Q5 confirmed as written (7 Dec 2026).
 
 ## Next
-- 06-06 (client view, read only). Run /clear, then /gsd-execute-phase 6.
+- 06-07. Run /clear, then /gsd-execute-phase 6.
 
 ## Mutation checks
 - 06-03, check_ca_write.sql, each red then undone (rolled back): M-W1 CA delete policy -> "CA delete removed rows";
@@ -49,3 +49,13 @@
   integration cases failed. After: review and write checks ALL CHECKS PASSED; ca-access and grants
   24 passed, twice. check_ca_consent.sql passes after db reset + one integration run, but fails after two
   (it borrows the first four users and finds leftover links).
+
+## 06-06 (8 Dec 2026), commit "feat(06-06)"
+- Client view at /ca-dashboard/<clientId>, read only, all CA-05 screens. Not seen in a browser yet.
+- Gate: 2827 components, hooks, App and routes tests, tsc, tokens, ratchet (base d6ff6e3), build.
+- Tests failed before the code. Mutation checks (each killed, undone): RoDTEP backfill on in client view; checklist read-only guard removed.
+- Differs from the plan: Label Checker gets no shipments (no noLocalSave prop); the Documents stage "Link invoice"
+  button is now a write button, so exporter viewers see it greyed too; no test for the paywall bypass (D-01),
+  it is the order of two lines in App renderView.
+- A scope-1 shipment page shows a banner that IGST and BRC are not shared (rows there read "Not linked").
+- Next: 06-07 (data entry).

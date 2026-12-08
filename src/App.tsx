@@ -10,7 +10,9 @@ import { Sidebar } from '@/components/Sidebar'
 import { NotFound } from '@/components/NotFound'
 import { LockedScreen } from '@/components/LockedScreen'
 import { isFeatureLocked, lockedViews } from '@/lib/feature-access'
-import { HOME_PATH, isPublicLocation, pathFor, viewForPath } from '@/lib/routes'
+import { HOME_PATH, clientPathParts, isPublicLocation, pathFor, viewForPath } from '@/lib/routes'
+import { ClientView } from '@/components/ca/ClientView'
+import { toCompanyProfile, toShipment, withLineHs } from '@/components/ca/client-data'
 import { LandingPage } from '@/components/LandingPage'
 import { Spinner } from '@/components/Spinner'
 import { Onboarding } from '@/components/Onboarding'
@@ -386,24 +388,7 @@ function AppShell() {
       setShipmentsStatus('failed')
       return
     }
-    setShipments(
-      (data ?? []).map((s: any) => ({
-        id: s.id,
-        name: s.name,
-        product: s.product,
-        country: s.country,
-        date: s.date,
-        status: s.status,
-        riskScore: s.risk_score,
-        hsCode: s.hs_code,
-        shipmentValue: s.shipment_value ? parseFloat(s.shipment_value) : undefined,
-        valueCurrency: s.value_currency ?? undefined,
-        gateStatus: s.gate_status,
-        shippingBillNo: s.shipping_bill_no ?? undefined,
-        buyerName: s.buyer_name,
-        sanctionsRisk: s.sanctions_risk ?? undefined,
-      }))
-    )
+    setShipments((data ?? []).map(toShipment))
     setShipmentsStatus('ready')
 
     // Shipments with an issued commercial invoice: HS code of the
@@ -411,10 +396,7 @@ function AppShell() {
     void fetchShipmentLineFigures((data ?? []).map((s: any) => ({ id: s.id, date: s.date }))).then(fig => {
       if (requestId !== shipmentsRequestRef.current) return
       if (fig.size === 0) return
-      setShipments(prev => prev.map(s => {
-        const f = fig.get(s.id)
-        return f ? { ...s, hsCode: f.primaryHs ?? s.hsCode, lineHsCodes: f.hsCodes } : s
-      }))
+      setShipments(prev => withLineHs(prev, fig))
     }, () => { /* invoice lines unavailable: single-HS figures stand */ })
   }, [shipmentsCompanyId])
 
@@ -503,29 +485,7 @@ function AppShell() {
     // Load company profile
     if (auth.profile.company) {
       const c = auth.profile.company as any
-      setCompanyProfile({
-        name: c.name,
-        size: c.size as CompanyProfile['size'],
-        tradeRole: c.trade_role ?? undefined,
-        iec: c.iec ?? undefined,
-        gstin: c.gstin ?? undefined,
-        address: c.address ?? undefined,
-        city: c.city ?? undefined,
-        state: c.state ?? undefined,
-        pin: c.pin ?? undefined,
-        stateCode: c.state_code ?? undefined,
-        portOfLoading: c.port_of_loading ?? undefined,
-        // Onboarding saves these; without them the dashboard cannot size a
-        // RoDTEP estimate and Settings shows blanks after a reload.
-        designation: c.designation ?? undefined,
-        whatsapp: c.whatsapp ?? undefined,
-        turnoverRange: c.turnover_range ?? undefined,
-        yearsExporting: c.years_exporting ?? undefined,
-        knownRegulations: c.known_regulations ?? undefined,
-        complianceConfidence: c.compliance_confidence ?? undefined,
-        pastComplianceIssues: c.past_compliance_issues ?? undefined,
-        painPoints: c.pain_points ?? undefined,
-      })
+      setCompanyProfile(toCompanyProfile(c))
     }
 
     // Load user settings (selected product/countries)
@@ -1027,7 +987,13 @@ function AppShell() {
   const sidebarLocked = lockedViews(accessContext)
   const viewIsLocked = currentView !== null && isFeatureLocked(currentView, accessContext)
 
+  // A client's screens are not limited by either plan (D-01); row-level security still decides access.
+  const clientParts = currentView === 'ca-dashboard' ? clientPathParts(location.pathname) : null
+
   const renderView = () => {
+    if (clientParts) {
+      return <ClientView key={clientParts.clientId} path={location.pathname} onNavigatePath={p => navigate(p)} ftaMeta={ftaMeta} />
+    }
     if (currentView === null) return <NotFound onHome={() => handleNavigate('dashboard')} />
     if (viewIsLocked) return <LockedScreen view={currentView} onUpgrade={() => handleNavigate('upgrade')} />
     switch (currentView) {
@@ -1247,7 +1213,7 @@ function AppShell() {
   const content = renderView()
   // The page owns its h1 (and the top bar drops its title) for Not found, a locked screen and any
   // screen that renders the ds PageHeader (one h1, D-21).
-  const pageOwnsTitle = currentView === null || viewIsLocked || PAGE_HEADER_VIEWS.has(currentView)
+  const pageOwnsTitle = currentView === null || viewIsLocked || clientParts !== null || PAGE_HEADER_VIEWS.has(currentView)
 
   return (
     <div

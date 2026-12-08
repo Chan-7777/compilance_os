@@ -76,7 +76,7 @@ function Invoices({ records, onRetry, onJumpToRecord }: Pick<DocumentsStageProps
       <Line>
         <span style={{ color: ds.colors.text }}>No invoice linked.</span>
         <Button
-          variant="ghost" size="sm" leftIcon={<DsIcon icon={Link2} size={16} />}
+          variant="ghost" size="sm" write leftIcon={<DsIcon icon={Link2} size={16} />}
           onClick={() => onJumpToRecord('invoices')}
         >
           Link invoice

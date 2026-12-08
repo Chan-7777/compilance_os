@@ -1,6 +1,7 @@
 // The exporter home (Phase 5): money, next actions, shipments by stage, then
 // compliance context.
 import { useState } from 'react'
+import { Banner } from '@/components/Banner'
 import { PageShell } from '@/components/ds/PageShell'
 import { PageHeader } from '@/components/ds/PageHeader'
 import { PAGE_TITLES } from '@/components/page-titles'
@@ -20,6 +21,10 @@ interface Props extends ComplianceContextProps {
   rodtepEstimateNote?: string | null
   companyId: string | null
   onOpenShipment: (id: string) => void
+  /** The accountant's client view: no first-run card, nothing kept in the browser. */
+  clientView?: boolean
+  /** Set when the link does not cover IGST, BRC, licences, product and markets: the sentence shown instead (D-02). */
+  notShared?: string | null
 }
 
 const skipKey = (companyId: string | null) => `cos.home.first-run-skipped.${companyId ?? 'none'}`
@@ -28,7 +33,7 @@ function wasSkipped(companyId: string | null): boolean {
   try { return sessionStorage.getItem(skipKey(companyId)) === '1' } catch { return false }
 }
 
-export function ExporterHome({ companyId, onOpenShipment, rodtepEstimate = null, rodtepEstimateNote = null, ...context }: Props) {
+export function ExporterHome({ companyId, onOpenShipment, rodtepEstimate = null, rodtepEstimateNote = null, clientView = false, notShared = null, ...context }: Props) {
   const data = useHomeData(companyId)
   const figures = moneyWaiting(data)
   const needs = needsToday(data)
@@ -50,7 +55,7 @@ export function ExporterHome({ companyId, onOpenShipment, rodtepEstimate = null,
 
   // An unloaded or failed list is never "no shipping bills".
   const noBills = data.shipments.state === 'ready' && !data.shipments.data.rows.some((r) => r.shipping_bill_no)
-  const firstRun = noBills && skippedNow !== skipKey(companyId) && !wasSkipped(companyId)
+  const firstRun = !clientView && noBills && skippedNow !== skipKey(companyId) && !wasSkipped(companyId)
 
   const skip = () => {
     try { sessionStorage.setItem(skipKey(companyId), '1') } catch { /* storage unavailable: hidden for this mount */ }
@@ -73,7 +78,9 @@ export function ExporterHome({ companyId, onOpenShipment, rodtepEstimate = null,
           onRetryBuyer={retryBuyer}
           rodtepEstimate={rodtepEstimate}
           rodtepEstimateNote={rodtepEstimateNote}
+          notShared={notShared}
         />
+        {notShared && <Banner kind="info" text={`IGST claims, BRC records and licences are not included below. ${notShared}`} />}
         {firstRun && <FirstRun onImport={() => context.onNavigate('rodtep')} onSkip={skip} />}
         <NeedsToday {...needs} onRetry={retryNeeds} onAction={act} />
         <ShipmentsByStage
@@ -90,7 +97,7 @@ export function ExporterHome({ companyId, onOpenShipment, rodtepEstimate = null,
         />
         <section aria-labelledby="home-context">
           <h2 id="home-context" style={{ fontSize: ds.fontSize.heading, margin: `0 0 ${ds.spacing.sm}` }}>Compliance context</h2>
-          <ComplianceContext {...context} />
+          {notShared ? <p style={{ margin: 0, color: ds.colors.textMuted }}>{notShared}</p> : <ComplianceContext {...context} />}
         </section>
       </div>
     </PageShell>

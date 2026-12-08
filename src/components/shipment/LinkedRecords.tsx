@@ -37,6 +37,8 @@ const RODTEP_STATUS: Record<string, string> = {
 }
 
 export interface LinkedRecordsProps {
+  /** No Link buttons (the accountant's client view). */
+  readOnly?: boolean
   shipmentId: string
   companyId: string | null
   records: Pick<ShipmentRecords, 'row' | 'figures' | 'invoices' | 'igst' | 'brc'>
@@ -72,7 +74,7 @@ function Muted({ children }: { children: ReactNode }) {
   return <span style={{ color: ds.colors.textMuted }}>{children}</span>
 }
 
-export function LinkedRecords({ shipmentId, companyId, records, onRetry, onNavigate, onLink, busy }: LinkedRecordsProps) {
+export function LinkedRecords({ shipmentId, companyId, records, onRetry, onNavigate, onLink, busy, readOnly = false }: LinkedRecordsProps) {
   const [open, setOpen] = useState<LinkKind | null>(null)
   const [focusNext, setFocusNext] = useState(false)
   const sectionRef = useRef<HTMLElement>(null)
@@ -105,14 +107,14 @@ export function LinkedRecords({ shipmentId, companyId, records, onRetry, onNavig
     <>
       <Line>
         <Muted>Not linked</Muted>
-        <Button
+        {!readOnly && <Button
           variant="ghost" size="sm" write data-link-control="" disabled={offline}
           leftIcon={<DsIcon icon={Link2} size={16} />}
           aria-expanded={open === kind}
           onClick={() => setOpen(open === kind ? null : kind)}
         >
           {`Link ${KIND_WORD[kind].one}`}
-        </Button>
+        </Button>}
       </Line>
       {open === kind && (
         <LinkCandidates

@@ -1,0 +1,311 @@
+// The accountant's view of one client (06-06, CA-05): the exporter's own screens,
+// fed with the client's data and read only. Access is decided by row-level
+// security; ReadOnlyScope and the props below only keep the screens from writing.
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { ds } from '@theme/ds'
+import { PageShell } from '@/components/ds/PageShell'
+import { Button } from '@/components/ds/Button'
+import { StateLoading } from '@/components/ds/Skeleton'
+import { ReadOnlyNote, ReadOnlyScope } from '@/components/ds/plan'
+import { Banner } from '@/components/Banner'
+import { ExporterHome } from '@/components/home/ExporterHome'
+import { ShipmentPage } from '@/components/shipment/ShipmentPage'
+import { ShipmentsList } from '@/components/views/ShipmentsList'
+import type { LoadStatus } from '@/components/views/Dashboard'
+import {
+  BRCFIRCTracker, Checklist, EUCompliance, IGSTTracker, Invoices, LabelValidator, LicenseTracker,
+  RiskAnalysis, RoDTEPCalculator,
+} from '@/components/views'
+import { useChecklistProgress } from '@/hooks/useChecklistProgress'
+import { fetchAlerts, fetchBatchRiskScore, fetchChecklist } from '@/lib/api'
+import { sortShipmentsForList } from '@/lib/shipment-stage'
+import { riskStatusFor } from '@/lib/risk-load'
+import { CLIENT_SCREENS, clientPath, clientPathParts, isClientScreen, type ClientScreen } from '@/lib/routes'
+import { getProductById } from '@/data'
+import type { CompanyProfile, CountryCode, RiskResult, Shipment, ViewType } from '@/types'
+import {
+  loadClientContext, loadClientLink, loadClientProfile, loadClientShipments, type ClientLink,
+} from './client-data'
+
+const READ_ONLY = 'You are viewing as their accountant. Read only.'
+const NO_ACCESS = "You don't have access to this client."
+
+const LABELS: Record<ClientScreen, string> = {
+  dashboard: 'Home', shipments: 'Shipments', invoices: 'Invoices', checklist: 'Checklist', risk: 'Risk & CBAM',
+  rodtep: 'RoDTEP', 'eu-compliance': 'EU Compliance', 'label-validator': 'Label Checker', 'igst-tracker': 'IGST',
+  'brc-firc': 'BRC/FIRC', 'license-tracker': 'AA & EPCG',
+}
+
+/** Screens that need what only the wider scope shares (D-02). */
+const NEEDS_FULL_SCOPE: ReadonlySet<ClientScreen> = new Set([
+  'igst-tracker', 'brc-firc', 'license-tracker', 'checklist', 'risk', 'eu-compliance', 'label-validator',
+])
+
+interface Load<T> { status: LoadStatus; data: T | null; error: string | null; retry: () => void }
+
+/** One read, retried on demand. The caller keys the component by client, so data never crosses clients. */
+function useLoad<T>(load: () => Promise<T>): Load<T> {
+  const [attempt, setAttempt] = useState(0)
+  const [done, setDone] = useState<{ attempt: number; data: T | null; error: string | null } | null>(null)
+  useEffect(() => {
+    let live = true
+    load().then(
+      data => { if (live) setDone({ attempt, data, error: null }) },
+      (e: Error) => { if (live) setDone({ attempt, data: null, error: e.message }) },
+    )
+    return () => { live = false }
+  }, [load, attempt])
+  const retry = useCallback(() => setAttempt(a => a + 1), [])
+  const current = done?.attempt === attempt ? done : null
+  return {
+    status: !current ? 'loading' : current.error ? 'failed' : 'ready',
+    data: current?.data ?? null,
+    error: current?.error ?? null,
+    retry,
+  }
+}
+
+interface Props {
+  path: string
+  onNavigatePath: (path: string) => void
+  ftaMeta?: React.ComponentProps<typeof ShipmentPage>['ftaMeta']
+}
+
+export function ClientView({ path, onNavigatePath, ftaMeta }: Props) {
+  const parts = clientPathParts(path)
+  const clientId = parts?.clientId ?? ''
+  const load = useCallback(() => loadClientLink(clientId), [clientId])
+  const link = useLoad(load)
+
+  if (link.status === 'loading') return <PageShell><StateLoading /></PageShell>
+  if (link.status === 'failed') {
+    return <PageShell><Banner kind="error" text={link.error ?? ''} onRetry={link.retry} retryLabel="Retry loading" /></PageShell>
+  }
+  if (!link.data || !parts) return <PageShell><p>{NO_ACCESS}</p></PageShell>
+
+  const go = (view: ViewType) => { if (isClientScreen(view)) onNavigatePath(clientPath(clientId, view)) }
+
+  return (
+    <ReadOnlyScope readOnly reason={READ_ONLY}>
+      <div style={{ padding: `${ds.spacing.md} ${ds.spacing.lg} 0` }}>
+        <p style={{ margin: `0 0 ${ds.spacing.sm}`, fontSize: ds.fontSize.heading, fontWeight: ds.fontWeight.strong, color: ds.colors.text }}>
+          {link.data.client_label}
+        </p>
+        <ReadOnlyNote />
+        <nav aria-label="Client screens" style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.sm }}>
+          {CLIENT_SCREENS.map(screen => (
+            <Button
+              key={screen}
+              size="sm"
+              variant={parts.screen === screen ? 'primary' : 'ghost'}
+              aria-current={parts.screen === screen ? 'page' : undefined}
+              onClick={() => onNavigatePath(clientPath(clientId, screen))}
+            >
+              {LABELS[screen]}
+            </Button>
+          ))}
+        </nav>
+      </div>
+      {parts.screen === null ? (
+        <PageShell><p>This screen is not part of a client's view.</p></PageShell>
+      ) : (
+        <ClientScreenBody
+          link={link.data} clientId={clientId} screen={parts.screen} shipmentId={parts.shipmentId}
+          go={go} onNavigatePath={onNavigatePath} ftaMeta={ftaMeta}
+        />
+      )}
+    </ReadOnlyScope>
+  )
+}
+
+interface BodyProps {
+  link: ClientLink
+  clientId: string
+  screen: ClientScreen
+  shipmentId: string | null
+  go: (view: ViewType) => void
+  onNavigatePath: (path: string) => void
+  ftaMeta: Props['ftaMeta']
+}
+
+function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePath, ftaMeta }: BodyProps) {
+  const full = (link.scope_version ?? 1) >= 2
+  const notShared = full ? null : `Not shared yet. ${link.client_label} has not approved wider access.`
+
+  const profileLoad = useLoad(useCallback(() => loadClientProfile(clientId), [clientId]))
+  const shipmentsLoad = useLoad(useCallback(() => loadClientShipments(clientId), [clientId]))
+  const contextLoad = useLoad(useCallback(
+    () => (full ? loadClientContext(clientId) : Promise.resolve({ product: '', countries: [] as CountryCode[] })),
+    [clientId, full],
+  ))
+
+  if (notShared && NEEDS_FULL_SCOPE.has(screen)) {
+    return <PageShell><p>{notShared}</p></PageShell>
+  }
+  if (profileLoad.status === 'loading' || contextLoad.status === 'loading') return <PageShell><StateLoading /></PageShell>
+  const broken = [profileLoad, contextLoad].find(l => l.status === 'failed')
+  if (broken || !profileLoad.data || !contextLoad.data) {
+    return <PageShell><Banner kind="error" text={broken?.error ?? ''} onRetry={broken?.retry} retryLabel="Retry loading" /></PageShell>
+  }
+
+  const profile: CompanyProfile = profileLoad.data
+  const { product, countries } = contextLoad.data
+  const label = getProductById(product)?.label ?? product
+  const shipments: Shipment[] = shipmentsLoad.data ?? []
+  // Onboarding's HS choice is not stored: the newest shipment with one, as App does after a reload.
+  const hsCode = shipments.find(s => s.hsCode)?.hsCode ?? null
+  const openShipment = (id: string | null) => onNavigatePath(clientPath(clientId, 'shipments', id))
+
+  switch (screen) {
+    case 'dashboard':
+      return (
+        <ClientHome
+          clientId={clientId} product={product} label={label} countries={countries} size={profile.size}
+          notShared={notShared} onOpenShipment={openShipment} onNavigate={go}
+        />
+      )
+    case 'shipments':
+      if (shipmentId) {
+        return (
+          <>
+            {notShared && <PageShell><Banner kind="info" text={`IGST claims and BRC records show as not linked here. ${notShared}`} /></PageShell>}
+            <ShipmentPage
+              shipment={shipments.find(s => s.id === shipmentId) ?? null}
+              loadStatus={shipmentsLoad.status}
+              onRetryLoad={shipmentsLoad.retry}
+              companyProfile={profile}
+              companyId={clientId}
+              onBack={() => openShipment(null)}
+              onNavigate={go}
+              ftaMeta={ftaMeta}
+              readOnly
+            />
+          </>
+        )
+      }
+      return (
+        <PageShell>
+          <h1 style={{ margin: `0 0 ${ds.spacing.md}`, fontSize: ds.fontSize.display }}>Shipments</h1>
+          {shipmentsLoad.status === 'loading' ? <StateLoading />
+            : shipmentsLoad.status === 'failed'
+              ? <Banner kind="error" text={shipmentsLoad.error ?? ''} onRetry={shipmentsLoad.retry} retryLabel="Retry loading" />
+              : shipments.length === 0 ? <p>No shipments yet.</p>
+                : <ShipmentsList shipments={sortShipmentsForList(shipments)} companyProfile={profile} onOpen={openShipment} />}
+        </PageShell>
+      )
+    case 'invoices':
+      return <Invoices companyProfile={profile} companyId={clientId} />
+    case 'checklist':
+      return <ClientChecklist clientId={clientId} product={product} label={label} countries={countries} />
+    case 'risk':
+      return <ClientRisk clientId={clientId} product={product} label={label} countries={countries} profile={profile} hsCode={hsCode} />
+    case 'rodtep':
+      return (
+        <RoDTEPCalculator
+          companyProfile={profile} companyId={clientId} clientView
+          onImported={() => {}} onGoHome={() => go('dashboard')}
+        />
+      )
+    case 'eu-compliance':
+      return <EUCompliance companyProfile={profile} selectedProduct={label} selectedCountries={countries} shipments={shipments} />
+    case 'label-validator':
+      // No shipments are passed, so there is no "Save score in this browser".
+      return <LabelValidator selectedProduct={product} selectedCountries={countries} />
+    case 'igst-tracker':
+      return <IGSTTracker companyId={clientId} />
+    case 'brc-firc':
+      return <BRCFIRCTracker companyId={clientId} />
+    case 'license-tracker':
+      return <LicenseTracker companyId={clientId} />
+  }
+}
+
+interface ClientData { clientId: string; product: string; label: string; countries: CountryCode[] }
+
+function useRisk(product: string, countries: CountryCode[], size: CompanyProfile['size']) {
+  const load = useCallback(
+    async () => (product && countries.length ? (await fetchBatchRiskScore(product, countries, size)).results : []),
+    [product, countries, size],
+  )
+  return useLoad<unknown[]>(load)
+}
+
+function ClientHome({ clientId, product, label, countries, size, notShared, onOpenShipment, onNavigate }: ClientData & {
+  size: CompanyProfile['size']
+  notShared: string | null
+  onOpenShipment: (id: string) => void
+  onNavigate: (view: ViewType) => void
+}) {
+  const risk = useRisk(product, countries, size)
+  const alerts = useLoad(useCallback(
+    async () => (countries.length ? (await fetchAlerts(countries, [product])).alerts ?? [] : []),
+    [product, countries],
+  ))
+  type Home = React.ComponentProps<typeof ExporterHome>
+  return (
+    <ExporterHome
+      clientView
+      notShared={notShared}
+      companyId={clientId}
+      onOpenShipment={onOpenShipment}
+      onNavigate={onNavigate}
+      selectedProduct={label}
+      selectedCountries={countries}
+      riskResults={(risk.data ?? []) as Home['riskResults']}
+      alerts={(alerts.data ?? []) as Home['alerts']}
+      riskStatus={risk.status}
+      alertsStatus={alerts.status}
+      onRetryInsights={() => { risk.retry(); alerts.retry() }}
+      settingsLoaded
+    />
+  )
+}
+
+function ClientRisk({ clientId, product, label, countries, profile, hsCode }: ClientData & {
+  profile: CompanyProfile
+  hsCode: string | null
+}) {
+  const risk = useRisk(product, countries, profile.size)
+  return (
+    <RiskAnalysis
+      selectedProduct={label}
+      hsCode={hsCode}
+      riskResults={(risk.data ?? []) as Array<RiskResult & { country: CountryCode }>}
+      companyProfile={profile}
+      companyId={clientId}
+      riskStatus={riskStatusFor(countries.length, risk.status, Boolean(product))}
+      onRetryLoad={risk.retry}
+      selectedMarketCount={countries.length}
+    />
+  )
+}
+
+function ClientChecklist({ clientId, product, label, countries }: ClientData) {
+  const items = useLoad(useCallback(
+    async () => (product && countries.length
+      ? (await fetchChecklist(product, countries[0], undefined, undefined, countries)).items ?? []
+      : []),
+    [product, countries],
+  ))
+  const ticks = useChecklistProgress({
+    companyId: clientId, countryCode: countries[0] || 'EU', product, enabled: true, readOnly: true,
+  })
+  type List = React.ComponentProps<typeof Checklist>
+  let top: ReactNode = null
+  if (ticks.loadState === 'failed') top = <Banner kind="error" text="Couldn't load their saved ticks." onRetry={ticks.reload} />
+  else if (items.status === 'failed') top = <Banner kind="error" text="Couldn't load their checklist." onRetry={items.retry} />
+  return (
+    <>
+      {top && <div style={{ padding: `${ds.spacing.md} ${ds.spacing.lg} 0` }}>{top}</div>}
+      <Checklist
+        selectedProduct={label}
+        selectedCountries={countries}
+        selectedHsCode={null}
+        checklist={(items.data ?? []) as List['checklist']}
+        checkedItems={ticks.checkedItems}
+        onToggleItem={() => {}}
+        onUpdateHsProduct={() => {}}
+      />
+    </>
+  )
+}

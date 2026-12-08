@@ -58,6 +58,8 @@ export interface ShipmentPageProps {
   onUpgrade?: () => void
   /** App's FTA source line, so FTA eligibility reads like Trade Deals. */
   ftaMeta?: ShipmentPageContextValue['ftaMeta']
+  /** The accountant's client view: no record link buttons. */
+  readOnly?: boolean
 }
 
 const NO_LOCKS: ReadonlySet<ViewType> = new Set<ViewType>()
@@ -68,8 +70,9 @@ function mapLoadable<T, U>(l: Loadable<T>, f: (d: T) => U): Loadable<U> {
 
 /** Strip and records for one shown shipment: one records hook, status from recorded facts only (D-09). */
 function FoundBody({
-  shipment, companyProfile, wide, phone, tools, companyId, onNavigate, onClearMessage, onLinkMessage,
+  shipment, companyProfile, wide, phone, tools, companyId, onNavigate, onClearMessage, onLinkMessage, readOnly,
 }: {
+  readOnly?: boolean
   shipment: Shipment
   companyProfile: CompanyProfile
   wide: boolean
@@ -190,6 +193,7 @@ function FoundBody({
             onNavigate={onNavigate}
             onLink={link}
             busy={busy}
+            readOnly={readOnly}
           />
           <div style={{ margin: `${ds.spacing.lg} 0` }}>
             <ShipmentStages
@@ -223,7 +227,7 @@ function FoundBody({
 
 export function ShipmentPage({
   shipment, loadStatus, companyProfile, onBack, onRetryLoad, message, messageRetry,
-  companyId = null, onNavigate, onClearMessage, tools, lockedViews, onUpgrade, ftaMeta,
+  companyId = null, onNavigate, onClearMessage, tools, lockedViews, onUpgrade, ftaMeta, readOnly,
 }: ShipmentPageProps) {
   const pageContext = useMemo<ShipmentPageContextValue>(
     () => ({ lockedViews: lockedViews ?? NO_LOCKS, onUpgrade: onUpgrade ?? (() => {}), ftaMeta }),
@@ -284,7 +288,7 @@ export function ShipmentPage({
       <FoundBody
         key={found.id}
         shipment={found} companyProfile={companyProfile} wide={wide} phone={phone}
-        tools={tools} companyId={companyId}
+        tools={tools} companyId={companyId} readOnly={readOnly}
         onNavigate={onNavigate ?? (() => {})} onClearMessage={onClearMessage} onLinkMessage={setLinkMessage}
       />
     )

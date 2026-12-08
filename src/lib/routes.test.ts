@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { VIEW_PATHS, HOME_PATH, pathFor, viewForPath, isPublicLocation } from './routes'
+import { VIEW_PATHS, HOME_PATH, pathFor, viewForPath, isPublicLocation, clientPath, clientPathParts } from './routes'
 import type { ViewType } from '@/types'
 
 const VIEWS = Object.keys(VIEW_PATHS) as ViewType[]
@@ -64,5 +64,20 @@ describe('isPublicLocation', () => {
     expect(isPublicLocation('/', '')).toBe(false)
     expect(isPublicLocation('/dashboard', '')).toBe(false)
     expect(isPublicLocation('/', '?public=other')).toBe(false)
+  })
+})
+
+describe('client view addresses (06-06)', () => {
+  it('resolves client sub-paths to the CA view and parses them', () => {
+    for (const p of ['/ca-dashboard/c1', '/ca-dashboard/c1/shipments', '/ca-dashboard/c1/shipments/s1']) {
+      expect(viewForPath(p)).toBe('ca-dashboard')
+    }
+    expect(clientPathParts('/ca-dashboard')).toBeNull()
+    expect(clientPathParts('/ca-dashboard/c1')).toEqual({ clientId: 'c1', screen: 'dashboard', shipmentId: null })
+    expect(clientPathParts('/ca-dashboard/c1/shipments/s1')).toEqual({ clientId: 'c1', screen: 'shipments', shipmentId: 's1' })
+    expect(clientPathParts('/ca-dashboard/c1/settings')?.screen).toBeNull()
+    expect(clientPathParts('/ca-dashboard/c1/masters')?.screen).toBeNull()
+    expect(clientPath('c1', 'dashboard')).toBe('/ca-dashboard/c1')
+    expect(clientPath('c1', 'shipments', 's1')).toBe('/ca-dashboard/c1/shipments/s1')
   })
 })

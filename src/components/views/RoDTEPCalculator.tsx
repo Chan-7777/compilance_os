@@ -30,6 +30,8 @@ import { supabase } from '@/lib/supabase'
 import type { CompanyProfile } from '@/types'
 
 export interface RoDTEPCalculatorProps {
+  /** The accountant's client view: no rate backfill on open and no CSV import. */
+  clientView?: boolean
   companyProfile: CompanyProfile
   /** From the signed-in profile App already holds; null when there is none. */
   companyId: string | null
@@ -144,7 +146,7 @@ const STATUS_LABELS: Record<RodtepClaimStatus, string> = {
   rejected: 'Rejected',
 }
 
-export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHome }: RoDTEPCalculatorProps) {
+export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHome, clientView = false }: RoDTEPCalculatorProps) {
   const [hsCode, setHsCode] = useState('')
   const [exportValue, setExportValue] = useState(1_000_000)
   const [result, setResult] = useState<{ rate: number; entitlement: number; matchType: RodtepMatchType; matchedHs: string | null; noRate?: string; view: RodtepResultView } | null>(null)
@@ -230,14 +232,14 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
     async function init(cid: string) {
       setTrackLoading(true)
       try {
-        const n = await backfillRodtepRates(cid)
+        const n = clientView ? 0 : await backfillRodtepRates(cid)
         if (!cancelled && n > 0) setBackfilled(n)
       } catch { /* backfill is best-effort */ }
       if (!cancelled) await loadShipments(cid)
     }
     init(companyId)
     return () => { cancelled = true }
-  }, [companyId])
+  }, [companyId, clientView])
 
   /**
    * Run the HS-vs-description check before a claim is marked filed.
@@ -520,15 +522,17 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
           </>
         )}
 
-        <div style={{ display: 'flex', gap: ds.spacing.sm, flexWrap: 'wrap', marginBottom: ds.spacing.md }}>
-          <Button variant="secondary" write disabled={importing} onClick={openFilePicker}>
-            {importing ? 'Importing…' : IMPORT_LABEL}
-          </Button>
-          <Button variant="ghost" onClick={() => downloadTextFile('shipping-bills-template.csv', CSV_TEMPLATE)}>
-            Download template (CSV)
-          </Button>
-          <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f) }} />
-        </div>
+        {!clientView && (
+          <div style={{ display: 'flex', gap: ds.spacing.sm, flexWrap: 'wrap', marginBottom: ds.spacing.md }}>
+            <Button variant="secondary" write disabled={importing} onClick={openFilePicker}>
+              {importing ? 'Importing…' : IMPORT_LABEL}
+            </Button>
+            <Button variant="ghost" onClick={() => downloadTextFile('shipping-bills-template.csv', CSV_TEMPLATE)}>
+              Download template (CSV)
+            </Button>
+            <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f) }} />
+          </div>
+        )}
 
         {importError && <Banner kind="error" text={importError} />}
         {importResult && (

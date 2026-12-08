@@ -13,6 +13,8 @@ import type { MoneyWaitingFigures } from './home-money'
 import type { HomeSource } from './home-data'
 
 interface Props {
+  /** Shown in place of the IGST and buyer figures when the link does not cover them. */
+  notShared?: string | null
   figures: MoneyWaitingFigures
   onRetry: (source: HomeSource) => void
   /** The sources behind the buyer figure that failed. */
@@ -42,7 +44,7 @@ function amountOf<T>(l: Loadable<T>, f: (data: T) => number | null): Loadable<nu
 
 const inrCompact = (n: number) => formatMoneyCompact(n, 'INR', { maximumFractionDigits: 0 })
 
-export function MoneyWaiting({ figures, onRetry, onRetryBuyer, rodtepEstimate, rodtepEstimateNote }: Props) {
+export function MoneyWaiting({ figures, onRetry, onRetryBuyer, rodtepEstimate, rodtepEstimateNote, notShared = null }: Props) {
   const { rodtep, igst, buyer } = figures
   const bills = rodtep.state === 'ready' && rodtep.data.kind === 'bills' ? rodtep.data : null
   const totals = buyer.state === 'ready' ? buyer.data.totals : []
@@ -72,31 +74,40 @@ export function MoneyWaiting({ figures, onRetry, onRetryBuyer, rodtepEstimate, r
           ) : null}
         </Cell>
 
-        <Cell label="IGST refund pending">
-          <Big>
-            <Figure value={amountOf(igst, (d) => d.pendingInr)} currency="INR" onRetry={() => onRetry('igst')} />
-          </Big>
-          {igst.state === 'ready' && igst.data.pendingInr !== null && (
-            <div style={caption}>{`Source: ${plural(igst.data.count, 'claim')}`}</div>
-          )}
-        </Cell>
-
-        {totals.length === 0 ? (
-          <Cell label="Buyer payments invoiced">
-            <Big>
-              <Figure value={amountOf(buyer, () => null)} currency={null} onRetry={onRetryBuyer} />
-            </Big>
-          </Cell>
+        {notShared ? (
+          <>
+            <Cell label="IGST refund pending"><div style={caption}>{notShared}</div></Cell>
+            <Cell label="Buyer payments invoiced"><div style={caption}>{notShared}</div></Cell>
+          </>
         ) : (
-          totals.map((t, i) => (
-            <Cell key={t.currency} label="Buyer payments invoiced">
-              <Big><Money amount={t.total} currency={t.currency} /></Big>
-              <div style={caption}>
-                {`Source: ${plural(t.count, 'invoice')}`}
-                {i === totals.length - 1 ? '. Currencies are never added together.' : ''}
-              </div>
+          <>
+            <Cell label="IGST refund pending">
+              <Big>
+                <Figure value={amountOf(igst, (d) => d.pendingInr)} currency="INR" onRetry={() => onRetry('igst')} />
+              </Big>
+              {igst.state === 'ready' && igst.data.pendingInr !== null && (
+                <div style={caption}>{`Source: ${plural(igst.data.count, 'claim')}`}</div>
+              )}
             </Cell>
-          ))
+
+            {totals.length === 0 ? (
+              <Cell label="Buyer payments invoiced">
+                <Big>
+                  <Figure value={amountOf(buyer, () => null)} currency={null} onRetry={onRetryBuyer} />
+                </Big>
+              </Cell>
+            ) : (
+              totals.map((t, i) => (
+                <Cell key={t.currency} label="Buyer payments invoiced">
+                  <Big><Money amount={t.total} currency={t.currency} /></Big>
+                  <div style={caption}>
+                    {`Source: ${plural(t.count, 'invoice')}`}
+                    {i === totals.length - 1 ? '. Currencies are never added together.' : ''}
+                  </div>
+                </Cell>
+              ))
+            )}
+          </>
         )}
       </div>
     </section>

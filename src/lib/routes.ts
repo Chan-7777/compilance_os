@@ -26,7 +26,7 @@ export const VIEW_PATHS: Readonly<Record<ViewType, string>> = {
 export const HOME_PATH = VIEW_PATHS.dashboard
 
 /** Views that own a sub-path (Phase 4 puts the shipment page under /shipments/<id>). */
-const NESTED_VIEWS: ReadonlySet<ViewType> = new Set<ViewType>(['shipments'])
+const NESTED_VIEWS: ReadonlySet<ViewType> = new Set<ViewType>(['shipments', 'ca-dashboard'])
 
 export function pathFor(view: ViewType): string {
   return VIEW_PATHS[view]
@@ -54,4 +54,30 @@ export function viewForPath(pathname: string): ViewType | null {
     if (NESTED_VIEWS.has(view) && clean.startsWith(p + '/')) return view
   }
   return null
+}
+
+/** The screens a CA may open for a client (CA-05). Masters and Settings are never among them. */
+export const CLIENT_SCREENS = [
+  'dashboard', 'shipments', 'invoices', 'checklist', 'risk', 'rodtep', 'eu-compliance',
+  'label-validator', 'igst-tracker', 'brc-firc', 'license-tracker',
+] as const satisfies readonly ViewType[]
+export type ClientScreen = (typeof CLIENT_SCREENS)[number]
+
+export function isClientScreen(view: ViewType): view is ClientScreen {
+  return (CLIENT_SCREENS as readonly ViewType[]).includes(view)
+}
+
+export function clientPath(clientId: string, screen: ClientScreen, shipmentId?: string | null): string {
+  const base = `${VIEW_PATHS['ca-dashboard']}/${encodeURIComponent(clientId)}`
+  if (screen === 'dashboard') return base
+  const path = base + VIEW_PATHS[screen]
+  return shipmentId ? `${path}/${encodeURIComponent(shipmentId)}` : path
+}
+
+/** Null for the CA home; a null screen is an address that is not a client screen. */
+export function clientPathParts(pathname: string): { clientId: string; screen: ClientScreen | null; shipmentId: string | null } | null {
+  const [root, clientId, slug, shipmentId] = pathname.split(/[?#]/)[0].split('/').filter(Boolean)
+  if (`/${root?.toLowerCase()}` !== VIEW_PATHS['ca-dashboard'] || !clientId) return null
+  const screen = slug ? CLIENT_SCREENS.find((v) => VIEW_PATHS[v] === `/${slug.toLowerCase()}`) ?? null : 'dashboard'
+  return { clientId: decodeURIComponent(clientId), screen, shipmentId: shipmentId ? decodeURIComponent(shipmentId) : null }
 }

@@ -37,6 +37,8 @@ interface Options {
   product: string
   /** False when there is no signed-in company or no database: ticks stay in memory only. */
   enabled: boolean
+  /** Load the ticks and never write them (the accountant's client view). */
+  readOnly?: boolean
 }
 
 interface ProgressRow {
@@ -121,7 +123,7 @@ function sendProgressKeepalive(row: ProgressWrite, accessToken: string | null): 
   })()
 }
 
-export function useChecklistProgress({ companyId, countryCode, product, enabled }: Options) {
+export function useChecklistProgress({ companyId, countryCode, product, enabled, readOnly = false }: Options) {
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({})
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [loadState, setLoadState] = useState<ChecklistLoadState>(enabled && companyId ? 'loading' : 'ready')
@@ -327,6 +329,7 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
   }, [flushOnHide])
 
   const toggle = useCallback((key: string) => {
+    if (readOnly) return
     const next = { ...latestRef.current, [key]: !latestRef.current[key] }
     latestRef.current = next
     setCheckedItems(next)
@@ -339,7 +342,7 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled 
     setSaveState('saving')
     refreshToken()
     scheduleSave()
-  }, [scheduleSave, refreshToken])
+  }, [scheduleSave, refreshToken, readOnly])
 
   const retrySave = useCallback(() => {
     if (timerRef.current) {
