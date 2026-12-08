@@ -47,6 +47,21 @@ describe('review in the client view', () => {
     expect(await screen.findByText('Review: checklist for EU waits for your sign-off.')).toBeTruthy()
   })
 
+  it.each([
+    ['igst-tracker', 'igst_claims', 'IGST claim'],
+    ['brc-firc', 'brc_firc_records', 'BRC'],
+  ])('reviews unlinked records on %s', async (path, table, name) => {
+    seed()
+    const row = { company_id: CLIENT, shipping_bill_date: '2026-11-02', invoice_date: '2026-11-02', invoice_amount: 1, invoice_currency: 'USD', invoice_value: 1, igst_paid: 1, status: 'pending', refund_status: 'filed', document_type: 'brc' }
+    h.rows[table] = [
+      { ...row, id: 'linked', shipment_id: shipmentRow.id, shipping_bill_no: 'L-1', document_no: 'L-1' },
+      { ...row, id: 'loose', shipment_id: null, shipping_bill_no: 'U-1', document_no: 'U-1' },
+    ]
+    show(`${base}/${path}`)
+    expect(await screen.findByText(`Review: ${name} U-1 waits for your sign-off.`)).toBeTruthy()
+    expect(screen.queryByText(`Review: ${name} L-1 waits for your sign-off.`)).toBeNull()
+  })
+
   it('says review waits for wider access under the old scope', async () => {
     seed(1); rows()
     show(`${base}/shipments/${shipmentRow.id}`)

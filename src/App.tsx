@@ -1186,9 +1186,19 @@ function AppShell() {
         // under row-level security.
         return <CAHome companyId={auth.profile?.company_id ?? null} onNavigatePath={p => navigate(p)} onLinksChange={account.refreshCaLinks} />
       case 'igst-tracker':
-        return <IGSTTracker companyId={auth.profile?.company_id ?? null} />
+        return (
+          <>
+            <IGSTTracker companyId={auth.profile?.company_id ?? null} />
+            {ownReview(i => i.type === 'igst')}
+          </>
+        )
       case 'brc-firc':
-        return <BRCFIRCTracker companyId={auth.profile?.company_id ?? null} />
+        return (
+          <>
+            <BRCFIRCTracker companyId={auth.profile?.company_id ?? null} />
+            {ownReview(i => i.type === 'brc')}
+          </>
+        )
       case 'license-tracker':
         return <LicenseTracker companyId={auth.profile?.company_id ?? null} />
       case 'contract-review':

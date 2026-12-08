@@ -104,3 +104,28 @@
 ## Next
 - 06-09 Task 3: full gate, SQL checks, integration tests and the two-account browser run on the local stack
   (needs Docker Desktop running). Then 06-10.
+
+## 06-09 Task 3, part 1 (8 Dec 2026): automated gate PASSED
+- tsc, full vitest 4446 passed (191 files), tokens, ratchet (base d6ff6e3), build.
+- Local stack: integration 52 passed; check_ca_write.sql, check_ca_review.sql, check_ca_consent.sql ALL CHECKS PASSED.
+- check_ca_consent.sql after an integration run now needs this first (local only):
+  delete from public.ca_relationships; delete from public.checklist_progress; delete from public.shipments;
+- config.toml restored, stack stopped.
+
+## Resume here
+- Only the two-account browser run is left (06-09-PLAN.md Task 3 action; dev server env as HANDOFF.md 662-663). Then 06-10.
+
+## 06-09 Task 3, part 2 (8 Dec 2026): two-account browser run PASSED on the local stack
+- Users ca-flow-ca@example.test and ca-flow-client@example.test. Passed: CA/CHA sign-up with number; request shows
+  "(not verified)"; accept; CA home; client screens read only; "Can enter data"; CA adds IGST claim and marks RoDTEP
+  filed; "Entered by"; sign off and needs fix; Needs you today; reply; "Changed since sign-off"; revoke; "both" switch;
+  role NULL prompt once; 390 wide no overflow; no console errors apart from the reply-after-revoke below.
+- Seeded by SQL, not the UI: shipment, first IGST claim, BRC row, the "both" and NULL roles, link restored for 390.
+- Found and fixed (fix(06-09) commit): IGST claims and BRC/FIRC rows with no linked shipment counted under
+  "To sign off" but had no review panel on either side. BRC/FIRC labels now upper case. Tests failed first.
+- Seen once, not repeated: the first "Can enter data" click did not save; five later toggles all saved.
+- Gate after the fix: tsc, 4448 tests (191 files), tokens, ratchet (base d6ff6e3), build. config.toml restored,
+  stack stopped. Three smaller findings are in .planning/BACKLOG.md.
+
+## Resume here
+- 06-10 (release). Run /clear, then /gsd-execute-phase 6.

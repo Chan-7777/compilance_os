@@ -253,9 +253,19 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
       // No shipments are passed, so there is no "Save score in this browser".
       return <LabelValidator selectedProduct={product} selectedCountries={countries} />
     case 'igst-tracker':
-      return <IGSTTracker companyId={clientId} canDelete={false} />
+      return (
+        <>
+          <IGSTTracker companyId={clientId} canDelete={false} />
+          {below(review(i => i.type === 'igst' && !i.shipmentId))}
+        </>
+      )
     case 'brc-firc':
-      return <BRCFIRCTracker companyId={clientId} canDelete={false} />
+      return (
+        <>
+          <BRCFIRCTracker companyId={clientId} canDelete={false} />
+          {below(review(i => i.type === 'brc' && !i.shipmentId))}
+        </>
+      )
     case 'license-tracker':
       return <LicenseTracker companyId={clientId} canDelete={false} />
   }

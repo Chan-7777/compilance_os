@@ -98,7 +98,7 @@ export function reviewItems({ shipments = [], invoices = [], igst = [], brc = []
     ...igst.map((r): ReviewItem => (
       { type: 'igst', id: r.id, label: named('IGST claim', r.shipping_bill_no), shipmentId: r.shipment_id })),
     ...brc.map((r): ReviewItem => (
-      { type: 'brc', id: r.id, label: named(r.document_type, r.document_no), shipmentId: r.shipment_id })),
+      { type: 'brc', id: r.id, label: named(r.document_type.toUpperCase(), r.document_no), shipmentId: r.shipment_id })),
     ...shipments.filter(s => s.shippingBillNo).map((s): ReviewItem => (
       { type: 'rodtep', id: s.id, label: named('RoDTEP claim', s.shippingBillNo), shipmentId: s.id })),
     ...checklist.map((c): ReviewItem => (
