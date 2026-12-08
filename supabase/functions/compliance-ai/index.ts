@@ -8,6 +8,7 @@
 // ============================================================
 
 import Anthropic from 'npm:@anthropic-ai/sdk@latest'
+import { checkRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
@@ -99,6 +100,10 @@ Target markets: ${marketList}`
         status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
+
+    // Explanations are free (D-19); the daily cap is what protects the cost.
+    const rl = await checkRateLimit(user.id, 'compliance-ai')
+    if (!rl.allowed) return rateLimitResponse(rl.limit)
 
     const client = new Anthropic({ apiKey: anthropicKey })
     const message = await client.messages.create({

@@ -1,6 +1,9 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
+import { requireUser } from '../_shared/require-user.ts'
+import { checkRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts'
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -29,6 +32,11 @@ serve(async (req) => {
   }
 
   try {
+    const user = await requireUser(req)
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    }
+
     const {
       to,           // E.164 phone number e.g. "+919876543210"
       severity,     // "critical" | "warning" | "info"
@@ -36,19 +44,30 @@ serve(async (req) => {
       message,      // alert body text
       date,         // optional ISO date string
       alertKey,     // dedup key e.g. "regulation_change:EU:2026-06-29"
-      companyId,    // UUID — used for dedup log
     } = await req.json()
 
     if (!to || !message) {
       throw new Error('Missing required fields: to, message')
     }
 
-    // Dedup check via Supabase (optional — skip if no companyId)
+    const rl = await checkRateLimit(user.id, 'whatsapp-alert')
+    if (!rl.allowed) return rateLimitResponse(rl.limit)
+
+    const supabase = createClient(
+      Deno.env.get('SUPABASE_URL')!,
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+    )
+    // The company is the caller's own, never one named in the body: this client
+    // uses the service role and would read and write any company's log.
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('company_id')
+      .eq('id', user.id)
+      .single()
+    const companyId = profile?.company_id
+
+    // Dedup check
     if (companyId && alertKey) {
-      const supabase = createClient(
-        Deno.env.get('SUPABASE_URL')!,
-        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-      )
       const { data: existing } = await supabase
         .from('whatsapp_alert_log')
         .select('id')
@@ -106,10 +125,6 @@ serve(async (req) => {
     // Write dedup log. Never log a simulated send: the dedup check above would
     // then suppress the real message once META_WHATSAPP_TOKEN is configured.
     if (companyId && alertKey && !simulated) {
-      const supabase = createClient(
-        Deno.env.get('SUPABASE_URL')!,
-        Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-      )
       await supabase.from('whatsapp_alert_log').insert({
         company_id: companyId,
         alert_key: alertKey,

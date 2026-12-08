@@ -68,6 +68,49 @@ const balance = (u: User) => sql(`select coalesce(sum(remaining), 0) from public
 const spends = (u: User) =>
   sql(`select coalesce(string_agg(action || ':' || credits || ':' || status, ',' order by created_at), '') from public.credit_spends where company_id = '${u.companyId}'`)
 
+describe('free functions (D-19)', () => {
+  const FREE: [string, Record<string, unknown>][] = [
+    ['compliance-ai', { item: 'RCMC' }],
+    ['hs-lookup', { query: 'guntur mirchi' }],
+    ['sanctions-check', { name: 'Acme Trading' }],
+    ['whatsapp-alert', { to: '+910000000000', message: 'test' }],
+  ]
+
+  it.each(FREE)('%s refuses a caller who is not signed in', async (name, body) => {
+    expect((await call(name, body)).status).toBe(401)
+    expect((await call(name, body, ANON)).status).toBe(401)
+  })
+
+  it('refuses the 21st explanation of the day', async () => {
+    const u = await signUp()
+    sql(`insert into public.rate_limits (user_id, fn_name, window_date, count) values ('${u.userId}', 'compliance-ai', current_date, 20)`)
+    const res = await call('compliance-ai', { item: 'RCMC' }, u.token)
+    expect(res.status).toBe(429)
+    expect(res.body.code).toBe('RATE_LIMIT_EXCEEDED')
+  })
+
+  it('counts every call', async () => {
+    const u = await signUp()
+    await call('sanctions-check', { name: 'Acme Trading' }, u.token)
+    await call('sanctions-check', { name: 'Acme Trading' }, u.token)
+    expect(sql(`select count from public.rate_limits where user_id = '${u.userId}' and fn_name = 'sanctions-check'`)).toBe('2')
+  })
+
+  it("whatsapp-alert uses the caller's company, not the one in the body", async () => {
+    const mine = await signUp()
+    const other = await signUp()
+    const log = (u: User, key: string) =>
+      sql(`insert into public.whatsapp_alert_log (company_id, alert_key, phone_to) values ('${u.companyId}', '${key}', '+910000000000')`)
+    log(other, 'theirs')
+    log(mine, 'ours')
+    const send = (alertKey: string) =>
+      call('whatsapp-alert', { to: '+910000000000', message: 'test', alertKey, companyId: other.companyId }, mine.token)
+    // No WhatsApp secrets locally, so an unsent alert is simulated.
+    expect((await send('theirs')).body).toMatchObject({ simulated: true })
+    expect((await send('ours')).body).toMatchObject({ skipped: true })
+  })
+})
+
 describe('metered AI functions', () => {
   let broke: User, funded: User, viewer: User
 

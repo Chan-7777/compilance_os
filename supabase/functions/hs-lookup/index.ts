@@ -11,6 +11,9 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
+import { requireUser } from '../_shared/require-user.ts'
+import { checkRateLimit } from '../_shared/rate-limit.ts'
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -48,6 +51,11 @@ serve(async (req) => {
   }
 
   try {
+    const user = await requireUser(req)
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized', results: [] }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    }
+
     // ── Parse payload ──────────────────────────────────────────────────────
     const { query, category } = await req.json()
     if (!query || query.trim().length < 2) {
@@ -110,7 +118,8 @@ serve(async (req) => {
 
     // ── 2. AI fallback — regional/trade names not in standard HS text ──────
     const openAiKey = Deno.env.get('OPENAI_API_KEY')
-    if (!openAiKey) {
+    // The daily cap covers only the paid AI fallback; database matches stay available.
+    if (!openAiKey || !(await checkRateLimit(user.id, 'hs-lookup')).allowed) {
       return new Response(
         JSON.stringify({ results: dbFormatted }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }

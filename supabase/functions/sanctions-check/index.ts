@@ -9,6 +9,9 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
+import { requireUser } from '../_shared/require-user.ts'
+import { checkRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts'
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -40,6 +43,12 @@ serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
+    const user = await requireUser(req)
+    if (!user) {
+      // Never answer 'clear' for a check that did not run.
+      return new Response(JSON.stringify({ error: 'Unauthorized', risk_level: 'error', matches: [] }), { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } })
+    }
+
     const { name } = await req.json()
 
     if (!name || typeof name !== 'string' || name.trim().length < 3) {
@@ -48,6 +57,9 @@ serve(async (req) => {
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
+
+    const rl = await checkRateLimit(user.id, 'sanctions-check')
+    if (!rl.allowed) return rateLimitResponse(rl.limit)
 
     const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
