@@ -85,3 +85,22 @@
 - The exporter screens now read ca_signoffs and ca_comments: with those tables missing, production would
   show "Couldn't load review." Do not release before 06-10.
 - Next: 06-09. Run /clear, then /gsd-execute-phase 6.
+
+## 06-09 (8 Dec 2026), two commits "feat(06-09)" and "fix(06-09)"; Task 3 NOT run
+- CA home "Clients": src/components/ca/{ca-home.ts, CAHome.tsx, CaLinks.tsx}. CADashboard.tsx removed.
+  Not seen in a browser yet.
+- Gate: full suite without integration tests had 1 failure of 4447 (page-header test expected a sidebar item a
+  non-CA account does not have), fixed; then App, ca, views CA tests and src/test: 378 passed. tsc, tokens,
+  ratchet (base d6ff6e3), build (build ran before the last lint fix).
+- Mutation checks (ca-home.ts, each killed, undone): M-C1 day 31 counted; M-C2 confirm_with_ad overdue;
+  M-C3 realised counted overdue (same overdue test as M-C2); M-C4 scope 1 read as zero; M-C5 EDPMS a number
+  (EDPMS test); M-C6 needs_fix left out (to-sign-off test).
+- Tests were written with the code; no failing-first run was recorded.
+- Differs from the plan: page title is "Clients" (sidebar still "CA Dashboard"); IGST is not loaded separately
+  (review items read it); "Clients" and "Active shipments" summary tiles are gone (All N button; per link row);
+  active shipments and last shipment now count shipments without an HS code too; the "critical alerts" cell,
+  which was always empty, is removed.
+
+## Next
+- 06-09 Task 3: full gate, SQL checks, integration tests and the two-account browser run on the local stack
+  (needs Docker Desktop running). Then 06-10.

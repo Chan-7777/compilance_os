@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   rows: {} as Record<string, Record<string, unknown[]>>,
   broken: new Set<string>(),
   asked: [] as { table: string; company: string }[],
+  gate: Promise.resolve() as Promise<unknown>,
 }))
 
 vi.mock('@/lib/supabase', () => {
@@ -26,7 +27,7 @@ vi.mock('@/lib/supabase', () => {
       const result = h.broken.has(company)
         ? { data: null, error: { message: 'no' } }
         : { data: single ? rows[0] ?? null : rows, error: null }
-      return Promise.resolve(result).then(ok, fail)
+      return h.gate.then(() => result).then(ok, fail)
     }
     return b
   }
@@ -61,6 +62,7 @@ beforeEach(() => {
   navigate.mockClear()
   h.asked.length = 0
   h.broken.clear()
+  h.gate = Promise.resolve()
   h.links = [link('busy'), link('quiet')]
   h.rows = {
     busy: { companies: company('busy'), shipments: [1, 2, 3, 4].map(n => ship(`s${n}`, { gate_status: 'blocked' })) },
@@ -129,11 +131,16 @@ describe('CAHome', () => {
     const ids = ['a', 'b', 'c', 'd', 'e', 'f']
     h.links = ids.map(id => link(id))
     h.rows = Object.fromEntries(ids.map(id => [id, { companies: company(id), shipments: [] }]))
+    let release = () => {}
+    h.gate = new Promise<void>(done => { release = done })
     show()
+    const started = () => h.asked.filter(a => a.table === 'companies').map(a => a.company)
+    await waitFor(() => expect(started()).toHaveLength(4))
+    await new Promise(done => setTimeout(done, 20))
+    expect(started()).toEqual(['a', 'b', 'c', 'd'])
+    release()
     await waitFor(() => expect(screen.getByText(/Total unclaimed RoDTEP/)).toBeInTheDocument())
-    expect(h.asked.filter(a => a.table === 'companies')).toHaveLength(6)
-    const first = h.asked.slice(0, h.asked.findIndex(a => a.company === 'e'))
-    expect(first.length).toBeGreaterThan(0)
+    expect(started()).toEqual(ids)
     expect(h.asked.every(a => a.company !== '')).toBe(true)
   })
 

@@ -107,8 +107,8 @@ export function CAHome({ companyId, onNavigatePath, onLinksChange }: Props) {
     ))
   }, [companyId, queue])
 
-  const loadLinks = useCallback(async () => {
-    const { data, error } = await supabase.rpc('list_ca_links')
+  // State is set only once the answer is in.
+  const loadLinks = useCallback(() => supabase.rpc('list_ca_links').then(({ data, error }) => {
     // A failed read shows an error, never "No clients" or a zero.
     if (error || !data) { setLinks(FAILED); return }
     const all = data as CaLink[]
@@ -116,7 +116,7 @@ export function CAHome({ companyId, onNavigatePath, onLinksChange }: Props) {
     for (const l of all) {
       if (l.status === 'accepted' && l.client_company_id) fetchClient(l.client_company_id, l.scope_version ?? 1)
     }
-  }, [fetchClient])
+  }), [fetchClient])
 
   useEffect(() => {
     if (companyId) void loadLinks()
