@@ -33,7 +33,7 @@ Focus on:
 - Any anti-dumping / countervailing duty checks relevant to India-origin goods in this HS chapter
 
 RULES:
-- Be accurate and specific. Do not hallucinate requirements that don't exist.
+- Only list requirements you can tie to a named regulation, standard, or authority; if you are unsure one applies to this product, say so in details.
 - Where a specific regulation or limit exists, mention it (e.g. "EU limit: 5 µg/kg", "21 CFR Part 117")
 - Cover each requested country separately where requirements differ
 - If a requirement applies to all countries, use country: "ALL"
@@ -43,19 +43,40 @@ RULES:
 - Phase values: "immediate" (do now, one-off setup), "one-time" (get once, valid long-term),
   "pre-production" (before manufacturing), "pre-shipment" (before this shipment leaves),
   "per-shipment" (every shipment), "annual" (renew yearly), "quarterly"
-- Return ONLY a valid JSON array — no markdown, no explanation
 
-Output format:
-[
-  {
-    "category": "Testing",
-    "item": "Aflatoxin B1 + B2 test report from NABL-accredited lab (EU limit: 5 µg/kg)",
-    "priority": "critical",
-    "phase": "per-shipment",
-    "country": "EU",
-    "details": "EU Regulation 1881/2006 — mandatory for all consignments of peppers/chillies"
-  }
-]`
+One illustrative item, to show the level of detail (not a template for every item):
+{
+  "category": "Testing",
+  "item": "Aflatoxin B1 + B2 test report from NABL-accredited lab (EU limit: 5 µg/kg)",
+  "priority": "critical",
+  "phase": "per-shipment",
+  "country": "EU",
+  "details": "EU Regulation 1881/2006 — mandatory for all consignments of peppers/chillies"
+}`
+
+const OUTPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          category: { type: 'string' },
+          item: { type: 'string' },
+          priority: { type: 'string', enum: ['critical', 'high', 'medium'] },
+          phase: { type: 'string', enum: ['immediate', 'one-time', 'pre-production', 'pre-shipment', 'per-shipment', 'annual', 'quarterly'] },
+          country: { type: 'string', description: 'A requested country, or "ALL"' },
+          details: { type: 'string' },
+        },
+        required: ['category', 'item', 'priority', 'phase', 'country', 'details'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['items'],
+  additionalProperties: false,
+}
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -114,15 +135,14 @@ Cover testing, certifications, labeling, import permits, and known regulatory re
     const client = new Anthropic({ apiKey: anthropicKey })
     const aiMessage = await client.messages.create({
       model: 'claude-opus-4-8',
-      max_tokens: 2000,
+      max_tokens: 16000,
+      output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: userPrompt }],
     })
+    console.log('hs-checklist usage:', JSON.stringify(aiMessage.usage))
 
-    const rawContent = aiMessage.content.find(b => b.type === 'text')?.text?.trim() ?? '[]'
-
-    // Strip markdown fences if present
-    const clean = rawContent.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
+    const rawContent = aiMessage.content.find(b => b.type === 'text')?.text ?? '{"items":[]}'
 
     let rawItems: Array<{
       category: string
@@ -134,9 +154,9 @@ Cover testing, certifications, labeling, import permits, and known regulatory re
     }> = []
 
     try {
-      rawItems = JSON.parse(clean)
+      rawItems = JSON.parse(rawContent).items
     } catch {
-      console.error('Failed to parse AI checklist output:', clean)
+      console.error(`Failed to parse AI checklist output (stop_reason ${aiMessage.stop_reason}):`, rawContent)
       rawItems = []
     }
 

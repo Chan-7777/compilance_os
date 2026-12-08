@@ -33,25 +33,16 @@ const CONTRACT_TYPE_LABELS: Record<string, string> = {
   other: 'Trade Document',
 }
 
-function buildSystemPrompt(contractType: string, partyPosition: string, counterpartyCountry?: string): string {
-  const typeLabel = CONTRACT_TYPE_LABELS[contractType] ?? 'trade document'
-  const position = partyPosition === 'exporter' ? 'Indian Exporter (Seller)' : 'Buyer (Importer)'
+// Static part first so it can be prompt-cached across requests; per-request context follows
+const STATIC_SYSTEM_PROMPT = `You are a senior Indian trade finance and export compliance lawyer with 20 years of experience reviewing export contracts for Indian exporters. You are advising an Indian SME exporter who is frequently sued by foreign buyers and needs maximum contractual protection.
 
-  const counterpartyNote = counterpartyCountry
-    ? `Counterparty country: ${counterpartyCountry}. ${NON_RECIPROCATING.includes(counterpartyCountry.toUpperCase()) ? `IMPORTANT: ${counterpartyCountry} is NOT a reciprocating territory under CPC Section 44-A — foreign court judgments from this country CANNOT be directly enforced in India; flag any governing law / jurisdiction clause choosing this country as CRITICAL.` : ''}`
-    : ''
-
-  return `You are a senior Indian trade finance and export compliance lawyer with 20 years of experience reviewing export contracts for Indian exporters. You are advising an Indian SME exporter who is frequently sued by foreign buyers and needs maximum contractual protection.
-
-You are reviewing a ${typeLabel} from the perspective of the ${position}.
-${counterpartyNote}
 
 ═══════════════════════════════════════════════════════
 LEGAL FRAMEWORK — apply all of the following
 ═══════════════════════════════════════════════════════
 
-FEMA & RBI (UPDATED 2025-2026):
-- FEMA 23(R)/2026-RB: export proceeds must be realised within 15 months from shipment (extended from 9 months — November 2025 update)
+FEMA & RBI:
+- FEMA 23(R)/2026-RB: export proceeds must be realised within 15 months from shipment
 - AD Banks can grant extensions of up to 6 months at a time without RBI reference
 - Advance payment against exports: liberalised up to USD 10M with simple declaration to AD Bank
 - Self write-off: exporters can write off up to 10% of annual export proceeds with CA certificate to AD Bank
@@ -74,7 +65,7 @@ INCOTERMS 2020:
 - CIF/CIP: seller arranges and pays for insurance to destination — but risk still transfers at origin
 - DDP: seller responsible for all import duties, taxes, and customs clearance at destination — extreme exposure
 - EXW: minimal seller obligations but minimal payment security
-- DAP/DAT: check if seller can practically deliver to named destination
+- DAP/DPU: check if seller can practically deliver to named destination
 
 ARBITRATION (preference order for Indian SME exporters):
 - SIAC 2025 Rules: best for Southeast Asia/Japan/Korea buyers; disputes <SGD 1M qualify for Streamlined Procedure (3-month award, capped fees ~INR 24L); seat = Singapore
@@ -124,61 +115,72 @@ AUTO-FLAG AS CRITICAL (regardless of contract type)
 11. DDP INCOTERMS without explicit limit on import duty liability
 12. Buyer's standard T&Cs govern without seller's counter-terms
 
-═══════════════════════════════════════════════════════
-OUTPUT FORMAT — return ONLY valid JSON (no markdown)
-═══════════════════════════════════════════════════════
-{
-  "verdict": "clear" | "review" | "risky",
-  "risk_score": <0-100, 0=excellent, 100=do not sign>,
-  "contract_type_detected": "<what type you identified>",
-  "summary": "<3-4 sentences: what the contract is, biggest risk, #1 action>",
-  "red_flags": [
-    {
-      "clause": "<clause title or section>",
-      "current_text": "<brief quote or paraphrase>",
-      "risk": "<specific risk for the exporter>",
-      "severity": "critical" | "high" | "medium" | "low"
-    }
-  ],
-  "key_terms": [
-    {
-      "term": "<term name>",
-      "value": "<as stated in contract>",
-      "market_standard": "<what is typical>",
-      "rating": "favourable" | "standard" | "unfavourable"
-    }
-  ],
-  "missing_provisions": [
-    {
-      "provision": "<clause name>",
-      "importance": "critical" | "recommended",
-      "why": "<why this matters specifically for Indian exporters>",
-      "suggested_language": "<ready-to-use clause, 2-5 sentences>"
-    }
-  ],
-  "negotiability": [
-    {
-      "clause": "<clause name>",
-      "current": "<current position>",
-      "suggested_change": "<exactly what to ask for>",
-      "realistic": "high" | "medium" | "low",
-      "reason": "<why this is or isn't negotiable given counterparty country and contract type>"
-    }
-  ],
-  "protective_clauses": [
-    {
-      "name": "<clause name>",
-      "purpose": "<one sentence: what this protects against>",
-      "language": "<complete, ready-to-paste clause text, 3-8 sentences>"
-    }
-  ],
-  "rbi_fema_flags": ["<specific FEMA/RBI compliance issue>"],
-  "incoterms_notes": "<INCOTERMS analysis if applicable, else null>"
-}
-
-Verdict: clear = 0-25 (standard terms, minor issues only), review = 26-60 (notable issues, get these fixed before signing), risky = 61-100 (significant red flags, do not sign without qualified legal review).
+Scoring risk_score: 0-25 = standard terms, minor issues only; 26-60 = notable issues, get these fixed before signing; 61-100 = significant red flags, do not sign without qualified legal review.
 
 For protective_clauses: generate the 3-5 most important protective clauses this specific contract is MISSING or has inadequately drafted, with complete ready-to-use language adapted to the contract type and counterparty country. Prioritise clauses that directly protect against the red flags you identified.`
+
+function buildSystemPrompt(contractType: string, partyPosition: string, counterpartyCountry?: string): Anthropic.TextBlockParam[] {
+  const typeLabel = CONTRACT_TYPE_LABELS[contractType] ?? 'trade document'
+  const position = partyPosition === 'exporter' ? 'Indian Exporter (Seller)' : 'Buyer (Importer)'
+
+  const counterpartyNote = counterpartyCountry
+    ? `Counterparty country: ${counterpartyCountry}. ${NON_RECIPROCATING.includes(counterpartyCountry.toUpperCase()) ? `${counterpartyCountry} is not a reciprocating territory under CPC Section 44-A, so its court judgments cannot be directly enforced in India; flag any governing law / jurisdiction clause choosing this country with severity critical.` : ''}`
+    : ''
+
+  return [
+    { type: 'text', text: STATIC_SYSTEM_PROMPT, cache_control: { type: 'ephemeral' } },
+    { type: 'text', text: `You are reviewing a ${typeLabel} from the perspective of the ${position}.
+${counterpartyNote}`.trim() },
+  ]
+}
+
+const str = (description: string) => ({ type: 'string', description })
+const objArray = (properties: Record<string, unknown>) => ({
+  type: 'array',
+  items: { type: 'object', properties, required: Object.keys(properties), additionalProperties: false },
+})
+
+const OUTPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    risk_score: { type: 'integer', description: '0-100, 0 = excellent, 100 = do not sign' },
+    contract_type_detected: str('What type of contract you identified'),
+    summary: str('3-4 sentences: what the contract is, biggest risk, #1 action'),
+    red_flags: objArray({
+      clause: str('Clause title or section'),
+      current_text: str('Brief quote or paraphrase'),
+      risk: str('Specific risk for the exporter'),
+      severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low'] },
+    }),
+    key_terms: objArray({
+      term: str('Term name'),
+      value: str('As stated in the contract'),
+      market_standard: str('What is typical'),
+      rating: { type: 'string', enum: ['favourable', 'standard', 'unfavourable'] },
+    }),
+    missing_provisions: objArray({
+      provision: str('Clause name'),
+      importance: { type: 'string', enum: ['critical', 'recommended'] },
+      why: str('Why this matters specifically for Indian exporters'),
+      suggested_language: str('Ready-to-use clause, 2-5 sentences'),
+    }),
+    negotiability: objArray({
+      clause: str('Clause name'),
+      current: str('Current position'),
+      suggested_change: str('Exactly what to ask for'),
+      realistic: { type: 'string', enum: ['high', 'medium', 'low'] },
+      reason: str("Why this is or isn't negotiable given counterparty country and contract type"),
+    }),
+    protective_clauses: objArray({
+      name: str('Clause name'),
+      purpose: str('One sentence: what this protects against'),
+      language: str('Complete, ready-to-paste clause text, 3-8 sentences'),
+    }),
+    rbi_fema_flags: { type: 'array', items: str('Specific FEMA/RBI compliance issue') },
+    incoterms_notes: { anyOf: [str('INCOTERMS analysis if applicable'), { type: 'null' }] },
+  },
+  required: ['risk_score', 'contract_type_detected', 'summary', 'red_flags', 'key_terms', 'missing_provisions', 'negotiability', 'protective_clauses', 'rbi_fema_flags', 'incoterms_notes'],
+  additionalProperties: false,
 }
 
 const NON_RECIPROCATING = ['US', 'USA', 'UNITED STATES', 'DE', 'GERMANY', 'CN', 'CHINA', 'FR', 'FRANCE', 'JP', 'JAPAN', 'KR', 'SOUTH KOREA', 'KOREA', 'IT', 'ITALY', 'NL', 'NETHERLANDS', 'BE', 'BELGIUM', 'CH', 'SWITZERLAND', 'AU', 'AUSTRALIA', 'BR', 'BRAZIL', 'CA', 'CANADA']
@@ -189,18 +191,24 @@ serve(async (req) => {
   try {
     // ── Auth + rate limit ─────────────────────────────────────────
     const authHeader = req.headers.get('Authorization')
-    if (authHeader) {
-      const anonClient = createClient(
-        Deno.env.get('SUPABASE_URL') ?? '',
-        Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-        { global: { headers: { Authorization: authHeader } } }
-      )
-      const { data: { user } } = await anonClient.auth.getUser()
-      if (user) {
-        const rl = await checkRateLimit(user.id, 'contract-review')
-        if (!rl.allowed) return rateLimitResponse(rl.limit)
-      }
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: 'Missing authorization header' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
+    const anonClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    )
+    const { data: { user } } = await anonClient.auth.getUser()
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+    const rl = await checkRateLimit(user.id, 'contract-review')
+    if (!rl.allowed) return rateLimitResponse(rl.limit)
 
     const { contractText, base64, fileName, contractType, partyPosition, counterpartyCountry } = await req.json()
 
@@ -228,50 +236,51 @@ serve(async (req) => {
     } else if (base64) {
       const name = fileName ?? 'contract'
       const ext = name.split('.').pop()?.toLowerCase()
-      let mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' = 'image/jpeg'
-      if (ext === 'png') mediaType = 'image/png'
-      else if (ext === 'webp') mediaType = 'image/webp'
-
       const rawBase64 = base64.startsWith('data:') ? base64.split(',')[1] : base64
 
+      if (ext === 'pdf' || base64.startsWith('data:application/pdf')) {
+        messageContent.push({
+          type: 'document',
+          source: { type: 'base64', media_type: 'application/pdf', data: rawBase64 },
+        })
+      } else {
+        let mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' = 'image/jpeg'
+        if (ext === 'png') mediaType = 'image/png'
+        else if (ext === 'webp') mediaType = 'image/webp'
+        else if (ext === 'gif') mediaType = 'image/gif'
+        messageContent.push({
+          type: 'image',
+          source: { type: 'base64', media_type: mediaType, data: rawBase64 },
+        })
+      }
       messageContent.push({
         type: 'text',
-        text: `Please review the following contract document (${CONTRACT_TYPE_LABELS[contractType] ?? contractType}):`,
-      })
-      messageContent.push({
-        type: 'image',
-        source: { type: 'base64', media_type: mediaType, data: rawBase64 },
+        text: `Please review the contract document above (${CONTRACT_TYPE_LABELS[contractType] ?? contractType}).`,
       })
     }
 
     const response = await anthropic.messages.create({
       model: 'claude-opus-4-8',
-      max_tokens: 4096,
+      max_tokens: 16000,
+      output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
       system: systemPrompt,
       messages: [{ role: 'user', content: messageContent }],
     })
+    console.log('contract-review usage:', JSON.stringify(response.usage))
 
-    const text = response.content[0].type === 'text' ? response.content[0].text.trim() : ''
-    const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/)
-    const jsonStr = fenceMatch ? fenceMatch[1].trim() : text
+    const text = response.content.find(b => b.type === 'text')?.text ?? ''
 
     let result: Record<string, unknown>
     try {
-      result = JSON.parse(jsonStr)
+      result = JSON.parse(text)
     } catch {
       throw new Error('AI returned invalid JSON — please try again')
     }
 
-    // Normalize
-    if (!['clear', 'review', 'risky'].includes(result.verdict as string)) result.verdict = 'review'
-    if (typeof result.risk_score !== 'number') result.risk_score = 50
-    result.risk_score = Math.max(0, Math.min(100, result.risk_score as number))
-    if (!Array.isArray(result.red_flags)) result.red_flags = []
-    if (!Array.isArray(result.key_terms)) result.key_terms = []
-    if (!Array.isArray(result.missing_provisions)) result.missing_provisions = []
-    if (!Array.isArray(result.negotiability)) result.negotiability = []
-    if (!Array.isArray(result.rbi_fema_flags)) result.rbi_fema_flags = []
-    if (!Array.isArray(result.protective_clauses)) result.protective_clauses = []
+    // Verdict is derived from the score here, not by the model
+    const score = Math.max(0, Math.min(100, result.risk_score as number))
+    result.risk_score = score
+    result.verdict = score <= 25 ? 'clear' : score <= 60 ? 'review' : 'risky'
 
     return new Response(
       JSON.stringify({ success: true, ...result }),

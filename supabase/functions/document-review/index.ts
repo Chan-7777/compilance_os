@@ -26,24 +26,54 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 }
 
+const OUTPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    score: { type: 'integer', description: '0-100 where 0 = perfect, 100 = rejected at customs' },
+    issues: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          severity: { type: 'string', enum: ['critical', 'warning', 'info'] },
+          field: { type: 'string', description: 'Specific field or section name' },
+          finding: { type: 'string', description: 'Exactly what is wrong or missing' },
+          fix: { type: 'string', description: 'Exactly what to change or add' },
+        },
+        required: ['severity', 'field', 'finding', 'fix'],
+        additionalProperties: false,
+      },
+    },
+    summary: { type: 'string', description: '2-3 sentence plain-English summary for the exporter' },
+  },
+  required: ['score', 'issues', 'summary'],
+  additionalProperties: false,
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
     // ── Auth + rate limit ─────────────────────────────────────────
     const authHeader = req.headers.get('Authorization')
-    if (authHeader) {
-      const anonClient = createClient(
-        Deno.env.get('SUPABASE_URL') ?? '',
-        Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-        { global: { headers: { Authorization: authHeader } } }
-      )
-      const { data: { user } } = await anonClient.auth.getUser()
-      if (user) {
-        const rl = await checkRateLimit(user.id, 'document-review')
-        if (!rl.allowed) return rateLimitResponse(rl.limit)
-      }
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: 'Missing authorization header' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
+    const anonClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    )
+    const { data: { user } } = await anonClient.auth.getUser()
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+    const rl = await checkRateLimit(user.id, 'document-review')
+    if (!rl.allowed) return rateLimitResponse(rl.limit)
 
     const { documents, hsCode, destinationCountry, product } = await req.json()
 
@@ -83,23 +113,7 @@ Review all documents and check for:
 6. DGFT/CBIC mandatory declarations missing
 7. Country of origin declaration completeness
 
-Return ONLY a valid JSON object (no markdown):
-{
-  "verdict": "pass" | "flag" | "fail",
-  "score": <0-100 where 0 = perfect, 100 = reject at customs>,
-  "issues": [
-    {
-      "severity": "critical" | "warning" | "info",
-      "field": "<specific field or section name>",
-      "finding": "<exactly what is wrong or missing>",
-      "fix": "<exactly what to change or add>"
-    }
-  ],
-  "summary": "<2-3 sentence plain-English summary for the exporter>"
-}
-
-Verdict rules: pass = score < 20, flag = score 20-60, fail = score > 60.
-If no issues found, return verdict: pass, score: 0, issues: [], summary: all clear message.`,
+If you find no issues, return score 0, an empty issues list, and an all-clear summary.`,
     })
 
     // Attach each document image
@@ -126,25 +140,23 @@ If no issues found, return verdict: pass, score: 0, issues: [], summary: all cle
     const response = await anthropic.messages.create({
       model: 'claude-opus-4-8',
       max_tokens: 2048,
+      output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
       messages: [{ role: 'user', content: messageContent }],
     })
+    console.log('document-review usage:', JSON.stringify(response.usage))
 
-    const text = response.content[0].type === 'text' ? response.content[0].text.trim() : ''
-    const fenceMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/)
-    const jsonStr = fenceMatch ? fenceMatch[1].trim() : text
+    const text = response.content.find(b => b.type === 'text')?.text ?? ''
 
     let result: { verdict: string; score: number; issues: unknown[]; summary: string }
     try {
-      result = JSON.parse(jsonStr)
+      result = JSON.parse(text)
     } catch {
       throw new Error('AI returned invalid JSON — please try again')
     }
 
-    // Normalize verdict
-    if (!['pass', 'flag', 'fail'].includes(result.verdict)) result.verdict = 'flag'
-    if (typeof result.score !== 'number') result.score = 50
+    // Verdict is derived from the score here, not by the model
     result.score = Math.max(0, Math.min(100, result.score))
-    if (!Array.isArray(result.issues)) result.issues = []
+    result.verdict = result.score < 20 ? 'pass' : result.score <= 60 ? 'flag' : 'fail'
 
     return new Response(
       JSON.stringify({ success: true, ...result }),

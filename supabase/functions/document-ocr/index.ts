@@ -17,23 +17,46 @@ const COUNTRY_MAP: Record<string, string> = {
   'AU': 'Australia', 'AUSTRALIA': 'Australia',
 }
 
+const OUTPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    name: { type: 'string', description: 'Short internal shipment name based on the document' },
+    product: { type: 'string', description: 'One of: steel, textiles, machinery, agricultural, electronics, chemicals — or a generic noun' },
+    description: { type: 'string', description: 'Short description of the goods' },
+    country: { type: 'string', description: 'Destination country code (e.g. US, EU, UK, UAE)' },
+    origin: { type: 'string', description: 'Origin country code' },
+    value: { type: 'number', description: 'Total shipment value' },
+    currency: { type: 'string', description: '3-letter currency code (USD, INR, EUR, etc.)' },
+    weight: { type: 'number', description: 'Total weight in kg' },
+    hsCode: { type: 'string', description: 'HS code, 6-8 digits, if found' },
+  },
+  required: ['name', 'product', 'description', 'country', 'origin', 'value', 'currency', 'weight', 'hsCode'],
+  additionalProperties: false,
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
 
   try {
     const authHeader = req.headers.get('Authorization')
-    if (authHeader) {
-      const anonClient = createClient(
-        Deno.env.get('SUPABASE_URL') ?? '',
-        Deno.env.get('SUPABASE_ANON_KEY') ?? '',
-        { global: { headers: { Authorization: authHeader } } }
-      )
-      const { data: { user } } = await anonClient.auth.getUser()
-      if (user) {
-        const rl = await checkRateLimit(user.id, 'document-ocr')
-        if (!rl.allowed) return rateLimitResponse(rl.limit)
-      }
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: 'Missing authorization header' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
+    const anonClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    )
+    const { data: { user } } = await anonClient.auth.getUser()
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+    const rl = await checkRateLimit(user.id, 'document-ocr')
+    if (!rl.allowed) return rateLimitResponse(rl.limit)
 
     const { fileBase64, filename } = await req.json()
     if (!fileBase64 || !filename) throw new Error('Missing file data or filename')
@@ -56,6 +79,7 @@ serve(async (req) => {
     const response = await anthropic.messages.create({
       model: 'claude-opus-4-8',
       max_tokens: 1024,
+      output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
       messages: [
         {
           role: 'user',
@@ -66,40 +90,22 @@ serve(async (req) => {
             },
             {
               type: 'text',
-              text: `You are a strict JSON-only Trade Compliance Data Extractor.
-Extract the following fields from this trade document (Commercial Invoice, Bill of Lading, Packing List, or similar).
-Return ONLY a valid JSON object — no markdown, no explanation:
-
-{
-  "name": "short internal shipment name based on the document",
-  "product": "one of: steel, textiles, machinery, agricultural, electronics, chemicals — or a generic noun",
-  "description": "short description of the goods",
-  "country": "destination country code (e.g. US, EU, UK, UAE)",
-  "origin": "origin country code — likely IN for Indian exports",
-  "value": <total shipment value as a number>,
-  "currency": "3-letter currency code (USD, INR, EUR, etc.)",
-  "weight": <total weight in kg as a number>,
-  "hsCode": "HS code, 6–8 digits if found"
-}
+              text: `Extract shipment fields from this trade document (Commercial Invoice, Bill of Lading, Packing List, or similar) for an Indian exporter's shipment record.
 
 Filename: ${filename}
-If a field is not found, use smart defaults (origin = IN) or empty string / 0. No markdown blocks.`,
+If a field is not on the document, use "IN" for origin, an empty string for other text fields, and 0 for numbers.`,
             },
           ],
         },
       ],
     })
+    console.log('document-ocr usage:', JSON.stringify(response.usage))
 
-    const content = response.content[0].type === 'text' ? response.content[0].text.trim() : ''
-
-    // Strip any accidental markdown fences
-    let jsonStr = content
-    const fenceMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/)
-    if (fenceMatch) jsonStr = fenceMatch[1].trim()
+    const content = response.content.find(b => b.type === 'text')?.text ?? ''
 
     let extractedData: Record<string, unknown>
     try {
-      extractedData = JSON.parse(jsonStr)
+      extractedData = JSON.parse(content)
     } catch {
       throw new Error('AI returned invalid JSON — please try again or upload a clearer image')
     }

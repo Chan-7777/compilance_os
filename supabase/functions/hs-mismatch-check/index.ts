@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import Anthropic from "npm:@anthropic-ai/sdk@latest"
+import { checkRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -16,29 +18,44 @@ Common misdeclaration patterns you must catch:
 - Splitting shipments across HS codes to avoid scrutiny thresholds
 - Incorrect chapter headings for dual-use items (e.g., chemicals that could be pharma vs industrial)
 - Textile articles misdeclared to avoid quota or anti-dumping duties
-- Electronics classified as components instead of finished goods
+- Electronics classified as components instead of finished goods`
 
-Respond ONLY with a valid JSON object — no markdown, no explanation outside the JSON:
-{
-  "mismatch": boolean,
-  "risk": "high" | "medium" | "low" | "clear",
-  "confidence": 0-100,
-  "currentCode": {
-    "code": "XXXX.XX",
-    "description": "Official HSN description for declared code"
+const OUTPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    mismatch: { type: 'boolean' },
+    risk: { type: 'string', enum: ['high', 'medium', 'low', 'clear'] },
+    confidence: { type: 'integer', description: '0-100' },
+    currentCode: {
+      type: 'object',
+      properties: {
+        code: { type: 'string', description: 'Declared code, formatted XXXX.XX' },
+        description: { type: 'string', description: 'Official HSN description for the declared code' },
+      },
+      required: ['code', 'description'],
+      additionalProperties: false,
+    },
+    suggestedCodes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          code: { type: 'string', description: 'Formatted XXXX.XX' },
+          description: { type: 'string', description: 'Official HSN description' },
+          reason: { type: 'string', description: 'Why this is a better fit' },
+          confidence: { type: 'integer', description: '0-100' },
+        },
+        required: ['code', 'description', 'reason', 'confidence'],
+        additionalProperties: false,
+      },
+    },
+    findings: { type: 'array', items: { type: 'string' } },
+    penaltyRisk: { type: 'string', description: 'Potential penalty under Section 111/112/114AA of the Customs Act if misdeclaration is confirmed' },
+    summary: { type: 'string', description: 'One-sentence plain-language summary of the verdict' },
   },
-  "suggestedCodes": [
-    {
-      "code": "XXXX.XX",
-      "description": "Official HSN description",
-      "reason": "Why this is a better fit",
-      "confidence": 0-100
-    }
-  ],
-  "findings": ["specific finding 1", "specific finding 2"],
-  "penaltyRisk": "Description of potential penalty under Section 111/112/114AA of Customs Act if misdeclaration confirmed",
-  "summary": "One-sentence plain-language summary of the verdict"
-}`
+  required: ['mismatch', 'risk', 'confidence', 'currentCode', 'suggestedCodes', 'findings', 'penaltyRisk', 'summary'],
+  additionalProperties: false,
+}
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -46,6 +63,26 @@ serve(async (req) => {
   }
 
   try {
+    const authHeader = req.headers.get('Authorization')
+    if (!authHeader) {
+      return new Response(JSON.stringify({ error: 'Missing authorization header' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+    const anonClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
+    )
+    const { data: { user } } = await anonClient.auth.getUser()
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+    const rl = await checkRateLimit(user.id, 'hs-mismatch-check')
+    if (!rl.allowed) return rateLimitResponse(rl.limit)
+
     const {
       hsCode,
       productDescription,
@@ -76,20 +113,23 @@ serve(async (req) => {
 
     const response = await client.messages.create({
       model: 'claude-opus-4-8',
-      max_tokens: 1024,
+      max_tokens: 16000,
       thinking: { type: 'adaptive' },
+      output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
       system: SYSTEM_PROMPT,
       messages: [{ role: 'user', content: userMessage }],
     })
+    console.log('hs-mismatch-check usage:', JSON.stringify(response.usage))
 
-    const textBlock = response.content.find((b: { type: string }) => b.type === 'text')
+    if (response.stop_reason !== 'end_turn') {
+      throw new Error(`Claude stopped early (${response.stop_reason})`)
+    }
+    const textBlock = response.content.find((b) => b.type === 'text')
     if (!textBlock || textBlock.type !== 'text') {
       throw new Error('No text response from Claude')
     }
 
-    const raw = (textBlock as { type: 'text'; text: string }).text.trim()
-    const clean = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
-    const result = JSON.parse(clean)
+    const result = JSON.parse(textBlock.text)
 
     return new Response(
       JSON.stringify({ success: true, data: result }),

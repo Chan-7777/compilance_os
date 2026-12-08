@@ -34,7 +34,7 @@ When explaining a checklist item:
 4. Any common mistakes Indian exporters make with this requirement
 
 Always be specific. If you don't know a specific fee or timeline, say so and point to the authoritative source.
-Keep answers under 200 words — the exporter needs to take action, not read a textbook.`
+Keep answers short and action-first: the exporter needs to know what to do, not read a textbook.`
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
