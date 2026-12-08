@@ -13,18 +13,26 @@ WITH new_policies(t, p) AS (
     FROM pg_policies
    WHERE NOT (schemaname = 'public' AND (tablename IN (SELECT t FROM new_tables)
               OR (tablename, policyname) IN (SELECT t, p FROM new_policies)))
+), grants AS (
+  -- From the catalogs: information_schema hides grants from a read-only login.
+  SELECT c.relname::text AS t, NULL::text AS col,
+         CASE x.grantee WHEN 0 THEN 'PUBLIC' ELSE x.grantee::regrole::text END AS grantee, x.privilege_type AS priv
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace, aclexplode(c.relacl) x
+   WHERE n.nspname = 'public'
+  UNION ALL
+  SELECT c.relname::text, a.attname::text,
+         CASE x.grantee WHEN 0 THEN 'PUBLIC' ELSE x.grantee::regrole::text END, x.privilege_type
+    FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace,
+         aclexplode(a.attacl) x
+   WHERE n.nspname = 'public' AND NOT a.attisdropped
 ), outside_table_grants AS (
-  SELECT concat_ws('|', table_name, grantee, privilege_type) AS d
-    FROM information_schema.role_table_grants
-   WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated', 'PUBLIC')
-     AND table_name NOT IN (SELECT t FROM new_tables)
+  SELECT concat_ws('|', t, grantee, priv) AS d FROM grants
+   WHERE col IS NULL AND grantee IN ('anon', 'authenticated', 'PUBLIC') AND t NOT IN (SELECT t FROM new_tables)
 ), outside_column_grants AS (
-  SELECT concat_ws('|', table_name, column_name, grantee, privilege_type) AS d
-    FROM information_schema.column_privileges
-   WHERE table_schema = 'public' AND grantee IN ('anon', 'authenticated', 'PUBLIC')
-     AND table_name NOT IN (SELECT t FROM new_tables)
-     AND NOT (table_name IN ('companies', 'ca_relationships')
-              AND column_name IN ('account_role', 'ca_membership_no', 'scope_version', 'can_write'))
+  SELECT concat_ws('|', t, col, grantee, priv) AS d FROM grants
+   WHERE col IS NOT NULL AND grantee IN ('anon', 'authenticated', 'PUBLIC') AND t NOT IN (SELECT t FROM new_tables)
+     AND NOT (t IN ('companies', 'ca_relationships')
+              AND col IN ('account_role', 'ca_membership_no', 'scope_version', 'can_write'))
 )
 SELECT 'policies_total' AS key, count(*)::text AS value FROM pg_policies
 UNION ALL SELECT 'outside_policies', count(*) || ' ' || md5(coalesce(string_agg(d, E'\n' ORDER BY d), '')) FROM outside_policies
@@ -45,9 +53,9 @@ SELECT 'fn ' || p.oid::regprocedure::text,
    'add_item_comment', 'ca_mark_changed', 'ca_stale_signoff', 'ca_stale_invoice_link')
 UNION ALL
 SELECT 'grants ' || t.t,
-       coalesce((SELECT string_agg(g.grantee || ':' || g.privilege_type, ',' ORDER BY g.grantee, g.privilege_type)
-                   FROM information_schema.role_table_grants g
-                  WHERE g.table_schema = 'public' AND g.table_name = t.t AND g.grantee IN ('anon', 'authenticated', 'PUBLIC')), 'none')
+       coalesce((SELECT string_agg(g.grantee || ':' || g.priv, ',' ORDER BY g.grantee, g.priv)
+                   FROM grants g
+                  WHERE g.col IS NULL AND g.t = t.t AND g.grantee IN ('anon', 'authenticated', 'PUBLIC')), 'none')
   FROM new_tables t
  WHERE to_regclass('public.' || t.t) IS NOT NULL
 ORDER BY 1;
