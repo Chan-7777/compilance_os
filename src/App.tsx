@@ -57,6 +57,7 @@ import { getProductById } from '@/data'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { fetchBatchRiskScore, fetchChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
+import { creditRefusal, type AddShipmentFailure } from '@/lib/credits'
 import { riskStatusFor } from '@/lib/risk-load'
 import { colors, spacing } from '@theme/index'
 import { ds } from '@theme/ds'
@@ -685,7 +686,7 @@ function AppShell() {
   )
 
   const handleAddShipment = useCallback(
-    async (shipment: Omit<Shipment, 'id' | 'status' | 'riskScore'>) => {
+    async (shipment: Omit<Shipment, 'id' | 'status' | 'riskScore'>): Promise<AddShipmentFailure | void> => {
       if (SUPABASE_ENABLED && auth.profile) {
         const insertData: any = {
           company_id: auth.profile.company_id,
@@ -720,14 +721,10 @@ function AppShell() {
           .single()
 
         if (error || !data) {
-          // Fall back to local-only shipment so the user isn't left with nothing
-          setShipments(prev => [{
-            ...shipment,
-            ...(shipment.shipmentValue ? { valueCurrency: 'INR' } : {}),
-            id: `local-${Date.now()}`,
-            status: 'pending' as const,
-          }, ...prev])
-          return
+          // Never show a row the database did not accept: the form stays open
+          // with the reason.
+          console.error('Shipment insert failed', error)
+          return creditRefusal(error) ?? { text: "Couldn't save the shipment. Try again.", buyCredits: false }
         }
 
         if (data) {

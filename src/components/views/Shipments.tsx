@@ -2,7 +2,8 @@
 // Shipments View - Shipment tracking with CRUD + Pre-Shipment Compliance Gate
 // ============================================================================
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import type { AddShipmentFailure } from '@/lib/credits'
 import type { BannerMessage } from '@/components/ds/Banner'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { ShipmentsList } from './ShipmentsList'
@@ -28,7 +29,8 @@ export interface ShipmentsProps {
   selectedCountries: CountryCode[]
   companyProfile: CompanyProfile
   checkedItems: Record<string, boolean>
-  onAddShipment: (shipment: Omit<Shipment, 'id' | 'status' | 'riskScore'>) => void
+  /** A resolved failure keeps the form open with its reason. */
+  onAddShipment: (shipment: Omit<Shipment, 'id' | 'status' | 'riskScore'>) => void | Promise<AddShipmentFailure | void>
   onSelectShipment: (id: string) => void
   /** Stores a gate result on the shipment. Resolves false when it could not be saved. */
   onGateResult?: (id: string, status: GateStatus) => Promise<boolean>
@@ -95,7 +97,8 @@ export function Shipments({
   })
   // Every result the user must not miss is shown here, in the page. (The toast hook
   // this screen used before never rendered anywhere.)
-  const [message, setMessage] = useState<BannerMessage | null>(null)
+  const [message, setMessage] = useState<(BannerMessage & { retryLabel?: string }) | null>(null)
+  const submitting = useRef(false)
   const [messageRetry, setMessageRetry] = useState<(() => void) | null>(null)
   const [gateResults, setGateResults] = useState<Record<string, GateCheckResult>>({})
   const [gateLoading, setGateLoading] = useState<Record<string, boolean>>({})
@@ -244,16 +247,16 @@ export function Shipments({
   }
 
   const handleSubmit = () => {
-    if (isFormValid) {
-      onAddShipment({
-        name: formData.name,
-        product: formData.product,
-        country: formData.country,
-        date: formData.date,
-        hsCode: formData.hsCode || undefined,
-        shipmentValue: formData.shipmentValue ? parseFloat(formData.shipmentValue) : undefined,
-        buyerName: formData.buyerName || undefined,
-      })
+    if (!isFormValid || submitting.current) return
+    const finish = (failure: AddShipmentFailure | void) => {
+      if (failure) {
+        setMessage({ kind: 'error', text: failure.text, ...(failure.buyCredits ? { retryLabel: 'Buy credits' } : {}) })
+        setMessageRetry(failure.buyCredits && onUpgrade ? () => onUpgrade : null)
+        return
+      }
+      resetForm()
+    }
+    const resetForm = () => {
       localStorage.removeItem(DRAFT_KEY)
       setHasDraft(false)
       setFormData({
@@ -268,6 +271,20 @@ export function Shipments({
       })
       setShowForm(false)
     }
+    clearMessage()
+    const result = onAddShipment({
+        name: formData.name,
+        product: formData.product,
+        country: formData.country,
+        date: formData.date,
+        hsCode: formData.hsCode || undefined,
+        shipmentValue: formData.shipmentValue ? parseFloat(formData.shipmentValue) : undefined,
+        buyerName: formData.buyerName || undefined,
+    })
+    if (!(result instanceof Promise)) { finish(); return }
+    // One save at a time: a second click would add, and charge for, a second shipment.
+    submitting.current = true
+    void result.then(finish).finally(() => { submitting.current = false })
   }
 
   // The check sends a real product description (the issued invoice line for the HS
