@@ -39,6 +39,8 @@ export interface FormPanelProps<K extends string = string> {
   /** The date fields of the form in form order: the first unparsed one takes focus on Save. */
   dateKeys: readonly K[]
   saveState: SaveState
+  /** Says why the save failed, in place of "Couldn't save". */
+  failedText?: string
   /** The primary button's name. Default 'Save record'. */
   saveLabel?: string
   /**
@@ -58,6 +60,7 @@ export function FormPanel<K extends string = string>({
   title,
   dateKeys,
   saveState,
+  failedText,
   saveLabel = 'Save record',
   saveDisabled = false,
   onSave,
@@ -102,7 +105,7 @@ export function FormPanel<K extends string = string>({
   const footer = (
     <>
       <span style={{ marginRight: 'auto' }}>
-        <SaveStatus state={saveState} onRetry={trySave} />
+        <SaveStatus state={saveState} onRetry={trySave} failedText={failedText} />
       </span>
       <Button variant="ghost" disabled={saving} onClick={onDiscard}>
         Discard changes

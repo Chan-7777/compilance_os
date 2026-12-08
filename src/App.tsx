@@ -992,7 +992,7 @@ function AppShell() {
 
   const renderView = () => {
     if (clientParts) {
-      return <ClientView key={clientParts.clientId} path={location.pathname} onNavigatePath={p => navigate(p)} ftaMeta={ftaMeta} />
+      return <ClientView key={clientParts.clientId} path={location.pathname} onNavigatePath={p => navigate(p)} ftaMeta={ftaMeta} myRole={auth.profile?.role} />
     }
     if (currentView === null) return <NotFound onHome={() => handleNavigate('dashboard')} />
     if (viewIsLocked) return <LockedScreen view={currentView} onUpgrade={() => handleNavigate('upgrade')} />

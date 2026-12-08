@@ -892,7 +892,7 @@ describe('writes that touch no row', () => {
     results['igst_claims:update'] = none
     render(<IGSTTracker companyId="co-1" />)
     await editIgstAndSave('SB-111')
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. You may not have permission.')
     expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Edit IGST claim' })).toBeInTheDocument()
     expect(screen.getByLabelText('IGST paid (₹)')).toHaveValue(18000)
@@ -917,7 +917,7 @@ describe('writes that touch no row', () => {
       results['brc_firc_records:update'] = none
       render(<BRCFIRCTracker companyId="co-1" />)
       await editBrcAndSave('INV-222')
-      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+      expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. You may not have permission.')
       expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
       expect(screen.getByRole('heading', { level: 2, name: 'Edit BRC / FIRC record' })).toBeInTheDocument()
       expect(screen.getByLabelText('Invoice amount')).toHaveValue(5000)
@@ -942,7 +942,7 @@ describe('writes that touch no row', () => {
     results['aa_licenses:delete'] = none
     render(<LicenseTracker companyId="co-1" />)
     await editLicenceAndSave('AA-333')
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. You may not have permission.')
     expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Edit AA licence' })).toBeInTheDocument()
     expect(screen.getByLabelText('Licence no')).toHaveValue('AA-333')
@@ -960,7 +960,7 @@ describe('writes that touch no row', () => {
     render(<LicenseTracker companyId="co-1" />)
     openEpcgTab()
     await editLicenceAndSave('EPCG-444')
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save")
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. You may not have permission.')
     expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Edit EPCG licence' })).toBeInTheDocument()
     expect(screen.getByLabelText('Duty saved (₹)')).toHaveValue(10000)

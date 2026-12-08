@@ -28,6 +28,8 @@ import {
 } from './client-data'
 
 const READ_ONLY = 'You are viewing as their accountant. Read only.'
+const NOT_ALLOWED = 'The client has not allowed you to enter data.'
+const FIRM_VIEWER = 'Only a firm owner or admin can enter data.'
 const NO_ACCESS = "You don't have access to this client."
 
 const LABELS: Record<ClientScreen, string> = {
@@ -40,6 +42,9 @@ const LABELS: Record<ClientScreen, string> = {
 const NEEDS_FULL_SCOPE: ReadonlySet<ClientScreen> = new Set([
   'igst-tracker', 'brc-firc', 'license-tracker', 'checklist', 'risk', 'eu-compliance', 'label-validator',
 ])
+
+/** The recovery records a client can let their CA add and edit (D-04); all else is read only (D-05). */
+const WRITABLE: ReadonlySet<ClientScreen> = new Set(['rodtep', 'igst-tracker', 'brc-firc', 'license-tracker'])
 
 interface Load<T> { status: LoadStatus; data: T | null; error: string | null; retry: () => void }
 
@@ -69,11 +74,21 @@ interface Props {
   path: string
   onNavigatePath: (path: string) => void
   ftaMeta?: React.ComponentProps<typeof ShipmentPage>['ftaMeta']
+  /** The signed-in user's role in their own firm. Only greys controls; the database decides. */
+  myRole?: string
 }
 
-export function ClientView({ path, onNavigatePath, ftaMeta }: Props) {
+/** Why the screen's write controls are greyed, or null when this user may use them. */
+function lockReason(screen: ClientScreen | null, link: ClientLink, myRole: string | undefined): string | null {
+  if (screen === null || !WRITABLE.has(screen)) return READ_ONLY
+  if (!link.can_write || (link.scope_version ?? 1) < 2) return NOT_ALLOWED
+  return myRole === 'owner' || myRole === 'admin' ? null : FIRM_VIEWER
+}
+
+export function ClientView({ path, onNavigatePath, ftaMeta, myRole }: Props) {
   const parts = clientPathParts(path)
-  const clientId = parts?.clientId ?? ''
+  // A template string, so the React compiler knows it is a value that cannot change under useCallback.
+  const clientId = `${parts?.clientId ?? ''}`
   const load = useCallback(() => loadClientLink(clientId), [clientId])
   const link = useLoad(load)
 
@@ -85,8 +100,10 @@ export function ClientView({ path, onNavigatePath, ftaMeta }: Props) {
 
   const go = (view: ViewType) => { if (isClientScreen(view)) onNavigatePath(clientPath(clientId, view)) }
 
+  const reason = lockReason(parts.screen, link.data, myRole)
+
   return (
-    <ReadOnlyScope readOnly reason={READ_ONLY}>
+    <ReadOnlyScope readOnly={reason !== null} reason={reason ?? undefined}>
       <div style={{ padding: `${ds.spacing.md} ${ds.spacing.lg} 0` }}>
         <p style={{ margin: `0 0 ${ds.spacing.sm}`, fontSize: ds.fontSize.heading, fontWeight: ds.fontWeight.strong, color: ds.colors.text }}>
           {link.data.client_label}
@@ -212,11 +229,11 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
       // No shipments are passed, so there is no "Save score in this browser".
       return <LabelValidator selectedProduct={product} selectedCountries={countries} />
     case 'igst-tracker':
-      return <IGSTTracker companyId={clientId} />
+      return <IGSTTracker companyId={clientId} canDelete={false} />
     case 'brc-firc':
-      return <BRCFIRCTracker companyId={clientId} />
+      return <BRCFIRCTracker companyId={clientId} canDelete={false} />
     case 'license-tracker':
-      return <LicenseTracker companyId={clientId} />
+      return <LicenseTracker companyId={clientId} canDelete={false} />
   }
 }
 

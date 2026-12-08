@@ -1,3 +1,6 @@
+import { EnteredBy } from '@/components/ca/EnteredBy'
+import { useCaChanges } from '@/components/ca/useCaChanges'
+import { setRodtepClaimAsCa } from '@/lib/ca-write'
 import { useState, useEffect, useRef, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { formatMoney, formatMoneyCompact } from '@/lib/money'
@@ -165,6 +168,7 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
   const [showAll, setShowAll] = useState(false)
   // Set when a status write fails; cleared by the next status action.
   const [statusError, setStatusError] = useState<string | null>(null)
+  const history = useCaChanges(companyId, 'shipments', shipments)
   const { confirm: askUser, dialog: confirmDialog } = useConfirm()
 
   // Import state
@@ -286,7 +290,8 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
     setBusyId(shipmentId)
     setStatusError(null)
     try {
-      await updateRodtepClaimStatus(shipmentId, status, note)
+      // A CA may not update shipments; the database function writes the claim columns only.
+      await (clientView ? setRodtepClaimAsCa : updateRodtepClaimStatus)(shipmentId, status, note)
       setShipments(prev => prev.map(s => s.id === shipmentId
         ? { ...s, rodtep_claim_status: status, rodtep_claimed: status === 'filed' || status === 'credited', rodtep_claim_note: note ?? null }
         : s))
@@ -461,7 +466,7 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
   }
 
   const columns: DataColumn<ShipmentRodtep>[] = [
-    { key: 'shipment', header: 'Shipment', minWidth: '140px', render: s => s.name },
+    { key: 'shipment', header: 'Shipment', minWidth: '140px', render: s => <>{s.name}<EnteredBy entries={history.get(s.id)} /></> },
     { key: 'sb_no', header: 'SB no', nowrap: true, render: s => (s.shipping_bill_no ? <span className="ds-id" title={s.shipping_bill_no} style={{ maxWidth: '120px' }}>{s.shipping_bill_no}</span> : null) },
     { key: 'hs_code', header: 'HS code', nowrap: true, render: hsCell },
     { key: 'rate', header: 'Rate', render: rateCell },
@@ -482,7 +487,7 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
       { label: 'Entitlement', render: entitlementCell },
       { label: 'Filing deadline', render: deadlineCell },
     ],
-    actions: rowActions,
+    actions: s => <>{rowActions(s)}<EnteredBy entries={history.get(s.id)} /></>,
   }
 
   // The header download shows its count only once the bills have loaded: a count

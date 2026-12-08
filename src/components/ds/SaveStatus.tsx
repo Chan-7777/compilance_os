@@ -15,7 +15,12 @@ const ROW: CSSProperties = {
   fontSize: ds.fontSize.body,
 }
 
-export function SaveStatus({ state, onRetry }: { state: SaveState; onRetry?: () => void }) {
+export function SaveStatus({ state, onRetry, failedText }: {
+  state: SaveState
+  onRetry?: () => void
+  /** Replaces "Couldn't save" when the caller knows why. */
+  failedText?: string
+}) {
   if (state === 'idle') return null
 
   if (state === 'saving') {
@@ -41,7 +46,7 @@ export function SaveStatus({ state, onRetry }: { state: SaveState; onRetry?: () 
   return (
     <span role="alert" style={{ ...ROW, color: ds.colors.status.breach.text }}>
       <DsIcon icon={CircleAlert} size={16} />
-      {onRetry ? "Couldn't save -" : "Couldn't save."}
+      {failedText ?? (onRetry ? "Couldn't save -" : "Couldn't save.")}
       {onRetry && (
         <Button variant="ghost" size="sm" write onClick={onRetry}>
           Retry saving

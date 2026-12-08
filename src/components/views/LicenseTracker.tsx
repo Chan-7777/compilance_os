@@ -23,6 +23,9 @@ import { ds } from '@theme/ds'
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@/components/Tabs'
 import { Badge } from '@/components/ds/Badge'
 import { Banner, type SaveState } from '@/components/ds/Banner'
+import { EnteredBy } from '@/components/ca/EnteredBy'
+import { useCaChanges } from '@/components/ca/useCaChanges'
+import { NOT_SAVED, requireWritten } from '@/lib/ca-write'
 import { Button } from '@/components/ds/Button'
 import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
 import { DateInput } from '@/components/ds/DateInput'
@@ -133,6 +136,7 @@ interface FormPanelProps<F> {
   form: F
   formError: string | null
   saveState: SaveState
+  failedText?: string
   onChange: (next: F | ((f: F) => F)) => void
   onClearError: () => void
   onSave: () => void
@@ -145,7 +149,7 @@ interface FormPanelProps<F> {
  * Mounted with a new key each time it opens, so every field starts from the values it
  * was opened with.
  */
-function AAFormPanel({ title, form, formError, saveState, onChange, onClearError, onSave, onDiscard }: FormPanelProps<AAForm>) {
+function AAFormPanel({ title, form, formError, saveState, failedText, onChange, onClearError, onSave, onDiscard }: FormPanelProps<AAForm>) {
   const set = <K extends keyof AAForm>(key: K, value: AAForm[K]) => onChange(f => ({ ...f, [key]: value }))
   const text = (key: 'license_no' | 'hs_codes' | 'import_obligation' | 'export_obligation' | 'import_fulfilled' | 'export_fulfilled' | 'notes') => ({
     value: form[key],
@@ -161,6 +165,7 @@ function AAFormPanel({ title, form, formError, saveState, onChange, onClearError
       dateKeys={DATE_ORDER}
       saveLabel="Save licence"
       saveState={saveState}
+      failedText={failedText}
       onSave={onSave}
       onDiscard={onDiscard}
     >
@@ -220,7 +225,7 @@ function AAFormPanel({ title, form, formError, saveState, onChange, onClearError
 }
 
 /** The EPCG Add / Edit form, in the same panel as the AA one. */
-function EPCGFormPanel({ title, form, formError, saveState, onChange, onClearError, onSave, onDiscard }: FormPanelProps<EPCGForm>) {
+function EPCGFormPanel({ title, form, formError, saveState, failedText, onChange, onClearError, onSave, onDiscard }: FormPanelProps<EPCGForm>) {
   const set = <K extends keyof EPCGForm>(key: K, value: EPCGForm[K]) => onChange(f => ({ ...f, [key]: value }))
   const text = (key: 'license_no' | 'duty_saved' | 'export_obligation' | 'export_fulfilled' | 'notes') => ({
     value: form[key],
@@ -237,6 +242,7 @@ function EPCGFormPanel({ title, form, formError, saveState, onChange, onClearErr
       dateKeys={DATE_ORDER}
       saveLabel="Save licence"
       saveState={saveState}
+      failedText={failedText}
       onSave={onSave}
       onDiscard={onDiscard}
     >
@@ -306,7 +312,7 @@ function EPCGFormPanel({ title, form, formError, saveState, onChange, onClearErr
 }
 
 // ── Main component ─────────────────────────────────────────────────────────────
-export function LicenseTracker({ companyId }: { companyId: string | null }) {
+export function LicenseTracker({ companyId, canDelete = true }: { companyId: string | null; canDelete?: boolean }) {
   const [tab, setTab]             = useState<'aa' | 'epcg'>('aa')
   // The header Add button's wrapper: the fallback target when a form closes.
   const addRef = useRef<HTMLSpanElement>(null)
@@ -333,6 +339,10 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
   const [epcgEditId, setEPCGEditId]     = useState<string | null>(null)
   const [epcgFormError, setEPCGFormError] = useState<string | null>(null)
   const [epcgSaveState, setEPCGSaveState] = useState<SaveState>('idle')
+  const [aaRefused, setAARefused] = useState(false)
+  const [epcgRefused, setEPCGRefused] = useState(false)
+  const aaHistory = useCaChanges(companyId, 'aa_licenses', aaLicenses)
+  const epcgHistory = useCaChanges(companyId, 'epcg_licenses', epcgLicenses)
   const epcgFocus = useFocusReturn(showEPCGForm, addRef)
 
   // Load failures, one per tab. The company comes from App's profile; a failed
@@ -420,6 +430,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     setAAFormError(null)
     setAADeleteError(null)
     setAASaveState('saving')
+    setAARefused(false)
     const payload = {
       company_id: companyId,
       license_no: aaForm.license_no.trim(),
@@ -437,14 +448,11 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     // RLS filters an update/delete instead of refusing it: no error, 0 rows.
     let failed = false
     try {
-      const { data: written, error: writeError } = aaEditId
+      requireWritten(aaEditId
         ? await supabase.from('aa_licenses').update(payload).eq('id', aaEditId).select('id')
-        : await supabase.from('aa_licenses').insert(payload)
-      if (writeError || (aaEditId && !written?.length)) {
-        console.error('aa_licenses save failed', writeError)
-        failed = true
-      }
+        : await supabase.from('aa_licenses').insert(payload).select('id'))
     } catch (error) {
+      setAARefused((error as Error).message === NOT_SAVED)
       console.error('aa_licenses save failed', error)
       failed = true
     }
@@ -529,6 +537,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     setEPCGFormError(null)
     setEPCGDeleteError(null)
     setEPCGSaveState('saving')
+    setEPCGRefused(false)
     const dutySaved = parseFloat(epcgForm.duty_saved)
     const exportObl = epcgForm.export_obligation ? parseFloat(epcgForm.export_obligation) : dutySaved * 6
     const periodYears = parseInt(epcgForm.obligation_period_years) || 6
@@ -549,14 +558,11 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
     // RLS filters an update/delete instead of refusing it: no error, 0 rows.
     let failed = false
     try {
-      const { data: written, error: writeError } = epcgEditId
+      requireWritten(epcgEditId
         ? await supabase.from('epcg_licenses').update(payload).eq('id', epcgEditId).select('id')
-        : await supabase.from('epcg_licenses').insert(payload)
-      if (writeError || (epcgEditId && !written?.length)) {
-        console.error('epcg_licenses save failed', writeError)
-        failed = true
-      }
+        : await supabase.from('epcg_licenses').insert(payload).select('id'))
     } catch (error) {
+      setEPCGRefused((error as Error).message === NOT_SAVED)
       console.error('epcg_licenses save failed', error)
       failed = true
     }
@@ -635,9 +641,11 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       <Button variant="ghost" size="sm" write aria-label={`Edit ${l.license_no}`} onClick={e => handleEditAA(l, e.currentTarget)}>
         Edit
       </Button>
-      <Button variant="ghost" size="sm" write aria-label={`Delete ${l.license_no}`} onClick={() => setPendingAA(l)}>
-        Delete
-      </Button>
+      {canDelete && (
+        <Button variant="ghost" size="sm" write aria-label={`Delete ${l.license_no}`} onClick={() => setPendingAA(l)}>
+          Delete
+        </Button>
+      )}
     </>
   )
 
@@ -650,7 +658,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
 
   // Ledger columns in the order of the old table; rows keep the query order.
   const aaColumns: DataColumn<AALicense>[] = [
-    { key: 'license_no', header: 'Licence no', nowrap: true, render: l => idCell(l.license_no) },
+    { key: 'license_no', header: 'Licence no', nowrap: true, render: l => <>{idCell(l.license_no)}<EnteredBy entries={aaHistory.get(l.id)} /></> },
     { key: 'issue_date', header: 'Issue date', nowrap: true, render: l => <DateText value={l.issue_date} /> },
     { key: 'validity_date', header: 'Valid until', nowrap: true, render: l => <DateText value={l.validity_date} /> },
     { key: 'days_left', header: 'Days left', nowrap: true, render: validityBadge('aa') },
@@ -677,7 +685,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       { label: 'Export obligation', render: l => <Money amount={l.export_obligation} currency="INR" /> },
       { label: 'Export %', render: aaProgress('Export', 'export') },
     ],
-    actions: aaRowActions,
+    actions: l => <>{aaRowActions(l)}<EnteredBy entries={aaHistory.get(l.id)} /></>,
   }
 
   const epcgRowActions = (l: EPCGLicense): ReactNode => (
@@ -685,9 +693,11 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       <Button variant="ghost" size="sm" write aria-label={`Edit ${l.license_no}`} onClick={e => handleEditEPCG(l, e.currentTarget)}>
         Edit
       </Button>
-      <Button variant="ghost" size="sm" write aria-label={`Delete ${l.license_no}`} onClick={() => setPendingEPCG(l)}>
-        Delete
-      </Button>
+      {canDelete && (
+        <Button variant="ghost" size="sm" write aria-label={`Delete ${l.license_no}`} onClick={() => setPendingEPCG(l)}>
+          Delete
+        </Button>
+      )}
     </>
   )
 
@@ -699,7 +709,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
   }
 
   const epcgColumns: DataColumn<EPCGLicense>[] = [
-    { key: 'license_no', header: 'Licence no', nowrap: true, render: l => idCell(l.license_no) },
+    { key: 'license_no', header: 'Licence no', nowrap: true, render: l => <>{idCell(l.license_no)}<EnteredBy entries={epcgHistory.get(l.id)} /></> },
     { key: 'issue_date', header: 'Issue date', nowrap: true, render: l => <DateText value={l.issue_date} /> },
     { key: 'validity_date', header: 'Deadline', nowrap: true, render: l => <DateText value={l.validity_date} /> },
     { key: 'days_left', header: 'Days left', nowrap: true, render: validityBadge('epcg') },
@@ -726,7 +736,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
       { label: 'Remaining', render: l => <Money amount={remainingOf(l)} currency="INR" /> },
       { label: 'Progress', render: epcgProgress },
     ],
-    actions: epcgRowActions,
+    actions: l => <>{epcgRowActions(l)}<EnteredBy entries={epcgHistory.get(l.id)} /></>,
   }
 
   if (!companyId) {
@@ -783,6 +793,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
           form={aaForm}
           formError={aaFormError}
           saveState={aaSaveState}
+          failedText={aaRefused ? NOT_SAVED : undefined}
           onChange={setAAForm}
           onClearError={() => setAAFormError(null)}
           onSave={handleSaveAA}
@@ -827,6 +838,7 @@ export function LicenseTracker({ companyId }: { companyId: string | null }) {
           form={epcgForm}
           formError={epcgFormError}
           saveState={epcgSaveState}
+          failedText={epcgRefused ? NOT_SAVED : undefined}
           onChange={setEPCGForm}
           onClearError={() => setEPCGFormError(null)}
           onSave={handleSaveEPCG}

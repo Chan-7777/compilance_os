@@ -59,3 +59,14 @@
   it is the order of two lines in App renderView.
 - A scope-1 shipment page shows a banner that IGST and BRC are not shared (rows there read "Not linked").
 - Next: 06-07 (data entry).
+
+## 06-07 (8 Dec 2026), commit "feat(06-07)"
+- CA data entry in the client view (IGST, BRC/FIRC, AA & EPCG, RoDTEP via ca_set_rodtep_claim), no Delete,
+  "Entered by" with History on those four screens for exporter and CA. Not seen in a browser yet.
+- Gate: full suite without integration tests 4395 passed, tsc, tokens, ratchet (base d6ff6e3), build.
+- Tests failed before the code. Mutation checks (each killed, undone): IGST Delete shown in client view;
+  client-view RoDTEP using updateRodtepClaimStatus.
+- Wording change for exporters too: a save that touches no row now says "Not saved. You may not have permission."
+  (four tests in tracker-writes.test.tsx updated).
+- The exporter screens now read ca_change_log: one more reason not to release before 06-10.
+- Next: 06-08.

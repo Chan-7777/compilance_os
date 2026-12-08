@@ -8,13 +8,16 @@
 // sees, and every deadline rule, lives in the view and its view model.
 // ============================================================================
 
+import { EnteredBy } from '@/components/ca/EnteredBy'
+import { useCaChanges } from '@/components/ca/useCaChanges'
+import { NOT_SAVED, requireWritten } from '@/lib/ca-write'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { BRCFIRCView } from '@/components/ds/BRCFIRCView'
 import type { BRCRecord, BRCRecordInput } from '@/components/ds/brc-view-model'
 import { useCompanyShipments } from './ShipmentPicker'
 
-export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
+export function BRCFIRCTracker({ companyId, canDelete = true }: { companyId: string | null; canDelete?: boolean }) {
   const [records, setRecords] = useState<BRCRecord[]>([])
   const [loading, setLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -56,15 +59,16 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
   // A failed write keeps the form open with what was typed (the view does that
   // when this returns false). RLS filters an update or delete instead of
   // refusing it: no error, 0 rows. So each one selects 'id' and counts the rows.
-  const handleSave = useCallback(async (input: BRCRecordInput, editId: string | null): Promise<boolean> => {
+  const handleSave = useCallback(async (input: BRCRecordInput, editId: string | null): Promise<boolean | string> => {
     if (!companyId) return false
     const payload = { company_id: companyId, ...input }
-    const { data: written, error } = editId
-      ? await supabase.from('brc_firc_records').update(payload).eq('id', editId).select('id')
-      : await supabase.from('brc_firc_records').insert(payload)
-    if (error || (editId && !written?.length)) {
+    try {
+      requireWritten(editId
+        ? await supabase.from('brc_firc_records').update(payload).eq('id', editId).select('id')
+        : await supabase.from('brc_firc_records').insert(payload).select('id'))
+    } catch (error) {
       console.error('brc_firc_records save failed', error)
-      return false
+      return (error as Error).message === NOT_SAVED ? NOT_SAVED : false
     }
     loadRecords(companyId)
     return true
@@ -81,6 +85,8 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
     return true
   }, [companyId, loadRecords])
 
+  const history = useCaChanges(companyId, 'brc_firc_records', records)
+
   return (
     <BRCFIRCView
       status={!companyId ? 'no-company' : loadFailed ? 'error' : loading ? 'loading' : 'ready'}
@@ -90,6 +96,8 @@ export function BRCFIRCTracker({ companyId }: { companyId: string | null }) {
       onRetryLoad={() => { if (companyId) loadRecords(companyId) }}
       onSave={handleSave}
       onDelete={handleDelete}
+      canDelete={canDelete}
+      rowNote={id => <EnteredBy entries={history.get(id)} />}
     />
   )
 }

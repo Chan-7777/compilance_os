@@ -16,6 +16,9 @@ import { ShipmentPicker, useCompanyShipments, type ShipmentOption } from './Ship
 import { ds } from '@theme/ds'
 import { Badge } from '@/components/ds/Badge'
 import { Banner, type SaveState } from '@/components/ds/Banner'
+import { EnteredBy } from '@/components/ca/EnteredBy'
+import { useCaChanges } from '@/components/ca/useCaChanges'
+import { NOT_SAVED, requireWritten } from '@/lib/ca-write'
 import { Button } from '@/components/ds/Button'
 import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataTable'
 import { DateInput } from '@/components/ds/DateInput'
@@ -139,6 +142,7 @@ interface IGSTFormPanelProps {
   shipments: ShipmentOption[]
   shipmentsFailed: boolean
   saveState: SaveState
+  failedText?: string
   onChange: (next: IGSTForm | ((f: IGSTForm) => IGSTForm)) => void
   onClearError: () => void
   onSave: () => void
@@ -152,7 +156,7 @@ interface IGSTFormPanelProps {
  * values it was opened with.
  */
 function IGSTFormPanel({
-  title, form, formError, shipments, shipmentsFailed, saveState, onChange, onClearError, onSave, onDiscard,
+  title, form, formError, shipments, shipmentsFailed, saveState, failedText, onChange, onClearError, onSave, onDiscard,
 }: IGSTFormPanelProps) {
   const set = <K extends keyof IGSTForm>(key: K, value: IGSTForm[K]) =>
     onChange(f => ({ ...f, [key]: value }))
@@ -172,6 +176,7 @@ function IGSTFormPanel({
       dateKeys={DATE_ORDER}
       saveLabel="Save claim"
       saveState={saveState}
+      failedText={failedText}
       onSave={onSave}
       onDiscard={onDiscard}
     >
@@ -237,7 +242,7 @@ function IGSTFormPanel({
   )
 }
 
-export function IGSTTracker({ companyId }: { companyId: string | null }) {
+export function IGSTTracker({ companyId, canDelete = true }: { companyId: string | null; canDelete?: boolean }) {
   const [claims, setClaims]       = useState<IGSTClaim[]>([])
   const [loading, setLoading]     = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -250,6 +255,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
   const [editId, setEditId]       = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('idle')
+  const [refused, setRefused] = useState(false)
   // One save in flight: a ref, so a second click in the same tick is ignored too.
   const savingRef = useRef(false)
   // The control that opened the form, so closing it gives focus back; the wrapper
@@ -344,6 +350,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
     setFormError(null)
     setDeleteError(null)
     setSaveState('saving')
+    setRefused(false)
     const payload = {
       company_id: companyId,
       shipment_id: form.shipment_id || null,
@@ -364,14 +371,11 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
     // RLS filters an update/delete instead of refusing it: no error, 0 rows.
     let failed = false
     try {
-      const { data: written, error: writeError } = editId
+      requireWritten(editId
         ? await supabase.from('igst_claims').update(payload).eq('id', editId).select('id')
-        : await supabase.from('igst_claims').insert(payload)
-      if (writeError || (editId && !written?.length)) {
-        console.error('igst_claims save failed', writeError)
-        failed = true
-      }
+        : await supabase.from('igst_claims').insert(payload).select('id'))
     } catch (error) {
+      setRefused((error as Error).message === NOT_SAVED)
       console.error('igst_claims save failed', error)
       failed = true
     }
@@ -422,20 +426,25 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
     { label: 'Credited to bank', values: [compact(totalCredited)], sub: plural(claims.filter(c => c.refund_status === 'credited').length, 'claim') },
   ].map(s => ({ ...s, waiting: loading }))
 
+  const history = useCaChanges(companyId, 'igst_claims', claims)
+  const enteredBy = (c: IGSTClaim) => <EnteredBy entries={history.get(c.id)} />
+
   const rowActions = (c: IGSTClaim): ReactNode => (
     <>
       <Button variant="ghost" size="sm" write aria-label={`Edit SB ${c.shipping_bill_no}`} onClick={e => openEdit(c, e.currentTarget)}>
         Edit
       </Button>
-      <Button variant="ghost" size="sm" write aria-label={`Delete SB ${c.shipping_bill_no}`} onClick={() => setPendingDelete(c)}>
-        Delete
-      </Button>
+      {canDelete && (
+        <Button variant="ghost" size="sm" write aria-label={`Delete SB ${c.shipping_bill_no}`} onClick={() => setPendingDelete(c)}>
+          Delete
+        </Button>
+      )}
     </>
   )
 
   // Ledger columns in the order of the old table; rows keep the query order.
   const columns: DataColumn<IGSTClaim>[] = [
-    { key: 'sb_no', header: 'SB no', nowrap: true, render: c => idCell(c.shipping_bill_no) },
+    { key: 'sb_no', header: 'SB no', nowrap: true, render: c => <>{idCell(c.shipping_bill_no)}{enteredBy(c)}</> },
     { key: 'sb_date', header: 'SB date', nowrap: true, render: c => <DateText value={c.shipping_bill_date} /> },
     { key: 'port', header: 'Port', nowrap: true, render: c => c.port_code },
     { key: 'hs_code', header: 'HS code', nowrap: true, render: hsCell },
@@ -460,7 +469,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
       { label: 'ARN no', render: c => idCell(c.arn_no) },
       { label: 'Refund amount', render: refundCell },
     ],
-    actions: rowActions,
+    actions: c => <>{rowActions(c)}{enteredBy(c)}</>,
   }
 
   const addAction = (
@@ -508,6 +517,7 @@ export function IGSTTracker({ companyId }: { companyId: string | null }) {
           shipments={shipments}
           shipmentsFailed={shipmentsFailed}
           saveState={saveState}
+          failedText={refused ? NOT_SAVED : undefined}
           onChange={setForm}
           onClearError={() => setFormError(null)}
           onSave={handleSave}

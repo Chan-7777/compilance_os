@@ -63,8 +63,12 @@ export interface BRCFIRCViewProps {
   /** The day deadlines are measured from; today when absent. */
   asOf?: string
   onRetryLoad: () => void
-  onSave: (input: BRCRecordInput, editId: string | null) => Promise<boolean>
+  onSave: (input: BRCRecordInput, editId: string | null) => Promise<boolean | string>
   onDelete: (id: string) => Promise<boolean>
+  /** False removes the Delete control (the accountant's view). Default true. */
+  canDelete?: boolean
+  /** Shown with a record, e.g. who entered it. */
+  rowNote?: (id: string) => ReactNode
 }
 
 const TITLE = PAGE_TITLES['brc-firc']
@@ -201,6 +205,7 @@ interface BRCFormPanelProps {
   shipments: BRCShipment[]
   shipmentsStatus: BRCFIRCViewProps['shipmentsStatus']
   saveState: SaveState
+  failedText?: string
   onChange: (next: BRCForm | ((f: BRCForm) => BRCForm)) => void
   onClearError: (key: keyof FormErrors) => void
   onSave: () => void
@@ -214,7 +219,7 @@ interface BRCFormPanelProps {
  * field starts from the values it was opened with.
  */
 function BRCFormPanel({
-  title, form, errors, shipments, shipmentsStatus, saveState, onChange, onClearError, onSave, onDiscard,
+  title, form, errors, shipments, shipmentsStatus, saveState, failedText, onChange, onClearError, onSave, onDiscard,
 }: BRCFormPanelProps) {
   const set = <K extends keyof BRCForm>(key: K, value: BRCForm[K]) =>
     onChange(f => ({ ...f, [key]: value }))
@@ -233,6 +238,7 @@ function BRCFormPanel({
       title={title}
       dateKeys={DATE_ORDER}
       saveState={saveState}
+      failedText={failedText}
       onSave={onSave}
       onDiscard={onDiscard}
     >
@@ -375,6 +381,8 @@ export function BRCFIRCView({
   onRetryLoad,
   onSave,
   onDelete,
+  canDelete = true,
+  rowNote,
 }: BRCFIRCViewProps) {
   // One calendar day for the whole render: the badges, the stat strip and the
   // restricted check all measure from it, so they cannot disagree (WR-02). The
@@ -401,6 +409,7 @@ export function BRCFIRCView({
   const [editId, setEditId] = useState<string | null>(null)
   const [errors, setErrors] = useState<FormErrors>({})
   const [saveState, setSaveState] = useState<SaveState>('idle')
+  const [failedText, setFailedText] = useState<string>()
   // One save in flight (EP-18): a ref, so a second click in the same tick is ignored too.
   const savingRef = useRef(false)
   // The control that opened the form, so closing it gives focus back (WR-09); the
@@ -456,7 +465,8 @@ export function BRCFIRCView({
     savingRef.current = true
     setDeleteError(null)
     setSaveState('saving')
-    let ok = false
+    setFailedText(undefined)
+    let ok: boolean | string = false
     try {
       ok = await onSave(toRecordInput(form), editId)
     } catch (error) {
@@ -464,13 +474,14 @@ export function BRCFIRCView({
       ok = false
     }
     savingRef.current = false
-    if (ok) {
+    if (ok === true) {
       setOpen(false)
       setForm(BLANK_FORM)
       setEditId(null)
       setSaveState('idle')
     } else {
       // The form stays open with every typed value; Retry saving repeats the same input.
+      setFailedText(ok || undefined)
       setSaveState('failed')
     }
   }
@@ -527,20 +538,22 @@ export function BRCFIRCView({
       >
         Edit
       </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        write
-        aria-label={`Delete ${recordLabel(r) ?? 'record'}`}
-        onClick={() => setPendingDelete(r)}
-      >
-        Delete
-      </Button>
+      {canDelete && (
+        <Button
+          variant="ghost"
+          size="sm"
+          write
+          aria-label={`Delete ${recordLabel(r) ?? 'record'}`}
+          onClick={() => setPendingDelete(r)}
+        >
+          Delete
+        </Button>
+      )}
     </>
   )
 
   const columns: DataColumn<BRCRecord>[] = [
-    { key: 'type', header: 'Type', render: typeChip },
+    { key: 'type', header: 'Type', render: r => <>{typeChip(r)}{rowNote?.(r.id)}</> },
     {
       key: 'invoice_no',
       header: 'Invoice no',
@@ -586,7 +599,7 @@ export function BRCFIRCView({
       { label: 'Realised amount', render: realisedAmount },
       { label: 'Bank / AD code', render: bankAndCode },
     ],
-    actions: rowActions,
+    actions: r => <>{rowActions(r)}{rowNote?.(r.id)}</>,
   }
 
   const addAction = (
@@ -606,6 +619,7 @@ export function BRCFIRCView({
       shipments={shipments}
       shipmentsStatus={shipmentsStatus}
       saveState={saveState}
+      failedText={failedText}
       onChange={setForm}
       onClearError={key => setErrors(e => ({ ...e, [key]: undefined }))}
       onSave={save}
