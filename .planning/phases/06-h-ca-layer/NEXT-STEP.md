@@ -143,3 +143,28 @@
    (only Phase 6 objects differ) -> `migration list --linked` -> `node scripts/live-state.mjs --record migration` x3.
 2. `node scripts/release.mjs prepare d6ff6e3` -> owner "go" -> `deploy`.
 3. Read-only live checks -> owner "ok" or "rollback <url>". Database way back: frontend first, then the SQL (owner's yes).
+
+## 06-10 Task 2 (8 Dec 2026): migrations LIVE (owner: "apply")
+- 20261207000001..3 pushed; migration list local = remote; stamped in live-state.
+- Live check before/after (read only): outside_policies 68 288f89ed..., outside_table_grants 290 6b00f9b6...,
+  outside_column_grants 22 2b12cc9e..., rows 1 company / 8 shipments / 0 CA links: all identical. 68 -> 87 policies.
+- Live check now reads grants from the catalogs (information_schema showed 0 to the read-only login).
+- Next: Task 3, release.mjs prepare d6ff6e3, owner's go.
+
+## 06-10 Task 3 (8 Dec 2026): frontend DEPLOYED at aef6775 (owner: "go")
+- Both hosts serve index-BGQym80p.css, index-ClCXjLNu.js; byte compare 18/18; headers and deep link ok.
+- Task 4 open: signed-in read-only check not done (Chrome extension not connected). Then owner "ok" or rollback,
+  then HANDOFF "Release H-1" entry.
+
+## 06-10 Task 4 (8 Dec 2026)
+- Owner answered the role prompt as CA or CHA by mistake; no screen could change it. With the owner's "fix both":
+  one production update set the only company back to 'exporter', and fix(06-10) 89d55e2 added the Settings choice.
+  Gate: 4454 tests, tsc, tokens, ratchet (base aef6775), build. Deployed with the owner's "go": index-D69kA1ol.js,
+  both hosts, byte compare 18/18.
+- Read-only signed-in check (DevTools browser, owner signed in): full exporter menu; Accountant access shows no links;
+  shipment page has no review strip; 390 and 930 wide no overflow; no console errors. Scope-2 switch not seen (no links).
+- Open: owner "ok" or rollback (previous: compilance-qsukrxca7; before Phase 6: compilance-8001uqdrk), then the
+  HANDOFF "Release H-1" entry.
+
+## Phase 6 DONE (8 Dec 2026)
+- Owner "ok". HANDOFF.md "Release H-1". Nothing left in this phase.

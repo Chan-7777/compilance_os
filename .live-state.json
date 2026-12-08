@@ -156,6 +156,21 @@
       "deployedAt": "2026-10-28T03:08:24.431Z",
       "commit": "59090ad",
       "dirty": true
+    },
+    "20261207000001_ca_scope_and_role.sql": {
+      "deployedAt": "2026-12-08T09:25:36.042Z",
+      "commit": "4352953",
+      "dirty": true
+    },
+    "20261207000002_ca_recovery_writes.sql": {
+      "deployedAt": "2026-12-08T09:25:36.275Z",
+      "commit": "4352953",
+      "dirty": true
+    },
+    "20261207000003_ca_review.sql": {
+      "deployedAt": "2026-12-08T09:25:36.529Z",
+      "commit": "4352953",
+      "dirty": true
     }
   }
 }
