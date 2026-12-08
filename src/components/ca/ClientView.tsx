@@ -10,6 +10,8 @@ import { ReadOnlyNote, ReadOnlyScope } from '@/components/ds/plan'
 import { Banner } from '@/components/Banner'
 import { ExporterHome } from '@/components/home/ExporterHome'
 import { ShipmentPage } from '@/components/shipment/ShipmentPage'
+import { ReviewPanel } from '@/components/review/ReviewPanel'
+import type { ReviewItem } from '@/lib/ca-review'
 import { ShipmentsList } from '@/components/views/ShipmentsList'
 import type { LoadStatus } from '@/components/views/Dashboard'
 import {
@@ -76,6 +78,8 @@ interface Props {
   ftaMeta?: React.ComponentProps<typeof ShipmentPage>['ftaMeta']
   /** The signed-in user's role in their own firm. Only greys controls; the database decides. */
   myRole?: string
+  /** The signed-in user's own firm, whose sign-offs these are. */
+  myCompanyId?: string
 }
 
 /** Why the screen's write controls are greyed, or null when this user may use them. */
@@ -85,7 +89,7 @@ function lockReason(screen: ClientScreen | null, link: ClientLink, myRole: strin
   return myRole === 'owner' || myRole === 'admin' ? null : FIRM_VIEWER
 }
 
-export function ClientView({ path, onNavigatePath, ftaMeta, myRole }: Props) {
+export function ClientView({ path, onNavigatePath, ftaMeta, myRole, myCompanyId }: Props) {
   const parts = clientPathParts(path)
   // A template string, so the React compiler knows it is a value that cannot change under useCallback.
   const clientId = `${parts?.clientId ?? ''}`
@@ -128,7 +132,7 @@ export function ClientView({ path, onNavigatePath, ftaMeta, myRole }: Props) {
       ) : (
         <ClientScreenBody
           link={link.data} clientId={clientId} screen={parts.screen} shipmentId={parts.shipmentId}
-          go={go} onNavigatePath={onNavigatePath} ftaMeta={ftaMeta}
+          go={go} onNavigatePath={onNavigatePath} ftaMeta={ftaMeta} myRole={myRole} myCompanyId={myCompanyId}
         />
       )}
     </ReadOnlyScope>
@@ -143,9 +147,11 @@ interface BodyProps {
   go: (view: ViewType) => void
   onNavigatePath: (path: string) => void
   ftaMeta: Props['ftaMeta']
+  myRole?: string
+  myCompanyId?: string
 }
 
-function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePath, ftaMeta }: BodyProps) {
+function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePath, ftaMeta, myRole, myCompanyId }: BodyProps) {
   const full = (link.scope_version ?? 1) >= 2
   const notShared = full ? null : `Not shared yet. ${link.client_label} has not approved wider access.`
 
@@ -172,6 +178,13 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
   // Onboarding's HS choice is not stored: the newest shipment with one, as App does after a reload.
   const hsCode = shipments.find(s => s.hsCode)?.hsCode ?? null
   const openShipment = (id: string | null) => onNavigatePath(clientPath(clientId, 'shipments', id))
+  const review = (pick: (item: ReviewItem) => boolean) => (
+    <ReviewPanel
+      companyId={clientId} side="ca" pick={pick} role={myRole} firmId={myCompanyId}
+      scope={link.scope_version ?? 1} clientLabel={link.client_label}
+    />
+  )
+  const below = (node: ReactNode) => <div style={{ padding: `0 ${ds.spacing.lg}` }}>{node}</div>
 
   switch (screen) {
     case 'dashboard':
@@ -196,6 +209,7 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
               onNavigate={go}
               ftaMeta={ftaMeta}
               readOnly
+              review={review(i => i.shipmentId === shipmentId)}
             />
           </>
         )
@@ -211,9 +225,19 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
         </PageShell>
       )
     case 'invoices':
-      return <Invoices companyProfile={profile} companyId={clientId} />
+      return (
+        <>
+          <Invoices companyProfile={profile} companyId={clientId} />
+          {full && below(review(i => i.type === 'invoice' && !i.shipmentId))}
+        </>
+      )
     case 'checklist':
-      return <ClientChecklist clientId={clientId} product={product} label={label} countries={countries} />
+      return (
+        <>
+          <ClientChecklist clientId={clientId} product={product} label={label} countries={countries} />
+          {below(review(i => i.type === 'checklist'))}
+        </>
+      )
     case 'risk':
       return <ClientRisk clientId={clientId} product={product} label={label} countries={countries} profile={profile} hsCode={hsCode} />
     case 'rodtep':

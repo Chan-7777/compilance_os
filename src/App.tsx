@@ -12,6 +12,8 @@ import { LockedScreen } from '@/components/LockedScreen'
 import { isFeatureLocked, lockedViews } from '@/lib/feature-access'
 import { HOME_PATH, clientPathParts, isPublicLocation, pathFor, viewForPath } from '@/lib/routes'
 import { ClientView } from '@/components/ca/ClientView'
+import { ReviewPanel } from '@/components/review/ReviewPanel'
+import type { ReviewItem } from '@/lib/ca-review'
 import { toCompanyProfile, toShipment, withLineHs } from '@/components/ca/client-data'
 import { LandingPage } from '@/components/LandingPage'
 import { Spinner } from '@/components/Spinner'
@@ -992,8 +994,14 @@ function AppShell() {
 
   const renderView = () => {
     if (clientParts) {
-      return <ClientView key={clientParts.clientId} path={location.pathname} onNavigatePath={p => navigate(p)} ftaMeta={ftaMeta} myRole={auth.profile?.role} />
+      return <ClientView key={clientParts.clientId} path={location.pathname} onNavigatePath={p => navigate(p)} ftaMeta={ftaMeta} myRole={auth.profile?.role} myCompanyId={auth.profile?.company_id ?? undefined} />
     }
+    // What the accountants said, under the screen it is about. Nothing shows without review data.
+    const ownReview = (pick: (item: ReviewItem) => boolean) => auth.profile?.company_id && (
+      <div style={{ padding: `0 ${ds.spacing.lg}` }}>
+        <ReviewPanel companyId={auth.profile.company_id} side="exporter" role={auth.profile.role} pick={pick} />
+      </div>
+    )
     if (currentView === null) return <NotFound onHome={() => handleNavigate('dashboard')} />
     if (viewIsLocked) return <LockedScreen view={currentView} onUpgrade={() => handleNavigate('upgrade')} />
     switch (currentView) {
@@ -1056,6 +1064,7 @@ function AppShell() {
               }}
               onOpenSettings={() => handleNavigate('settings')}
             />
+            {ownReview(i => i.type === 'checklist')}
           </>
         )
       case 'alerts':
@@ -1080,6 +1089,7 @@ function AppShell() {
       case 'shipments':
         return (
           <Shipments
+            myRole={auth.profile?.role}
             shipments={shipments}
             selectedProduct={selectedProduct}
             selectedCountries={selectedCountries}
@@ -1141,10 +1151,13 @@ function AppShell() {
         )
       case 'invoices':
         return (
-          <Invoices
-            companyProfile={companyProfile}
-            companyId={auth.profile?.company_id ?? null}
-          />
+          <>
+            <Invoices
+              companyProfile={companyProfile}
+              companyId={auth.profile?.company_id ?? null}
+            />
+            {ownReview(i => i.type === 'invoice')}
+          </>
         )
       case 'masters':
         return (

@@ -153,3 +153,10 @@ describe('ShipmentPage body size (04-11, Q12)', () => {
     expect(rules[0]).toMatch(/--ds-fs-body:\s*16px/)
   })
 })
+
+describe('review slot (06-08)', () => {
+  it('holds the review node it is given', () => {
+    render(<ShipmentPage {...base} shipment={shipment} loadStatus="ready" review={<p>review here</p>} />)
+    expect(document.querySelector('[data-slot="ca-review"]')?.textContent).toBe('review here')
+  })
+})

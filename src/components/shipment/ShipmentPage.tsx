@@ -60,6 +60,8 @@ export interface ShipmentPageProps {
   ftaMeta?: ShipmentPageContextValue['ftaMeta']
   /** The accountant's client view: no record link buttons. */
   readOnly?: boolean
+  /** The review strip for this shipment (06-08). */
+  review?: ReactNode
 }
 
 const NO_LOCKS: ReadonlySet<ViewType> = new Set<ViewType>()
@@ -70,9 +72,10 @@ function mapLoadable<T, U>(l: Loadable<T>, f: (d: T) => U): Loadable<U> {
 
 /** Strip and records for one shown shipment: one records hook, status from recorded facts only (D-09). */
 function FoundBody({
-  shipment, companyProfile, wide, phone, tools, companyId, onNavigate, onClearMessage, onLinkMessage, readOnly,
+  shipment, companyProfile, wide, phone, tools, companyId, onNavigate, onClearMessage, onLinkMessage, readOnly, review,
 }: {
   readOnly?: boolean
+  review?: ReactNode
   shipment: Shipment
   companyProfile: CompanyProfile
   wide: boolean
@@ -157,7 +160,7 @@ function FoundBody({
 
   return (
     <>
-      <div data-slot="ca-review" />
+      <div data-slot="ca-review">{review}</div>
       <PipelineStrip result={result} onSelect={(key) => jumpTo(key)} onRetry={records.retryFailed} />
       {/* Under 1024px Recoveries and Finance sit directly under the strip and above the records (D-07). */}
       {!wide && !phone && (
@@ -227,7 +230,7 @@ function FoundBody({
 
 export function ShipmentPage({
   shipment, loadStatus, companyProfile, onBack, onRetryLoad, message, messageRetry,
-  companyId = null, onNavigate, onClearMessage, tools, lockedViews, onUpgrade, ftaMeta, readOnly,
+  companyId = null, onNavigate, onClearMessage, tools, lockedViews, onUpgrade, ftaMeta, readOnly, review,
 }: ShipmentPageProps) {
   const pageContext = useMemo<ShipmentPageContextValue>(
     () => ({ lockedViews: lockedViews ?? NO_LOCKS, onUpgrade: onUpgrade ?? (() => {}), ftaMeta }),
@@ -288,7 +291,7 @@ export function ShipmentPage({
       <FoundBody
         key={found.id}
         shipment={found} companyProfile={companyProfile} wide={wide} phone={phone}
-        tools={tools} companyId={companyId} readOnly={readOnly}
+        tools={tools} companyId={companyId} readOnly={readOnly} review={review}
         onNavigate={onNavigate ?? (() => {})} onClearMessage={onClearMessage} onLinkMessage={setLinkMessage}
       />
     )

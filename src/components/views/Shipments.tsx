@@ -7,6 +7,7 @@ import type { BannerMessage } from '@/components/ds/Banner'
 import { colors, spacing, borderRadius } from '@theme/index'
 import { ShipmentsList } from './ShipmentsList'
 import { ShipmentsPage } from './ShipmentsPage'
+import { ReviewPanel } from '@/components/review/ReviewPanel'
 import { ShipmentPage } from '@/components/shipment/ShipmentPage'
 import { ShipmentForm } from './ShipmentForm'
 import type { LoadStatus } from './Dashboard'
@@ -48,6 +49,8 @@ export interface ShipmentsProps {
   onUpgrade?: () => void
   /** App's FTA source line, passed to the page's FTA eligibility panel. */
   ftaMeta?: import('@/data/fta').FTASourceMeta
+  /** The signed-in user's role, for replies in the accountant review strip. */
+  myRole?: string
 }
 
 export function Shipments({
@@ -68,6 +71,7 @@ export function Shipments({
   lockedViews,
   onUpgrade,
   ftaMeta,
+  myRole,
 }: ShipmentsProps) {
   const [showForm, setShowForm] = useState(false)
   const [formData, setFormData] = useState<{
@@ -656,6 +660,9 @@ export function Shipments({
         lockedViews={lockedViews}
         onUpgrade={onUpgrade}
         ftaMeta={ftaMeta}
+        review={companyId && (
+          <ReviewPanel companyId={companyId} side="exporter" role={myRole} pick={i => i.shipmentId === openShipmentId} />
+        )}
       />
     )
   }
