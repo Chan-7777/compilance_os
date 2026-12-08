@@ -41,6 +41,15 @@ done.
 - Design: docs/ca-consent-design.md "Phase 6 design (D3)".
 - Owner confirmed Q1-Q5 as written (7 Dec 2026).
 
+## Release H-1 (CA layer, Phase 6) - LIVE 8 Dec 2026, HEAD 89d55e2, owner ok 8 Dec 2026
+- Users: role question once, CA "Clients" home and client view, wider access and "Can enter data", review and sign-off, fix requests in Home; role can be changed in Settings.
+- Migrations 20261207000001..3 pushed (owner "apply"): policies/grants/rows outside Phase 6 identical, 68 -> 87 policies. Way back: frontend first, then scripts/sql/rollback_phase6.sql.
+- Hotfix 89d55e2 same day: the owner picked CA or CHA by mistake and no screen could change it; one production update set that company back to exporter (owner "fix both").
+- Gates: 4454 tests, tsc, tokens, ratchet (base aef6775), build. Owner go twice.
+- Verify: both hosts index-BGQym80p.css, index-D69kA1ol.js; byte compare 18/18; headers and deep link ok.
+- Signed-in read-only check ok. Client view, sign-off and the write switch were proven only on the local stack.
+- No edge function deployed, branch not pushed.
+
 ## Release E-1 (exporter home) - LIVE 7 Dec 2026, HEAD d6ff6e3
 - Users now land on "Home": money waiting, what needs them today, shipments by stage, compliance context last.
 - RoDTEP re-checked: notified to 31 Dec 2026 (Notification 41/2026-27), no extension found. Re-check before the next release.
