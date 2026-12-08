@@ -145,3 +145,36 @@ describe('data entry (migration 20261207000002)', () => {
     expect((await owner.db.from('ca_change_log').delete().eq('table_name', 'shipments')).error).not.toBeNull()
   })
 })
+
+describe('review and sign-off (migration 20261207000003)', () => {
+  let firm: User
+  let owner: User
+  let claimId: string
+
+  beforeAll(async () => {
+    firm = await signUp()
+    owner = await signUp()
+    const claim = await ok(owner.db.from('igst_claims')
+      .insert({ company_id: owner.companyId, shipping_bill_no: 'SB7', shipping_bill_date: today, invoice_value: 100, igst_paid: 18 })
+      .select('id').single()) as { id: string }
+    claimId = claim.id
+    await ok(firm.db.rpc('request_ca_link', { p_email: owner.email }))
+    const [link] = await ok(owner.db.rpc('list_incoming_ca_links')) as Array<{ id: string }>
+    await ok(owner.db.rpc('respond_ca_link', { p_link_id: link.id, p_accept: true, p_scope: 2 }))
+  })
+
+  it('the CA owner signs off, and the client reads it and replies', async () => {
+    await ok(firm.db.rpc('ca_sign_off', { p_item_type: 'igst', p_item_id: claimId, p_status: 'signed' }))
+    expect(await ok(owner.db.from('ca_signoffs').select('status, changed_at'))).toEqual([{ status: 'signed', changed_at: null }])
+    await ok(owner.db.rpc('add_item_comment', { p_item_type: 'igst', p_item_id: claimId, p_body: 'thanks', p_ca_company: firm.companyId }))
+    expect(await ok(firm.db.from('ca_comments').select('body'))).toEqual([{ body: 'thanks' }])
+  })
+
+  it('a direct insert is refused', async () => {
+    const { error } = await firm.db.from('ca_signoffs').insert({
+      client_company_id: owner.companyId, ca_company_id: firm.companyId, item_type: 'igst',
+      item_id: claimId, status: 'signed', signed_by: randomUUID(),
+    })
+    expect(error?.message).toMatch(/permission denied/)
+  })
+})

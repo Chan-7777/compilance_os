@@ -16,16 +16,26 @@
   New tests failed before the code. One routing test changed: a CA-link holder with no role now keeps
   the Accountant access tab (D-13). Not seen in a browser yet.
 
+- 06-05: migration 20261207000003 (not on production): ca_signoffs, ca_comments, ca_sign_off,
+  add_item_comment, stale-mark triggers. Commit "feat(06-05)". tsc passes.
+  For 06-08: add_item_comment from a client needs p_ca_company; sign-off errors are shown as raised
+  ("Item not found.", "Only a firm owner or admin can sign off.", "Add a comment saying what needs fixing.").
+  A cancelled invoice cannot be signed but still takes comments.
+
 ## Owner items
 - Q1 to Q5 confirmed as written (7 Dec 2026).
 
 ## Next
-- 06-05 (wave 4; 06-06 is also wave 4). Run /gsd-execute-phase 6.
+- 06-06 (client view, read only). Run /clear, then /gsd-execute-phase 6.
 
 ## Mutation checks
 - 06-03, check_ca_write.sql, each red then undone (rolled back): M-W1 CA delete policy -> "CA delete removed rows";
   M-W2 no company_id freeze -> "CA takes client row was not refused"; M-W3 no shipping_bill_no condition ->
   "rpc without shipping bill was not refused"; M-W4 exporter edits logged -> "exporter edits logged".
+- 06-05, check_ca_review.sql, each red then rolled back: M-R1 no needs_fix comment rule ->
+  "needs_fix no comment was not refused"; M-R2 viewer may sign -> "viewer sign was not refused";
+  M-R3 updated_at meaningful -> "updated_at only marked"; M-R4 backfill marks -> "rate backfill marked";
+  M-R5 no live-link condition -> "firm reads 18 sign-offs after revoke".
 
 ## Local DB runs
 - Setup: start Docker Desktop; in supabase/config.toml change ports 5432x to 5532x and add [local_smtp] enabled = false
@@ -35,3 +45,7 @@
 - 7 Dec 2026, 06-03: before the migration, check_ca_write.sql failed ("expected 8 CA insert/update policies")
   and 3 of 4 new integration cases failed. After: ALL CHECKS PASSED (write and consent); ca-access and grants
   integration 22 passed, twice. check_ca_write.sql makes its own users. config.toml restored, stack stopped.
+- 8 Dec 2026, 06-05: before the migration, check_ca_review.sql failed (no ca_signoffs) and the 2 new
+  integration cases failed. After: review and write checks ALL CHECKS PASSED; ca-access and grants
+  24 passed, twice. check_ca_consent.sql passes after db reset + one integration run, but fails after two
+  (it borrows the first four users and finds leftover links).
