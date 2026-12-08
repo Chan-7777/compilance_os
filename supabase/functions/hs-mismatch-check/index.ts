@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import Anthropic from "npm:@anthropic-ai/sdk@latest"
 import { checkRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts'
+import { isUsableAnthropic, withCredits } from '../_shared/credits.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -91,6 +92,7 @@ serve(async (req) => {
       destinationCountry,
       quantity,
       unit,
+      requestKey,
     } = await req.json()
 
     if (!hsCode || !productDescription) {
@@ -102,39 +104,46 @@ serve(async (req) => {
 
     const client = new Anthropic({ apiKey: anthropicKey })
 
-    const userMessage = [
-      `Declared HS Code: ${hsCode}`,
-      `Product Description: ${productDescription}`,
-      product     ? `Product Category: ${product}` : null,
-      invoiceValue ? `Invoice Value: USD ${invoiceValue}` : null,
-      destinationCountry ? `Destination: ${destinationCountry}` : null,
-      quantity && unit ? `Quantity: ${quantity} ${unit}` : null,
-    ].filter(Boolean).join('\n')
-
-    const response = await client.messages.create({
-      model: 'claude-opus-4-8',
-      max_tokens: 16000,
-      thinking: { type: 'adaptive' },
-      output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
-      system: SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: userMessage }],
-    })
-    console.log('hs-mismatch-check usage:', JSON.stringify(response.usage))
-
-    if (response.stop_reason !== 'end_turn') {
-      throw new Error(`Claude stopped early (${response.stop_reason})`)
-    }
-    const textBlock = response.content.find((b) => b.type === 'text')
-    if (!textBlock || textBlock.type !== 'text') {
-      throw new Error('No text response from Claude')
-    }
-
-    const result = JSON.parse(textBlock.text)
-
-    return new Response(
-      JSON.stringify({ success: true, data: result }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    const admin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     )
+    return await withCredits(admin, { userId: user.id, action: 'ai_check', requestKey, headers: corsHeaders }, async () => {
+      const userMessage = [
+        `Declared HS Code: ${hsCode}`,
+        `Product Description: ${productDescription}`,
+        product     ? `Product Category: ${product}` : null,
+        invoiceValue ? `Invoice Value: USD ${invoiceValue}` : null,
+        destinationCountry ? `Destination: ${destinationCountry}` : null,
+        quantity && unit ? `Quantity: ${quantity} ${unit}` : null,
+      ].filter(Boolean).join('\n')
+
+      const response = await client.messages.create({
+        model: 'claude-opus-4-8',
+        max_tokens: 16000,
+        thinking: { type: 'adaptive' },
+        output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
+        system: SYSTEM_PROMPT,
+        messages: [{ role: 'user', content: userMessage }],
+      })
+      console.log('hs-mismatch-check usage:', JSON.stringify(response.usage))
+
+      if (!isUsableAnthropic(response)) {
+        throw new Error(`Claude stopped early (${response.stop_reason})`)
+      }
+      const textBlock = response.content.find((b) => b.type === 'text')
+      if (!textBlock || textBlock.type !== 'text') {
+        throw new Error('No text response from Claude')
+      }
+
+      const result = JSON.parse(textBlock.text)
+
+      return { usable: true, response: new Response(
+        JSON.stringify({ success: true, data: result }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      ) }
+    })
+
   } catch (err) {
     return new Response(
       JSON.stringify({ error: err.message }),

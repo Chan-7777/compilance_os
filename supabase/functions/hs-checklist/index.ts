@@ -11,6 +11,8 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import Anthropic from 'npm:@anthropic-ai/sdk@latest'
+import { checkRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts'
+import { isUsableAnthropic, withCredits } from '../_shared/credits.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -105,7 +107,7 @@ serve(async (req) => {
     }
 
     // ── Parse payload ─────────────────────────────────────────────────────
-    const { hsCode, productName, countries } = await req.json()
+    const { hsCode, productName, countries, requestKey } = await req.json()
 
     if (!hsCode || !productName || !Array.isArray(countries) || countries.length === 0) {
       return new Response(JSON.stringify({ items: [] }), {
@@ -132,58 +134,68 @@ Cover testing, certifications, labeling, import permits, and known regulatory re
       })
     }
 
-    const client = new Anthropic({ apiKey: anthropicKey })
-    const aiMessage = await client.messages.create({
-      model: 'claude-opus-4-8',
-      max_tokens: 16000,
-      output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
-      system: SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: userPrompt }],
-    })
-    console.log('hs-checklist usage:', JSON.stringify(aiMessage.usage))
+    const rl = await checkRateLimit(user.id, 'hs-checklist')
+    if (!rl.allowed) return rateLimitResponse(rl.limit)
 
-    const rawContent = aiMessage.content.find(b => b.type === 'text')?.text ?? '{"items":[]}'
-
-    let rawItems: Array<{
-      category: string
-      item: string
-      priority: string
-      phase: string
-      country: string
-      details?: string
-    }> = []
-
-    try {
-      rawItems = JSON.parse(rawContent).items
-    } catch {
-      console.error(`Failed to parse AI checklist output (stop_reason ${aiMessage.stop_reason}):`, rawContent)
-      rawItems = []
-    }
-
-    // Validate and shape into ChecklistItem format
-    const validPriorities = ['critical', 'high', 'medium', 'low']
-    const validPhases = ['immediate', 'one-time', 'pre-production', 'pre-shipment', 'per-shipment', 'annual', 'quarterly']
-
-    let idCounter = 9000  // Start high to avoid collisions with static checklist IDs
-
-    const items = rawItems
-      .filter(r => r && typeof r.item === 'string' && r.item.length > 0)
-      .map(r => ({
-        id: idCounter++,
-        category: r.category || 'Compliance',
-        item: r.country && r.country !== 'ALL'
-          ? `[${r.country}] ${r.item}`
-          : r.item,
-        priority: validPriorities.includes(r.priority) ? r.priority : 'medium',
-        phase: validPhases.includes(r.phase) ? r.phase : 'pre-shipment',
-        required: r.priority === 'critical',
-        details: r.details,
-      }))
-
-    return new Response(
-      JSON.stringify({ items, hsCode, productName }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+    const admin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
     )
+    return await withCredits(admin, { userId: user.id, action: 'ai_check', requestKey, headers: corsHeaders }, async () => {
+      const client = new Anthropic({ apiKey: anthropicKey })
+      const aiMessage = await client.messages.create({
+        model: 'claude-opus-4-8',
+        max_tokens: 16000,
+        output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
+        system: SYSTEM_PROMPT,
+        messages: [{ role: 'user', content: userPrompt }],
+      })
+      console.log('hs-checklist usage:', JSON.stringify(aiMessage.usage))
+
+      const rawContent = aiMessage.content.find(b => b.type === 'text')?.text ?? '{"items":[]}'
+
+      let rawItems: Array<{
+        category: string
+        item: string
+        priority: string
+        phase: string
+        country: string
+        details?: string
+      }> = []
+
+      try {
+        rawItems = JSON.parse(rawContent).items
+      } catch {
+        console.error(`Failed to parse AI checklist output (stop_reason ${aiMessage.stop_reason}):`, rawContent)
+        rawItems = []
+      }
+
+      // Validate and shape into ChecklistItem format
+      const validPriorities = ['critical', 'high', 'medium', 'low']
+      const validPhases = ['immediate', 'one-time', 'pre-production', 'pre-shipment', 'per-shipment', 'annual', 'quarterly']
+
+      let idCounter = 9000  // Start high to avoid collisions with static checklist IDs
+
+      const items = rawItems
+        .filter(r => r && typeof r.item === 'string' && r.item.length > 0)
+        .map(r => ({
+          id: idCounter++,
+          category: r.category || 'Compliance',
+          item: r.country && r.country !== 'ALL'
+            ? `[${r.country}] ${r.item}`
+            : r.item,
+          priority: validPriorities.includes(r.priority) ? r.priority : 'medium',
+          phase: validPhases.includes(r.phase) ? r.phase : 'pre-shipment',
+          required: r.priority === 'critical',
+          details: r.details,
+        }))
+
+      // An empty or cut-off list is still answered, but not charged.
+      return { usable: isUsableAnthropic(aiMessage) && items.length > 0, response: new Response(
+        JSON.stringify({ items, hsCode, productName }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      ) }
+    })
 
   } catch (error) {
     console.error('hs-checklist error:', error)

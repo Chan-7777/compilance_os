@@ -18,6 +18,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import Anthropic from 'npm:@anthropic-ai/sdk@latest'
 import { checkRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts'
+import { isUsableAnthropic, withCredits } from '../_shared/credits.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -210,7 +211,7 @@ serve(async (req) => {
     const rl = await checkRateLimit(user.id, 'contract-review')
     if (!rl.allowed) return rateLimitResponse(rl.limit)
 
-    const { contractText, base64, fileName, contractType, partyPosition, counterpartyCountry } = await req.json()
+    const { contractText, base64, fileName, contractType, partyPosition, counterpartyCountry, requestKey } = await req.json()
 
     if (!contractText && !base64) {
       throw new Error('Provide either contract text or a document image/PDF')
@@ -223,69 +224,77 @@ serve(async (req) => {
 
     const anthropic = new Anthropic({ apiKey: anthropicKey })
 
-    const systemPrompt = buildSystemPrompt(contractType, partyPosition, counterpartyCountry)
+    const admin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    )
+    return await withCredits(admin, { userId: user.id, action: 'contract_review', requestKey, headers: corsHeaders }, async () => {
+      const systemPrompt = buildSystemPrompt(contractType, partyPosition, counterpartyCountry)
 
-    // Build message content
-    const messageContent: Anthropic.MessageParam['content'] = []
+      // Build message content
+      const messageContent: Anthropic.MessageParam['content'] = []
 
-    if (contractText) {
-      messageContent.push({
-        type: 'text',
-        text: `Please review the following contract:\n\n---\n${contractText}\n---`,
-      })
-    } else if (base64) {
-      const name = fileName ?? 'contract'
-      const ext = name.split('.').pop()?.toLowerCase()
-      const rawBase64 = base64.startsWith('data:') ? base64.split(',')[1] : base64
-
-      if (ext === 'pdf' || base64.startsWith('data:application/pdf')) {
+      if (contractText) {
         messageContent.push({
-          type: 'document',
-          source: { type: 'base64', media_type: 'application/pdf', data: rawBase64 },
+          type: 'text',
+          text: `Please review the following contract:\n\n---\n${contractText}\n---`,
         })
-      } else {
-        let mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' = 'image/jpeg'
-        if (ext === 'png') mediaType = 'image/png'
-        else if (ext === 'webp') mediaType = 'image/webp'
-        else if (ext === 'gif') mediaType = 'image/gif'
+      } else if (base64) {
+        const name = fileName ?? 'contract'
+        const ext = name.split('.').pop()?.toLowerCase()
+        const rawBase64 = base64.startsWith('data:') ? base64.split(',')[1] : base64
+
+        if (ext === 'pdf' || base64.startsWith('data:application/pdf')) {
+          messageContent.push({
+            type: 'document',
+            source: { type: 'base64', media_type: 'application/pdf', data: rawBase64 },
+          })
+        } else {
+          let mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' = 'image/jpeg'
+          if (ext === 'png') mediaType = 'image/png'
+          else if (ext === 'webp') mediaType = 'image/webp'
+          else if (ext === 'gif') mediaType = 'image/gif'
+          messageContent.push({
+            type: 'image',
+            source: { type: 'base64', media_type: mediaType, data: rawBase64 },
+          })
+        }
         messageContent.push({
-          type: 'image',
-          source: { type: 'base64', media_type: mediaType, data: rawBase64 },
+          type: 'text',
+          text: `Please review the contract document above (${CONTRACT_TYPE_LABELS[contractType] ?? contractType}).`,
         })
       }
-      messageContent.push({
-        type: 'text',
-        text: `Please review the contract document above (${CONTRACT_TYPE_LABELS[contractType] ?? contractType}).`,
+
+      const response = await anthropic.messages.create({
+        model: 'claude-opus-4-8',
+        max_tokens: 16000,
+        output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
+        system: systemPrompt,
+        messages: [{ role: 'user', content: messageContent }],
       })
-    }
+      console.log('contract-review usage:', JSON.stringify(response.usage))
+      if (!isUsableAnthropic(response)) throw new Error('AI did not finish its answer — please try again')
 
-    const response = await anthropic.messages.create({
-      model: 'claude-opus-4-8',
-      max_tokens: 16000,
-      output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
-      system: systemPrompt,
-      messages: [{ role: 'user', content: messageContent }],
+      const text = response.content.find(b => b.type === 'text')?.text ?? ''
+
+      let result: Record<string, unknown>
+      try {
+        result = JSON.parse(text)
+      } catch {
+        throw new Error('AI returned invalid JSON — please try again')
+      }
+
+      // Verdict is derived from the score here, not by the model
+      const score = Math.max(0, Math.min(100, result.risk_score as number))
+      result.risk_score = score
+      result.verdict = score <= 25 ? 'clear' : score <= 60 ? 'review' : 'risky'
+
+      return { usable: true, response: new Response(
+        JSON.stringify({ success: true, ...result }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      ) }
     })
-    console.log('contract-review usage:', JSON.stringify(response.usage))
 
-    const text = response.content.find(b => b.type === 'text')?.text ?? ''
-
-    let result: Record<string, unknown>
-    try {
-      result = JSON.parse(text)
-    } catch {
-      throw new Error('AI returned invalid JSON — please try again')
-    }
-
-    // Verdict is derived from the score here, not by the model
-    const score = Math.max(0, Math.min(100, result.risk_score as number))
-    result.risk_score = score
-    result.verdict = score <= 25 ? 'clear' : score <= 60 ? 'review' : 'risky'
-
-    return new Response(
-      JSON.stringify({ success: true, ...result }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
-    )
   } catch (error) {
     return new Response(
       JSON.stringify({ error: error.message }),

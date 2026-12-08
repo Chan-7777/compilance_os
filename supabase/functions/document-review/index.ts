@@ -20,6 +20,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import Anthropic from 'npm:@anthropic-ai/sdk@latest'
 import { checkRateLimit, rateLimitResponse } from '../_shared/rate-limit.ts'
+import { isUsableAnthropic, withCredits } from '../_shared/credits.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -75,7 +76,7 @@ serve(async (req) => {
     const rl = await checkRateLimit(user.id, 'document-review')
     if (!rl.allowed) return rateLimitResponse(rl.limit)
 
-    const { documents, hsCode, destinationCountry, product } = await req.json()
+    const { documents, hsCode, destinationCountry, product, requestKey } = await req.json()
 
     if (!documents || !Array.isArray(documents) || documents.length === 0) {
       throw new Error('At least one document is required')
@@ -89,12 +90,17 @@ serve(async (req) => {
 
     const anthropic = new Anthropic({ apiKey: anthropicKey })
 
-    // Build the message content — text context first, then each document image
-    const messageContent: Anthropic.MessageParam['content'] = []
+    const admin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    )
+    return await withCredits(admin, { userId: user.id, action: 'ai_check', requestKey, headers: corsHeaders }, async () => {
+      // Build the message content — text context first, then each document image
+      const messageContent: Anthropic.MessageParam['content'] = []
 
-    messageContent.push({
-      type: 'text',
-      text: `You are an Indian export compliance expert reviewing trade documents before customs filing.
+      messageContent.push({
+        type: 'text',
+        text: `You are an Indian export compliance expert reviewing trade documents before customs filing.
 
 Context:
 - HS Code: ${hsCode || 'not provided'}
@@ -114,54 +120,57 @@ Review all documents and check for:
 7. Country of origin declaration completeness
 
 If you find no issues, return score 0, an empty issues list, and an all-clear summary.`,
+      })
+
+      // Attach each document image
+      for (const doc of documents) {
+        const ext = doc.name.split('.').pop()?.toLowerCase()
+        let mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' = 'image/jpeg'
+        if (ext === 'png') mediaType = 'image/png'
+        else if (ext === 'webp') mediaType = 'image/webp'
+
+        const rawBase64 = doc.base64.startsWith('data:')
+          ? doc.base64.split(',')[1]
+          : doc.base64
+
+        messageContent.push({
+          type: 'text',
+          text: `--- Document: ${doc.type.replace('_', ' ').toUpperCase()} (${doc.name}) ---`,
+        })
+        messageContent.push({
+          type: 'image',
+          source: { type: 'base64', media_type: mediaType, data: rawBase64 },
+        })
+      }
+
+      const response = await anthropic.messages.create({
+        model: 'claude-opus-4-8',
+        max_tokens: 2048,
+        output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
+        messages: [{ role: 'user', content: messageContent }],
+      })
+      console.log('document-review usage:', JSON.stringify(response.usage))
+      if (!isUsableAnthropic(response)) throw new Error('AI did not finish its answer — please try again')
+
+      const text = response.content.find(b => b.type === 'text')?.text ?? ''
+
+      let result: { verdict: string; score: number; issues: unknown[]; summary: string }
+      try {
+        result = JSON.parse(text)
+      } catch {
+        throw new Error('AI returned invalid JSON — please try again')
+      }
+
+      // Verdict is derived from the score here, not by the model
+      result.score = Math.max(0, Math.min(100, result.score))
+      result.verdict = result.score < 20 ? 'pass' : result.score <= 60 ? 'flag' : 'fail'
+
+      return { usable: true, response: new Response(
+        JSON.stringify({ success: true, ...result }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
+      ) }
     })
 
-    // Attach each document image
-    for (const doc of documents) {
-      const ext = doc.name.split('.').pop()?.toLowerCase()
-      let mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif' = 'image/jpeg'
-      if (ext === 'png') mediaType = 'image/png'
-      else if (ext === 'webp') mediaType = 'image/webp'
-
-      const rawBase64 = doc.base64.startsWith('data:')
-        ? doc.base64.split(',')[1]
-        : doc.base64
-
-      messageContent.push({
-        type: 'text',
-        text: `--- Document: ${doc.type.replace('_', ' ').toUpperCase()} (${doc.name}) ---`,
-      })
-      messageContent.push({
-        type: 'image',
-        source: { type: 'base64', media_type: mediaType, data: rawBase64 },
-      })
-    }
-
-    const response = await anthropic.messages.create({
-      model: 'claude-opus-4-8',
-      max_tokens: 2048,
-      output_config: { format: { type: 'json_schema', schema: OUTPUT_SCHEMA } },
-      messages: [{ role: 'user', content: messageContent }],
-    })
-    console.log('document-review usage:', JSON.stringify(response.usage))
-
-    const text = response.content.find(b => b.type === 'text')?.text ?? ''
-
-    let result: { verdict: string; score: number; issues: unknown[]; summary: string }
-    try {
-      result = JSON.parse(text)
-    } catch {
-      throw new Error('AI returned invalid JSON — please try again')
-    }
-
-    // Verdict is derived from the score here, not by the model
-    result.score = Math.max(0, Math.min(100, result.score))
-    result.verdict = result.score < 20 ? 'pass' : result.score <= 60 ? 'flag' : 'fail'
-
-    return new Response(
-      JSON.stringify({ success: true, ...result }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
-    )
   } catch (error) {
     return new Response(
       JSON.stringify({ error: error.message }),
