@@ -97,3 +97,9 @@ Live equals HEAD for all six and for _shared/rate-limit.ts. None of the working-
 
 ## Next
 - 07-13 (release P-1, owner checkpoints). Resume with /gsd-execute-phase 7.
+
+## 07-13 progress (9 Dec 2026)
+- Plans 07-01..07-12 closed out in ROADMAP/STATE (lean, no SUMMARY files). `release.mjs prepare` passed for 16054cf.
+- Production held 1 company and 1 user (demo, gmail): demo-only confirmed. Owner approved migrations and functions ("if you feel ok").
+- Migrations 20261208000001..06 pushed to production (additive; billing off). 12 functions deployed (compliance-ai, contract-review, document-ocr, document-review, hs-checklist, hs-lookup, hs-mismatch-check, label-vision, razorpay-create-link, razorpay-webhook, sanctions-check, whatsapp-alert).
+- DONE 9 Dec 2026: owner go and ok; Release P-1 live (index-DklHiadG.js). 07-13 complete. Next: 07-14 (needs lawyer wording, accountant GST answer, Razorpay keys + webhook, Anthropic credit, R2 re-check).

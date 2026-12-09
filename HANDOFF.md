@@ -3868,3 +3868,11 @@ that company's demo rows and rebuilds them.
 - Live checks (read-only, owner signed in to the DevTools browser, 1440 wide): pasted /risk, sidebar groups, no CA Dashboard in an exporter account, click-through, Back, refresh on /shipments, unknown address shows Page not found, no console errors. Signed out: /shipments and /risk keep their address. Not checked: 390 and 930 signed in, sign-in return-to-link.
 - Owner go: "deploy" (4 Dec 2026). Owner ok: "ok" (4 Dec 2026). Same bundle hash as D-1: the build already live matched HEAD.
 - Open: D-06 /ca-dashboard stays reachable by address (owner to confirm); Phase 3 has no VERIFICATION.md.
+
+## Release P-1 (9 Dec 2026) - credits shipped with billing off
+Changed for users: Buy credits page (prices only, "not on sale yet"), landing shows credit prices, Team tab and invite links, viewers read-only, Locked cards ready but off. Billing off, every screen open.
+Database: migrations 20261208000001..06 pushed (credit ledger, shipment charging and free grant, rate-limit fix, payments, recovery unlock + CA shipment, roles and invites). Production held 1 company / 1 user (demo only).
+Functions deployed (12): compliance-ai, contract-review, document-ocr, document-review, hs-checklist, hs-lookup, hs-mismatch-check, label-vision, razorpay-create-link, razorpay-webhook, sanctions-check, whatsapp-alert. No Razorpay keys set.
+Gates: tsc, vitest, check:tokens passed on 16054cf.
+Verify: www and apex serve index-DklHiadG.js, byte compare 18 of 18 identical, headers ok, live-state 0 unknown / 0 stale. Signed-in check (read-only): dashboard figures unchanged, menu "Buy credits", no console errors.
+Owner go: 9 Dec 2026. Owner ok: 9 Dec 2026.
