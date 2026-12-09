@@ -25,7 +25,7 @@ export const PAGE_TITLES: Readonly<Record<ViewType, string>> = {
   'brc-firc': 'BRC / FIRC',
   'license-tracker': 'AA & EPCG',
   'contract-review': 'Contract Review',
-  upgrade: 'Plans',
+  upgrade: 'Buy credits',
 }
 
 /** Title of the page shown for a path that is no screen (D-03, D-27). */

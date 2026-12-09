@@ -1,32 +1,37 @@
 // ============================================================================
-// Upgrade — plan selection + Razorpay payment link
-// Shown when a free-plan user tries to access a gated feature, and as the
-// Plans page. Built from the design-system parts (PageShell, PageHeader, Banner,
-// Button); the one h1 is the shared title (D-27), also when this page is the
-// paywall fallback of another screen.
+// Buy credits (prepaid credits, Phase 7). Shows the price list, the balance and
+// a buy button. Every figure comes from CREDIT_PRICING; the balance comes only
+// from credit_summary (never from the return URL); the server prices the
+// purchase and refuses anyone but the owner (razorpay-create-link, 07-06).
+// Built from the design-system parts (PageShell, PageHeader, Banner, Button,
+// TextField, UsageMeter); the one h1 is the shared title (D-27), also when this
+// page is the paywall fallback of another screen.
 // ============================================================================
 
 import { useState } from 'react'
-import { Check } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { Banner } from '@/components/ds/Banner'
 import { Button } from '@/components/ds/Button'
-import { DsIcon } from '@/components/ds/icons'
+import { TextField } from '@/components/ds/Field'
 import { PageHeader } from '@/components/ds/PageHeader'
 import { PageShell } from '@/components/ds/PageShell'
+import { UsageMeter } from '@/components/ds/plan'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { functionErrorDetail } from '@/lib/api'
+import { useCredits } from '@/lib/credits'
+import type { CreditLot } from '@/lib/credits'
+import { formatDate } from '@/lib/date'
 import type { ViewType } from '@/types'
-import { CHECKOUT_PLANS, formatInr } from '../../../supabase/functions/_shared/plans.ts'
-import type { CheckoutPlanId } from '../../../supabase/functions/_shared/plans.ts'
+import { CREDIT_PRICING, formatInr, packTotals } from '../../../supabase/functions/_shared/plans.ts'
 
 export interface UpgradeProps {
   onNavigate: (view: ViewType) => void
-  currentPlan?: string
+  /** The signed-in user's team role. Only 'owner' can buy. */
+  teamRole?: string
   blockedFeature?: string
 }
 
-type CheckoutFailure = { planId: CheckoutPlanId; text: string; canRetry: boolean }
+type CheckoutFailure = { text: string; canRetry: boolean }
 
 /** HTTP status of a failed edge function call, or null when there is none. */
 function failureStatus(error: unknown): number | null {
@@ -34,116 +39,196 @@ function failureStatus(error: unknown): number | null {
   return typeof status === 'number' ? status : null
 }
 
-export function Upgrade({ onNavigate, currentPlan = 'free', blockedFeature }: UpgradeProps) {
-  const [loading, setLoading] = useState<string | null>(null)
-  const [failure, setFailure] = useState<CheckoutFailure | null>(null)
-  // Same expression as App.tsx. While it is off every screen is open, so this page
-  // must not say that paying unlocks anything.
-  const paywallEnforced = import.meta.env.VITE_ENFORCE_PAYWALL === 'true'
+const { cost, free, packCredits, maxPacks, expiryMonths } = CREDIT_PRICING
 
-  const handleUpgrade = async (planId: CheckoutPlanId) => {
-    setLoading(planId)
+const rupees = (paise: number) => formatInr(paise / 100)
+
+/** What a credit-priced action costs in rupees with GST, from the price file. */
+const inrForCredits = (credits: number) => rupees(packTotals(1).totalPaise * credits / packCredits)
+
+const sectionStyle = {
+  boxSizing: 'border-box',
+  padding: ds.spacing.lg,
+  backgroundColor: ds.colors.surface,
+  color: ds.colors.text,
+  border: `1px solid ${ds.colors.divider}`,
+  borderRadius: ds.radius.base,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: ds.spacing.md,
+} as const
+
+const headingStyle = { margin: 0, fontSize: ds.fontSize.body, fontWeight: ds.fontWeight.strong } as const
+const mutedStyle = { margin: 0, fontSize: ds.fontSize.body, color: ds.colors.textMuted } as const
+
+/** Credits already used from the free lot for a bucket, or undefined when there is no such lot. */
+function freeUsed(lots: CreditLot[], bucket: 'shipment' | 'ai', perUse: number): number | undefined {
+  const lot = lots.find(l => l.source === 'free' && l.usable_for === bucket)
+  return lot ? Math.round((lot.granted - lot.remaining) / perUse) : undefined
+}
+
+export function Upgrade({ onNavigate, teamRole, blockedFeature }: UpgradeProps) {
+  // Same expression as App.tsx. While it is off every screen is open and nothing
+  // is sold, so this page makes no call and has no buy button.
+  const paywallEnforced = import.meta.env.VITE_ENFORCE_PAYWALL === 'true'
+  const credits = useCredits(paywallEnforced)
+  const [packsText, setPacksText] = useState('1')
+  const [gstin, setGstin] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [failure, setFailure] = useState<CheckoutFailure | null>(null)
+
+  const packs = Number(packsText)
+  const packsValid = Number.isInteger(packs) && packs >= 1 && packs <= maxPacks
+  const isOwner = teamRole === 'owner'
+  const summary = credits.data
+
+  const handleBuy = async () => {
+    if (!packsValid) return
+    setLoading(true)
     setFailure(null)
     try {
       const { supabase } = await import('@/lib/supabase')
-      const callbackUrl = `${window.location.origin}/?payment=success&plan=${planId}`
-      // The server prices the plan; the client sends only which plan it wants.
+      const callbackUrl = `${window.location.origin}/?payment=success`
+      // The server prices the purchase; the client sends only how many packs.
       const { data, error } = await supabase.functions.invoke('razorpay-create-link', {
-        body: { plan: planId, callback_url: callbackUrl },
+        body: { packs, buyerGstin: gstin.trim(), callbackUrl },
       })
       if (error || !data?.payment_link_url) {
         console.error('Checkout failed:', error ? await functionErrorDetail(error) : 'no payment link returned')
         const notSetUp = failureStatus(error) === 503
         setFailure({
-          planId,
           text: notSetUp ? 'Payments are not set up yet.' : "Couldn't start the payment.",
           canRetry: !notSetUp,
         })
-        setLoading(null)
+        setLoading(false)
         return
       }
       window.location.href = data.payment_link_url
     } catch (err) {
       console.error('Checkout failed:', err)
-      setFailure({ planId, text: "Couldn't start the payment.", canRetry: true })
-      setLoading(null)
+      setFailure({ text: "Couldn't start the payment.", canRetry: true })
+      setLoading(false)
     }
   }
 
-  const subtitle = paywallEnforced ? 'Upgrade to unlock full access.' : 'Every screen is open on every plan for now.'
+  const subtitle = paywallEnforced
+    ? 'Prepaid credits for new shipments and AI checks.'
+    : 'Credits are not on sale yet. Every screen is open for now.'
 
   return (
     <PageShell>
       <PageHeader title={PAGE_TITLES.upgrade} subtitle={subtitle} />
 
-      {blockedFeature && <Banner kind="warn" text={`${blockedFeature} requires a paid plan.`} />}
+      {blockedFeature && <Banner kind="warn" text={`${blockedFeature} needs credits.`} />}
 
-      <p style={{ margin: `0 0 ${ds.spacing.md}`, color: ds.colors.textMuted, fontSize: ds.fontSize.body }}>
-        Current plan: <strong style={{ fontWeight: ds.fontWeight.strong, textTransform: 'capitalize' }}>{currentPlan}</strong>
-      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: ds.spacing.md }}>
+        <section aria-label="Price list" style={sectionStyle}>
+          <h2 style={headingStyle}>What things cost</h2>
+          <ul style={{ margin: 0, paddingLeft: ds.spacing.lg, display: 'flex', flexDirection: 'column', gap: ds.spacing.sm, fontSize: ds.fontSize.body }}>
+            <li>A new shipment: {cost.shipment} credits ({inrForCredits(cost.shipment)} with GST)</li>
+            <li>An AI check: {cost.ai_check} credit ({inrForCredits(cost.ai_check)} with GST)</li>
+            <li>A contract review: {cost.contract_review} credits ({inrForCredits(cost.contract_review)} with GST)</li>
+            <li>{packCredits} credits cost {rupees(packTotals(1).totalPaise)} with GST</li>
+            <li>Your first {free.shipments} shipment and {free.aiChecks} AI checks are free</li>
+          </ul>
+          <p style={mutedStyle}>Shipping bills dated before you signed up import free, once each.</p>
+          <p style={mutedStyle}>A shipment your CA adds for you costs your CA {cost.shipment} credits.</p>
+          <p style={mutedStyle}>
+            Your free shipment and {free.aiChecks} free AI checks need a valid IEC or GSTIN in Settings. One free grant per PAN.
+          </p>
+        </section>
 
-      {failure && (
-        <Banner
-          kind="error"
-          text={failure.text}
-          onRetry={failure.canRetry ? () => handleUpgrade(failure.planId) : undefined}
-        />
-      )}
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: ds.spacing.md }}>
-        {CHECKOUT_PLANS.map(plan => (
-          <section
-            key={plan.id}
-            aria-label={plan.name}
-            style={{
-              boxSizing: 'border-box',
-              padding: ds.spacing.lg,
-              backgroundColor: ds.colors.surface,
-              color: ds.colors.text,
-              border: `${plan.highlight ? 2 : 1}px solid ${plan.highlight ? ds.colors.accent : ds.colors.divider}`,
-              borderRadius: ds.radius.base,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: ds.spacing.md,
-            }}
-          >
-            <div>
-              <div style={{ fontSize: ds.fontSize.caption, fontWeight: ds.fontWeight.strong, color: ds.colors.textMuted, textTransform: 'uppercase' }}>
-                {plan.name}
-              </div>
-              <div style={{ fontFamily: ds.fontFamily.num, fontSize: ds.fontSize.display, fontWeight: ds.fontWeight.strong, marginTop: ds.spacing.xs }}>
-                {formatInr(plan.priceInr)}
-                <span style={{ fontFamily: ds.fontFamily.ui, fontSize: ds.fontSize.body, fontWeight: ds.fontWeight.regular, color: ds.colors.textMuted }}>{plan.period}</span>
-              </div>
-            </div>
-
-            <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: ds.spacing.sm, flex: 1 }}>
-              {plan.features.map(f => (
-                <li key={f} style={{ fontSize: ds.fontSize.body, display: 'flex', alignItems: 'flex-start', gap: ds.spacing.sm }}>
-                  <span style={{ color: ds.colors.accent, flexShrink: 0, display: 'inline-flex', height: '1.5em', alignItems: 'center' }}>
-                    <DsIcon icon={Check} size={16} />
-                  </span>
-                  {f}
-                </li>
-              ))}
-            </ul>
-
-            <Button
-              variant={plan.highlight ? 'primary' : 'secondary'}
-              fullWidth
-              loading={loading === plan.id}
-              disabled={loading !== null && loading !== plan.id}
-              onClick={() => handleUpgrade(plan.id)}
-            >
-              {loading === plan.id ? 'Opening payment…' : `Upgrade to ${plan.name}`}
-            </Button>
+        {paywallEnforced && (
+          <section aria-label="Your credits" style={sectionStyle}>
+            <h2 style={headingStyle}>Your credits</h2>
+            {credits.loading && <p style={mutedStyle}>Loading your credits…</p>}
+            {credits.error && (
+              <Banner kind="error" text="Couldn't load your credits." onRetry={credits.refresh} />
+            )}
+            {summary && (
+              <>
+                <p style={{ margin: 0, fontFamily: ds.fontFamily.num, fontSize: ds.fontSize.display, fontWeight: ds.fontWeight.strong }}>
+                  {summary.balance} credits
+                </p>
+                {summary.held > 0 && <p style={mutedStyle}>{summary.held} credits held by checks in progress</p>}
+                <UsageMeter
+                  label="Free shipment"
+                  used={freeUsed(summary.lots, 'shipment', cost.shipment)}
+                  limit={free.shipments}
+                  unit={{ one: 'shipment', other: 'shipments' }}
+                />
+                <UsageMeter
+                  label="Free AI checks"
+                  used={freeUsed(summary.lots, 'ai', cost.ai_check)}
+                  limit={free.aiChecks}
+                  unit={{ one: 'check', other: 'checks' }}
+                />
+                {summary.next_expiry_at && (
+                  <p style={mutedStyle}>
+                    {summary.next_expiry_credits} credits expire on {formatDate(summary.next_expiry_at)}
+                  </p>
+                )}
+              </>
+            )}
           </section>
-        ))}
+        )}
       </div>
 
-      <p style={{ margin: `${ds.spacing.lg} 0 0`, fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>
-        Secure payment via Razorpay · Cancel anytime · GST invoice provided
-      </p>
+      {paywallEnforced && (
+        <section aria-label="Buy credits" style={{ ...sectionStyle, marginTop: ds.spacing.md }}>
+          <h2 style={headingStyle}>Buy credits</h2>
+          {failure && (
+            <Banner kind="error" text={failure.text} onRetry={failure.canRetry ? handleBuy : undefined} />
+          )}
+          <TextField
+            id="buy-packs"
+            label={`Packs of ${packCredits} credits`}
+            type="number"
+            min={1}
+            max={maxPacks}
+            step={1}
+            value={packsText}
+            onChange={e => setPacksText(e.target.value)}
+            error={packsValid ? undefined : `Choose a whole number from 1 to ${maxPacks}.`}
+            hint={packsValid ? `Total with GST: ${rupees(packTotals(packs).totalPaise)}` : undefined}
+            disabled={!isOwner}
+          />
+          <TextField
+            id="buy-gstin"
+            label="GSTIN (optional)"
+            value={gstin}
+            onChange={e => setGstin(e.target.value)}
+            hint="Add it if you want it on the tax invoice."
+            disabled={!isOwner}
+          />
+          <div>
+            <Button
+              variant="primary"
+              loading={loading}
+              disabled={!isOwner || !packsValid}
+              onClick={handleBuy}
+            >
+              {loading ? 'Opening payment…' : `Buy ${packsValid ? packs * packCredits : packCredits} credits`}
+            </Button>
+          </div>
+          {!isOwner && <p style={mutedStyle}>Only the account owner can buy credits</p>}
+          <p style={mutedStyle}>Credits expire {expiryMonths} months after purchase. No refunds.</p>
+          <p style={mutedStyle}>Secure payment via Razorpay · GST invoice provided</p>
+
+          {summary?.orders && summary.orders.length > 0 && (
+            <>
+              <h3 style={headingStyle}>Purchase history</h3>
+              <ul style={{ margin: 0, paddingLeft: ds.spacing.lg, display: 'flex', flexDirection: 'column', gap: ds.spacing.xs, fontSize: ds.fontSize.body }}>
+                {summary.orders.map(o => (
+                  <li key={o.razorpay_payment_id ?? o.paid_at}>
+                    {formatDate(o.paid_at)}: {o.packs} {o.packs === 1 ? 'pack' : 'packs'}, {o.credits} credits, {rupees(o.amount_paise)} with GST
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
 
       <div style={{ marginTop: ds.spacing.md }}>
         <Button variant="ghost" onClick={() => onNavigate('dashboard')}>Go back to dashboard</Button>

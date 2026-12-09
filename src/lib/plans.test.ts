@@ -1,108 +1,51 @@
-// One file holds the checkout plans (supabase/functions/_shared/plans.ts). The
-// Upgrade screen renders from it and razorpay-create-link charges from it, so
-// the client can no longer choose the amount it is charged.
+// The one price file (supabase/functions/_shared/plans.ts). Landing, the Buy
+// credits page and razorpay-create-link all read CREDIT_PRICING, so no price can
+// be wrong in one place and right in another.
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import {
-  CHECKOUT_PLANS,
-  LANDING_TIERS,
-  checkoutPlanById,
-  formatInr,
-} from '../../supabase/functions/_shared/plans.ts'
+import * as plans from '../../supabase/functions/_shared/plans.ts'
+import { CREDIT_PRICING, formatInr, packTotals } from '../../supabase/functions/_shared/plans.ts'
 
-describe('CHECKOUT_PLANS', () => {
-  it('has exactly the two checkout plan ids, in order', () => {
-    expect(CHECKOUT_PLANS.map(p => p.id)).toEqual(['growth', 'enterprise'])
-  })
-
-  it.each(CHECKOUT_PLANS.map(p => [p.id, p] as const))('%s: amountPaise is an integer equal to priceInr x 100', (_id, plan) => {
-    expect(Number.isInteger(plan.amountPaise)).toBe(true)
-    expect(plan.amountPaise).toBe(plan.priceInr * 100)
-  })
-})
-
-describe('checkoutPlanById', () => {
-  it('returns the plan for a known id', () => {
-    expect(checkoutPlanById('growth')?.name).toBe('Growth')
-    expect(checkoutPlanById('enterprise')?.name).toBe('Enterprise')
-  })
-
-  it.each([['x'], [undefined], [null], [''], [42], [{}], ['Growth'], ['__proto__'], ['constructor']])(
-    'returns null for %s',
-    id => {
-      expect(checkoutPlanById(id)).toBeNull()
-    },
-  )
-})
+const read = (rel: string) => readFileSync(resolve(__dirname, rel), 'utf8')
 
 describe('formatInr', () => {
   it('groups digits the Indian way', () => {
     expect(formatInr(2999)).toBe('₹2,999')
-    expect(formatInr(9999)).toBe('₹9,999')
+    expect(formatInr(12390)).toBe('₹12,390')
     expect(formatInr(100000)).toBe('₹1,00,000')
   })
 })
 
-// Upgrade lists only features that exist. Evidence per remaining line is in
-// 01-15-SUMMARY.md; "Priority support" and "Custom product checklists" have no
-// code behind them and stay by owner decision (kept 29 Oct 2026, HANDOFF Release A-11).
-const UNBACKED = /\bapi\b|white[\s-]?label|multi[\s-]?user|treds|live\s+icegate/i
+describe('the price list', () => {
+  it('is Rs 2,100 + GST per shipment and 50 credits for Rs 10,500 + GST (Rs 12,390)', () => {
+    expect(CREDIT_PRICING.creditPriceInr * CREDIT_PRICING.cost.shipment).toBe(2100)
+    const one = packTotals(1)
+    expect(one.basePaise / 100).toBe(10500)
+    expect(one.totalPaise / 100).toBe(12390)
+    expect(CREDIT_PRICING.free.shipments).toBe(1)
+  })
 
-describe('feature honesty', () => {
-  it('the unbacked-feature check is case-insensitive and catches spelling variants', () => {
-    for (const bad of ['API access', 'Api access', 'api access for lenders', 'White-label deal packs', 'White Label', 'WHITE LABEL packs',
-      'Multi-user accounts', 'multi user company accounts', 'TReDS financing', 'treds', 'Live ICEGATE submission', 'live icegate filing']) {
-      expect(bad).toMatch(UNBACKED)
+  it('no longer exports the monthly plans', () => {
+    expect(Object.keys(plans)).not.toContain('CHECKOUT_PLANS')
+    expect(Object.keys(plans)).not.toContain('LANDING_TIERS')
+    expect(Object.keys(plans)).not.toContain('checkoutPlanById')
+  })
+
+  it('leaves no reader of the old exports under src or supabase/functions', () => {
+    for (const f of ['../components/LandingPage.tsx', '../components/views/Upgrade.tsx', '../../supabase/functions/razorpay-create-link/index.ts']) {
+      expect(read(f)).not.toMatch(/CHECKOUT_PLANS|LANDING_TIERS|checkoutPlanById/)
     }
-    for (const fine of ['Label Validator (AI vision)', 'PDF deal packs for lenders', 'Unlimited shipment tracking']) {
-      expect(fine).not.toMatch(UNBACKED)
-    }
-  })
-
-  it.each(CHECKOUT_PLANS.map(p => [p.id, p] as const))('%s lists no feature without working code behind it', (_id, plan) => {
-    for (const f of plan.features) expect(f).not.toMatch(UNBACKED)
-    expect(plan.description).not.toMatch(UNBACKED)
-  })
-
-  it.each(CHECKOUT_PLANS.map(p => [p.id, p] as const))('%s has at least one feature, so no card renders empty', (_id, plan) => {
-    expect(plan.features.length).toBeGreaterThan(0)
-  })
-
-  it('keeps the remaining features in their previous relative order', () => {
-    expect(checkoutPlanById('growth')?.features).toEqual([
-      'Unlimited shipment tracking',
-      'Pre-shipment compliance gate check',
-      'OFAC sanctions screening',
-      'FTA tariff savings calculator',
-      'Compliance checklist for your product and markets',
-      'Label Validator (AI vision)',
-      'EU CBAM readiness tools',
-      'RoDTEP calculator',
-      'PDF deal packs for lenders',
-    ])
-    expect(checkoutPlanById('enterprise')?.features).toEqual([
-      'Everything in Growth',
-      'Priority support',
-      'Custom product checklists',
-    ])
-  })
-
-  it('no longer claims a fixed checklist count or calls RoDTEP duty drawback', () => {
-    const all = CHECKOUT_PLANS.flatMap(p => p.features).join('\n')
-    expect(all).not.toMatch(/40\+/)
-    expect(all).not.toMatch(/drawback/i)
   })
 })
 
 describe('razorpay-create-link source', () => {
-  const src = readFileSync(resolve(__dirname, '../../supabase/functions/razorpay-create-link/index.ts'), 'utf8')
+  const src = read('../../supabase/functions/razorpay-create-link/index.ts')
   const code = src.split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join('\n')
 
   it('prices credit packs from the shared plans file, not a plan', () => {
     expect(src).toContain("from '../_shared/plans.ts'")
     expect(code).toContain('packTotals(packs)')
-    expect(code).not.toContain('checkoutPlanById')
   })
 
   it('never reads an amount from the request body, and sends no ids in notes', () => {
@@ -112,44 +55,31 @@ describe('razorpay-create-link source', () => {
   })
 })
 
-// The landing page's pricing tiers live in the same file, so every price shown
-// anywhere in the app comes from plans.ts. Their values differ from
-// CHECKOUT_PLANS until owner decision D2 (FIX-28).
-describe('LANDING_TIERS', () => {
-  it('has the three landing tiers, in order, with unchanged prices', () => {
-    expect(LANDING_TIERS.map(t => t.key)).toEqual(['free', 'exporter', 'ca'])
-    expect(LANDING_TIERS.map(t => t.name)).toEqual(['Free', 'Exporter', 'CA / Professional'])
-    expect(LANDING_TIERS.map(t => t.priceInr)).toEqual([0, 999, 2499])
-    expect(LANDING_TIERS.map(t => formatInr(t.priceInr))).toEqual(['₹0', '₹999', '₹2,499'])
+// A literal figure instead of a value from CREDIT_PRICING (T-07-47).
+const LITERAL_RUPEES = /Rs\.?\s*\d|\b(?:2100|2,100|10500|10,500|12390|12,390)\b/
+// The Buy credits page shows no demo figures, so it may not hold a rupee sign before a digit either.
+const LITERAL_RUPEE_SIGN = /(?:₹|&#8377;)\s*\d/
+
+describe.each([
+  ['LandingPage.tsx', '../components/LandingPage.tsx', LITERAL_RUPEES],
+  ['Upgrade.tsx', '../components/views/Upgrade.tsx', new RegExp(`${LITERAL_RUPEES.source}|${LITERAL_RUPEE_SIGN.source}`)],
+])('%s holds no literal rupee figure', (_name, rel, banned) => {
+  const src = read(rel)
+  // Comments may name a figure; code and JSX text may not.
+  const code = src.replace(/\/\*[\s\S]*?\*\//g, '').split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join('\n')
+
+  it('has no "Rs", rupee sign or digit string for a price', () => {
+    expect(code).not.toMatch(banned)
   })
 
-  it('lists no WhatsApp alerts (sending is not live) and offers no trial', () => {
-    for (const t of LANDING_TIERS) {
-      for (const f of t.features) expect(f).not.toMatch(/whatsapp/i)
-      expect(`${t.cta} ${t.description}`).not.toMatch(/trial|14-day/i)
-    }
-    expect(LANDING_TIERS.find(t => t.key === 'exporter')?.cta).toBe('Sign up')
-  })
-
-  it('keeps "Priority support" on the CA tier, as on Enterprise (owner decision 29 Oct 2026)', () => {
-    expect(LANDING_TIERS.find(t => t.key === 'ca')?.features).toContain('Priority support')
-  })
-
-  it('marks exactly one tier as recommended', () => {
-    expect(LANDING_TIERS.filter(t => t.recommended).map(t => t.key)).toEqual(['exporter'])
-  })
-})
-
-describe('LandingPage source', () => {
-  const src = readFileSync(resolve(__dirname, '../components/LandingPage.tsx'), 'utf8')
-
-  it('reads the tiers and the price format from the plans file', () => {
-    expect(src).toMatch(/import\s*\{[^}]*LANDING_TIERS[^}]*\}\s*from\s*'[./]+supabase\/functions\/_shared\/plans\.ts'/)
+  it('reads CREDIT_PRICING and formatInr from the price file', () => {
+    expect(src).toMatch(/import\s*\{[^}]*CREDIT_PRICING[^}]*\}\s*from\s*'[./]+supabase\/functions\/_shared\/plans\.ts'/)
     expect(src).toMatch(/import\s*\{[^}]*formatInr[^}]*\}\s*from\s*'[./]+supabase\/functions\/_shared\/plans\.ts'/)
   })
 
-  it('has no hard-coded paid price', () => {
-    expect(src).not.toContain('₹999')
-    expect(src).not.toContain('₹2,499')
+  it('the check itself catches a literal figure', () => {
+    for (const bad of ['Rs 2,100', 'Rs.12390', '10500', '12,390']) expect(bad).toMatch(LITERAL_RUPEES)
+    expect('₹999').toMatch(LITERAL_RUPEE_SIGN)
+    expect('formatInr(SHIPMENT_BASE_INR)').not.toMatch(LITERAL_RUPEES)
   })
 })

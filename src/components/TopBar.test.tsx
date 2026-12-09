@@ -50,7 +50,7 @@ describe('TopBar titles', () => {
       'brc-firc': 'BRC / FIRC',
       'license-tracker': 'AA & EPCG',
       'contract-review': 'Contract Review',
-      upgrade: 'Plans',
+      upgrade: 'Buy credits',
     }
     for (const [id, title] of Object.entries(expected)) {
       const { unmount } = render(<TopBar title={id} />)

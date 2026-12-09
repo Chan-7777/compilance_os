@@ -12,11 +12,10 @@
   ],
   "files": {
     "src/components/LandingPage.tsx": {
-      "hex": 9,
-      "shadow": 1,
-      "radius": 3,
-      "fontSize": 55,
-      "fontWeight": 27
+      "hex": 8,
+      "radius": 2,
+      "fontSize": 51,
+      "fontWeight": 24
     },
     "src/components/views/Dashboard.tsx": {
       "fontSize": 15,

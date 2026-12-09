@@ -1,6 +1,7 @@
 # Phase 7 next step (lean mode: inline, no SUMMARY files, no verifier agent)
 
 ## Done
+- 07-09 done 9 Dec 2026: Buy credits page (balance from credit_summary via useCredits, held line, free grant meters, expiry, history, owner-only buy sending { packs, buyerGstin, callbackUrl }); landing shows the three price lines; CHECKOUT_PLANS, LANDING_TIERS and checkoutPlanById removed; plans.test.ts forbids literal prices in Landing and Upgrade. Screen title is now "Buy credits" (menu and feature labels still say Plans until 07-11). Upgrade takes teamRole instead of currentPlan. Light path, no mutation checks. Gates: unit 4492/4492, tsc, tokens (baseline lowered, 5 counts), build. Local only.
 - 07-08 done 9 Dec 2026: viewers are read-only in the database; invite links and team functions exist, no screens yet (migration 20261208000006). Local only. An invitee's empty throwaway company is left in place. A new invite to the same address replaces the old link. "Bought credits" for inviting means a purchase lot, so a CA paying for a client shipment does not let the client invite.
 - 07-07 done 9 Dec 2026: with billing on, recovery records and RoDTEP claim status are read-only until money is spent on the account; a CA with data entry can add a client shipment paid from the firm's credits (migration 20261208000005). Local only. The cost line in the client view shows only when VITE_ENFORCE_PAYWALL is true. The CA form has no invoice OCR or HS suggest (both spend AI credits). Lock cases are all in check_ca_write.sql.
 - 07-06 done 9 Dec 2026: owner buys 50-credit packs by Razorpay payment link; only the signed webhook adds credits (migration 20261208000004). Local only; no Razorpay key set or read.
@@ -13,6 +14,7 @@
 - 07-01 Task 3: six functions committed and deployed. 07-01 done.
 
 ## Owner items
+- Lawyer: the expiry and no-refund line on Buy credits ("Credits expire 12 months after purchase. No refunds.") states D-05 and D-06 plainly; the lawyer's wording replaces it before switch-on (07-14 readiness list).
 - Before 07-13 ships 07-07: confirm production holds only demo accounts. "Can enter data" now also lets the firm add shipments, so existing grants get wider; if real accounts exist, a re-consent step is needed first.
 - Bank chargeback (manual, no refund path in the product): as service role run `select public.credit_adjust('<company id>', -<credits>, '<reason>');`. It takes paid or adjusted credits only and refuses to go below zero.
 - A webhook log line "payment needs a manual look" means money arrived but no credits were added: check the order in payment_orders.
@@ -84,4 +86,4 @@ Live equals HEAD for all six and for _shared/rate-limit.ts. None of the working-
 - Edge functions using the service role (whatsapp-alert) are not covered by these policies.
 
 ## Next
-- 07-09. Resume with /gsd-execute-phase 7.
+- 07-10. Resume with /gsd-execute-phase 7.

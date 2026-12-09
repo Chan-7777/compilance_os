@@ -1,21 +1,37 @@
-// Upgrade renders from the shared plans file, sends only { plan, callback_url }
-// to razorpay-create-link (the server decides the amount), and shows a failed
-// checkout as a visible message instead of an unrendered toast.
+// Buy credits page (07-09): every figure comes from CREDIT_PRICING, the balance
+// comes only from credit_summary, only the owner can buy, and the client sends
+// { packs, buyerGstin, callbackUrl } and never an amount.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 
-const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }))
+const { invoke, rpc } = vi.hoisted(() => ({ invoke: vi.fn(), rpc: vi.fn() }))
 
 vi.mock('@/lib/supabase', () => ({
-  supabase: { functions: { invoke } },
+  supabase: { functions: { invoke }, rpc },
 }))
 
 vi.mock('@/lib/api', () => ({
-  functionErrorDetail: () => Promise.resolve('Razorpay credentials not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Supabase secrets.'),
+  functionErrorDetail: () => Promise.resolve('Razorpay credentials not configured. Set RAZORPAY_KEY_ID in Supabase secrets.'),
 }))
 
 import { Upgrade } from './Upgrade'
-import { CHECKOUT_PLANS, formatInr } from '../../../supabase/functions/_shared/plans.ts'
+import { CREDIT_PRICING, formatInr, packTotals } from '../../../supabase/functions/_shared/plans.ts'
+
+const summary = (over: Record<string, unknown> = {}) => ({
+  balance: 42,
+  held: 0,
+  next_expiry_at: '2027-11-03T00:00:00Z',
+  next_expiry_credits: 40,
+  lots: [
+    { source: 'free', usable_for: 'shipment', granted: 10, remaining: 10 },
+    { source: 'free', usable_for: 'ai', granted: 3, remaining: 2 },
+    { source: 'purchase', usable_for: null, granted: 50, remaining: 40 },
+  ],
+  orders: [
+    { paid_at: '2026-11-03T10:00:00Z', packs: 1, credits: 50, base_paise: 1050000, gst_paise: 189000, amount_paise: 1239000, buyer_gstin: null, razorpay_payment_id: 'pay_1' },
+  ],
+  ...over,
+})
 
 const failure = (status: number) => ({
   data: null,
@@ -28,96 +44,134 @@ afterEach(() => {
 
 beforeEach(() => {
   invoke.mockReset()
+  rpc.mockReset()
+  rpc.mockResolvedValue({ data: summary(), error: null })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
-describe('Upgrade checkout', () => {
-  it('sends plan and callback_url and no amount_paise', async () => {
-    invoke.mockResolvedValue(failure(500))
-    render(<Upgrade onNavigate={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: /upgrade to growth/i }))
+describe('Buy credits while the paywall is off', () => {
+  it('says credits are not on sale, makes no function or RPC call, and has no buy button', () => {
+    vi.stubEnv('VITE_ENFORCE_PAYWALL', '')
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    expect(screen.getByRole('heading', { level: 1, name: 'Buy credits' })).toBeInTheDocument()
+    expect(screen.getByText(/credits are not on sale yet/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /buy/i })).not.toBeInTheDocument()
+    expect(invoke).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('still shows the price list', () => {
+    vi.stubEnv('VITE_ENFORCE_PAYWALL', '')
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    expect(document.body.textContent).toContain(`${CREDIT_PRICING.cost.shipment} credits`)
+  })
+})
+
+describe('Buy credits with the paywall on', () => {
+  beforeEach(() => vi.stubEnv('VITE_ENFORCE_PAYWALL', 'true'))
+
+  it('reads the balance once from credit_summary and shows it', async () => {
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    expect(await screen.findByText(/42 credits/)).toBeInTheDocument()
+    expect(rpc).toHaveBeenCalledTimes(1)
+    expect(rpc).toHaveBeenCalledWith('credit_summary')
+  })
+
+  it('shows held credits as a separate line only when above zero', async () => {
+    const { unmount } = render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    await screen.findByText(/42 credits/)
+    expect(screen.queryByText(/held by checks in progress/i)).not.toBeInTheDocument()
+    unmount()
+    rpc.mockResolvedValue({ data: summary({ held: 3 }), error: null })
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    expect(await screen.findByText('3 credits held by checks in progress')).toBeInTheDocument()
+  })
+
+  it('shows free grant use, next expiry, history and the expiry and no-refund line', async () => {
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    await screen.findByText(/42 credits/)
+    expect(screen.getByText('Free shipment')).toBeInTheDocument()
+    expect(screen.getByText('Free AI checks')).toBeInTheDocument()
+    expect(screen.getByText(/40 credits expire on/i)).toBeInTheDocument()
+    expect(document.body.textContent).toContain(formatInr(packTotals(1).totalPaise / 100))
+    expect(screen.getByText(/credits expire 12 months after purchase\. no refunds\./i)).toBeInTheDocument()
+  })
+
+  it('states the import, CA and IEC/GSTIN rules', async () => {
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    await screen.findByText(/42 credits/)
+    const text = document.body.textContent ?? ''
+    expect(text).toMatch(/dated before you signed up import free, once each/i)
+    expect(text).toMatch(/your CA adds for you costs your CA 10 credits/i)
+    expect(text).toMatch(/valid IEC or GSTIN/i)
+    expect(text).toMatch(/one free grant per PAN/i)
+  })
+
+  it('sends only packs, buyerGstin and callbackUrl', async () => {
+    // No link in the answer, so the page stays put instead of navigating.
+    invoke.mockResolvedValue({ data: null, error: { message: 'x', context: { status: 500 } } })
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    await screen.findByText(/42 credits/)
+    fireEvent.change(screen.getByLabelText(/packs/i), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText(/gstin/i), { target: { value: '27AAPFU0939F1ZV' } })
+    fireEvent.click(screen.getByRole('button', { name: /buy 100 credits/i }))
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1))
     const [name, options] = invoke.mock.calls[0]
     expect(name).toBe('razorpay-create-link')
-    expect(Object.keys(options.body).sort()).toEqual(['callback_url', 'plan'])
-    expect(options.body.plan).toBe('growth')
-    expect(JSON.stringify(options.body)).not.toContain('amount')
+    expect(Object.keys(options.body).sort()).toEqual(['buyerGstin', 'callbackUrl', 'packs'])
+    expect(options.body.packs).toBe(2)
+    expect(JSON.stringify(options.body)).not.toMatch(/amount|plan/i)
+    expect(options.body.buyerGstin).toBe('27AAPFU0939F1ZV')
+    expect(options.body.callbackUrl).toMatch(/\?payment=success$/)
   })
 
-  it('shows "Payments are not set up yet." for a 503, with no secret name and no Retry', async () => {
+  it('shows the total with GST for the chosen packs from packTotals', async () => {
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    await screen.findByText(/42 credits/)
+    fireEvent.change(screen.getByLabelText(/packs/i), { target: { value: '3' } })
+    expect(document.body.textContent).toContain(formatInr(packTotals(3).totalPaise / 100))
+  })
+
+  it('shows "Payments are not set up yet." for a 503 with no Retry and no secret name', async () => {
     invoke.mockResolvedValue(failure(503))
-    render(<Upgrade onNavigate={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: /upgrade to enterprise/i }))
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    await screen.findByText(/42 credits/)
+    fireEvent.click(screen.getByRole('button', { name: /buy 50 credits/i }))
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Payments are not set up yet.')
-    expect(document.body.textContent ?? '').not.toMatch(/razorpay_/i)
     expect(document.body.textContent ?? '').not.toMatch(/RAZORPAY_KEY/)
     expect(screen.queryByRole('button', { name: /retry/i })).not.toBeInTheDocument()
   })
 
-  it('shows "Couldn\'t start the payment." with Retry for any other failure, and Retry tries again', async () => {
+  it('shows "Couldn\'t start the payment." with Retry for another failure, and Retry tries again', async () => {
     invoke.mockResolvedValue(failure(500))
-    render(<Upgrade onNavigate={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: /upgrade to growth/i }))
-    const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent("Couldn't start the payment.")
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    await screen.findByText(/42 credits/)
+    fireEvent.click(screen.getByRole('button', { name: /buy 50 credits/i }))
+    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't start the payment.")
     fireEvent.click(screen.getByRole('button', { name: /retry/i }))
     await waitFor(() => expect(invoke).toHaveBeenCalledTimes(2))
-    expect(invoke.mock.calls[1][1].body.plan).toBe('growth')
-  })
-
-  it('keeps technical detail in the console only', async () => {
-    invoke.mockResolvedValue(failure(503))
-    render(<Upgrade onNavigate={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: /upgrade to growth/i }))
-    await screen.findByRole('alert')
     expect(console.error).toHaveBeenCalled()
   })
-})
 
-describe('Upgrade prices', () => {
-  it('displays prices equal to formatInr(priceInr) from the plans file, in the file order', () => {
-    render(<Upgrade onNavigate={vi.fn()} />)
-    const text = document.body.textContent ?? ''
-    let last = -1
-    for (const plan of CHECKOUT_PLANS) {
-      const at = text.indexOf(formatInr(plan.priceInr))
-      expect(at).toBeGreaterThan(last)
-      last = at
-      expect(screen.getByRole('button', { name: `Upgrade to ${plan.name}` })).toBeInTheDocument()
-    }
+  it('greys the buy button for an admin and says only the owner can buy', async () => {
+    render(<Upgrade onNavigate={vi.fn()} teamRole="admin" />)
+    await screen.findByText(/42 credits/)
+    expect(screen.getByRole('button', { name: /buy 50 credits/i })).toBeDisabled()
+    expect(screen.getByText('Only the account owner can buy credits')).toBeInTheDocument()
+    expect(screen.getByText(/credits expire 12 months after purchase/i)).toBeInTheDocument()
+  })
+
+  it('shows a retryable message when the balance cannot load, and never a balance', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'boom' } })
+    render(<Upgrade onNavigate={vi.fn()} teamRole="owner" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/couldn't load your credits/i)
+    expect(document.body.textContent ?? '').not.toMatch(/\b0 credits\b/)
+    expect(document.body.textContent ?? '').not.toContain('boom')
   })
 })
 
-describe('Upgrade wording while the paywall is off', () => {
-  it('says "Plans" and that every screen is open, and never says paying unlocks anything', () => {
-    vi.stubEnv('VITE_ENFORCE_PAYWALL', '')
-    render(<Upgrade onNavigate={vi.fn()} />)
-    expect(screen.getByRole('heading', { level: 1, name: 'Plans' })).toBeInTheDocument()
-    expect(screen.getByText('Every screen is open on every plan for now.')).toBeInTheDocument()
-    expect(document.body.textContent ?? '').not.toMatch(/unlock/i)
-  })
-
-  it('keeps the upgrade wording when the paywall is enforced', () => {
-    vi.stubEnv('VITE_ENFORCE_PAYWALL', 'true')
-    render(<Upgrade onNavigate={vi.fn()} />)
-    // The h1 is the shared title (D-27); the upgrade wording moves to the description line.
-    expect(screen.getByRole('heading', { level: 1, name: 'Plans' })).toBeInTheDocument()
-    expect(screen.getByText(/upgrade to unlock full access/i)).toBeInTheDocument()
-    expect(screen.queryByText('Every screen is open on every plan for now.')).not.toBeInTheDocument()
-  })
-})
-
-describe('Upgrade features', () => {
-  it('lists no API access, multi-user, white-label, TReDS or live ICEGATE line', () => {
-    render(<Upgrade onNavigate={vi.fn()} />)
-    const items = screen.getAllByRole('listitem').map(li => li.textContent ?? '')
-    expect(items.length).toBeGreaterThan(0)
-    for (const text of items) expect(text).not.toMatch(/\bapi\b|white[\s-]?label|multi[\s-]?user|treds|live\s+icegate/i)
-  })
-})
-
-describe('Upgrade page structure (D-21)', () => {
+describe('Buy credits page structure', () => {
   it('has exactly one h1, with or without a blocked feature', () => {
     const { rerender } = render(<Upgrade onNavigate={vi.fn()} />)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
@@ -125,25 +179,11 @@ describe('Upgrade page structure (D-21)', () => {
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
   })
 
-  it('names the blocked feature in a status message', () => {
-    render(<Upgrade onNavigate={vi.fn()} blockedFeature="Invoices" />)
-    expect(screen.getByRole('status')).toHaveTextContent('Invoices requires a paid plan.')
-  })
-
-  it('shows the current plan and goes back to the dashboard', () => {
+  it('names the blocked feature in a status message and goes back to the dashboard', () => {
     const onNavigate = vi.fn()
-    render(<Upgrade onNavigate={onNavigate} currentPlan="growth" />)
-    expect(screen.getByText(/current plan/i)).toHaveTextContent(/growth/i)
+    render(<Upgrade onNavigate={onNavigate} blockedFeature="Invoices" />)
+    expect(screen.getByRole('status')).toHaveTextContent('Invoices needs credits.')
     fireEvent.click(screen.getByRole('button', { name: /back to dashboard/i }))
     expect(onNavigate).toHaveBeenCalledWith('dashboard')
-  })
-
-  it('disables the other plan buttons while one checkout is opening', async () => {
-    invoke.mockReturnValue(new Promise(() => {}))
-    render(<Upgrade onNavigate={vi.fn()} />)
-    fireEvent.click(screen.getByRole('button', { name: /upgrade to growth/i }))
-    await waitFor(() => expect(screen.getByRole('button', { name: /opening payment/i })).toBeInTheDocument())
-    const others = CHECKOUT_PLANS.filter(p => p.id !== 'growth').map(p => screen.getByRole('button', { name: `Upgrade to ${p.name}` }))
-    for (const b of others) expect(b).toBeDisabled()
   })
 })

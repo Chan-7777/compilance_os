@@ -120,7 +120,7 @@ describe('A locked view on a free plan with the paywall enforced (locked card at
     fireEvent.click(nav().getByRole('button', { name: /^Invoices.*not in your plan/i }))
     fireEvent.click(await screen.findByRole('button', { name: 'Upgrade plan' }))
     await waitFor(() => expect(window.location.pathname).toBe('/upgrade'))
-    expect(await screen.findByRole('heading', { level: 1, name: 'Plans' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Buy credits' })).toBeInTheDocument()
   })
 
   it('D-09: opening /shipments directly shows the Shipments locked card, not the Dashboard', async () => {

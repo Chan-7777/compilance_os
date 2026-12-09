@@ -1210,7 +1210,7 @@ function AppShell() {
         )
       case 'upgrade':
         return (
-          <Upgrade onNavigate={handleNavigate} currentPlan={userPlan} />
+          <Upgrade onNavigate={handleNavigate} teamRole={auth.profile?.role} />
         )
       default:
         return null

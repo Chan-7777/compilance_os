@@ -4,7 +4,16 @@ import { X } from 'lucide-react'
 import { colors, fontFamily, borderRadius, shadow, spacing } from '@theme/index'
 import { ds } from '@theme/ds'
 import { DsIcon } from '@/components/ds/icons'
-import { LANDING_TIERS, formatInr } from '../../supabase/functions/_shared/plans.ts'
+import { CREDIT_PRICING, formatInr, packTotals } from '../../supabase/functions/_shared/plans.ts'
+
+// The three price lines on the landing page, all built from the one price file.
+const SHIPMENT_BASE_INR = CREDIT_PRICING.creditPriceInr * CREDIT_PRICING.cost.shipment
+const PACK = packTotals(1)
+const PRICE_LINES = [
+  'First shipment free',
+  `${formatInr(SHIPMENT_BASE_INR)} + GST per shipment`,
+  `${CREDIT_PRICING.packCredits} credits for ${formatInr(PACK.basePaise / 100)} + GST (${formatInr(PACK.totalPaise / 100)})`,
+]
 
 const ff = fontFamily.sans
 const ffMono = fontFamily.mono
@@ -484,58 +493,31 @@ export function LandingPage({ onSignIn, onSignUp }: LandingPageProps) {
           <div style={{ fontSize: '0.6875rem', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase' as const, color: colors.textMuted, marginBottom: 6 }}>Pricing</div>
           <h2 style={{ fontSize: 'clamp(1.25rem, 2.5vw, 1.625rem)', fontWeight: 700, color: colors.text, letterSpacing: '-0.02em', marginBottom: 8 }}>Pay when it pays for itself</h2>
           <p style={{ fontSize: '0.9375rem', color: colors.textMuted, marginBottom: 36 }}>
-            The free plan shows you the problem. The paid plan recovers the money.
+            Your first shipment is free. After that you pay per shipment, with credits you buy in advance.
           </p>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16 }}>
-            {LANDING_TIERS.map(tier => (
-              <div key={tier.key} style={{
-                background: colors.surface,
-                borderRadius: borderRadius.lg,
-                border: `1.5px solid ${tier.recommended ? colors.accent : colors.border}`,
-                padding: '24px 20px', position: 'relative',
-                boxShadow: tier.recommended ? shadow.md : shadow.sm,
-                textAlign: 'left' as const,
-              }}>
-                {tier.recommended && (
-                  <div style={{
-                    position: 'absolute', top: -11, left: '50%', transform: 'translateX(-50%)',
-                    background: colors.accent, color: '#fff',
-                    fontSize: '0.625rem', fontWeight: 700, letterSpacing: '0.06em',
-                    textTransform: 'uppercase' as const, padding: '3px 12px', borderRadius: 999,
-                    whiteSpace: 'nowrap' as const, fontFamily: ff,
-                  }}>Most Popular</div>
-                )}
-                <div style={{ fontSize: '0.625rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' as const, color: colors.textMuted, marginBottom: 6 }}>
-                  {tier.name}
-                </div>
-                <div style={{ fontSize: '1.75rem', fontWeight: 800, color: colors.text, letterSpacing: '-0.03em', lineHeight: 1 }}>
-                  {formatInr(tier.priceInr)}
-                  <span style={{ fontSize: '0.8125rem', fontWeight: 500, color: colors.textMuted, marginLeft: 4 }}>{tier.period}</span>
-                </div>
-                <p style={{ fontSize: '0.8125rem', color: colors.textMuted, margin: '8px 0 14px', lineHeight: 1.5 }}>
-                  {tier.description}
-                </p>
-                <div style={{ borderTop: `1px solid ${colors.border}`, marginBottom: 14 }} />
-                <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 20px 0', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {tier.features.map(f => (
-                    <li key={f} style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: '0.8125rem', color: colors.text }}>
-                      <svg style={{ flexShrink: 0, marginTop: 1 }} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2.5"><polyline points="20 6 9 17 4 12" /></svg>
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-                <button type="button" onClick={() => open('signup')} style={{
-                  width: '100%', padding: '9px', borderRadius: borderRadius.md,
-                  fontSize: '0.875rem', fontWeight: 600, cursor: 'pointer', fontFamily: ff,
-                  background: tier.recommended ? colors.accent : 'transparent',
-                  color: tier.recommended ? '#fff' : colors.text,
-                  border: tier.recommended ? 'none' : `1.5px solid ${colors.border}`,
-                }}>
-                  {tier.cta}
-                </button>
-              </div>
-            ))}
+          <div style={{
+            background: colors.surface, borderRadius: borderRadius.lg, border: `1.5px solid ${colors.accent}`,
+            padding: '24px 20px', maxWidth: 420, margin: '0 auto', textAlign: 'left' as const, boxShadow: shadow.md,
+          }}>
+            <div style={{ fontSize: '0.625rem', fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase' as const, color: colors.textMuted, marginBottom: 6 }}>
+              Prepaid credits
+            </div>
+            <ul style={{ listStyle: 'none', padding: 0, margin: '0 0 20px 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {PRICE_LINES.map(line => (
+                <li key={line} style={{ display: 'flex', alignItems: 'flex-start', gap: 7, fontSize: '0.9375rem', color: colors.text }}>
+                  <svg style={{ flexShrink: 0, marginTop: 3 }} width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2.5"><polyline points="20 6 9 17 4 12" /></svg>
+                  {line}
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => open('signup')} style={{
+              width: '100%', padding: '9px', borderRadius: borderRadius.md,
+              fontSize: '0.875rem', fontWeight: 600, cursor: 'pointer', fontFamily: ff,
+              background: colors.accent, color: '#fff', border: 'none',
+            }}>
+              Start Free
+            </button>
           </div>
         </div>
       </section>
