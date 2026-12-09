@@ -12,6 +12,7 @@ import { NotFound } from '@/components/NotFound'
 import { LockedScreen } from '@/components/LockedScreen'
 import { isFeatureLocked, lockedViews } from '@/lib/feature-access'
 import { HOME_PATH, clientPathParts, isPublicLocation, pathFor, viewForPath } from '@/lib/routes'
+import { acceptInvite, captureInviteToken, clearInviteToken } from '@/lib/team'
 import { ClientView } from '@/components/ca/ClientView'
 import { CAHome } from '@/components/ca/CAHome'
 import { ReviewPanel } from '@/components/review/ReviewPanel'
@@ -97,6 +98,28 @@ function AppShell() {
   const isMobile = useMobile()
   // The one read of what the account has bought. Billing off or signed out makes no call.
   const credits = useCredits(PAYWALL_ENFORCED && !!auth.user)
+
+  // An invite link (/invite#TOKEN): the token is kept through sign-up or sign-in, then the person
+  // joins the company BEFORE onboarding. Refusals are shown plainly and the token is dropped (07-12).
+  const [inviteToken, setInviteToken] = useState<string | null>(() => captureInviteToken(window.location.pathname, window.location.hash))
+  const [inviteError, setInviteError] = useState<string | null>(null)
+  useEffect(() => {
+    if (!inviteToken || !auth.user || !auth.profile) return
+    let cancelled = false
+    void acceptInvite(inviteToken).then(res => {
+      if (cancelled) return
+      clearInviteToken()
+      setInviteToken(null)
+      if (res.ok) {
+        // A full load picks up the new company and role everywhere.
+        window.location.replace(HOME_PATH)
+      } else {
+        setInviteError(res.text)
+        window.history.replaceState({}, '', HOME_PATH)
+      }
+    })
+    return () => { cancelled = true }
+  }, [inviteToken, auth.user, auth.profile])
 
   // -------------------------------------------------------------------------
   // Application State
@@ -993,7 +1016,7 @@ function AppShell() {
   }
 
   if (SUPABASE_ENABLED) {
-    if (auth.loading) {
+    if (auth.loading || (inviteToken && auth.user)) {
       return (
         <div
           style={{
@@ -1010,7 +1033,7 @@ function AppShell() {
     }
 
     if (!auth.user) {
-      return <LandingPage onSignIn={auth.signIn} onSignUp={auth.signUp} />
+      return <LandingPage onSignIn={auth.signIn} onSignUp={auth.signUp} notice={inviteToken ? 'Sign in or create an account with the invited email to join' : undefined} />
     }
   }
 
@@ -1173,6 +1196,13 @@ function AppShell() {
             onNavigateToDashboard={() => handleNavigate('dashboard')}
             canManageAccountants={canManageAccountants}
             onAccountantAccessChange={refreshPendingCaRequests}
+            team={auth.profile ? {
+              myId: auth.profile.id,
+              myRole: auth.profile.role,
+              billingOn: PAYWALL_ENFORCED,
+              everBought: credits.data?.ever_bought,
+              onBuyCredits: () => handleNavigate('upgrade'),
+            } : undefined}
             accountRole={account.role && auth.profile && (auth.profile.role === 'owner' || auth.profile.role === 'admin')
               ? { companyId: auth.profile.company_id, role: account.role, onSaved: saveRole }
               : undefined}
@@ -1356,6 +1386,11 @@ function AppShell() {
                 kind={paymentStatus === 'received' ? 'ok' : 'info'}
                 text={paymentStatus === 'received' ? 'Payment received - credits added' : 'Payment is being confirmed; credits will appear shortly'}
               />
+            </div>
+          )}
+          {inviteError && (
+            <div style={{ padding: `${spacing.md} ${spacing.lg} 0` }}>
+              <Banner kind="error" text={inviteError} onRetry={() => setInviteError(null)} retryLabel="Dismiss" />
             </div>
           )}
           {refusal && refusal.text && (

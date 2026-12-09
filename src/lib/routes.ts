@@ -45,6 +45,11 @@ export function isPublicLocation(pathname: string, search: string): boolean {
   return new URLSearchParams(search).get('public') === 'cbam'
 }
 
+/** An invite link, /invite#TOKEN. Not a public page: it signs the person in, then joins them to the company. */
+export function isInviteLocation(pathname: string): boolean {
+  return cleanPath(pathname) === '/invite'
+}
+
 export function viewForPath(pathname: string): ViewType | null {
   const clean = cleanPath(pathname)
   if (clean === '') return null

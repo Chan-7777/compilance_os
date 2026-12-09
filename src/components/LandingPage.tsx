@@ -25,11 +25,14 @@ function scrollTo(id: string) {
 interface LandingPageProps {
   onSignIn: (email: string, password: string) => Promise<{ error: any }>
   onSignUp: (email: string, password: string, fullName?: string) => Promise<{ error: any }>
+  /** Shown above the sign-in form, and opens it, when a person arrives by an invite link. */
+  notice?: string
 }
 
 // ── Auth Modal ────────────────────────────────────────────────────────────────
 
-function AuthModal({ mode, onClose, onSwitchMode, onSignIn, onSignUp }: {
+function AuthModal({ mode, onClose, onSwitchMode, onSignIn, onSignUp, notice }: {
+  notice?: string
   mode: 'signin' | 'signup'
   onClose: () => void
   onSwitchMode: (m: 'signin' | 'signup') => void
@@ -131,6 +134,9 @@ function AuthModal({ mode, onClose, onSwitchMode, onSignIn, onSignUp }: {
             <p style={{ color: colors.textMuted, fontSize: '0.8125rem', marginBottom: 20, fontFamily: ff }}>
               {isSignUp ? 'Free to start. No credit card required.' : 'Sign in to your ComplianceOS account.'}
             </p>
+            {notice && (
+              <p role="status" style={{ background: colors.accentSurface, color: colors.text, borderRadius: borderRadius.md, padding: '9px 13px', fontSize: ds.fontSize.body, marginBottom: 14, fontFamily: ff }}>{notice}</p>
+            )}
             {error && (
               <div style={{
                 background: colors.surfaces.dangerBg, color: colors.surfaces.dangerText,
@@ -285,8 +291,8 @@ function AppPreview() {
 
 // ── Landing Page ──────────────────────────────────────────────────────────────
 
-export function LandingPage({ onSignIn, onSignUp }: LandingPageProps) {
-  const [modal, setModal] = useState<'signin' | 'signup' | null>(null)
+export function LandingPage({ onSignIn, onSignUp, notice }: LandingPageProps) {
+  const [modal, setModal] = useState<'signin' | 'signup' | null>(notice ? 'signin' : null)
   const open = (m: 'signin' | 'signup') => setModal(m)
 
   const btnAccent: React.CSSProperties = {
@@ -306,7 +312,7 @@ export function LandingPage({ onSignIn, onSignUp }: LandingPageProps) {
     <div style={{ fontFamily: ff, background: colors.background, minHeight: '100vh' }}>
       {modal !== null && (
         <AuthModal mode={modal} onClose={() => setModal(null)}
-          onSwitchMode={setModal} onSignIn={onSignIn} onSignUp={onSignUp} />
+          onSwitchMode={setModal} onSignIn={onSignIn} onSignUp={onSignUp} notice={notice} />
       )}
 
       {/* ── NAV ─────────────────────────────────────────────────────────── */}

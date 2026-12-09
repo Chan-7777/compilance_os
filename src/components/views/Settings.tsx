@@ -16,6 +16,7 @@ import { PageHeader } from '@/components/ds/PageHeader'
 import { PageShell } from '@/components/ds/PageShell'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { WriteFence } from '@/components/ds/plan'
+import { TeamAccess, type TeamAccessProps } from './TeamAccess'
 import { Tabs, TabList, Tab, TabPanels, TabPanel } from '@/components/Tabs'
 import { PRODUCT_CATEGORIES } from '@/data'
 import { validateGstin } from '@/lib/gstin'
@@ -29,6 +30,8 @@ import type { AccountRole } from '@/hooks/useAccountRole'
 import type { CountryCode, CompanyProfile, CompanySize } from '@/types'
 
 export interface SettingsProps {
+  /** Present when the account has a team. Shows the Team tab. */
+  team?: TeamAccessProps
   companyProfile: CompanyProfile
   selectedProduct: string
   selectedCountries: CountryCode[]
@@ -73,6 +76,7 @@ const COMPANY_SIZES: Array<{ id: CompanySize; label: string; description: string
 ]
 
 export function Settings({
+  team,
   companyProfile,
   selectedProduct,
   selectedCountries,
@@ -228,6 +232,7 @@ export function Settings({
           <Tab>Profile &amp; Markets</Tab>
           <Tab>Notifications</Tab>
           {canManageAccountants && <Tab>Accountant access</Tab>}
+          {team && <Tab>Team</Tab>}
         </TabList>
         <TabPanels>
           {/* Tab 1: Profile & Markets */}
@@ -574,6 +579,12 @@ export function Settings({
           {canManageAccountants && (
             <TabPanel>
               {activeTab === 2 && <AccountantAccess onChange={onAccountantAccessChange} />}
+            </TabPanel>
+          )}
+
+          {team && (
+            <TabPanel>
+              {activeTab === (canManageAccountants ? 3 : 2) && <TeamAccess {...team} />}
             </TabPanel>
           )}
         </TabPanels>

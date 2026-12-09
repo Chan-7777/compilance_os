@@ -81,3 +81,13 @@ describe('client view addresses (06-06)', () => {
     expect(clientPath('c1', 'shipments', 's1')).toBe('/ca-dashboard/c1/shipments/s1')
   })
 })
+
+describe('isInviteLocation', () => {
+  it('matches /invite only, and it is not a public page', async () => {
+    const { isInviteLocation } = await import('./routes')
+    expect(isInviteLocation('/invite')).toBe(true)
+    expect(isInviteLocation('/invite/')).toBe(true)
+    expect(isInviteLocation('/dashboard')).toBe(false)
+    expect(isPublicLocation('/invite', '')).toBe(false)
+  })
+})
