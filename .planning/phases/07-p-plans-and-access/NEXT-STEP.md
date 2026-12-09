@@ -1,6 +1,7 @@
 # Phase 7 next step (lean mode: inline, no SUMMARY files, no verifier agent)
 
 ## Done
+- 07-08 done 9 Dec 2026: viewers are read-only in the database; invite links and team functions exist, no screens yet (migration 20261208000006). Local only. An invitee's empty throwaway company is left in place. A new invite to the same address replaces the old link. "Bought credits" for inviting means a purchase lot, so a CA paying for a client shipment does not let the client invite.
 - 07-07 done 9 Dec 2026: with billing on, recovery records and RoDTEP claim status are read-only until money is spent on the account; a CA with data entry can add a client shipment paid from the firm's credits (migration 20261208000005). Local only. The cost line in the client view shows only when VITE_ENFORCE_PAYWALL is true. The CA form has no invoice OCR or HS suggest (both spend AI credits). Lock cases are all in check_ca_write.sql.
 - 07-06 done 9 Dec 2026: owner buys 50-credit packs by Razorpay payment link; only the signed webhook adds credits (migration 20261208000004). Local only; no Razorpay key set or read.
 - 07-05 done 8 Dec 2026: daily limits now count and users cannot reset them (migration 20261208000003); compliance-ai, hs-lookup, sanctions-check and whatsapp-alert need a signed-in user; whatsapp-alert uses the caller's own company. Local only.
@@ -57,6 +58,7 @@ Live equals HEAD for all six and for _shared/rate-limit.ts. None of the working-
 - Limits start refusing on deploy, per user per day: climatiq-emissions 50, document-ocr 20, label-vision 30, hs-lookup 200 (AI fallback only; database matches keep working), sanctions-check 200, compliance-ai 20, hs-checklist 20, document-review, contract-review, hs-mismatch-check and whatsapp-alert 100.
 
 ## Mutation checks
+- 07-08, each red: M-W1 (shipments UPDATE policy dropped; red in the catalogue check and, with it skipped, in the table test), M-I1 email match, M-I2 empty-company check, M-I3 owner can be changed or removed.
 - 07-07, each red then restored: M-U1 billing-off branch dropped; M-U2 writer's company instead of row's; M-U3 purchased-source condition dropped; M-U4 row's company pays; M-U5 CA path takes free import.
 - 07-06: M-W1 (amount comparison removed) red in SQL and unit; M-W2 (already-paid check removed) red in SQL and unit; both restored.
 - 07-05: M-R1 (dropped "+ 1") turned check_rate_limits red ("call 3 allowed past limit 2"), then restored.
@@ -65,6 +67,7 @@ Live equals HEAD for all six and for _shared/rate-limit.ts. None of the working-
 - 07-02, each seen red then undone: M-C1 restricted-first order; M-C2 expiry > to >=; M-C3 PT402 raise removed; M-C4 FOR UPDATE removed (red in 2 of 3 runs, race dependent); M-C5 idempotency check; M-C6 capture on released; M-C7 billing flag inverted; M-P1 gstPercent 0.18; M-P2 SQL shipment cost 9.
 
 ## Local DB runs
+- 07-08 failing first: check_viewer_role "no role policy for ..." (all 18 tables), check_invites "relation company_invites does not exist", roles integration "no function create_invite". Passing: all check_*.sql, integration 128/128.
 - 07-07 failing first: check_ca_write "never bought, owner: insert igst_claims was not refused". Passing: all check_*.sql (consent and review with 4 users inserted), unit 4508/4508, tsc, tokens. Integration: 122/123 in the full run; the cold function runtime fails the first AI file run, which was 43/43 on two warm reruns.
 - 07-06 failing first: unit module missing, check_credits "relation payment_orders does not exist". Passing: all check_*.sql, integration 122/122, unit suite, tsc. The first calls after db reset gave 500/502 (cold runtime); a warm rerun was clean. The integration test and the two functions were written together, so that test was not seen failing first.
 - 07-05: check_rate_limits red first (no rate_limit_hit), then all check_*.sql pass, AI integration 43/43, unit 4484/4484, tsc. First runs right after db reset gave dropped sockets and 502s from the cold function runtime; a rerun was clean.
@@ -75,5 +78,10 @@ Live equals HEAD for all six and for _shared/rate-limit.ts. None of the working-
 - check_ca_consent and check_ca_review need a clean db reset plus four auth users (insert 4 rows into auth.users); leftover integration data makes them fail falsely. check_credits makes its own.
 - vitest.integration.config.ts now runs files one at a time (billing flag is global).
 
+## For 07-12 (viewer screens)
+- Viewer writes now fail. App.tsx writes user_settings in persistSettings and in the localStorage backup upsert in loadSettings (the backup is removed even if the write is refused): skip both for viewers.
+- A refused update or delete returns 0 rows and no error: treat 0 rows as failure.
+- Edge functions using the service role (whatsapp-alert) are not covered by these policies.
+
 ## Next
-- 07-08. Resume with /gsd-execute-phase 7.
+- 07-09. Resume with /gsd-execute-phase 7.
