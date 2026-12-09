@@ -275,5 +275,110 @@ begin
   perform pg_temp.eq(public.iec_valid(null), false, 'null IEC');
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- 07-06: payment orders, apply-once purchase, adjustment, history.
+-- ---------------------------------------------------------------------------
+do $$
+declare r text; p text; f text;
+begin
+  foreach r in array array['anon', 'authenticated'] loop
+    foreach p in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE'] loop
+      if has_table_privilege(r, 'public.payment_orders', p) then raise exception 'FAIL: % holds % on payment_orders', r, p; end if;
+    end loop;
+    foreach f in array array['public.credit_apply_purchase(uuid,text,text,integer,text)',
+      'public.credit_adjust(uuid,integer,text)', 'public.credit_summary_base()'] loop
+      if has_function_privilege(r, f, 'EXECUTE') then raise exception 'FAIL: % can execute %', r, f; end if;
+    end loop;
+  end loop;
+  perform pg_temp.eq((select relrowsecurity from pg_class where oid = 'public.payment_orders'::regclass), true, 'RLS on payment_orders');
+end $$;
+
+create function pg_temp.pay_order(p_link text, p_who text default 'owner') returns uuid language sql as $$
+  insert into public.payment_orders (company_id, user_id, packs, credits, base_paise, gst_paise, amount_paise,
+                                     buyer_gstin, test_mode, razorpay_link_id)
+  values (pg_temp.co(p_who), pg_temp.uid(p_who), 2, 100, 2100000, 378000, 2478000, '27AAECM4512R1Z2', true, p_link)
+  returning id
+$$;
+
+do $$
+declare o uuid; o2 uuid; o3 uuid; v_state text; j jsonb; v_lot record;
+begin
+  perform pg_temp.clear();
+  delete from public.credit_accounts where company_id = pg_temp.co('owner');
+  o := pg_temp.pay_order('plink_a');
+
+  perform pg_temp.eq(public.credit_apply_purchase(o, 'pay_a', 'plink_a', 2478000, 'INR'), 'applied', 'first delivery');
+  perform pg_temp.eq(public.credit_apply_purchase(o, 'pay_a', 'plink_a', 2478000, 'INR'), 'duplicate', 'second delivery');
+  perform pg_temp.eq((select count(*)::int from public.credit_lots where company_id = pg_temp.co('owner')), 1, 'one lot');
+  select * into v_lot from public.credit_lots where company_id = pg_temp.co('owner');
+  perform pg_temp.eq(v_lot.source, 'purchase'::text, 'lot source');
+  perform pg_temp.eq(v_lot.remaining, 100, 'lot credits');
+  perform pg_temp.eq(v_lot.expires_at, now() + interval '12 months', 'lot expiry');
+  perform pg_temp.eq((select count(*)::int from public.credit_accounts where company_id = pg_temp.co('owner')
+    and first_purchase_at is not null and recovery_unlocked_at is not null), 1, 'unlocked');
+  perform pg_temp.eq((select status from public.payment_orders where id = o), 'paid'::text, 'order paid');
+
+  o2 := pg_temp.pay_order('plink_b');
+  perform pg_temp.eq(public.credit_apply_purchase(o2, 'pay_b', 'plink_b', 100, 'INR'), 'mismatch', 'wrong amount');
+  perform pg_temp.eq((select status from public.payment_orders where id = o2), 'mismatch'::text, 'marked mismatch');
+  perform pg_temp.eq(public.credit_apply_purchase(o2, 'pay_b', 'plink_b', 2478000, 'INR'), 'mismatch', 'mismatch stays');
+  o3 := pg_temp.pay_order('plink_c');
+  perform pg_temp.eq(public.credit_apply_purchase(o3, 'pay_c', 'plink_x', 2478000, 'INR'), 'mismatch', 'wrong link');
+  o3 := pg_temp.pay_order('plink_d');
+  perform pg_temp.eq(public.credit_apply_purchase(o3, 'pay_d', 'plink_d', 2478000, 'USD'), 'mismatch', 'wrong currency');
+  perform pg_temp.eq(public.credit_apply_purchase(gen_random_uuid(), 'pay_e', 'plink_e', 1, 'INR'), 'unknown', 'no order');
+
+  o3 := pg_temp.pay_order('plink_f');
+  begin
+    perform public.credit_apply_purchase(o3, 'pay_a', 'plink_f', 2478000, 'INR');
+    v_state := 'OK';
+  exception when unique_violation then v_state := 'refused';
+  end;
+  perform pg_temp.eq(v_state, 'refused', 'payment id reused');
+  perform pg_temp.eq((select count(*)::int from public.credit_lots where company_id = pg_temp.co('owner')), 1, 'still one lot');
+
+  -- History: owner and admin see paid orders only; a viewer sees none.
+  foreach v_state in array array['owner', 'admin', 'viewer'] loop
+    perform set_config('request.jwt.claims',
+      json_build_object('sub', pg_temp.uid(v_state), 'role', 'authenticated')::text, true);
+    j := public.credit_summary();
+    perform pg_temp.eq(jsonb_array_length(j->'orders'), case when v_state = 'viewer' then 0 else 1 end, 'orders for ' || v_state);
+    if v_state = 'owner' then
+      perform pg_temp.eq(j->'orders'->0->>'razorpay_payment_id', 'pay_a', 'payment id');
+      perform pg_temp.eq((j->'orders'->0->>'amount_paise')::int, 2478000, 'total');
+      perform pg_temp.eq((j->'orders'->0->>'gst_paise')::int, 378000, 'gst');
+      perform pg_temp.eq(j->'orders'->0->>'buyer_gstin', '27AAECM4512R1Z2', 'gstin');
+    end if;
+  end loop;
+  perform set_config('request.jwt.claims', '', true);
+
+  -- Support adjustment: earliest expiry first, never below zero.
+  perform public.credit_adjust(pg_temp.co('owner'), 10, 'goodwill');
+  perform pg_temp.eq((select count(*)::int from public.credit_lots where company_id = pg_temp.co('owner')
+    and source = 'adjustment' and remaining = 10 and expires_at = now() + interval '12 months'), 1, 'added lot');
+  update public.credit_lots set expires_at = now() + interval '1 month'
+   where company_id = pg_temp.co('owner') and source = 'adjustment';
+  perform public.credit_adjust(pg_temp.co('owner'), -15, 'chargeback');
+  perform pg_temp.eq((select remaining from public.credit_lots where company_id = pg_temp.co('owner') and source = 'adjustment'), 0, 'earliest first');
+  perform pg_temp.eq((select remaining from public.credit_lots where company_id = pg_temp.co('owner') and source = 'purchase'), 95, 'then the next');
+  perform pg_temp.eq((select count(*)::int from public.credit_spends where company_id = pg_temp.co('owner')
+    and action = 'adjustment' and status = 'captured' and credits = 15 and note = 'chargeback'), 1, 'recorded spend');
+  begin
+    perform public.credit_adjust(pg_temp.co('owner'), -96, 'too much');
+    v_state := 'OK';
+  exception when sqlstate 'PT402' then v_state := 'refused';
+  end;
+  perform pg_temp.eq(v_state, 'refused', 'below zero');
+  perform pg_temp.eq((select sum(remaining)::int from public.credit_lots where company_id = pg_temp.co('owner')), 95, 'unchanged');
+
+  -- A company with an order cannot be deleted.
+  begin
+    delete from public.companies where id = pg_temp.co('owner');
+    v_state := 'deleted';
+  exception when foreign_key_violation or restrict_violation then v_state := 'refused';
+  end;
+  perform pg_temp.eq(v_state, 'refused', 'delete company with orders');
+end $$;
+
 rollback;
 \echo 'ALL CHECKS PASSED'

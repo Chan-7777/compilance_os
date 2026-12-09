@@ -97,25 +97,18 @@ describe('feature honesty', () => {
 
 describe('razorpay-create-link source', () => {
   const src = readFileSync(resolve(__dirname, '../../supabase/functions/razorpay-create-link/index.ts'), 'utf8')
-  const code = src.split('\n').filter(l => !l.trim().startsWith('//')).join('\n')
+  const code = src.split(/\r?\n/).filter(l => !l.trim().startsWith('//')).join('\n')
 
-  it('looks the plan up in the shared plans file', () => {
+  it('prices credit packs from the shared plans file, not a plan', () => {
     expect(src).toContain("from '../_shared/plans.ts'")
-    expect(code).toMatch(/checkoutPlanById\(/)
+    expect(code).toContain('packTotals(packs)')
+    expect(code).not.toContain('checkoutPlanById')
   })
 
-  it('answers 400 Unknown plan for a missing or unknown plan', () => {
-    expect(code).toContain("'Unknown plan'")
-    expect(code).toMatch(/Unknown plan[\s\S]{0,160}status: 400/)
-  })
-
-  it('never reads amount_paise from the request body', () => {
-    expect(code).not.toContain('amount_paise')
-  })
-
-  it('charges the server list price and tags the link with the server plan id', () => {
-    expect(code).toMatch(/amount:\s*chosen\.amountPaise/)
-    expect(code).toMatch(/plan:\s*chosen\.id/)
+  it('never reads an amount from the request body, and sends no ids in notes', () => {
+    expect(code).toContain('const { packs, buyerGstin, callbackUrl } =')
+    expect(code).toContain('amount: totals.totalPaise')
+    expect(code).not.toContain('notes:')
   })
 })
 

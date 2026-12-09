@@ -48,10 +48,10 @@ describe('razorpay-create-link', () => {
   it('no longer mentions the wrong domain and uses the allow-list', () => {
     expect(src).not.toContain('app.complianceos.in')
     expect(src).toContain("from '../_shared/callback-url.ts'")
-    expect(src).toMatch(/resolveCallbackUrl\(callback_url\)/)
+    expect(src).toContain('resolveCallbackUrl(callbackUrl)')
   })
 
   it('answers 400 for a callback URL outside the allow-list', () => {
-    expect(src).toMatch(/Invalid callback_url[\s\S]{0,120}status: 400/)
+    expect(src).toContain("json(400, { error: 'Invalid callbackUrl' })")
   })
 })

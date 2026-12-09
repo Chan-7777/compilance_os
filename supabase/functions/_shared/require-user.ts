@@ -3,7 +3,7 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
-export async function requireUser(req: Request): Promise<{ id: string } | null> {
+export async function requireUser(req: Request): Promise<{ id: string; email?: string } | null> {
   const authHeader = req.headers.get('Authorization')
   if (!authHeader) return null
   const client = createClient(

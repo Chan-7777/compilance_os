@@ -1,0 +1,75 @@
+# Phase 7 next step (lean mode: inline, no SUMMARY files, no verifier agent)
+
+## Done
+- 07-06 done 9 Dec 2026: owner buys 50-credit packs by Razorpay payment link; only the signed webhook adds credits (migration 20261208000004). Local only; no Razorpay key set or read.
+- 07-05 done 8 Dec 2026: daily limits now count and users cannot reset them (migration 20261208000003); compliance-ai, hs-lookup, sanctions-check and whatsapp-alert need a signed-in user; whatsapp-alert uses the caller's own company. Local only.
+- 07-04 done 8 Dec 2026: six AI functions spend credits through _shared/credits.ts. Nothing pushed or deployed; billing off. hs-checklist still answers 200 with an empty list for a bad body (unchanged, not charged). label-vision: mock results are never charged; an answer with no rule in it is now an error, not an all-pass.
+- 07-03 done 8 Dec 2026: free imports, request-id retries, billing guard, free grant (migration 20261208000002). Added beyond the plan: users can no longer change companies.created_at (it would have made every shipment free). Local only; nothing pushed or deployed.
+- 07-02 done 8 Dec 2026 (commits fe47ae8, 9a1beb2): credit ledger, price file CREDIT_PRICING, shipment charge trigger, refusal on Add shipment. Nothing pushed or deployed; billing off by default.
+- 07-01 Task 1: FIX-28 and PLAN-01..15 restated for prepaid credits; ROADMAP Phase 7 updated.
+- 07-01 Task 2: live vs repo comparison (below).
+- 07-01 Task 3: six functions committed and deployed. 07-01 done.
+
+## Owner items
+- Bank chargeback (manual, no refund path in the product): as service role run `select public.credit_adjust('<company id>', -<credits>, '<reason>');`. It takes paid or adjusted credits only and refuses to go below zero.
+- A webhook log line "payment needs a manual look" means money arrived but no credits were added: check the order in payment_orders.
+- Razorpay: keep the customer-pays-fee setting off, or the paid amount will not match and no credits are added.
+- whatsapp-alert still sends any text to any number a signed-in user puts in the body (now capped at 100 a day). Settings' test send uses the typed number, so locking it to the saved number would change that screen. Decide before real WhatsApp keys are set.
+- label-vision returns made-up pass/fail results when OPENAI_API_KEY is missing (existing code). Check the key is set in production, or remove the mock.
+- label-vision marks any rule the AI skipped as compliant (existing code).
+- RESOLVED 8 Dec 2026: six AI function edits, owner chose deploy-now. Commit 9c2ef48; all six deployed and verified (live = commit). Way back: redeploy from 4fca4b6.
+- RESOLVED 8 Dec 2026: owner says "Confirm email" is ON in production.
+- Accountant: GST rate, time of tax, tax invoice.
+- Lawyer: wording for 12-month expiry, no refunds, account closure.
+- Anthropic account credit top-up (R3).
+- Razorpay keys and webhook.
+- Lawyer: how long may hashes of email and PAN be kept after an account is deleted (DPDP)?
+
+## Assumptions
+- Research assumptions A1-A9 (07-RESEARCH.md) are unconfirmed.
+- D-19..D-24 (07-CONTEXT) are defaults the owner has not confirmed.
+- Planner choices listed in the individual plans apply.
+- 07-03: a free-import claim is per bill number only, not per port (D-25).
+- 07-03: made-up GSTIN/IEC numbers that pass the checks are an accepted risk (D-26). Someone typing another firm's IEC can use up its free grant; support fixes it.
+- 07-03: with no GSTIN/IEC, purchased credit still pays; PT422 only when the free credit would have been needed.
+- 07-08 must add "no pending team invite" to credit_ensure_free_grant.
+- 07-10 must show messages for PT409, PT422 (IEC_OR_GSTIN_NEEDED, FREE_IMPORT_LOCKED, SB_NUMBER_LOCKED) and the used-PAN PT402.
+
+## Live vs repo (8 Dec 2026, read-only download, compared after esbuild normalisation)
+Live equals HEAD for all six and for _shared/rate-limit.ts. None of the working-tree edits is live.
+
+| Function | Live = HEAD | Working-tree edit adds | Live accepts a call with no signed-in user |
+|---|---|---|---|
+| compliance-ai | yes | one-line prompt/config change only | no (401) |
+| contract-review | yes | 401 without user, JSON schema output, PDF input, max_tokens 16000, server verdict, usage log | yes |
+| document-ocr | yes | 401 without user, JSON schema output, usage log | yes |
+| document-review | yes | 401 without user, JSON schema output, server verdict, usage log | yes |
+| hs-checklist | yes | JSON schema output, max_tokens 16000, usage log | no (401) |
+| hs-mismatch-check | yes | 401 without user, rate limit, JSON schema output, max_tokens 16000, usage log | yes |
+
+## For 07-13 (release)
+- Deploy razorpay-create-link only with the 07-09 frontend: the live Upgrade screen still sends { plan }, which the new function refuses.
+- razorpay-webhook must be deployed with verify_jwt = false (config.toml block). Migration 20261208000004 goes first.
+- Order: apply migration 20261208000003 BEFORE deploying functions. The new limiter calls rate_limit_hit and refuses to run without it. The old live functions are unaffected by the migration (they write rate_limits with the service role).
+- Redeploy every importer of _shared/rate-limit.ts: climatiq-emissions, compliance-ai, contract-review, document-ocr, document-review, hs-checklist, hs-lookup, hs-mismatch-check, label-vision, sanctions-check, whatsapp-alert.
+- Limits start refusing on deploy, per user per day: climatiq-emissions 50, document-ocr 20, label-vision 30, hs-lookup 200 (AI fallback only; database matches keep working), sanctions-check 200, compliance-ai 20, hs-checklist 20, document-review, contract-review, hs-mismatch-check and whatsapp-alert 100.
+
+## Mutation checks
+- 07-06: M-W1 (amount comparison removed) red in SQL and unit; M-W2 (already-paid check removed) red in SQL and unit; both restored.
+- 07-05: M-R1 (dropped "+ 1") turned check_rate_limits red ("call 3 allowed past limit 2"), then restored.
+- 07-04: M-A1 (capture in finally) turned the throw and unusable-result tests red, then restored.
+- 07-03, each red then restored: M-S1..M-S6, M-G1..M-G5.
+- 07-02, each seen red then undone: M-C1 restricted-first order; M-C2 expiry > to >=; M-C3 PT402 raise removed; M-C4 FOR UPDATE removed (red in 2 of 3 runs, race dependent); M-C5 idempotency check; M-C6 capture on released; M-C7 billing flag inverted; M-P1 gstPercent 0.18; M-P2 SQL shipment cost 9.
+
+## Local DB runs
+- 07-06 failing first: unit module missing, check_credits "relation payment_orders does not exist". Passing: all check_*.sql, integration 122/122, unit suite, tsc. The first calls after db reset gave 500/502 (cold runtime); a warm rerun was clean. The integration test and the two functions were written together, so that test was not seen failing first.
+- 07-05: check_rate_limits red first (no rate_limit_hit), then all check_*.sql pass, AI integration 43/43, unit 4484/4484, tsc. First runs right after db reset gave dropped sockets and 502s from the cold function runtime; a rerun was clean.
+- 07-04 failing first: 24 of 36 AI cases red. Passing: AI 36/36, other integration files green, tsc. Unit 4479/4484 under load; the 5 timeouts passed when their files were rerun alone. The first call right after db reset can drop the socket: rerun.
+- 07-03 failing first: 12 new integration cases red; check_credits "relation free_import_claims does not exist". Passing: all check_*.sql, integration 69/69, gstin 11/11, tsc.
+- 07-02 failing first: integration "relation billing_settings does not exist"; credit_pricing 5 red, check_credits red (no credit_release), summary red. Passing: integration 57/57, all check_*.sql, unit 4466/4466, tsc.
+- Local stack runs on the default 5432x ports (npx supabase start); config.toml unchanged.
+- check_ca_consent and check_ca_review need a clean db reset plus four auth users (insert 4 rows into auth.users); leftover integration data makes them fail falsely. check_credits makes its own.
+- vitest.integration.config.ts now runs files one at a time (billing flag is global).
+
+## Next
+- 07-07. Resume with /gsd-execute-phase 7.

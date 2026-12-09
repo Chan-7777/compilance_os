@@ -118,3 +118,14 @@ enabled = true
 verify_jwt = true
 entrypoint = "./functions/hs-mismatch-check/index.ts"
 
+
+# Razorpay calls this with no Supabase login; the function checks the signature.
+[functions.razorpay-webhook]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/razorpay-webhook/index.ts"
+
+[functions.razorpay-create-link]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/razorpay-create-link/index.ts"
