@@ -135,8 +135,10 @@ describe('signed-in Add shipment refusals', () => {
     insert.outcome = { data: null, error: { code: '23514', message: 'check violation' } }
     await submitShipment()
 
-    expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent("Couldn't save the shipment. Try again.")
-    expect(screen.queryByRole('button', { name: 'Buy credits' })).not.toBeInTheDocument()
+    const alert = (await screen.findAllByRole('alert'))[0]
+    expect(alert).toHaveTextContent("Couldn't save the shipment. Try again.")
+    // The menu item named Buy credits stays; only the alert has none.
+    expect(within(alert).queryByRole('button', { name: 'Buy credits' })).not.toBeInTheDocument()
     expectFormKeptAndNoRow()
   })
 })
@@ -185,9 +187,9 @@ describe('a retried save never shows a false error or adds a second row (T-07-46
   it('shows the free-credits message with no Buy credits button when an IEC or GSTIN is missing', async () => {
     insert.outcome = { data: null, error: { code: 'PT422', hint: 'IEC_OR_GSTIN_NEEDED', message: 'x' } }
     await submitShipment()
-    expect((await screen.findAllByRole('alert'))[0])
-      .toHaveTextContent('Add a valid IEC or GSTIN in Settings to use your free credits. One free grant per PAN.')
-    expect(screen.queryByRole('button', { name: 'Buy credits' })).not.toBeInTheDocument()
+    const alert = (await screen.findAllByRole('alert'))[0]
+    expect(alert).toHaveTextContent('Add a valid IEC or GSTIN in Settings to use your free credits. One free grant per PAN.')
+    expect(within(alert).queryByRole('button', { name: 'Buy credits' })).not.toBeInTheDocument()
   })
 })
 

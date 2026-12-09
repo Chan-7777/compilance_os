@@ -270,10 +270,12 @@ interface LockedCardProps {
    */
   planLine?: ReactNode
   headingLevel?: 2 | 3 | 4
+  /** The button text. Defaults to "Upgrade plan". */
+  buttonLabel?: string
 }
 
 /** A locked feature shown, never hidden: what it does, plus a way to upgrade. */
-export function LockedCard({ title, description, onUpgrade, planLine, headingLevel = 2 }: LockedCardProps) {
+export function LockedCard({ title, description, onUpgrade, planLine, headingLevel = 2, buttonLabel = 'Upgrade plan' }: LockedCardProps) {
   const Heading = `h${headingLevel}` as const
   return (
     <section
@@ -316,7 +318,7 @@ export function LockedCard({ title, description, onUpgrade, planLine, headingLev
       </p>
       {planLine}
       <Button variant="primary" onClick={onUpgrade}>
-        Upgrade plan
+        {buttonLabel}
       </Button>
     </section>
   )

@@ -71,10 +71,10 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   },
 ]
 
-/** Pinned to the bottom of the sidebar, above Logout. Upgrade sits beside Settings so it stays reachable. */
+/** Pinned to the bottom of the sidebar, above Logout. Buy credits sits beside Settings so it stays reachable. */
 export const NAV_PINNED: readonly NavItemConfig[] = [
   { view: 'settings', label: 'Settings' },
-  { view: 'upgrade', label: 'Upgrade' },
+  { view: 'upgrade', label: 'Buy credits' },
 ]
 
 /** The menu of a CA account, or of a 'both' account in CA mode (CA-03). */

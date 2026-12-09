@@ -106,7 +106,7 @@ const NAV_LABEL: Partial<Record<ViewType, string>> = {
   'igst-tracker': 'IGST Refunds',
   'brc-firc': 'BRC / FIRC',
   'license-tracker': 'AA & EPCG',
-  upgrade: 'Upgrade',
+  upgrade: 'Buy credits',
   settings: 'Settings',
 }
 

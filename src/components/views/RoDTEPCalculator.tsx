@@ -14,7 +14,9 @@ import { DataTable, type CardSpec, type DataColumn } from '@/components/ds/DataT
 import { EmptyState } from '@/components/ds/EmptyState'
 import { TextField } from '@/components/ds/Field'
 import { Money, Num } from '@/components/ds/Num'
+import { LockedCard } from '@/components/ds/plan'
 import { PageHeader } from '@/components/ds/PageHeader'
+import { UnlockLine } from '@/components/LockedScreen'
 import { PageShell } from '@/components/ds/PageShell'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { StatStrip, type StatItem } from '@/components/ds/StatStrip'
@@ -42,6 +44,13 @@ export interface RoDTEPCalculatorProps {
   onImported?: () => void
   /** When given, a successful import offers the way back to the home. */
   onGoHome?: () => void
+  /**
+   * With billing on and nothing bought yet (07-07): the per-bill register, claim status controls and
+   * the claim register CSV become one locked card. The total and the calculator stay.
+   */
+  recoveryLocked?: boolean
+  /** Where Buy credits on the locked card goes. */
+  onBuyCredits?: () => void
 }
 
 interface ShipmentRow {
@@ -149,7 +158,7 @@ const STATUS_LABELS: Record<RodtepClaimStatus, string> = {
   rejected: 'Rejected',
 }
 
-export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHome, clientView = false }: RoDTEPCalculatorProps) {
+export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHome, clientView = false, recoveryLocked = false, onBuyCredits }: RoDTEPCalculatorProps) {
   const [hsCode, setHsCode] = useState('')
   const [exportValue, setExportValue] = useState(1_000_000)
   const [result, setResult] = useState<{ rate: number; entitlement: number; matchType: RodtepMatchType; matchedHs: string | null; noRate?: string; view: RodtepResultView } | null>(null)
@@ -498,11 +507,11 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
       <PageHeader
         title={PAGE_TITLES.rodtep}
         subtitle={DESCRIPTION}
-        action={
+        action={recoveryLocked ? undefined : (
           <Button variant="primary" disabled={!ready || filingReady.length === 0} onClick={handleClaimFile}>
             {ready ? `Download claim register (CSV) · ${filingReady.length}` : 'Download claim register (CSV)'}
           </Button>
-        }
+        )}
       />
 
       {/* ── Look-back audit summary ── */}
@@ -557,7 +566,18 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
           </>
         )}
 
-        {companyId && !loadError && (trackLoading ? (
+        {companyId && !loadError && !trackLoading && recoveryLocked && shipments.length > 0 && (
+          <LockedCard
+            title="Bill-by-bill register and claim register"
+            description="See each shipping bill with its rate, deadline and claim status, and download the claim register as a CSV."
+            planLine={<UnlockLine />}
+            buttonLabel="Buy credits"
+            onUpgrade={() => onBuyCredits?.()}
+            headingLevel={3}
+          />
+        )}
+
+        {companyId && !loadError && !(recoveryLocked && shipments.length > 0) && (trackLoading ? (
           <StateLoading />
         ) : shipments.length === 0 ? (
           <EmptyState

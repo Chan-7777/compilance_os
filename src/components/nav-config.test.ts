@@ -44,7 +44,7 @@ describe('nav-config', () => {
       masters: 'Masters', 'doc-review': 'Document Review', 'contract-review': 'Contract Review',
       'eu-compliance': 'EU Compliance', 'ca-dashboard': 'CA Dashboard', 'label-validator': 'Label Checker',
       'igst-tracker': 'IGST Refunds', 'brc-firc': 'BRC / FIRC', 'license-tracker': 'AA & EPCG',
-      upgrade: 'Upgrade', settings: 'Settings',
+      upgrade: 'Buy credits', settings: 'Settings',
     })
   })
 

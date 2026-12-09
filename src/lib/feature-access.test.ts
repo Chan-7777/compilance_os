@@ -3,11 +3,13 @@ import { PAGE_TITLES } from '@/components/page-titles'
 import { FEATURE_ACCESS, isFeatureLocked, lockedViews } from '@/lib/feature-access'
 
 const VIEWS = Object.keys(PAGE_TITLES)
-const FREE_LOCKED = [
-  'checklist', 'shipments', 'label-validator', 'eu-compliance', 'invoices', 'masters',
-  'doc-review', 'ca-dashboard', 'igst-tracker', 'brc-firc', 'license-tracker', 'contract-review',
-].sort()
-const OPEN = ['alerts', 'fta', 'rodtep', 'public-cbam-checker', 'notifications', 'dashboard', 'risk', 'settings', 'upgrade']
+// D-22: only the three recovery tools wait for a purchase.
+const RECOVERY_LOCKED = ['igst-tracker', 'brc-firc', 'license-tracker'].sort()
+const OPEN = [
+  'alerts', 'fta', 'rodtep', 'public-cbam-checker', 'notifications', 'dashboard', 'risk', 'settings', 'upgrade',
+  'checklist', 'shipments', 'label-validator', 'eu-compliance', 'invoices', 'masters', 'doc-review', 'ca-dashboard', 'contract-review',
+]
+const LOCKED_CTX = { recoveryUnlocked: false, paywallEnforced: true }
 
 describe('feature access map', () => {
   it('D-09: has a rule for every view plus the two non-screen features', () => {
@@ -23,34 +25,36 @@ describe('feature access map', () => {
       expect(rule.label, key).toBeTruthy()
       expect(rule.description, key).toMatch(/\.$/)
       expect(rule.description, key).not.toMatch(/\u20B9|\bRs\b|\bINR\b|\bfree\b|\bgrowth\b|\benterprise\b|\bpro\b/i)
-      expect(['every-plan', 'paid-plan']).toContain(rule.requires)
+      expect(['every-plan', 'recovery']).toContain(rule.requires)
     }
   })
 
-  it('SC4: with the paywall off nothing is locked on any plan', () => {
-    for (const plan of ['free', 'growth', 'enterprise', '']) {
+  it('SC4: with the paywall off nothing is locked, bought or not', () => {
+    for (const recoveryUnlocked of [true, false]) {
       for (const key of Object.keys(FEATURE_ACCESS)) {
-        expect(isFeatureLocked(key as never, { plan, paywallEnforced: false }), `${plan}/${key}`).toBe(false)
+        expect(isFeatureLocked(key as never, { recoveryUnlocked, paywallEnforced: false }), `${recoveryUnlocked}/${key}`).toBe(false)
       }
-      expect(lockedViews({ plan, paywallEnforced: false }).size).toBe(0)
+      expect(lockedViews({ recoveryUnlocked, paywallEnforced: false }).size).toBe(0)
     }
   })
 
-  it('D-09: paywall on and plan free locks exactly the twelve screens', () => {
-    const locked = [...lockedViews({ plan: 'free', paywallEnforced: true })].sort()
-    expect(locked).toEqual(FREE_LOCKED)
+  it('D-22: paywall on and nothing bought locks exactly IGST, BRC/FIRC and AA & EPCG', () => {
+    expect([...lockedViews(LOCKED_CTX)].sort()).toEqual(RECOVERY_LOCKED)
+    for (const key of RECOVERY_LOCKED) expect(FEATURE_ACCESS[key as keyof typeof FEATURE_ACCESS].requires, key).toBe('recovery')
   })
 
-  it('paywall on, any non-free plan string unlocks everything (today\'s rule)', () => {
-    for (const plan of ['growth', 'enterprise', 'anything']) {
-      expect(lockedViews({ plan, paywallEnforced: true }).size).toBe(0)
-    }
+  it('D-07: after a purchase nothing is locked', () => {
+    expect(lockedViews({ recoveryUnlocked: true, paywallEnforced: true }).size).toBe(0)
   })
 
-  it('NAV-06: Trade Deals, RoDTEP, Regulatory Updates, the public checker and Notifications are open to every plan', () => {
+  it('NAV-06 and D-22: everything else is open while locked', () => {
     for (const key of OPEN) {
       expect(FEATURE_ACCESS[key as keyof typeof FEATURE_ACCESS].requires, key).toBe('every-plan')
-      expect(isFeatureLocked(key as never, { plan: 'free', paywallEnforced: true }), key).toBe(false)
+      expect(isFeatureLocked(key as never, LOCKED_CTX), key).toBe(false)
     }
+  })
+
+  it('PLAN-10: the Upgrade screen is labelled Buy credits', () => {
+    expect(FEATURE_ACCESS.upgrade.label).toBe('Buy credits')
   })
 })

@@ -49,18 +49,18 @@ describe('Sidebar', () => {
     })
   })
 
-  describe('Upgrade', () => {
-    it('has an Upgrade button that opens the upgrade view', () => {
+  describe('Buy credits', () => {
+    it('has a Buy credits button that opens the upgrade view', () => {
       const onNavigate = vi.fn()
       render(<Sidebar {...defaultProps} onNavigate={onNavigate} />)
 
-      fireEvent.click(screen.getByRole('button', { name: 'Upgrade' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Buy credits' }))
       expect(onNavigate).toHaveBeenCalledWith('upgrade')
     })
 
-    it('marks Upgrade as the current page when it is open', () => {
+    it('marks Buy credits as the current page when it is open', () => {
       render(<Sidebar {...defaultProps} currentView="upgrade" />)
-      expect(screen.getByRole('button', { name: 'Upgrade' })).toHaveAttribute('aria-current', 'page')
+      expect(screen.getByRole('button', { name: 'Buy credits' })).toHaveAttribute('aria-current', 'page')
     })
   })
 
@@ -123,7 +123,7 @@ const ORDER_ALL = [
   'Risk Score', 'Trade Deals', 'EU Compliance', 'Label Checker', 'Contract Review', 'Document Review',
   'RoDTEP Recovery', 'IGST Refunds', 'BRC / FIRC', 'AA & EPCG',
   'Regulatory Updates',
-  'Settings', 'Upgrade',
+  'Settings', 'Buy credits',
 ]
 
 function lastLucideClass(svg: Element): string {
@@ -135,7 +135,7 @@ describe('Sidebar on the design system', () => {
   const full = { currentView: 'dashboard' as const, onNavigate: vi.fn(), alertCount: 3, euEnabled: true, caEnabled: true }
   const navTitles = () => within(screen.getByRole('navigation')).getAllByRole('button').map(b => b.getAttribute('title'))
 
-  it('lists the grouped order, with Settings and Upgrade pinned, then Logout', () => {
+  it('lists the grouped order, with Settings and Buy credits pinned, then Logout', () => {
     render(<Sidebar {...full} />)
     expect(navTitles()).toEqual([...ORDER_ALL, 'Logout'])
   })
@@ -162,9 +162,9 @@ describe('Sidebar on the design system', () => {
     expect(classes[19]).toBe('lucide-log-out')
   })
 
-  it('gives Upgrade the Layers icon as a normal nav item, not an orange pill', () => {
+  it('gives Buy credits the Layers icon as a normal nav item, not an orange pill', () => {
     render(<Sidebar {...full} />)
-    const up = screen.getByRole('button', { name: 'Upgrade' })
+    const up = screen.getByRole('button', { name: 'Buy credits' })
     expect(up.querySelector('svg.lucide-layers')).not.toBeNull()
     expect(up.className).toContain('ds-nav-item')
   })

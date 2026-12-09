@@ -58,7 +58,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { fetchBatchRiskScore, fetchChecklist, generateAIChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
 import {
-  creditRefusal, isAlreadySaved, newRequestKey, onCreditRefusal, usePaymentReturnPoll,
+  creditRefusal, isAlreadySaved, newRequestKey, onCreditRefusal, useCredits, usePaymentReturnPoll,
   type AddShipmentFailure, type CreditRefusal,
 } from '@/lib/credits'
 import { riskStatusFor } from '@/lib/risk-load'
@@ -94,6 +94,8 @@ const isHighTurnover = (range?: string) => !!range && HIGH_TURNOVER_BANDS.has(ra
 function AppShell() {
   const auth = useAuth()
   const isMobile = useMobile()
+  // The one read of what the account has bought. Billing off or signed out makes no call.
+  const credits = useCredits(PAYWALL_ENFORCED && !!auth.user)
 
   // -------------------------------------------------------------------------
   // Application State
@@ -217,6 +219,11 @@ function AppShell() {
   // shows anything as paid by itself.
   const [paymentReturn] = useState(() => new URLSearchParams(window.location.search).get('payment') === 'success')
   const paymentStatus = usePaymentReturnPoll(paymentReturn && Boolean(auth.user))
+  // Credits arrived: read what the account has bought again so the recovery screens open at once.
+  const refreshCredits = credits.refresh
+  useEffect(() => {
+    if (paymentStatus === 'received') refreshCredits()
+  }, [paymentStatus, refreshCredits])
   useEffect(() => {
     if (paymentReturn && auth.user) {
       supabase.auth.refreshSession().then(() => {
@@ -1009,10 +1016,13 @@ function AppShell() {
   // Plan enforcement is off unless VITE_ENFORCE_PAYWALL=true. Razorpay is not
   // configured, so every gate led to an upgrade page whose checkout returns 503.
   // With the flag unset, all features and the CA Dashboard are open to everyone.
-  const userPlan: string = auth.profile?.company?.plan ?? 'free'
+  // Recovery screens lock only when the server has answered and says nothing was bought. While the
+  // answer is loading, or the read failed, they stay open so a paying user never sees a lock; the
+  // database refuses recovery writes either way (07-07).
+  const recoveryUnlocked = credits.loading || credits.data === null || credits.data.recovery_unlocked === true
   // One map decides which screens are locked (D-09); the Sidebar marks them and the screen
   // switch shows a locked card at the screen's own URL.
-  const accessContext = { plan: userPlan, paywallEnforced: PAYWALL_ENFORCED }
+  const accessContext = { recoveryUnlocked, paywallEnforced: PAYWALL_ENFORCED }
   const sidebarLocked = lockedViews(accessContext)
   const viewIsLocked = currentView !== null && isFeatureLocked(currentView, accessContext)
 
@@ -1202,6 +1212,8 @@ function AppShell() {
             companyId={auth.profile?.company_id ?? null}
             onImported={() => { void loadShipments() }}
             onGoHome={() => handleNavigate('dashboard')}
+            recoveryLocked={PAYWALL_ENFORCED && !recoveryUnlocked}
+            onBuyCredits={() => handleNavigate('upgrade')}
           />
         )
       case 'doc-review':

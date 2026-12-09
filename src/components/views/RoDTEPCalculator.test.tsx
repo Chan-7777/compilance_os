@@ -1229,3 +1229,61 @@ describe('RoDTEP Recovery: no date prints as YYYY-MM-DD (DS-03)', () => {
     expect(isoDatesIn(pageText())).toEqual([])
   })
 })
+
+// ---------------------------------------------------------------------------
+// 07-11 (PLAN-01, D-07): with billing on and nothing bought, the total and the
+// calculator stay; the per-bill register, status controls and claim register CSV
+// become one locked card. Import works either way.
+// ---------------------------------------------------------------------------
+
+describe('RoDTEP Recovery: locked until a purchase', () => {
+  async function renderLocked(rows: unknown[] = FIXTURE, onBuyCredits = vi.fn()) {
+    showRows(rows)
+    const user = userEvent.setup()
+    const view = render(<RoDTEPCalculator companyProfile={profile} companyId="co-1" recoveryLocked onBuyCredits={onBuyCredits} />)
+    await waitFor(() => expect(view.container.querySelector('[aria-busy="true"]')).toBeNull())
+    return { user, onBuyCredits, ...view }
+  }
+
+  it('still shows the unclaimed total and the calculator', async () => {
+    await renderLocked()
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent(`48,500`)
+    expect(screen.getByRole('heading', { level: 2, name: 'RoDTEP Recovery Calculator' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Calculate entitlement' })).toBeInTheDocument()
+  })
+
+  it('replaces the bill-by-bill list, status buttons and the register download with one locked card', async () => {
+    await renderLocked()
+    expect(screen.queryByRole('table', { name: 'RoDTEP claims' })).toBeNull()
+    expect(screen.queryByText('SB-1001')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Mark filed/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Download claim register/ })).toBeNull()
+    expect(screen.getByRole('heading', { level: 3, name: 'Bill-by-bill register and claim register' })).toBeInTheDocument()
+    expect(screen.getByText('Opens for good after your first credit purchase')).toBeInTheDocument()
+  })
+
+  it('Buy credits on the card calls onBuyCredits once', async () => {
+    const { user, onBuyCredits } = await renderLocked()
+    await user.click(screen.getByRole('button', { name: 'Buy credits' }))
+    expect(onBuyCredits).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the CSV import and the template download', async () => {
+    await renderLocked()
+    expect(screen.getByRole('button', { name: 'Import shipping bills (CSV)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download template (CSV)' })).toBeInTheDocument()
+  })
+
+  it('with no shipping bills it shows the empty state and no locked card', async () => {
+    await renderLocked([])
+    expect(screen.getByText('No shipping bills yet')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Buy credits' })).toBeNull()
+  })
+
+  it('unlocked (the default) shows the register as before', async () => {
+    await renderScreen()
+    expect(screen.getByRole('table', { name: 'RoDTEP claims' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Buy credits' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Download claim register (CSV) · 3' })).toBeInTheDocument()
+  })
+})
