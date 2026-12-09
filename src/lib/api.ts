@@ -7,6 +7,11 @@ import { FTA_DATABASE, applyFTARows, getFTAMeta, type FTAAgreementRow, type FTAS
 import { INDIAN_EXPORT_SCHEMES } from '@/data/indian-schemes'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { getHSProduct } from '@/data/hs-product-db'
+import {
+  CreditRefusalError, announceCreditRefusal, creditRefusal, functionRefusal, newRequestKey,
+  type CreditRefusal,
+} from './credits'
+import { CREDIT_PRICING } from '../../supabase/functions/_shared/plans'
 import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
 import { convertToINR } from './fx'
 import { datedRodtepRate, deriveFobValue, resolveScheduledRate, rodtepEntitlement, RODTEP_DEFAULT_RATE, RODTEP_NOTIFIED_UNTIL, type RodtepMatchType, type RodtepRateResult, type ValueBasis } from './rodtep'
@@ -255,7 +260,7 @@ export async function bulkImportShippingBills(
     const batch = plain.slice(i, i + 100)
     const { error } = await supabase.from('shipments').insert(batch.map(a => a.kind === 'insert' ? a.values : {}))
     if (error) {
-      for (const a of batch) result.rejected.push({ row: a.row, reason: `Insert failed: ${error.message}` })
+      { const reason = importRefusalReason(error, 'Insert failed'); for (const a of batch) result.rejected.push({ row: a.row, reason }) }
     } else {
       result.inserted += batch.length
       batch.forEach(counted)
@@ -267,14 +272,14 @@ export async function bulkImportShippingBills(
     if (a.kind === 'insert') {
       if (!a.linkInvoiceId) continue
       const { data, error } = await supabase.from('shipments').insert(a.values).select('id').single()
-      if (error || !data) { result.rejected.push({ row: a.row, reason: `Insert failed: ${error?.message ?? 'no row returned'}` }); continue }
+      if (error || !data) { result.rejected.push({ row: a.row, reason: error ? importRefusalReason(error, 'Insert failed') : 'Insert failed: no row returned' }); continue }
       result.inserted++
       counted(a)
       await link(a, data.id)
     } else {
       const { error } = await supabase.from('shipments')
         .update(a.patch).eq('id', a.shipmentId).eq('company_id', companyId)
-      if (error) { result.rejected.push({ row: a.row, reason: `Update failed: ${error.message}` }); continue }
+      if (error) { result.rejected.push({ row: a.row, reason: importRefusalReason(error, 'Update failed') }); continue }
       result.updated++
       counted(a)
       await link(a, a.shipmentId)
@@ -510,20 +515,55 @@ export async function fetchHSLookup(query: string, category?: string): Promise<H
 }
 
 // ─── AI Checklist for specific HS code ─────────────────────────
-async function fetchAIChecklist(
+/**
+ * One paid hs-checklist call (1 credit), made only when the user presses
+ * "Generate checklist". A refusal throws an Error whose message is the plain text.
+ */
+export async function generateAIChecklist(
   hsCode: string,
   productName: string,
-  countries: string[]
+  countries: string[],
+  requestKey: string = newRequestKey(),
 ): Promise<any[]> {
   try {
     const { data, error } = await supabase.functions.invoke('hs-checklist', {
-      body: { hsCode, productName, countries },
+      body: { hsCode, productName, countries, requestKey },
     })
-    if (error) return []
+    if (error) throw (await creditFunctionError(error)) ?? new Error('Could not generate the checklist. Try again.')
     return data?.items || []
-  } catch {
-    return []
+  } catch (e) {
+    if (e instanceof Error) throw e
+    throw new Error('Could not generate the checklist. Try again.')
   }
+}
+
+/**
+ * The plain refusal behind a failed metered function call, announced so the app
+ * can offer Buy credits; null when the failure is anything else. Reads a clone,
+ * so the caller can still read the body.
+ */
+export async function creditFunctionError(
+  error: unknown,
+  action: 'ai_check' | 'contract_review' = 'ai_check',
+): Promise<CreditRefusalError | null> {
+  const ctx = (error as { context?: Response } | null | undefined)?.context
+  if (!ctx || typeof ctx.clone !== 'function') return null
+  const body = await ctx.clone().json().catch(() => null)
+  const refusal = functionRefusal(ctx.status, body?.code, action)
+  if (!refusal) return null
+  announceCreditRefusal(refusal)
+  return new CreditRefusalError(refusal)
+}
+
+/** Why one CSV import row was refused by the database, in plain words. */
+export function importRefusalReason(error: { code?: string; hint?: string; message?: string }, fallbackPrefix: string): string {
+  const refusal: CreditRefusal | null = creditRefusal(error)
+  if (!refusal || refusal.alreadySaved) return `${fallbackPrefix}: ${error.message}`
+  announceCreditRefusal(refusal)
+  if (refusal.kind === 'NOT_ENOUGH_CREDITS' || refusal.kind === 'PAN_FREE_USED') {
+    return `Not enough credits for the new shipments in this file. Shipping bills dated before you signed up import free, once each; every other new shipment costs ${CREDIT_PRICING.cost.shipment} credits. Nothing from this batch was saved.`
+  }
+  return refusal.text
 }
 
 // ─── Checklist ─────────────────────────────────────────────────
@@ -531,8 +571,9 @@ export async function fetchChecklist(
   product: string,
   country: string,
   hsCode?: string,
-  hsProductName?: string,
-  allCountries?: string[]
+  _hsProductName?: string,
+  _allCountries?: string[],
+  aiItems: any[] = [],
 ) {
   // Base checklist from local generator (always runs)
   const baseItems = generateChecklist(product, country, hsCode)
@@ -542,12 +583,9 @@ export async function fetchChecklist(
     const inLocalDB = !!getHSProduct(hsCode)
 
     if (!inLocalDB) {
-      // Not in local DB — call AI to generate specific items for all target countries
-      const countries = allCountries?.length ? allCountries : [country]
-      const name = hsProductName || hsCode
-      const aiItems = await fetchAIChecklist(hsCode, name, countries)
-
-      // Merge: base items first (documentation, COO, packaging etc.), then AI-specific items.
+      // Not in the local DB: items the user asked the AI for (generateAIChecklist)
+      // are passed in. This function never calls the AI itself, so opening the
+      // checklist costs nothing.
       // The function's own ids mean nothing to a saved tick, so every item is re-keyed
       // from its category and text.
       const merged = assignStableIds([...baseItems, ...aiItems])
@@ -722,7 +760,8 @@ export async function analyzeLabelVision(
   imageBase64: string,
   rules: { id: string; rule: string; guidance: string }[],
   country: string,
-  product: string
+  product: string,
+  requestKey: string = newRequestKey(),
 ) {
   const { data, error } = await supabase.functions.invoke('label-vision', {
     body: {
@@ -730,11 +769,12 @@ export async function analyzeLabelVision(
       rules,
       country,
       product,
+      requestKey,
     },
   })
 
   if (error) {
-    throw new Error(error.message)
+    throw (await creditFunctionError(error)) ?? new Error(error.message)
   }
 
   return data as {
@@ -1441,13 +1481,13 @@ export async function generateCustomsPayload(shipment: Partial<Shipment>, facts:
 }
 
 // ─── Document OCR (Invoice/BoL) ───────────────────────────────
-export async function processInvoiceOCR(fileBase64: string, filename: string) {
+export async function processInvoiceOCR(fileBase64: string, filename: string, requestKey: string = newRequestKey()) {
   const { data, error } = await supabase.functions.invoke('document-ocr', {
-    body: { fileBase64, filename },
+    body: { fileBase64, filename, requestKey },
   })
 
   if (error) {
-    throw new Error(error.message)
+    throw (await creditFunctionError(error)) ?? new Error(error.message)
   }
 
   return data as {
@@ -1484,12 +1524,13 @@ export interface DocumentReviewResult {
 
 export async function reviewDocuments(
   documents: Array<{ name: string; base64: string; type: 'invoice' | 'packing_list' | 'shipping_bill' | 'other' }>,
-  context?: { hsCode?: string; destinationCountry?: string; product?: string }
+  context?: { hsCode?: string; destinationCountry?: string; product?: string },
+  requestKey: string = newRequestKey(),
 ): Promise<DocumentReviewResult> {
   const { data, error } = await supabase.functions.invoke('document-review', {
-    body: { documents, ...context },
+    body: { documents, ...context, requestKey },
   })
-  if (error) throw new Error(error.message)
+  if (error) throw (await creditFunctionError(error)) ?? new Error(error.message)
   return data as DocumentReviewResult
 }
 
@@ -1553,9 +1594,12 @@ export async function reviewExportContract(params: {
   contractType: ContractType
   partyPosition: PartyPosition
   counterpartyCountry?: string
+  requestKey?: string
 }): Promise<ContractReviewResult> {
-  const { data, error } = await supabase.functions.invoke('contract-review', { body: params })
-  if (error) throw new Error(error.message)
+  const { data, error } = await supabase.functions.invoke('contract-review', {
+    body: { ...params, requestKey: params.requestKey ?? newRequestKey() },
+  })
+  if (error) throw (await creditFunctionError(error, 'contract_review')) ?? new Error(error.message)
   if (data?.error) throw new Error(data.error)
   return data as ContractReviewResult
 }
@@ -1671,9 +1715,12 @@ export async function checkHSMismatch(payload: {
   destinationCountry?: string
   quantity?: number
   unit?: string
+  requestKey?: string
 }): Promise<HSMismatchResult> {
-  const { data, error } = await supabase.functions.invoke('hs-mismatch-check', { body: payload })
-  if (error) throw new Error(await functionErrorDetail(error))
+  const { data, error } = await supabase.functions.invoke('hs-mismatch-check', {
+    body: { ...payload, requestKey: payload.requestKey ?? newRequestKey() },
+  })
+  if (error) throw (await creditFunctionError(error)) ?? new Error(await functionErrorDetail(error))
   if (!data?.success) throw new Error(data?.error ?? 'Mismatch check failed')
   return data.data as HSMismatchResult
 }

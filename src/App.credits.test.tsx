@@ -7,8 +7,12 @@ vi.setConfig({ testTimeout: 20000 })
 vi.stubEnv('VITE_SUPABASE_URL', 'https://test.supabase.co')
 vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-anon-key')
 
-const { insert } = vi.hoisted(() => ({
-  insert: { calls: 0, outcome: { data: null as unknown, error: null as unknown } },
+const { insert, list, pay } = vi.hoisted(() => ({
+  insert: { calls: 0, onInsert: null as null | (() => void), payloads: [] as Array<Record<string, unknown>>, outcome: { data: null as unknown, error: null as unknown } },
+  // What the shipment list read returns, and how many times it was read.
+  list: { rows: [] as unknown[], reads: 0 },
+  // credit_summary balances, one per read; the last one repeats.
+  pay: { balances: [10] as number[], reads: 0 },
 }))
 
 vi.mock('@/hooks/useAuth', () => {
@@ -33,10 +37,15 @@ vi.mock('@/lib/supabase', () => {
         if (prop === 'then') {
           return (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
             if (inserting) { insert.calls += 1; return Promise.resolve(insert.outcome).then(resolve, reject) }
+            if (table === 'shipments') { list.reads += 1; return Promise.resolve({ data: list.rows, error: null }).then(resolve, reject) }
             return Promise.resolve({ data: null, error: null }).then(resolve, reject)
           }
         }
-        if (prop === 'insert') return () => { inserting = table === 'shipments'; return chain }
+        if (prop === 'insert') return (payload: Record<string, unknown>) => {
+          inserting = table === 'shipments'
+          if (inserting) { insert.payloads.push(payload); insert.onInsert?.() }
+          return chain
+        }
         return () => chain
       },
     })
@@ -45,7 +54,12 @@ vi.mock('@/lib/supabase', () => {
   return {
     supabase: {
       from: (table: string) => makeChain(table),
-      rpc: () => Promise.resolve({ data: [], error: null }),
+      rpc: (fn: string) => {
+        if (fn !== 'credit_summary') return Promise.resolve({ data: [], error: null })
+        const balance = pay.balances[Math.min(pay.reads, pay.balances.length - 1)]
+        pay.reads += 1
+        return Promise.resolve({ data: { balance, held: 0, next_expiry_at: null, next_expiry_credits: 0, lots: [] }, error: null })
+      },
       functions: { invoke: () => Promise.resolve({ data: null, error: null }) },
       auth: {
         getSession: () => Promise.resolve({ data: { session: null } }),
@@ -76,6 +90,12 @@ beforeAll(async () => {
 
 beforeEach(() => {
   insert.calls = 0
+  insert.payloads = []
+  insert.onInsert = null
+  list.rows = []
+  list.reads = 0
+  pay.balances = [10]
+  pay.reads = 0
   localStorage.clear()
   window.history.pushState({}, '', '/shipments')
 })
@@ -118,5 +138,80 @@ describe('signed-in Add shipment refusals', () => {
     expect((await screen.findAllByRole('alert'))[0]).toHaveTextContent("Couldn't save the shipment. Try again.")
     expect(screen.queryByRole('button', { name: 'Buy credits' })).not.toBeInTheDocument()
     expectFormKeptAndNoRow()
+  })
+})
+
+describe('a retried save never shows a false error or adds a second row (T-07-46)', () => {
+  const saved = { id: 'sh-1', name: 'Refused Cargo', product: 'steel', country: 'DE', date: '2027-05-01', status: 'pending', risk_score: 0 }
+
+  it('a duplicate request (PT409) counts as saved: the list reloads, no error, one row', async () => {
+    insert.outcome = { data: null, error: { code: 'PT409', hint: 'DUPLICATE_REQUEST', message: 'This request was already made' } }
+    // The earlier try is in the database; the list shows it only after a reload.
+    insert.onInsert = () => { list.rows = [saved]; readsAtInsert = list.reads }
+    let readsAtInsert = -1
+    await submitShipment()
+    await waitFor(() => expect(screen.queryByLabelText(/shipment name/i)).not.toBeInTheDocument())
+    expect(list.reads).toBeGreaterThan(readsAtInsert)
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(await screen.findAllByText('Refused Cargo')).toHaveLength(1)
+  })
+
+  it('a unique violation on client_request_id (billing off) counts as saved too', async () => {
+    insert.outcome = { data: null, error: { code: '23505', message: 'duplicate key value violates unique constraint "shipments_client_request_id_key"' } }
+    insert.onInsert = () => { list.rows = [saved] }
+    await submitShipment()
+    await waitFor(() => expect(screen.queryByLabelText(/shipment name/i)).not.toBeInTheDocument())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(await screen.findAllByText('Refused Cargo')).toHaveLength(1)
+  })
+
+  it('sends one client_request_id per submission and reuses it on a retry of the same form', async () => {
+    insert.outcome = { data: null, error: { code: '23514', message: 'check violation' } }
+    await submitShipment()
+    await screen.findAllByRole('alert')
+    fireEvent.click(screen.getByRole('button', { name: 'Save shipment' }))
+    await waitFor(() => expect(insert.calls).toBe(2))
+    const [first, second] = insert.payloads.map(p => p.client_request_id)
+    expect(first).toMatch(/^[0-9a-f-]{36}$/i)
+    expect(second).toBe(first)
+
+    // A changed form is a new submission with a new id.
+    fireEvent.change(screen.getByLabelText(/shipment name/i), { target: { value: 'Other Cargo' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save shipment' }))
+    await waitFor(() => expect(insert.calls).toBe(3))
+    expect(insert.payloads[2].client_request_id).not.toBe(first)
+  })
+
+  it('shows the free-credits message with no Buy credits button when an IEC or GSTIN is missing', async () => {
+    insert.outcome = { data: null, error: { code: 'PT422', hint: 'IEC_OR_GSTIN_NEEDED', message: 'x' } }
+    await submitShipment()
+    expect((await screen.findAllByRole('alert'))[0])
+      .toHaveTextContent('Add a valid IEC or GSTIN in Settings to use your free credits. One free grant per PAN.')
+    expect(screen.queryByRole('button', { name: 'Buy credits' })).not.toBeInTheDocument()
+  })
+})
+
+describe('after a Razorpay return the app asks the server and never assumes (T-07-44)', () => {
+  beforeEach(() => { window.history.pushState({}, '', '/dashboard?payment=success') })
+
+  it('shows "Payment received" only when the balance rises', async () => {
+    pay.balances = [10, 10, 20]
+    render(<App />)
+    expect(await screen.findByText('Payment received - credits added', {}, { timeout: 15000 })).toBeInTheDocument()
+    expect(screen.queryByText(/being confirmed/)).not.toBeInTheDocument()
+  })
+
+  it('says it is being confirmed after 60 seconds without a rise, and never says received', async () => {
+    pay.balances = [10]
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    try {
+      render(<App />)
+      await vi.waitFor(() => expect(pay.reads).toBeGreaterThan(0), { timeout: 15000, interval: 50 })
+      for (let i = 0; i < 22; i++) await vi.advanceTimersByTimeAsync(3000)
+      expect(await screen.findByText('Payment is being confirmed; credits will appear shortly')).toBeInTheDocument()
+      expect(screen.queryByText(/Payment received/)).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

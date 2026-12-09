@@ -33,12 +33,12 @@ beforeEach(() => {
   ]
 })
 
-// 9999.99 is not in the local HS database, so the hs-checklist function is asked.
+// 999999 is not in the local HS database. The items the user asked the AI for are passed in; fetchChecklist never asks the AI itself (D-19).
 const UNKNOWN_HS = '999999'
 
 describe('fetchChecklist keys', () => {
   it('re-keys AI items from the category and text, whatever id the function sent', async () => {
-    const { items } = await fetchChecklist('steel', 'EU', UNKNOWN_HS, 'Mystery goods', ['EU'])
+    const { items } = await fetchChecklist('steel', 'EU', UNKNOWN_HS, 'Mystery goods', ['EU'], state.aiItems as any[])
 
     const ai = items.filter(i => i.category === 'Testing' && i.item === 'Residue report for the lot')
     expect(ai.map(i => i.id)).toEqual(['testing:residue-report-for-the-lot'])
@@ -46,9 +46,9 @@ describe('fetchChecklist keys', () => {
   })
 
   it('gives the duty drawback item a fixed key that does not depend on the rate in its text', async () => {
-    const at10 = (await fetchChecklist('steel', 'EU', UNKNOWN_HS, 'Mystery goods', ['EU'])).items.find(i => i.category === 'Indian Compliance' && /Duty Drawback/.test(i.item))
+    const at10 = (await fetchChecklist('steel', 'EU', UNKNOWN_HS, 'Mystery goods', ['EU'], state.aiItems as any[])).items.find(i => i.category === 'Indian Compliance' && /Duty Drawback/.test(i.item))
     state.mfnRate = 12.5
-    const at125 = (await fetchChecklist('steel', 'EU', UNKNOWN_HS, 'Mystery goods', ['EU'])).items.find(i => i.category === 'Indian Compliance' && /Duty Drawback/.test(i.item))
+    const at125 = (await fetchChecklist('steel', 'EU', UNKNOWN_HS, 'Mystery goods', ['EU'], state.aiItems as any[])).items.find(i => i.category === 'Indian Compliance' && /Duty Drawback/.test(i.item))
 
     expect(at10?.id).toBe('indian-compliance:duty-drawback')
     expect(at125?.id).toBe('indian-compliance:duty-drawback')
@@ -56,7 +56,7 @@ describe('fetchChecklist keys', () => {
   })
 
   it('every id is a unique string and the base items keep the ids the generator gives them', async () => {
-    const { items } = await fetchChecklist('steel', 'EU', UNKNOWN_HS, 'Mystery goods', ['EU'])
+    const { items } = await fetchChecklist('steel', 'EU', UNKNOWN_HS, 'Mystery goods', ['EU'], state.aiItems as any[])
     const base = generateChecklist('steel', 'EU')
 
     expect(items.every(i => typeof i.id === 'string')).toBe(true)
@@ -69,7 +69,7 @@ describe('fetchChecklist keys', () => {
       { id: 1, category: 'Testing', item: 'Lab report', priority: 'high', phase: 'pre-shipment' },
       { id: 2, category: 'Testing', item: 'Lab report', priority: 'high', phase: 'pre-shipment' },
     ]
-    const { items } = await fetchChecklist('steel', 'EU', UNKNOWN_HS, 'Mystery goods', ['EU'])
+    const { items } = await fetchChecklist('steel', 'EU', UNKNOWN_HS, 'Mystery goods', ['EU'], state.aiItems as any[])
 
     expect(items.filter(i => i.item === 'Lab report').map(i => i.id)).toEqual(['testing:lab-report', 'testing:lab-report-2'])
   })

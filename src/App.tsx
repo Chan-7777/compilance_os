@@ -56,8 +56,11 @@ const Settings = lazy(() => import('@/components/views/Settings').then(m => ({ d
 import { getProductById } from '@/data'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
-import { fetchBatchRiskScore, fetchChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
-import { creditRefusal, type AddShipmentFailure } from '@/lib/credits'
+import { fetchBatchRiskScore, fetchChecklist, generateAIChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
+import {
+  creditRefusal, isAlreadySaved, newRequestKey, onCreditRefusal, usePaymentReturnPoll,
+  type AddShipmentFailure, type CreditRefusal,
+} from '@/lib/credits'
 import { riskStatusFor } from '@/lib/risk-load'
 import { colors, spacing } from '@theme/index'
 import { ds } from '@theme/ds'
@@ -165,6 +168,13 @@ function AppShell() {
 
   const [riskResults, setRiskResults] = useState<any[]>([])
   const [checklist, setChecklist] = useState<any[]>([])
+  // Items the user asked the AI for (1 credit): kept for that HS code and market only.
+  const [aiChecklist, setAiChecklist] = useState<{ key: string; items: any[] } | null>(null)
+  // The last refusal raised below the screens, shown with its next step.
+  const [refusal, setRefusal] = useState<CreditRefusal | null>(null)
+  useEffect(() => onCreditRefusal(setRefusal), [])
+  // One client_request_id per Add Shipment submission, reused while the same form is retried.
+  const addRequestRef = useRef<{ fingerprint: string; key: string } | null>(null)
   const [alerts, setAlerts] = useState<any[]>([])
   const [alertCounts, setAlertCounts] = useState({ critical: 0, warning: 0, info: 0 })
   // Risk and alerts load status is derived from which request last finished: a result
@@ -202,20 +212,19 @@ function AppShell() {
     return product || { id: selectedProduct, label: selectedProduct, icon: '', hsPrefix: [] }
   }, [selectedProduct])
 
-  // After Razorpay redirects back with ?payment=success, refresh the session so
-  // the updated plan column is visible without requiring a manual page reload.
+  // After Razorpay redirects back with ?payment=success the app only asks the
+  // server for the balance (every 3 s, up to 60 s). The address never grants or
+  // shows anything as paid by itself.
+  const [paymentReturn] = useState(() => new URLSearchParams(window.location.search).get('payment') === 'success')
+  const paymentStatus = usePaymentReturnPoll(paymentReturn && Boolean(auth.user))
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    if (params.get('payment') === 'success' && auth.user) {
+    if (paymentReturn && auth.user) {
       supabase.auth.refreshSession().then(() => {
-        // Remove the query param so a refresh doesn't re-trigger this
-        const clean = window.location.pathname
-        window.history.replaceState({}, '', clean)
-        // Force a hard reload so useAuth re-fetches the updated company plan
-        window.location.reload()
+        // Remove the query param so a refresh doesn't start the check again
+        window.history.replaceState({}, '', window.location.pathname)
       })
     }
-  }, [auth.user])
+  }, [paymentReturn, auth.user])
 
   // Fetch risk scores from API
   useEffect(() => {
@@ -243,7 +252,8 @@ function AppShell() {
     return () => { cancelled = true }
   }, [selectedProduct, selectedCountries, companyProfile.size, auth.user, riskRequestKey])
 
-  // Fetch checklist from API
+  // Fetch checklist from API (local data only: the AI is asked only from the button)
+  const checklistAiKey = `${selectedHsCode ?? ''}|${selectedCountries.join(',')}`
   useEffect(() => {
     if (!selectedProduct || selectedCountries.length === 0 || !auth.user) {
       setChecklist([])
@@ -257,7 +267,8 @@ function AppShell() {
       selectedCountries[0],
       selectedHsCode ?? undefined,
       selectedHsProductName ?? undefined,
-      selectedCountries
+      selectedCountries,
+      aiChecklist && aiChecklist.key === checklistAiKey ? aiChecklist.items : [],
     )
       .then(data => {
         if (!cancelled) setChecklist(data.items || [])
@@ -267,7 +278,7 @@ function AppShell() {
       })
 
     return () => { cancelled = true }
-  }, [selectedProduct, selectedCountries, selectedHsCode, selectedHsProductName, auth.user])
+  }, [selectedProduct, selectedCountries, selectedHsCode, selectedHsProductName, auth.user, aiChecklist, checklistAiKey])
 
   // Fetch alerts from API
   useEffect(() => {
@@ -695,6 +706,10 @@ function AppShell() {
           country: shipment.country,
           date: shipment.date,
         }
+        // One id per submission: a retry of the same form cannot add, or charge for, a second row.
+        const fingerprint = JSON.stringify(shipment)
+        if (addRequestRef.current?.fingerprint !== fingerprint) addRequestRef.current = { fingerprint, key: newRequestKey() }
+        insertData.client_request_id = addRequestRef.current.key
         if (shipment.hsCode) insertData.hs_code = shipment.hsCode
         if (shipment.shipmentValue) {
           insertData.shipment_value = shipment.shipmentValue
@@ -720,12 +735,19 @@ function AppShell() {
           .select()
           .single()
 
+        if (error && (creditRefusal(error)?.alreadySaved || isAlreadySaved(error))) {
+          // The earlier try was saved: show the list as the database has it, no error.
+          addRequestRef.current = null
+          await loadShipments()
+          return
+        }
         if (error || !data) {
           // Never show a row the database did not accept: the form stays open
           // with the reason.
           console.error('Shipment insert failed', error)
           return creditRefusal(error) ?? { text: "Couldn't save the shipment. Try again.", buyCredits: false }
         }
+        addRequestRef.current = null
 
         if (data) {
           setShipments(prev => [
@@ -777,8 +799,16 @@ function AppShell() {
         setShipments(prev => [newShipment, ...prev])
       }
     },
-    [auth.profile]
+    [auth.profile, loadShipments]
   )
+
+  const handleGenerateChecklist = useCallback(async (requestKey: string) => {
+    if (!selectedHsCode) return
+    const items = await generateAIChecklist(
+      selectedHsCode, selectedHsProductName ?? selectedHsCode, selectedCountries, requestKey,
+    )
+    setAiChecklist({ key: checklistAiKey, items })
+  }, [selectedHsCode, selectedHsProductName, selectedCountries, checklistAiKey])
 
   const handleSelectShipment = useCallback((_shipmentId: string) => {
     // Expand shipment detail — handled in Shipments view
@@ -1060,6 +1090,8 @@ function AppShell() {
                 setSelectedHsProductName(hsName ?? null)
               }}
               onOpenSettings={() => handleNavigate('settings')}
+              onGenerateAi={handleGenerateChecklist}
+              aiGenerated={aiChecklist?.key === checklistAiKey}
             />
             {ownReview(i => i.type === 'checklist')}
           </>
@@ -1301,6 +1333,24 @@ function AppShell() {
         data-testid="main-content"
       >
         <>
+          {(paymentStatus === 'received' || paymentStatus === 'pending') && (
+            <div style={{ padding: `${spacing.md} ${spacing.lg} 0` }}>
+              <Banner
+                kind={paymentStatus === 'received' ? 'ok' : 'info'}
+                text={paymentStatus === 'received' ? 'Payment received - credits added' : 'Payment is being confirmed; credits will appear shortly'}
+              />
+            </div>
+          )}
+          {refusal && refusal.text && (
+            <div style={{ padding: `${spacing.md} ${spacing.lg} 0` }}>
+              <Banner
+                kind="error"
+                text={refusal.text}
+                onRetry={refusal.buyCredits ? () => { setRefusal(null); handleNavigate('upgrade') } : refusal.settings ? () => { setRefusal(null); handleNavigate('settings') } : () => setRefusal(null)}
+                retryLabel={refusal.buyCredits ? 'Buy credits' : refusal.settings ? 'Settings' : 'Dismiss'}
+              />
+            </div>
+          )}
           <ErrorBoundary key={currentView ?? 'not-found'} label={currentView ?? 'not-found'} title={currentView === null ? NOT_FOUND_TITLE : pageOwnsTitle ? pageTitle(currentView) : undefined}>
             {content}
           </ErrorBoundary>

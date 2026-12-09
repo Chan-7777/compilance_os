@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent, within } from '@testing-library/react'
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
+import { CreditRefusalError } from '@/lib/credits'
 import { Checklist } from './Checklist'
 import type { ChecklistItem, CountryCode } from '@/types'
 
@@ -275,6 +276,53 @@ describe('Checklist', () => {
 
       expect(onToggleItem).toHaveBeenCalledTimes(1)
       expect(onToggleItem).toHaveBeenCalledWith('imm')
+    })
+  })
+  describe('Generate checklist (1 credit)', () => {
+    const UNKNOWN = '999999'
+    const generateProps = () => ({ ...defaultProps, selectedHsCode: UNKNOWN })
+
+    it('states its cost and makes no call until pressed', () => {
+      const onGenerateAi = vi.fn(async (_key: string) => {})
+      render(<Checklist {...generateProps()} onGenerateAi={onGenerateAi} />)
+      expect(screen.getByRole('button', { name: 'Generate checklist (1 credit)' })).toBeInTheDocument()
+      expect(onGenerateAi).not.toHaveBeenCalled()
+    })
+
+    it('calls once with a request key when pressed', async () => {
+      const onGenerateAi = vi.fn(async (_key: string) => {})
+      render(<Checklist {...generateProps()} onGenerateAi={onGenerateAi} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Generate checklist (1 credit)' }))
+      await waitFor(() => expect(onGenerateAi).toHaveBeenCalledTimes(1))
+      expect(onGenerateAi.mock.calls[0][0]).toMatch(/^[0-9a-f-]{36}$/i)
+    })
+
+    it('shows nothing for an HS code that is in the local database, or once generated', () => {
+      const { rerender } = render(<Checklist {...defaultProps} selectedHsCode="0904.21" onGenerateAi={vi.fn()} />)
+      expect(screen.queryByRole('button', { name: /Generate checklist/ })).not.toBeInTheDocument()
+      rerender(<Checklist {...generateProps()} onGenerateAi={vi.fn()} aiGenerated />)
+      expect(screen.queryByRole('button', { name: /Generate checklist/ })).not.toBeInTheDocument()
+    })
+
+    it('shows the refusal text and lets the button be pressed again with a new key', async () => {
+      const refusal = new CreditRefusalError({ kind: 'NOT_ENOUGH_CREDITS', text: 'Not enough credits. This check costs 1 credit.', buyCredits: true })
+      const onGenerateAi = vi.fn(async (_key: string) => { throw refusal })
+      render(<Checklist {...generateProps()} onGenerateAi={onGenerateAi} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Generate checklist (1 credit)' }))
+      expect(await screen.findByText('Not enough credits. This check costs 1 credit.')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Generate checklist (1 credit)' }))
+      await waitFor(() => expect(onGenerateAi).toHaveBeenCalledTimes(2))
+      expect(onGenerateAi.mock.calls[1][0]).not.toBe(onGenerateAi.mock.calls[0][0])
+    })
+
+    it('reuses the key when a try failed without a refusal (the charge may have happened)', async () => {
+      const onGenerateAi = vi.fn(async (_key: string) => { throw new Error('Could not generate the checklist. Try again.') })
+      render(<Checklist {...generateProps()} onGenerateAi={onGenerateAi} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Generate checklist (1 credit)' }))
+      await screen.findByText('Could not generate the checklist. Try again.')
+      fireEvent.click(screen.getByRole('button', { name: 'Generate checklist (1 credit)' }))
+      await waitFor(() => expect(onGenerateAi).toHaveBeenCalledTimes(2))
+      expect(onGenerateAi.mock.calls[1][0]).toBe(onGenerateAi.mock.calls[0][0])
     })
   })
 })

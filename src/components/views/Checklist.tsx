@@ -16,7 +16,10 @@ import { CountryChip } from '@/components/ds/Chip'
 import { Toast } from '@/components/Toast'
 import { useToast } from '@/hooks/useToast'
 import { useComplianceAI } from '@/hooks/useComplianceAI'
-import { searchHSProducts } from '@/data/hs-product-db'
+import { getHSProduct, searchHSProducts } from '@/data/hs-product-db'
+import { Banner } from '@/components/ds/Banner'
+import { CREDIT_PRICING } from '../../../supabase/functions/_shared/plans'
+import { CreditRefusalError, newRequestKey } from '@/lib/credits'
 import { fetchHSLookup, generateChecklistPDF } from '@/lib/api'
 import type { HSLookupResult } from '@/lib/api'
 import type { ChecklistItem, ChecklistPhase, CountryCode } from '@/types'
@@ -44,6 +47,14 @@ export interface ChecklistProps {
   onUpdateHsProduct?: (hsCode: string | undefined, hsName: string | undefined) => void
   /** Opens Settings. When omitted the empty state shows no action. */
   onOpenSettings?: () => void
+  /**
+   * Asks the AI for items for an HS code that is not in the local database. Costs
+   * credits, so it runs only from the Generate checklist button (D-19). It throws
+   * an Error whose message is shown to the user.
+   */
+  onGenerateAi?: (requestKey: string) => Promise<void>
+  /** True once items were generated for this HS code and market. */
+  aiGenerated?: boolean
 }
 
 export function Checklist({
@@ -55,8 +66,16 @@ export function Checklist({
   onToggleItem,
   onUpdateHsProduct,
   onOpenSettings,
+  onGenerateAi,
+  aiGenerated = false,
 }: ChecklistProps) {
   const [activeTab, setActiveTab] = useState(0)
+  const [generating, setGenerating] = useState(false)
+  const [generateError, setGenerateError] = useState<string | null>(null)
+  // One key per generate action: a retry after a dropped connection reuses it, so
+  // it is never charged twice. A refusal made no charge, so the next press is new.
+  const generateKeyRef = useRef<string | null>(null)
+  const generateFor = useRef<string | null>(null)
   const [view, setView] = useState<'open' | 'all'>('open')
   const [pdfLoading, setPdfLoading] = useState(false)
   const { toasts, removeToast, success } = useToast()
@@ -199,10 +218,44 @@ export function Checklist({
     }
   }
 
+  const aiCost = CREDIT_PRICING.cost.ai_check
+  const needsAi = Boolean(selectedHsCode) && !getHSProduct(selectedHsCode as string) && Boolean(onGenerateAi) && !aiGenerated
+  const handleGenerate = async () => {
+    if (!onGenerateAi || generating) return
+    const scope = `${selectedHsCode}|${selectedCountries.join(',')}`
+    if (generateFor.current !== scope || !generateKeyRef.current) {
+      generateFor.current = scope
+      generateKeyRef.current = newRequestKey()
+    }
+    setGenerating(true)
+    setGenerateError(null)
+    try {
+      await onGenerateAi(generateKeyRef.current)
+      generateKeyRef.current = null
+    } catch (e) {
+      if (e instanceof CreditRefusalError) generateKeyRef.current = null
+      setGenerateError(e instanceof Error && e.message ? e.message : 'Could not generate the checklist. Try again.')
+    } finally {
+      setGenerating(false)
+    }
+  }
+  const generatePanel = needsAi ? (
+    <div style={{ marginBottom: ds.spacing.md }}>
+      {generateError && <Banner kind="error" text={generateError} />}
+      <p style={{ margin: `0 0 ${ds.spacing.sm}`, color: ds.colors.textMuted, fontSize: ds.fontSize.body }}>
+        This HS code is not in our database. Generate extra checklist items for it with AI.
+      </p>
+      <Button variant="secondary" size="sm" onClick={() => { void handleGenerate() }} disabled={generating}>
+        {generating ? 'Generating...' : `Generate checklist (${aiCost} credit${aiCost === 1 ? '' : 's'})`}
+      </Button>
+    </div>
+  ) : null
+
   if (checklist.length === 0) {
     return (
       <PageShell>
         <PageHeader title={PAGE_TITLES.checklist} />
+        {generatePanel}
         <EmptyState
           title="No checklist items yet"
           description="Your compliance checklist will appear here based on your selected markets and products. Start by configuring your target markets in Settings."
@@ -416,6 +469,8 @@ export function Checklist({
           Copy to Clipboard
         </Button>
       </div>
+
+      {generatePanel}
 
       {/* Inline product search dropdown */}
       {searchOpen && onUpdateHsProduct && (
