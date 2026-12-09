@@ -23,6 +23,7 @@ import { CreditRefusalError, newRequestKey } from '@/lib/credits'
 import { fetchHSLookup, generateChecklistPDF } from '@/lib/api'
 import type { HSLookupResult } from '@/lib/api'
 import type { ChecklistItem, ChecklistPhase, CountryCode } from '@/types'
+import { useWriteLock } from '@/components/ds/read-only-context'
 
 // Phases in the order a shipment meets them (ChecklistPhase order). Items whose
 // phase is not one of these still show, in a trailing "Other" group.
@@ -69,6 +70,7 @@ export function Checklist({
   onGenerateAi,
   aiGenerated = false,
 }: ChecklistProps) {
+  const writeLocked = useWriteLock()
   const [activeTab, setActiveTab] = useState(0)
   const [generating, setGenerating] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
@@ -245,7 +247,7 @@ export function Checklist({
       <p style={{ margin: `0 0 ${ds.spacing.sm}`, color: ds.colors.textMuted, fontSize: ds.fontSize.body }}>
         This HS code is not in our database. Generate extra checklist items for it with AI.
       </p>
-      <Button variant="secondary" size="sm" onClick={() => { void handleGenerate() }} disabled={generating}>
+      <Button write variant="secondary" size="sm" onClick={() => { void handleGenerate() }} disabled={generating}>
         {generating ? 'Generating...' : `Generate checklist (${aiCost} credit${aiCost === 1 ? '' : 's'})`}
       </Button>
     </div>
@@ -372,7 +374,7 @@ export function Checklist({
                         return (
                           <div key={item.id}>
                             <label style={itemStyle(isChecked, item.priority)} onClick={e => e.stopPropagation()}>
-                              <input
+                              <input disabled={writeLocked}
                                 type="checkbox"
                                 checked={isChecked}
                                 onChange={() => handleToggle(item.id)}
@@ -451,7 +453,7 @@ export function Checklist({
 
       {/* Product and market context */}
       <div style={{ display: 'flex', alignItems: 'center', gap: ds.spacing.sm, flexWrap: 'wrap', marginBottom: ds.spacing.md }}>
-        <button
+        <button disabled={writeLocked}
           type="button"
           onClick={() => setSearchOpen(o => !o)}
           aria-expanded={searchOpen}
@@ -475,7 +477,7 @@ export function Checklist({
       {/* Inline product search dropdown */}
       {searchOpen && onUpdateHsProduct && (
         <div style={{ marginBottom: ds.spacing.md, position: 'relative', maxWidth: 420 }}>
-          <input
+          <input disabled={writeLocked}
             ref={inputRef}
             type="text"
             value={hsQuery}
@@ -509,7 +511,7 @@ export function Checklist({
                 </div>
               )}
               {hsResults.map(r => (
-                <button
+                <button disabled={writeLocked}
                   key={r.hsCode}
                   onMouseDown={e => e.preventDefault()}
                   onClick={() => handlePickProduct(r)}

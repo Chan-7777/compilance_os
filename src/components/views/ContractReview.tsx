@@ -21,6 +21,7 @@ import type { ContractReviewResult as ContractReviewData, ContractType, PartyPos
 import { CONTRACT_TOPICS, CONTRACT_TYPE_OPTIONS, CONTRACT_VERDICT, contractCounts } from './ContractReview.helpers'
 import { ContractReviewResult } from './ContractReviewResult'
 import { ReviewVerdict } from './ReviewVerdict'
+import { useWriteLock } from '@/components/ds/read-only-context'
 
 export interface ContractReviewProps {
   selectedProduct?: string
@@ -50,6 +51,7 @@ const sectionTitle: React.CSSProperties = {
 }
 
 export function ContractReview({ selectedCountries }: ContractReviewProps) {
+  const writeLocked = useWriteLock()
   const ids = useId()
   const phone = useMobile(ds.layout.phoneMax)
   const [mode, setMode] = useState<'text' | 'upload'>('text')
@@ -217,7 +219,7 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
           />
         ) : (
           <div>
-            <input
+            <input disabled={writeLocked}
               ref={fileInputRef}
               type="file"
               accept="image/*,.pdf"
@@ -241,7 +243,7 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
                 <span style={{ flex: 1, minWidth: 0, fontSize: ds.fontSize.body, color: ds.colors.text, overflowWrap: 'anywhere' }}>
                   {uploadedFile.name}
                 </span>
-                <Button
+                <Button write
                   variant="ghost"
                   size="sm"
                   aria-label="Remove file"
@@ -252,7 +254,7 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
                 </Button>
               </div>
             ) : (
-              <button
+              <button disabled={writeLocked}
                 ref={dropRef}
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -282,7 +284,7 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
         )}
 
         <div style={{ marginTop: ds.spacing.md }}>
-          <Button variant="primary" size="md" onClick={handleReview} loading={loading} disabled={!canSubmit || loading}>
+          <Button write variant="primary" size="md" onClick={handleReview} loading={loading} disabled={!canSubmit || loading}>
             {loading ? 'Reviewing…' : 'Review contract'}
           </Button>
         </div>

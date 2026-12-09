@@ -31,6 +31,7 @@ import {
   type DocType,
 } from './DocumentReview.helpers'
 import { ReviewVerdict } from './ReviewVerdict'
+import { useWriteLock } from '@/components/ds/read-only-context'
 
 interface UploadedDoc {
   id: string
@@ -79,6 +80,7 @@ const listStyle: React.CSSProperties = {
 }
 
 export function DocumentReview({ selectedProduct, selectedCountries }: DocumentReviewProps) {
+  const writeLocked = useWriteLock()
   const ids = useId()
   const [docs, setDocs] = useState<UploadedDoc[]>([])
   const [hsCode, setHsCode] = useState('')
@@ -169,7 +171,7 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
       >
         <ScreenHeading level={2} id={`${ids}-upload`} style={sectionTitle}>Upload documents</ScreenHeading>
 
-        <input
+        <input disabled={writeLocked}
           ref={fileInputRef}
           type="file"
           multiple
@@ -178,7 +180,7 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
           style={{ display: 'none' }}
           onChange={e => handleFileAdd(e.target.files)}
         />
-        <button
+        <button disabled={writeLocked}
           ref={dropRef}
           type="button"
           onClick={() => fileInputRef.current?.click()}
@@ -244,7 +246,7 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
                     ))}
                   </SelectField>
                 </div>
-                <Button
+                <Button write
                   variant="ghost"
                   size="sm"
                   aria-label="Remove document"
@@ -268,7 +270,7 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
               onChange={e => setHsCode(e.target.value)}
             />
           </div>
-          <Button variant="primary" size="md" onClick={handleReview} loading={loading} disabled={docs.length === 0 || loading}>
+          <Button write variant="primary" size="md" onClick={handleReview} loading={loading} disabled={docs.length === 0 || loading}>
             {loading ? 'Reviewing…' : docs.length > 0 ? `Review ${plural(docs.length, 'document')}` : 'Review documents'}
           </Button>
         </div>

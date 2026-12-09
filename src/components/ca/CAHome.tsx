@@ -42,17 +42,16 @@ type ClientData = LinkedClient & { attention: ClientAttention }
 async function loadClient(clientId: string, scope: number, firmId: string): Promise<ClientData> {
   const full = scope >= 2
   const [company, shipments, invoices, brc, review] = await Promise.all([
-    supabase.from('companies').select('id, name, plan').eq('id', clientId).single(),
+    supabase.from('companies').select('id, name').eq('id', clientId).single(),
     loadHomeShipments(clientId),
     full ? loadHomeInvoices(clientId) : [],
     full ? loadHomeBrc(clientId) : [],
     full ? loadReviewData(clientId, 'ca') : { review: NO_REVIEW, items: [] },
   ])
   if (company.error || !company.data) throw new Error('company load failed')
-  const { name, plan } = company.data as { name: string; plan: string | null }
+  const { name } = company.data as { name: string }
   return {
     name,
-    plan: plan ?? 'free',
     activeShipments: shipments.rows.filter(s => ['pending', 'preparing', 'in_progress'].includes(s.status ?? '')).length,
     lastShipment: shipments.rows.map(s => s.date).filter(Boolean).sort().at(-1) ?? null,
     attention: clientAttention({ scope, shipments, invoices, brc, review }, firmId, localToday()),
@@ -83,9 +82,11 @@ interface Props {
   companyId: string | null
   onNavigatePath: (path: string) => void
   onLinksChange?: () => void
+  /** False for a viewer: no Request access form and no Remove (PLAN-13). */
+  canManageLinks?: boolean
 }
 
-export function CAHome({ companyId, onNavigatePath, onLinksChange }: Props) {
+export function CAHome({ companyId, onNavigatePath, onLinksChange, canManageLinks = true }: Props) {
   const [links, setLinks] = useState<Loadable<CaLink[]>>(LOADING)
   const [clients, setClients] = useState<ReadonlyMap<string, Loadable<ClientData>>>(new Map())
   const [filter, setFilter] = useState<AttentionFilter | null>(null)
@@ -251,8 +252,9 @@ export function CAHome({ companyId, onNavigatePath, onLinksChange }: Props) {
           </div>
         )}
 
-        <RequestAccess onSent={() => { void loadLinks(); onLinksChange?.() }} />
+        {canManageLinks && <RequestAccess onSent={() => { void loadLinks(); onLinksChange?.() }} />}
         <LinkList
+          canRemove={canManageLinks}
           links={all}
           clients={loaded}
           onRemoved={id => {

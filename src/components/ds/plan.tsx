@@ -11,6 +11,7 @@ import {
   READ_ONLY_TEXT,
   ReadOnlyContext,
   useReadOnly,
+  useWriteLock,
 } from './read-only-context'
 
 // Plan and role components (DS-09). These only change what the user SEES: a
@@ -321,5 +322,24 @@ export function LockedCard({ title, description, onUpgrade, planLine, headingLev
         {buttonLabel}
       </Button>
     </section>
+  )
+}
+
+/**
+ * Greys every form control inside it for a viewer (or while the role loads), using the
+ * browser's own fieldset behaviour. For plain inputs and selects that are not ds Buttons.
+ * Presentation only: the database refuses a viewer's writes (07-08).
+ */
+export function WriteFence({ children }: { children: ReactNode }) {
+  const locked = useWriteLock()
+  const scope = useReadOnly()
+  return (
+    <fieldset
+      disabled={locked}
+      aria-describedby={locked ? (scope.noteId ?? undefined) : undefined}
+      style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
+    >
+      {children}
+    </fieldset>
   )
 }

@@ -40,6 +40,7 @@ import {
   type Masters,
 } from '@/lib/masters'
 import type { CompanyProfile } from '@/types'
+import { useWriteLock } from '@/components/ds/read-only-context'
 
 export interface InvoicesProps {
   companyProfile: CompanyProfile
@@ -236,6 +237,7 @@ interface InvoiceEditorProps {
 function InvoiceEditor({
   editing, setEditing, companyId, companyProfile, masters, fxNote, setFxNote, linesAsCards, busy, message, run, refresh,
 }: InvoiceEditorProps) {
+  const writeLocked = useWriteLock()
   const uid = useId()
   const id = (name: string) => `${uid}-${name}`
   const phone = useMobile(641)
@@ -497,7 +499,7 @@ function InvoiceEditor({
                     const numeric = NUMERIC_LINE_KEYS.has(key)
                     return (
                       <td style={{ padding: ds.spacing.xs, width }}>
-                        <input
+                        <input disabled={writeLocked}
                           className={numeric ? 'ds-control ds-num' : 'ds-control'}
                           style={{ width: '100%', textAlign: numeric ? 'right' : undefined }}
                           aria-label={lineName(i, key)} value={l[key]} onChange={e => setLine(i, { [key]: e.target.value })} {...props}
@@ -510,7 +512,7 @@ function InvoiceEditor({
                       <td style={{ padding: ds.spacing.xs, color: ds.colors.textMuted }}>{i + 1}</td>
                       {masters.products.length > 0 && (
                         <td style={{ padding: ds.spacing.xs, width: 130 }}>
-                          <select className="ds-control" style={{ width: '100%' }} aria-label={`Line ${i + 1} fill from product`} value="" onChange={e => {
+                          <select disabled={writeLocked} className="ds-control" style={{ width: '100%' }} aria-label={`Line ${i + 1} fill from product`} value="" onChange={e => {
                             const p = masters.products.find(x => x.id === e.target.value)
                             if (p) setLine(i, applyProduct(l, p))
                           }}>

@@ -22,6 +22,7 @@ import { ECGC_BODY, ECGC_LINK_TEXT, ECGC_URL, ITFS_BODY, ITFS_SOON } from '@/com
 import { isBeforeCustoms, sortShipmentsForList } from '@/lib/shipment-stage'
 import { loadShipmentFacts, productDescriptionFor } from '@/lib/shipment-facts'
 import type { ShipmentFacts } from '@/lib/shipment-facts'
+import { useWriteLock } from '@/components/ds/read-only-context'
 
 export interface ShipmentsProps {
   shipments: Shipment[]
@@ -75,6 +76,7 @@ export function Shipments({
   ftaMeta,
   myRole,
 }: ShipmentsProps) {
+  const writeLocked = useWriteLock()
   const [showForm, setShowForm] = useState(false)
   const [formData, setFormData] = useState<{
     name: string
@@ -563,17 +565,17 @@ export function Shipments({
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: spacing.md, marginBottom: spacing.lg }}>
               <div>
                 <label style={{ fontSize: '0.7rem', fontWeight: 600, color: colors.textMuted, textTransform: 'uppercase' as const, letterSpacing: '0.5px', display: 'block', marginBottom: 4 }}>Invoice Value</label>
-                <input type="number" value={financeForm.invoiceValue} onChange={e => setFinanceForm(f => ({ ...f, invoiceValue: e.target.value }))} placeholder="e.g., 500000"
+                <input disabled={writeLocked} type="number" value={financeForm.invoiceValue} onChange={e => setFinanceForm(f => ({ ...f, invoiceValue: e.target.value }))} placeholder="e.g., 500000"
                   style={{ width: '100%', padding: '8px 10px', border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, fontSize: '0.875rem', outline: 'none', boxSizing: 'border-box' as const }} />
               </div>
               <div>
                 <label style={{ fontSize: '0.7rem', fontWeight: 600, color: colors.textMuted, textTransform: 'uppercase' as const, letterSpacing: '0.5px', display: 'block', marginBottom: 4 }}>Buyer Name</label>
-                <input type="text" value={financeForm.buyerName} onChange={e => setFinanceForm(f => ({ ...f, buyerName: e.target.value }))} placeholder="e.g., Acme Imports GmbH"
+                <input disabled={writeLocked} type="text" value={financeForm.buyerName} onChange={e => setFinanceForm(f => ({ ...f, buyerName: e.target.value }))} placeholder="e.g., Acme Imports GmbH"
                   style={{ width: '100%', padding: '8px 10px', border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, fontSize: '0.875rem', outline: 'none', boxSizing: 'border-box' as const }} />
               </div>
               <div>
                 <label style={{ fontSize: '0.7rem', fontWeight: 600, color: colors.textMuted, textTransform: 'uppercase' as const, letterSpacing: '0.5px', display: 'block', marginBottom: 4 }}>Invoice / PO Reference</label>
-                <input type="text" value={financeForm.invoiceRef} onChange={e => setFinanceForm(f => ({ ...f, invoiceRef: e.target.value }))} placeholder="e.g., INV-2026-001"
+                <input disabled={writeLocked} type="text" value={financeForm.invoiceRef} onChange={e => setFinanceForm(f => ({ ...f, invoiceRef: e.target.value }))} placeholder="e.g., INV-2026-001"
                   style={{ width: '100%', padding: '8px 10px', border: `1px solid ${colors.border}`, borderRadius: borderRadius.md, fontSize: '0.875rem', outline: 'none', boxSizing: 'border-box' as const }} />
               </div>
             </div>

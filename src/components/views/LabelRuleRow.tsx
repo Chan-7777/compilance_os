@@ -10,6 +10,7 @@ import { Badge } from '@/components/ds/Badge'
 import { Banner } from '@/components/ds/Banner'
 import { DsIcon } from '@/components/ds/icons'
 import type { LabelingRule } from '@/types'
+import { useWriteLock } from '@/components/ds/read-only-context'
 
 interface LabelRuleRowProps {
   rule: LabelingRule
@@ -21,6 +22,7 @@ interface LabelRuleRowProps {
 }
 
 export function LabelRuleRow({ rule, isAnswered, isCompliant, isExpanded, onToggle, onExpand }: LabelRuleRowProps) {
+  const writeLocked = useWriteLock()
   const phone = useMobile(641)
   const detailId = `label-rule-${rule.id}-detail`
   const mandatory = rule.severity === 'mandatory'
@@ -53,7 +55,7 @@ export function LabelRuleRow({ rule, isAnswered, isCompliant, isExpanded, onTogg
           <label
             style={{ ...body, display: 'flex', alignItems: 'flex-start', gap: ds.spacing.sm, cursor: 'pointer', minHeight: phone ? 44 : undefined }}
           >
-            <input
+            <input disabled={writeLocked}
               type="checkbox"
               checked={isCompliant}
               onChange={() => onToggle(rule.id)}

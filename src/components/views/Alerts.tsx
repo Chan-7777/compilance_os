@@ -339,7 +339,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange, onOpenSettings }:
           </div>
           {/* Dismiss button */}
           {!isDismissed && (
-            <Button
+            <Button write
               variant="ghost"
               size="sm"
               className="tap-44"
@@ -375,7 +375,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange, onOpenSettings }:
             {/* WhatsApp send button — only if notifications are configured */}
             {notifSettings?.whatsapp_number && (
               <div style={{ marginTop: ds.spacing.sm }}>
-                <Button
+                <Button write
                   variant="secondary"
                   size="sm"
                   className="tap-44"
@@ -397,7 +397,7 @@ export function Alerts({ alerts, activeFilter, onFilterChange, onOpenSettings }:
       <PageHeader
         title={PAGE_TITLES.alerts}
         action={
-          <Button
+          <Button write
             variant="secondary"
             size="md"
             className="tap-44"

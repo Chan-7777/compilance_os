@@ -3,6 +3,7 @@
 // Phase 2: API-first architecture — all data fetched from FastAPI backend
 // ============================================================================
 
+import { ReadOnlyNote, ReadOnlyScope } from '@/components/ds/plan'
 import { BrowserRouter, Navigate, matchPath, useLocation, useNavigate } from 'react-router'
 import { useState, useMemo, useCallback, useTransition, useEffect, useRef, lazy, Suspense } from 'react'
 import { getFTAMeta } from '@/data/fta'
@@ -428,6 +429,7 @@ function AppShell() {
   // older answer stale, so a slow first answer cannot overwrite a retry.
   const settingsCompanyId = auth.profile?.company_id ?? null
   const settingsUserId = auth.profile?.id ?? null
+  const settingsRole = auth.profile?.role ?? null
   const loadSettings = useCallback(async () => {
     if (!settingsCompanyId) {
       // A profile with no company has nothing saved and nothing to save to.
@@ -481,8 +483,9 @@ function AppShell() {
           const { product: p, countries: c } = JSON.parse(savedSel) as { product: string; countries: CountryCode[] }
           setSelectedProduct(p)
           setSelectedCountries(c)
-          // Profile is now loaded — save to Supabase and clean up the backup
-          void Promise.resolve(
+          // Profile is now loaded — save to Supabase and clean up the backup.
+          // A viewer cannot write (07-08): leave the backup alone and do not try.
+          if (settingsRole !== 'viewer') void Promise.resolve(
             supabase
               .from('user_settings')
               .upsert({ company_id: settingsCompanyId, selected_product: p, selected_countries: c }, { onConflict: 'company_id' })
@@ -494,7 +497,7 @@ function AppShell() {
         // No saved settings. Whether to onboard is decided by companies.onboarded_at.
       }
     }
-  }, [settingsCompanyId, settingsUserId])
+  }, [settingsCompanyId, settingsUserId, settingsRole])
 
   useEffect(() => {
     if (!SUPABASE_ENABLED || !auth.profile) return
@@ -905,6 +908,8 @@ function AppShell() {
       // A read that failed or is still in flight leaves the in-code defaults in place;
       // saving from them would overwrite the user's saved row (CR-01).
       if (settingsStatus !== 'ready') return
+      // A viewer cannot change product or markets (07-08); no write and no error.
+      if (auth.profile?.role === 'viewer') return
       latestSelectionRef.current = { product, countries }
       const seq = ++settingsSaveSeqRef.current
       setSettingsSaveState('saving')
@@ -918,7 +923,7 @@ function AppShell() {
         if (seq === settingsSaveSeqRef.current) setSettingsSaveState(saved ? 'saved' : 'failed')
       })()
     },
-    [persistSettings, settingsStatus]
+    [persistSettings, settingsStatus, auth.profile?.role]
   )
 
   const retrySettingsSave = useCallback(() => {
@@ -1228,7 +1233,7 @@ function AppShell() {
         // Not gated by the role: a first-time accountant has no link yet and must reach the request form
         // (D-06 first-request gap, owner to confirm). Reading a client's data still needs an accepted link
         // under row-level security.
-        return <CAHome companyId={auth.profile?.company_id ?? null} onNavigatePath={p => navigate(p)} onLinksChange={account.refreshCaLinks} />
+        return <CAHome companyId={auth.profile?.company_id ?? null} onNavigatePath={p => navigate(p)} onLinksChange={account.refreshCaLinks} canManageLinks={auth.profile?.role !== 'viewer'} />
       case 'igst-tracker':
         return (
           <>
@@ -1363,9 +1368,12 @@ function AppShell() {
               />
             </div>
           )}
-          <ErrorBoundary key={currentView ?? 'not-found'} label={currentView ?? 'not-found'} title={currentView === null ? NOT_FOUND_TITLE : pageOwnsTitle ? pageTitle(currentView) : undefined}>
-            {content}
-          </ErrorBoundary>
+          <ReadOnlyScope readOnly={auth.profile?.role === 'viewer'}>
+            {auth.profile?.role === 'viewer' && <div style={{ padding: `${spacing.md} ${spacing.lg} 0` }}><ReadOnlyNote /></div>}
+            <ErrorBoundary key={currentView ?? 'not-found'} label={currentView ?? 'not-found'} title={currentView === null ? NOT_FOUND_TITLE : pageOwnsTitle ? pageTitle(currentView) : undefined}>
+              {content}
+            </ErrorBoundary>
+          </ReadOnlyScope>
           <div style={{ padding: '12px 24px 0', fontSize: ds.fontSize.caption, color: colors.textMuted, borderTop: `1px solid ${colors.border}`, marginTop: '24px' }}>
             ComplianceOS provides informational guidance only — not legal, tax, or trade advice. Always consult a qualified professional.
           </div>

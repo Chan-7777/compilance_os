@@ -15,6 +15,7 @@ import { OptionCard } from '@/components/ds/OptionCard'
 import { PageHeader } from '@/components/ds/PageHeader'
 import { PageShell } from '@/components/ds/PageShell'
 import { PAGE_TITLES } from '@/components/page-titles'
+import { WriteFence } from '@/components/ds/plan'
 import { Tabs, TabList, Tab, TabPanels, TabPanel } from '@/components/Tabs'
 import { PRODUCT_CATEGORIES } from '@/data'
 import { validateGstin } from '@/lib/gstin'
@@ -231,6 +232,7 @@ export function Settings({
         <TabPanels>
           {/* Tab 1: Profile & Markets */}
           <TabPanel>
+            <WriteFence>
             {accountRole && (
               <div style={sectionStyle}>
                 <h2 style={sectionTitleStyle}>What best describes you?</h2>
@@ -467,6 +469,7 @@ export function Settings({
               </div>
             </div>
 
+            </WriteFence>
             {onNavigateToDashboard && (
               <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: ds.spacing.lg }}>
                 <Button variant="primary" onClick={onNavigateToDashboard}>
@@ -478,6 +481,7 @@ export function Settings({
 
           {/* Tab 2: Notifications */}
           <TabPanel>
+            <WriteFence>
             <div style={sectionStyle}>
               <h2 style={sectionTitleStyle}>WhatsApp Alerts</h2>
               {notifMessage && <Banner {...notifMessage} />}
@@ -562,6 +566,7 @@ export function Settings({
                 )}
               </div>
             </div>
+            </WriteFence>
           </TabPanel>
 
           {/* Tab 3: Accountant access (owner/admin). Mounted only while

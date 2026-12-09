@@ -33,6 +33,7 @@ import { NOTIF60_NOTE, noRodtepRateReason, rodtepResultView, type RodtepResultVi
 import { generateRoDTEPReport } from '@/lib/rodtep-report'
 import { supabase } from '@/lib/supabase'
 import type { CompanyProfile } from '@/types'
+import { useWriteLock } from '@/components/ds/read-only-context'
 
 export interface RoDTEPCalculatorProps {
   /** The accountant's client view: no rate backfill on open and no CSV import. */
@@ -159,6 +160,7 @@ const STATUS_LABELS: Record<RodtepClaimStatus, string> = {
 }
 
 export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHome, clientView = false, recoveryLocked = false, onBuyCredits }: RoDTEPCalculatorProps) {
+  const writeLocked = useWriteLock()
   const [hsCode, setHsCode] = useState('')
   const [exportValue, setExportValue] = useState(1_000_000)
   const [result, setResult] = useState<{ rate: number; entitlement: number; matchType: RodtepMatchType; matchedHs: string | null; noRate?: string; view: RodtepResultView } | null>(null)
@@ -544,7 +546,7 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
             <Button variant="ghost" onClick={() => downloadTextFile('shipping-bills-template.csv', CSV_TEMPLATE)}>
               Download template (CSV)
             </Button>
-            <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f) }} />
+            <input disabled={writeLocked} ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={e => { const f = e.target.files?.[0]; if (f) handleFile(f) }} />
           </div>
         )}
 

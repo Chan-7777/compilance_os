@@ -27,6 +27,7 @@ import { plural } from '@/lib/plural'
 import type { CountryCode } from '@/types'
 import { LabelRuleRow } from './LabelRuleRow'
 import { categoryIcon, categoryTone, overallStatusView } from './LabelValidator.helpers'
+import { useWriteLock } from '@/components/ds/read-only-context'
 
 export interface LabelValidatorProps {
     selectedProduct: string
@@ -60,6 +61,7 @@ const h2Style: React.CSSProperties = {
 }
 
 export function LabelValidator({ selectedProduct, selectedCountries, shipments, initialLinkedShipmentId = null }: LabelValidatorProps) {
+  const writeLocked = useWriteLock()
     const phone = useMobile(641)
     const ids = useId()
     const [activeCountry, setActiveCountry] = useState<CountryCode>(selectedCountries[0] || 'EU')
@@ -312,10 +314,10 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments, 
                             alt="Uploaded label"
                             style={{ width: '100%', maxWidth: 400, borderRadius: ds.radius.base, border: `1px solid ${ds.colors.divider}` }}
                         />
-                        <Button variant="ghost" size="sm" leftIcon={<DsIcon icon={X} size={16} />} onClick={handleRemoveImage}>
+                        <Button write variant="ghost" size="sm" leftIcon={<DsIcon icon={X} size={16} />} onClick={handleRemoveImage}>
                             Remove image
                         </Button>
-                        <Button
+                        <Button write
                             variant="primary"
                             loading={isScanning}
                             onClick={handleScanLabel}
@@ -332,7 +334,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments, 
                                 Drag and drop a label image here, or upload from your computer to automatically verify compliance using AI.
                             </p>
                         </div>
-                        <input
+                        <input disabled={writeLocked}
                             ref={fileInputRef}
                             type="file"
                             accept="image/jpeg, image/png, image/webp"
@@ -341,7 +343,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments, 
                             onChange={e => e.target.files && e.target.files[0] && handleFileUpload(e.target.files[0])}
                         />
                         <span ref={browseRef} style={{ display: 'inline-flex' }}>
-                            <Button
+                            <Button write
                                 variant="secondary"
                                 leftIcon={<DsIcon icon={Upload} size={16} />}
                                 onClick={() => fileInputRef.current?.click()}
@@ -425,7 +427,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments, 
                                 ))}
                             </SelectField>
                         </div>
-                        <Button
+                        <Button write
                             variant="secondary"
                             size="sm"
                             className="tap-44"
@@ -466,10 +468,10 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments, 
 
             {/* Action Buttons */}
             <div style={{ display: 'flex', gap: ds.spacing.sm, marginBottom: ds.spacing.lg, flexWrap: 'wrap', minWidth: 0 }}>
-                <Button variant="secondary" size="sm" className="tap-44" leftIcon={<DsIcon icon={Check} size={16} />} onClick={handleMarkAllCompliant}>
+                <Button write variant="secondary" size="sm" className="tap-44" leftIcon={<DsIcon icon={Check} size={16} />} onClick={handleMarkAllCompliant}>
                     Mark all compliant
                 </Button>
-                <Button variant="ghost" size="sm" className="tap-44" leftIcon={<DsIcon icon={RotateCcw} size={16} />} onClick={handleResetAll}>
+                <Button write variant="ghost" size="sm" className="tap-44" leftIcon={<DsIcon icon={RotateCcw} size={16} />} onClick={handleResetAll}>
                     Reset all
                 </Button>
             </div>

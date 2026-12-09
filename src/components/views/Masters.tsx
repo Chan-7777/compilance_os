@@ -35,6 +35,7 @@ import {
   INCOTERMS, NO_MASTERS, bankAccountToRow, buyerToRow, deleteMaster, loadMasters, productToRow, saveMaster, signatoryToRow,
   type BankAccountInput, type BuyerInput, type MasterTable, type Masters as MasterData, type ProductInput, type SignatoryInput,
 } from '@/lib/masters'
+import { useWriteLock } from '@/components/ds/read-only-context'
 
 export interface MastersProps {
   companyId: string | null
@@ -235,6 +236,7 @@ const NO_DATES: readonly string[] = []
 const FULL_ROW: CSSProperties = { gridColumn: '1 / -1' }
 
 export function Masters({ companyId }: MastersProps) {
+  const writeLocked = useWriteLock()
   const [tabIndex, setTabIndex] = useState(0)
   const [data, setData] = useState<MasterData>(NO_MASTERS)
   // The company the rows were last read for (an answer or a failure), so a company that has not
@@ -415,7 +417,7 @@ export function Masters({ companyId }: MastersProps) {
               return (
                 <label key={f.key} className="ds-tap"
                   style={{ ...FULL_ROW, justifyContent: 'flex-start', gap: ds.spacing.sm, fontSize: ds.fontSize.body }}>
-                  <input type="checkbox" style={{ accentColor: ds.colors.accent }} checked={value === true}
+                  <input disabled={writeLocked} type="checkbox" style={{ accentColor: ds.colors.accent }} checked={value === true}
                     onChange={e => set(e.target.checked)} />
                   {f.label}
                 </label>

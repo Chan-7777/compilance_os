@@ -26,7 +26,6 @@ export interface CaLink {
 
 export interface LinkedClient {
   name: string
-  plan: string
   activeShipments: number
   lastShipment: string | null
 }
@@ -106,8 +105,9 @@ export function RequestAccess({ onSent }: { onSent: () => void }) {
   )
 }
 
-export function LinkList({ links, clients, onRemoved }: {
+export function LinkList({ links, clients, onRemoved, canRemove = true }: {
   links: CaLink[]
+  canRemove?: boolean
   /** Details of accepted clients that have loaded, by company id. */
   clients: ReadonlyMap<string, LinkedClient>
   onRemoved: (linkId: string) => void
@@ -149,7 +149,6 @@ export function LinkList({ links, clients, onRemoved }: {
                 {!client && link.requested_email && link.client_label && <p style={muted}>{link.requested_email}</p>}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.xs, margin: `${ds.spacing.xs} 0` }}>
                   <Badge variant={status.variant}>{status.text}</Badge>
-                  {client && <Badge>{client.plan}</Badge>}
                 </div>
                 <p style={muted}>Requested {formatDate(link.added_at)}</p>
                 {client && <p style={muted}>Active shipments: {client.activeShipments}</p>}
@@ -158,7 +157,7 @@ export function LinkList({ links, clients, onRemoved }: {
                   <p style={muted}>Waiting for the client to approve wider access</p>
                 )}
               </div>
-              {waitUntil ? (
+              {!canRemove ? null : waitUntil ? (
                 <p style={muted}>You can remove this after {formatDate(waitUntil.toISOString())}</p>
               ) : (
                 <Button variant="ghost" size="sm" onClick={() => remove(link.id)} title="Remove client" aria-label="Remove client">

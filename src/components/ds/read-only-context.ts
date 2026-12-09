@@ -29,3 +29,9 @@ export const ReadOnlyContext = createContext<ReadOnlyState>({
 export function useReadOnly(): ReadOnlyState {
   return useContext(ReadOnlyContext)
 }
+
+/** True when write controls must be greyed: the role may only view, or has not loaded yet. */
+export function useWriteLock(): boolean {
+  const scope = useContext(ReadOnlyContext)
+  return scope.readOnly || scope.pending
+}

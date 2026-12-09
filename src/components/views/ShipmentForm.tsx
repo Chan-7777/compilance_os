@@ -22,6 +22,7 @@ import { DateInput } from '@/components/ds/DateInput'
 import { SelectField, TextField } from '@/components/ds/Field'
 import { FormPanel } from '@/components/ds/FormPanel'
 import { DsIcon } from '@/components/ds/icons'
+import { useWriteLock } from '@/components/ds/read-only-context'
 
 export interface ShipmentFormValues {
   name: string
@@ -67,6 +68,7 @@ export interface ShipmentFormProps {
 const FULL_ROW = { gridColumn: '1 / -1' } as const
 
 export function ShipmentForm(props: ShipmentFormProps) {
+  const writeLocked = useWriteLock()
   const {
     values, onChange, selectedCountries, valid, hasDraft, onDiscardDraft, isProcessingOCR, onDropOCR,
     isClassifying, onSuggestHSCode, suggestions, onPickSuggestion, sheetMessage, sheetMessageRetry, onSave, onDiscard,
@@ -222,7 +224,7 @@ export function ShipmentForm(props: ShipmentFormProps) {
                 {`${plural(suggestions.length, 'suggestion')} - choose one`}
               </div>
               {suggestions.map((s, i) => (
-                <button
+                <button disabled={writeLocked}
                   key={`${s.hsCode}-${i}`}
                   type="button"
                   aria-pressed={values.hsCode === s.hsCode}
