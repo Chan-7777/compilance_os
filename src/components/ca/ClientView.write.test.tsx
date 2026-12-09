@@ -24,14 +24,14 @@ const licence = {
   duty_saved: 50, status: 'active',
 }
 
-function open(sub: string, { canWrite = true, role = 'owner', scope = 2 } = {}) {
+function open(sub: string, { canWrite = true, role = 'owner', scope = 2, billingOn = false } = {}) {
   seed(scope)
   h.links = [link({ can_write: canWrite, scope_version: scope })]
   h.rows.igst_claims = [claim]
   h.rows.brc_firc_records = [brc]
   h.rows.aa_licenses = [licence]
   h.rows.shipments = [{ ...shipmentRow, rodtep_rate: 1.5, rodtep_match_type: 'exact' }]
-  render(<ClientView path={`/ca-dashboard/${CLIENT}/${sub}`} onNavigatePath={() => {}} myRole={role} />)
+  render(<ClientView path={`/ca-dashboard/${CLIENT}/${sub}`} onNavigatePath={() => {}} myRole={role} billingOn={billingOn} />)
 }
 
 const edit: Record<string, RegExp> = {
@@ -105,5 +105,26 @@ describe('Entered by on rows (D-07)', () => {
     }]
     open(sub)
     expect((await screen.findAllByText('Entered by Rao & Co, 8 Dec 2026')).length).toBeGreaterThan(0)
+  })
+})
+
+describe('Add shipment for the client (07-07)', () => {
+  const add = () => screen.queryByRole('button', { name: 'Add shipment' })
+
+  it('shows a permitted owner the button and its cost to the firm', async () => {
+    open('shipments', { billingOn: true })
+    await screen.findByText('Steel coils')
+    expect(isLocked(add()!)).toBe(false)
+    expect(screen.getByText('Costs your firm 10 credits')).toBeTruthy()
+  })
+  it('names no cost while nothing is charged', async () => {
+    open('shipments')
+    await screen.findByText('Steel coils')
+    expect(screen.queryByText(/Costs your firm/)).toBeNull()
+  })
+  it.each([[{ canWrite: false }], [{ role: 'viewer' }], [{ scope: 1 }]])('is not shown (%o)', async over => {
+    open('shipments', over)
+    await screen.findByText('Steel coils')
+    expect(add()).toBeNull()
   })
 })

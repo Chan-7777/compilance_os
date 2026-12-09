@@ -1,7 +1,7 @@
 // The accountant's view of one client (06-06, CA-05): the exporter's own screens,
 // fed with the client's data and read only. Access is decided by row-level
 // security; ReadOnlyScope and the props below only keep the screens from writing.
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { PageShell } from '@/components/ds/PageShell'
 import { Button } from '@/components/ds/Button'
@@ -13,6 +13,11 @@ import { ShipmentPage } from '@/components/shipment/ShipmentPage'
 import { ReviewPanel } from '@/components/review/ReviewPanel'
 import type { ReviewItem } from '@/lib/ca-review'
 import { ShipmentsList } from '@/components/views/ShipmentsList'
+import { ShipmentForm, type ShipmentFormValues } from '@/components/views/ShipmentForm'
+import { createClientShipment } from '@/lib/ca-write'
+import type { AddShipmentFailure } from '@/lib/credits'
+import { REGULATORY_DB } from '@/data/regulatory-db'
+import { CREDIT_PRICING } from '../../../supabase/functions/_shared/plans'
 import type { LoadStatus } from '@/components/views/Dashboard'
 import {
   BRCFIRCTracker, Checklist, EUCompliance, IGSTTracker, Invoices, LabelValidator, LicenseTracker,
@@ -80,6 +85,10 @@ interface Props {
   myRole?: string
   /** The signed-in user's own firm, whose sign-offs these are. */
   myCompanyId?: string
+  /** Whether credits are being charged, so the cost is shown. */
+  billingOn?: boolean
+  /** Opens the firm's own Buy credits screen. */
+  onBuyCredits?: () => void
 }
 
 /** Why the screen's write controls are greyed, or null when this user may use them. */
@@ -89,7 +98,7 @@ function lockReason(screen: ClientScreen | null, link: ClientLink, myRole: strin
   return myRole === 'owner' || myRole === 'admin' ? null : FIRM_VIEWER
 }
 
-export function ClientView({ path, onNavigatePath, ftaMeta, myRole, myCompanyId }: Props) {
+export function ClientView({ path, onNavigatePath, ftaMeta, myRole, myCompanyId, billingOn, onBuyCredits }: Props) {
   const parts = clientPathParts(path)
   // A template string, so the React compiler knows it is a value that cannot change under useCallback.
   const clientId = `${parts?.clientId ?? ''}`
@@ -133,6 +142,7 @@ export function ClientView({ path, onNavigatePath, ftaMeta, myRole, myCompanyId 
         <ClientScreenBody
           link={link.data} clientId={clientId} screen={parts.screen} shipmentId={parts.shipmentId}
           go={go} onNavigatePath={onNavigatePath} ftaMeta={ftaMeta} myRole={myRole} myCompanyId={myCompanyId}
+          billingOn={billingOn} onBuyCredits={onBuyCredits}
         />
       )}
     </ReadOnlyScope>
@@ -149,9 +159,11 @@ interface BodyProps {
   ftaMeta: Props['ftaMeta']
   myRole?: string
   myCompanyId?: string
+  billingOn?: boolean
+  onBuyCredits?: () => void
 }
 
-function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePath, ftaMeta, myRole, myCompanyId }: BodyProps) {
+function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePath, ftaMeta, myRole, myCompanyId, billingOn, onBuyCredits }: BodyProps) {
   const full = (link.scope_version ?? 1) >= 2
   const notShared = full ? null : `Not shared yet. ${link.client_label} has not approved wider access.`
 
@@ -217,6 +229,16 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
       return (
         <PageShell>
           <h1 style={{ margin: `0 0 ${ds.spacing.md}`, fontSize: ds.fontSize.display }}>Shipments</h1>
+          {link.can_write && full && (myRole === 'owner' || myRole === 'admin') && (
+            // The one thing a CA can add here, so the screen's read-only scope does not cover it.
+            <ReadOnlyScope>
+              <AddClientShipment
+                clientId={clientId} product={product} countries={countries}
+                billingOn={billingOn} onBuyCredits={onBuyCredits}
+                onSaved={id => { shipmentsLoad.retry(); if (id) openShipment(id) }}
+              />
+            </ReadOnlyScope>
+          )}
           {shipmentsLoad.status === 'loading' ? <StateLoading />
             : shipmentsLoad.status === 'failed'
               ? <Banner kind="error" text={shipmentsLoad.error ?? ''} onRetry={shipmentsLoad.retry} retryLabel="Retry loading" />
@@ -269,6 +291,80 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
     case 'license-tracker':
       return <LicenseTracker companyId={clientId} canDelete={false} />
   }
+}
+
+function AddClientShipment({ clientId, product, countries, billingOn, onBuyCredits, onSaved }: {
+  clientId: string
+  product: string
+  countries: CountryCode[]
+  billingOn?: boolean
+  onBuyCredits?: () => void
+  onSaved: (id: string | null) => void
+}) {
+  const markets = countries.length ? countries : (Object.keys(REGULATORY_DB) as CountryCode[])
+  const blank = (): ShipmentFormValues => ({
+    name: '', product, description: '', country: countries[0] || '', date: '', hsCode: '', shipmentValue: '', buyerName: '',
+  })
+  const [values, setValues] = useState<ShipmentFormValues | null>(null)
+  const [failure, setFailure] = useState<AddShipmentFailure | null>(null)
+  // One id per submission, kept across retries so a lost reply cannot charge twice.
+  const requestId = useRef('')
+  const saving = useRef(false)
+  const valid = !!(values?.name && values.product && values.country && values.date)
+
+  const save = async () => {
+    if (!values || !valid || saving.current) return
+    saving.current = true
+    setFailure(null)
+    const result = await createClientShipment(clientId, {
+      name: values.name, product: values.product, country: values.country, date: values.date,
+      hsCode: values.hsCode || undefined,
+      shipmentValue: values.shipmentValue ? parseFloat(values.shipmentValue) : undefined,
+      buyerName: values.buyerName || undefined,
+    }, requestId.current)
+    saving.current = false
+    if ('failure' in result) { setFailure(result.failure); return }
+    setValues(null)
+    onSaved(result.id)
+  }
+
+  const message = failure && { kind: 'error' as const, text: failure.text, ...(failure.buyCredits ? { retryLabel: 'Buy credits' } : {}) }
+  const buy = failure?.buyCredits ? onBuyCredits : undefined
+
+  return (
+    <div style={{ marginBottom: ds.spacing.md }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: ds.spacing.sm }}>
+        <Button
+          variant="primary" size="sm"
+          onClick={() => { requestId.current = crypto.randomUUID(); setFailure(null); setValues(blank()) }}
+        >
+          Add shipment
+        </Button>
+        {billingOn && <span style={{ color: ds.colors.textMuted, fontSize: ds.fontSize.caption }}>
+          Costs your firm {CREDIT_PRICING.cost.shipment} credits
+        </span>}
+      </div>
+      {message && <Banner {...message} onRetry={buy} />}
+      {values && (
+        <ShipmentForm
+          values={values}
+          onChange={update => setValues(v => (v ? update(v) : v))}
+          selectedCountries={markets}
+          valid={valid}
+          hasDraft={false}
+          onDiscardDraft={() => {}}
+          isProcessingOCR={false}
+          isClassifying={false}
+          suggestions={[]}
+          onPickSuggestion={() => {}}
+          sheetMessage={message}
+          sheetMessageRetry={buy ?? null}
+          onSave={() => void save()}
+          onDiscard={() => setValues(null)}
+        />
+      )}
+    </div>
+  )
 }
 
 interface ClientData { clientId: string; product: string; label: string; countries: CountryCode[] }

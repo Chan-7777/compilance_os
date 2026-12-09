@@ -289,5 +289,162 @@ begin
 end $$;
 reset role;
 
+-- ---------------------------------------------------------------------------
+-- Phase 7 (07-07, migration 20261208000005): recovery tools locked until a
+-- purchase, and the CA-paid client shipment.
+-- ---------------------------------------------------------------------------
+-- C was unlinked above; link it again with data entry.
+delete from public.ca_relationships where client_company_id = pg_temp.co('c');
+insert into public.ca_relationships
+  (ca_company_id, client_company_id, requested_email, requested_by, ca_display_name, status, scope_version, can_write, decided_at)
+values (pg_temp.co('ao'), pg_temp.co('c'), 'wr-c@example.test', pg_temp.uid('ao'), 'Firm A', 'accepted', 2, true, now());
+update fx set link = (select id from public.ca_relationships where client_company_id = pg_temp.co('c')) where k = 'c';
+update public.companies set iec = 'ABCDE1234F' where id = pg_temp.co('ao');
+
+-- May this user write every recovery record and the claim status of company k?
+create function pg_temp.recovery(who text, k text, want boolean, label text) returns void language plpgsql as $$
+declare t text; n int; q text;
+begin
+  perform pg_temp.become(who);
+  foreach t in array pg_temp.tables() loop
+    if want then
+      execute pg_temp.ins(t, pg_temp.co(k));
+    else
+      perform pg_temp.refused(label || ': insert ' || t, pg_temp.ins(t, pg_temp.co(k)), '42501');
+    end if;
+    n := pg_temp.hits(format('update public.%I set notes = %L where company_id = %L', t, label, pg_temp.co(k)));
+    if (n > 0) <> want then raise exception 'FAIL: %: update % touched % rows', label, t, n; end if;
+    execute format('select count(*) from public.%I where company_id = %L', t, pg_temp.co(k)) into n;
+    if n = 0 then raise exception 'FAIL: %: % cannot be read', label, t; end if;
+  end loop;
+  q := case when who = k
+    then format('update public.shipments set rodtep_claim_note = %L where id = %L', label, pg_temp.ship(k))
+    else format('select public.ca_set_rodtep_claim(%L, ''filed'', %L)', pg_temp.ship(k), label) end;
+  if want then execute q; else perform pg_temp.refused(label || ': claim status', q, 'PT402'); end if;
+  execute 'reset role';
+end $$;
+
+update public.billing_settings set enforced = true;
+select pg_temp.recovery('e', 'e', false, 'never bought, owner');
+select pg_temp.recovery('c', 'c', false, 'never bought, client');
+select pg_temp.recovery('ao', 'c', false, 'never bought, CA');
+
+do $$ begin
+  perform pg_temp.become('e');
+  if pg_temp.hits(format('update public.shipments set rodtep_rate = 1 where id = %L', pg_temp.ship('e'))) <> 1 then
+    raise exception 'FAIL: rate backfill blocked while locked'; end if;
+  if pg_temp.hits(format('delete from public.igst_claims where company_id = %L', pg_temp.co('e'))) = 0 then
+    raise exception 'FAIL: own delete blocked while locked'; end if;
+  raise notice 'ok: recovery locked';
+end $$;
+reset role;
+
+update public.billing_settings set enforced = false;
+select pg_temp.recovery('c', 'c', true, 'billing off, client');
+select pg_temp.recovery('ao', 'c', true, 'billing off, CA');
+update public.billing_settings set enforced = true;
+
+-- ---- The CA-paid shipment ----
+create function pg_temp.fields() returns jsonb language sql as $$
+  select jsonb_build_object('name', 'ca-made', 'product', 'steel', 'country', 'EU', 'date', '2020-01-01',
+    'shipping_bill_no', 'OLD-1', 'shipment_value', 5000, 'value_currency', 'INR',
+    'company_id', pg_temp.co('e'), 'billing', 'free_import', 'client_request_id', gen_random_uuid(),
+    'rodtep_claim_status', 'credited', 'rodtep_claimed', true, 'rodtep_claim_note', 'sneaky') $$;
+create function pg_temp.left_of(k text) returns int language sql as
+  'select coalesce(sum(remaining), 0)::int from public.credit_lots where company_id = pg_temp.co(k)';
+create function pg_temp.unlocked(k text) returns boolean language sql as
+  'select exists (select 1 from public.credit_accounts where company_id = pg_temp.co(k) and recovery_unlocked_at is not null)';
+create function pg_temp.made() returns int language sql as
+  $$ select count(*)::int from public.shipments where name = 'ca-made' $$;
+create function pg_temp.rpc(k text, req uuid) returns text language sql as
+  $$ select format('select public.ca_create_client_shipment(%L, %L, %L::jsonb)', pg_temp.co(k), req, pg_temp.fields()) $$;
+
+-- Firm A has only its free shipment credits: paid, but the client stays locked.
+insert into public.credit_lots (company_id, source, usable_for, granted, remaining)
+values (pg_temp.co('ao'), 'free', 'shipment', 10, 10);
+insert into public.credit_lots (company_id, source, granted, remaining, expires_at)
+values (pg_temp.co('c'), 'purchase', 50, 50, now() + interval '1 year');
+do $$ begin
+  perform pg_temp.become('ao');
+  execute pg_temp.rpc('c', gen_random_uuid());
+end $$;
+reset role;
+do $$ begin
+  if pg_temp.left_of('ao') <> 0 then raise exception 'FAIL: free lot not spent (%)', pg_temp.left_of('ao'); end if;
+  if pg_temp.left_of('c') <> 50 then raise exception 'FAIL: client credits touched'; end if;
+  if pg_temp.unlocked('c') then raise exception 'FAIL: free credits unlocked the client'; end if;
+  if pg_temp.made() <> 1 then raise exception 'FAIL: shipment not created'; end if;
+  raise notice 'ok: free lot pays, no unlock';
+end $$;
+
+-- With purchased credits.
+insert into public.credit_lots (company_id, source, granted, remaining, expires_at)
+values (pg_temp.co('ao'), 'purchase', 50, 50, now() + interval '1 year');
+create temp table req on commit drop as select gen_random_uuid() as id;
+grant select on req to authenticated;
+do $$ begin
+  perform pg_temp.become('ao');
+  execute pg_temp.rpc('c', (select id from req));
+  perform pg_temp.refused('same request id', pg_temp.rpc('c', (select id from req)), 'PT409');
+  perform pg_temp.refused('client without data entry', pg_temp.rpc('d', gen_random_uuid()), 'PT403');
+  perform pg_temp.refused('outsider company', pg_temp.rpc('e', gen_random_uuid()), 'PT403');
+  perform pg_temp.refused('direct CA insert', format('insert into public.shipments (company_id, name, product, country, date) values (%L, ''x'', ''x'', ''EU'', current_date)', pg_temp.co('c')), '42501');
+  perform pg_temp.become('av');
+  perform pg_temp.refused('CA viewer', pg_temp.rpc('c', gen_random_uuid()), 'PT403');
+end $$;
+reset role;
+do $$
+declare s public.shipments;
+begin
+  if pg_temp.made() <> 2 then raise exception 'FAIL: % CA shipments, expected 2', pg_temp.made(); end if;
+  select * into s from public.shipments where client_request_id = (select id from req);
+  if s.company_id <> pg_temp.co('c') or s.billing <> 'charged' or s.rodtep_claim_status <> 'unclaimed'
+     or s.rodtep_claimed or s.rodtep_claim_note is not null or s.shipping_bill_no <> 'OLD-1' then
+    raise exception 'FAIL: wrong row %', to_jsonb(s); end if;
+  if pg_temp.left_of('ao') <> 40 then raise exception 'FAIL: firm balance %', pg_temp.left_of('ao'); end if;
+  if pg_temp.left_of('c') <> 50 then raise exception 'FAIL: client credits touched'; end if;
+  if (select count(*) from public.credit_spends where company_id = pg_temp.co('ao')
+       and beneficiary_company_id = pg_temp.co('c') and credits = 10 and status = 'captured') <> 2 then
+    raise exception 'FAIL: spends'; end if;
+  if exists (select 1 from public.free_import_claims where company_id in (pg_temp.co('c'), pg_temp.co('ao'))) then
+    raise exception 'FAIL: CA path recorded a free import'; end if;
+  if not pg_temp.unlocked('c') then raise exception 'FAIL: paid client not unlocked'; end if;
+  if pg_temp.unlocked('ao') then raise exception 'FAIL: the firm itself was unlocked'; end if;
+  if (select count(*) from public.ca_change_log where row_id = s.id and op = 'INSERT' and table_name = 'shipments'
+       and ca_company_id = pg_temp.co('ao') and client_company_id = pg_temp.co('c')) <> 1 then
+    raise exception 'FAIL: no change log row'; end if;
+  raise notice 'ok: CA pays';
+end $$;
+
+-- Unlocked by the CA's money: owner and CA can write.
+select pg_temp.recovery('c', 'c', true, 'paid, client');
+select pg_temp.recovery('ao', 'c', true, 'paid, CA');
+
+-- Revoked: refused, nothing changes.
+do $$ begin
+  perform pg_temp.become('c');
+  perform public.revoke_ca_link((select link from fx where k = 'c'));
+  perform pg_temp.become('ao');
+  perform pg_temp.refused('after revoke', pg_temp.rpc('c', gen_random_uuid()), 'PT403');
+end $$;
+reset role;
+do $$ begin
+  if pg_temp.made() <> 2 or pg_temp.left_of('ao') <> 40 then raise exception 'FAIL: revoked call changed something'; end if;
+end $$;
+
+-- Billing off: created, not billed, no spend, no unlock.
+update public.billing_settings set enforced = false;
+update public.ca_relationships set can_write = true where client_company_id = pg_temp.co('d');
+do $$ begin
+  perform pg_temp.become('ao');
+  execute pg_temp.rpc('d', gen_random_uuid());
+end $$;
+reset role;
+do $$ begin
+  if (select billing from public.shipments where company_id = pg_temp.co('d') and name = 'ca-made') is distinct from 'not_billed'
+     or pg_temp.left_of('ao') <> 40 or pg_temp.unlocked('d') then raise exception 'FAIL: billing off'; end if;
+  raise notice 'ok: revoke and billing off';
+end $$;
+
 do $$ begin raise notice 'ALL CHECKS PASSED'; end $$;
 rollback;

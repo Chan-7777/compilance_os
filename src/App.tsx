@@ -991,7 +991,7 @@ function AppShell() {
 
   const renderView = () => {
     if (clientParts) {
-      return <ClientView key={clientParts.clientId} path={location.pathname} onNavigatePath={p => navigate(p)} ftaMeta={ftaMeta} myRole={auth.profile?.role} myCompanyId={auth.profile?.company_id ?? undefined} />
+      return <ClientView key={clientParts.clientId} path={location.pathname} onNavigatePath={p => navigate(p)} ftaMeta={ftaMeta} myRole={auth.profile?.role} myCompanyId={auth.profile?.company_id ?? undefined} billingOn={PAYWALL_ENFORCED} onBuyCredits={() => handleNavigate('upgrade')} />
     }
     // What the accountants said, under the screen it is about. Nothing shows without review data.
     const ownReview = (pick: (item: ReviewItem) => boolean) => auth.profile?.company_id && (

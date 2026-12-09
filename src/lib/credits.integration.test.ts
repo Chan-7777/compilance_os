@@ -336,3 +336,23 @@ describe('the free grant', () => {
     expect((await put(first)).error).toBeNull()
   })
 })
+
+describe('a CA pays for a client shipment (07-07)', () => {
+  it('only through the function: the direct insert is refused, the RPC returns the new id', async () => {
+    setBilling(true)
+    const firm = await buyer(10)
+    const target = await signUp()
+    sql(`insert into public.ca_relationships (ca_company_id, client_company_id, requested_email, requested_by, ca_display_name, status, scope_version, can_write, decided_at)
+         values ('${firm.companyId}', '${target.companyId}', 'c@example.test', '${firm.userId}', 'Firm', 'accepted', 2, true, now())`)
+    sql(`update public.user_profiles set role = 'owner' where id = '${firm.userId}'`)
+    const fields = { name: 'ca-made', product: 'steel', country: 'EU', date: '2026-01-01' }
+
+    const direct = await firm.db.from('shipments').insert({ ...fields, company_id: target.companyId })
+    expect(direct.error?.code).toBe('42501')
+
+    const made = await firm.db.rpc('ca_create_client_shipment', { p_client: target.companyId, p_request_id: randomUUID(), p_fields: fields })
+    expect(made.error).toBeNull()
+    expect(sql(`select company_id || ' ' || billing from public.shipments where id = '${made.data}'`)).toBe(`${target.companyId} charged`)
+    setBilling(false)
+  })
+})

@@ -43,7 +43,7 @@ const approveSentence = (firm: string) =>
   `${firm} can now see your company profile, shipments and invoices. If you approve, it will also see IGST refund claims, BRC/FIRC and payment records, Advance Authorisation and EPCG licences, checklist ticks, your product and export markets, and the history of changes it makes, and it can review, comment on and sign off your records. Nothing changes unless you approve.`
 
 const writeSentence = (firm: string) =>
-  `Let ${firm} add and edit your IGST claims, BRC/FIRC and payment records, RoDTEP claim status and Advance Authorisation and EPCG entries. It cannot delete anything or change shipments, invoices or your company profile. Every change is recorded. You can turn this off at any time.`
+  `Let ${firm} add and edit your IGST claims, BRC/FIRC and payment records, RoDTEP claim status and Advance Authorisation and EPCG entries, and add new shipments for you, paid by ${firm}. It cannot delete anything or change existing shipments, invoices or your company profile. Every change is recorded. You can turn this off at any time.`
 
 export function AccountantAccess({ onChange }: { onChange?: () => void }) {
   const [links, setLinks] = useState<IncomingLink[] | null>(null)

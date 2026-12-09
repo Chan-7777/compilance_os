@@ -200,7 +200,7 @@ Anti-abuse inside `request_ca_link`:
 ### Consent wording (used verbatim)
 - Accepting a request: "{Firm} will be able to see your company profile, shipments, invoices and invoice lines, IGST refund claims, BRC/FIRC and payment records, Advance Authorisation and EPCG licences, checklist ticks, your product and export markets, and the history of changes it makes. It can review, comment on and sign off these records. It cannot see your buyers, products, bank accounts, signatories or settings. You can remove access at any time."
 - Approving wider access on an old link: "{Firm} can now see your company profile, shipments and invoices. If you approve, it will also see IGST refund claims, BRC/FIRC and payment records, Advance Authorisation and EPCG licences, checklist ticks, your product and export markets, and the history of changes it makes, and it can review, comment on and sign off your records. Nothing changes unless you approve."
-- Beside "Can enter data": "Let {firm} add and edit your IGST claims, BRC/FIRC and payment records, RoDTEP claim status and Advance Authorisation and EPCG entries. It cannot delete anything or change shipments, invoices or your company profile. Every change is recorded. You can turn this off at any time."
+- Beside "Can enter data": "Let {firm} add and edit your IGST claims, BRC/FIRC and payment records, RoDTEP claim status and Advance Authorisation and EPCG entries, and add new shipments for you, paid by {firm}. It cannot delete anything or change existing shipments, invoices or your company profile. Every change is recorded. You can turn this off at any time." (8 Dec 2026, Phase 7 D-16)
 
 ### Owner to confirm (all confirmed as written, 7 Dec 2026)
 - Q1: Open EDPMS is shown as "Not recorded yet" until Phase 9 (R1).

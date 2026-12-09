@@ -50,9 +50,11 @@ export interface ShipmentFormProps {
   hasDraft: boolean
   onDiscardDraft: () => void
   isProcessingOCR: boolean
-  onDropOCR: (e: DragEvent<HTMLDivElement>) => void
+  /** Absent: no drop zone. */
+  onDropOCR?: (e: DragEvent<HTMLDivElement>) => void
   isClassifying: boolean
-  onSuggestHSCode: () => void
+  /** Absent: no description field and no suggestions. */
+  onSuggestHSCode?: () => void
   suggestions: HsSuggestion[]
   onPickSuggestion: (s: HsSuggestion) => void
   /** The page message, shown as the first row while the form is the phone sheet. */
@@ -102,31 +104,33 @@ export function ShipmentForm(props: ShipmentFormProps) {
             </div>
           )}
 
-          <div
-            style={{
-              ...FULL_ROW,
-              border: `1px dashed ${isProcessingOCR ? ds.colors.accent : ds.colors.dividerStrong}`,
-              borderRadius: ds.radius.base,
-              backgroundColor: ds.colors.surfaceMuted,
-              padding: ds.spacing.lg,
-              textAlign: 'left',
-              fontSize: ds.fontSize.body,
-            }}
-            aria-busy={isProcessingOCR}
-            onDrop={onDropOCR}
-            onDragOver={e => { e.preventDefault(); e.stopPropagation() }}
-          >
-            {isProcessingOCR ? (
-              <strong style={{ color: ds.colors.accent }}>Processing invoice (OCR)…</strong>
-            ) : (
-              <>
-                <strong>Drop a commercial invoice or bill of lading here</strong>
-                <div style={{ color: ds.colors.textMuted, marginTop: ds.spacing.xs }}>
-                  Autofill shipment details with Document AI
-                </div>
-              </>
-            )}
-          </div>
+          {onDropOCR && (
+            <div
+              style={{
+                ...FULL_ROW,
+                border: `1px dashed ${isProcessingOCR ? ds.colors.accent : ds.colors.dividerStrong}`,
+                borderRadius: ds.radius.base,
+                backgroundColor: ds.colors.surfaceMuted,
+                padding: ds.spacing.lg,
+                textAlign: 'left',
+                fontSize: ds.fontSize.body,
+              }}
+              aria-busy={isProcessingOCR}
+              onDrop={onDropOCR}
+              onDragOver={e => { e.preventDefault(); e.stopPropagation() }}
+            >
+              {isProcessingOCR ? (
+                <strong style={{ color: ds.colors.accent }}>Processing invoice (OCR)…</strong>
+              ) : (
+                <>
+                  <strong>Drop a commercial invoice or bill of lading here</strong>
+                  <div style={{ color: ds.colors.textMuted, marginTop: ds.spacing.xs }}>
+                    Autofill shipment details with Document AI
+                  </div>
+                </>
+              )}
+            </div>
+          )}
 
           <TextField
             id={id('name')}
@@ -170,33 +174,35 @@ export function ShipmentForm(props: ShipmentFormProps) {
             onChange={iso => set('date', iso)}
           />
 
-          <div style={FULL_ROW}>
-            <TextField
-              id={id('description')}
-              label="Product description (triggers AI classification)"
-              placeholder={'e.g., "Men\'s 100% cotton woven long sleeve shirt"'}
-              value={values.description}
-              onChange={e => set('description', e.target.value)}
-            />
-            <div style={{ marginTop: ds.spacing.sm }}>
-              <Button
-                variant="secondary"
-                leftIcon={<DsIcon icon={Search} size={16} />}
-                loading={isClassifying}
-                disabled={!values.description || !values.country}
-                onClick={onSuggestHSCode}
-              >
-                {isClassifying ? 'Classifying…' : 'Suggest HS code'}
-              </Button>
+          {onSuggestHSCode && (
+            <div style={FULL_ROW}>
+              <TextField
+                id={id('description')}
+                label="Product description (triggers AI classification)"
+                placeholder={'e.g., "Men\'s 100% cotton woven long sleeve shirt"'}
+                value={values.description}
+                onChange={e => set('description', e.target.value)}
+              />
+              <div style={{ marginTop: ds.spacing.sm }}>
+                <Button
+                  variant="secondary"
+                  leftIcon={<DsIcon icon={Search} size={16} />}
+                  loading={isClassifying}
+                  disabled={!values.description || !values.country}
+                  onClick={onSuggestHSCode}
+                >
+                  {isClassifying ? 'Classifying…' : 'Suggest HS code'}
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
 
           <TextField
             id={id('hs_code')}
             label="HS code"
             className="ds-num"
             placeholder="e.g., 7208.51"
-            hint="Looked up in the HS code database, with AI help."
+            hint={onSuggestHSCode ? 'Looked up in the HS code database, with AI help.' : undefined}
             aria-busy={isClassifying}
             value={values.hsCode}
             onChange={e => set('hsCode', e.target.value)}

@@ -3,6 +3,8 @@
 // The database decides who may write (migration 20261207000002).
 import { supabase } from '@/lib/supabase'
 import { formatDate } from '@/lib/date'
+import { fetchRodtepRateDetailed } from '@/lib/api'
+import { creditRefusal, type AddShipmentFailure } from '@/lib/credits'
 import type { RodtepClaimStatus } from '@/lib/api'
 
 export const NOT_SAVED = 'Not saved. You may not have permission.'
@@ -27,6 +29,43 @@ export async function setRodtepClaimAsCa(shipmentId: string, status: RodtepClaim
     console.error('ca_set_rodtep_claim failed', error)
     throw new Error("Couldn't save the claim status.")
   }
+}
+
+export interface ClientShipmentFields {
+  name: string
+  product: string
+  country: string
+  date: string
+  hsCode?: string
+  shipmentValue?: number
+  buyerName?: string
+}
+
+/**
+ * A shipment for a client, paid from the CA firm's own credits (07-07). A repeat
+ * of the same requestId means the first one was saved: it resolves with no id.
+ */
+export async function createClientShipment(
+  clientId: string, f: ClientShipmentFields, requestId: string,
+): Promise<{ id: string | null } | { failure: AddShipmentFailure }> {
+  const fields: Record<string, unknown> = { name: f.name, product: f.product, country: f.country, date: f.date }
+  if (f.hsCode) fields.hs_code = f.hsCode
+  // The form takes the value in INR.
+  if (f.shipmentValue) Object.assign(fields, { shipment_value: f.shipmentValue, value_currency: 'INR' })
+  if (f.buyerName) fields.buyer_name = f.buyerName
+  if (f.hsCode) {
+    try {
+      const r = await fetchRodtepRateDetailed(f.hsCode, f.date)
+      Object.assign(fields, { rodtep_rate: r.rate, rodtep_match_type: r.matchType })
+    } catch { /* rate lookup failure must not block the insert */ }
+  }
+  const { data, error } = await supabase.rpc('ca_create_client_shipment', {
+    p_client: clientId, p_request_id: requestId, p_fields: fields,
+  })
+  if (!error) return { id: data as string }
+  if (error.code === 'PT409' || error.code === '23505') return { id: null }
+  console.error('ca_create_client_shipment failed', error)
+  return { failure: creditRefusal(error) ?? { text: "Couldn't save the shipment. Try again.", buyCredits: false } }
 }
 
 /** Row-level security filters an update to no rows with no error, so count them. */
