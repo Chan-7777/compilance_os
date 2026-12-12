@@ -103,3 +103,6 @@ Live equals HEAD for all six and for _shared/rate-limit.ts. None of the working-
 - Production held 1 company and 1 user (demo, gmail): demo-only confirmed. Owner approved migrations and functions ("if you feel ok").
 - Migrations 20261208000001..06 pushed to production (additive; billing off). 12 functions deployed (compliance-ai, contract-review, document-ocr, document-review, hs-checklist, hs-lookup, hs-mismatch-check, label-vision, razorpay-create-link, razorpay-webhook, sanctions-check, whatsapp-alert).
 - DONE 9 Dec 2026: owner go and ok; Release P-1 live (index-DklHiadG.js). 07-13 complete. Next: 07-14 (needs lawyer wording, accountant GST answer, Razorpay keys + webhook, Anthropic credit, R2 re-check).
+
+## Queue (12 Dec 2026)
+- Owner decision: 07-14 (paywall switch-on) and its owner items (lawyer wording, accountant GST answer, Razorpay keys and webhook, Anthropic credit top-up, R2 re-check) are pushed to the back. Other work goes first. Billing stays off; Phase 7 is not verified or closed until 07-14 runs.
