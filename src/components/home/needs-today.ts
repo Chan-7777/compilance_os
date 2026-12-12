@@ -123,7 +123,7 @@ function licenceRows(kind: 'aa' | 'epcg', licences: (AALicense | EPCGLicense)[],
     if (pct >= 100) return []
     const days = licenceDaysLeft(l.validity_date, today)
     if (days >= 0 && licenceValidityLabel(kind, l.status, days).tone !== 'warning') return []
-    const met = Number(l.export_obligation) > 0 ? `, export obligation ${pct}% met` : ''
+    const met = Number(l.export_obligation) > 0 ? `, export obligation ${pct}% met as entered` : ''
     const when = days < 0
       ? `validity ended ${formatDate(l.validity_date)}`
       : `valid till ${formatDate(l.validity_date)} (${plural(days, 'day', 'days')} left)`

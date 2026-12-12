@@ -52,7 +52,7 @@ describe('shipmentsLinkedTo', () => {
     const shipments = [
       ship('s1', 9000, 'USD', { name: 'AA-333 steel', notes: 'against AA-333', buyer_name: 'AA-333' }),
     ]
-    expect(shipmentsLinkedTo([], shipments, 'aa', 'a1')).toEqual([])
+    expect(shipmentsLinkedTo([], shipments, 'aa', 'AA-333')).toEqual([])
   })
 
   it('a link whose shipment is no longer loaded is skipped, not counted as zero', () => {

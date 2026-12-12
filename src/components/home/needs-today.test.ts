@@ -188,6 +188,11 @@ describe('licences', () => {
     expect(rows[0].sentence).toContain('export obligation 40% met')
   })
 
+  it('says the percent is the typed rupee figure, not a sum of linked shipments (D-16)', () => {
+    const { rows } = run(sources({ aa: [aa({ validity_date: '2027-01-31' })] }))
+    expect(rows[0].sentence).toContain('export obligation 40% met as entered')
+  })
+
   it('puts a passed validity in the first tier', () => {
     expect(run(sources({ aa: [aa({ validity_date: '2026-12-31' })] })).rows[0]).toMatchObject({ tier: 0, daysLeft: -1 })
   })

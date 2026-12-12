@@ -1462,6 +1462,56 @@ describe('LicenseTracker linked shipments', () => {
     await waitFor(() => expect(readsOf('licence_shipments')).toBe(2))
   })
 
+  it('EPCG: picking a shipment inserts the link under the EPCG licence id, not the AA column', async () => {
+    results.epcg_licenses = ok([epcgRow])
+    results.shipments = ok([shipmentRow('s1', 'Order one')])
+    render(<LicenseTracker companyId="co-1" />)
+    openEpcgTab()
+    const panel = await openLinkPanel('EPCG-444')
+    fireEvent.change(within(panel).getByLabelText('Shipment to link'), { target: { value: 's1' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Link shipment' }))
+    await waitFor(() => expect(writes).toContain('licence_shipments:insert'))
+    expect(payloads.find(w => w.key === 'licence_shipments:insert')!.payload).toEqual({
+      company_id: 'co-1', epcg_license_id: 'e1', shipment_id: 's1',
+    })
+  })
+
+  it('Unlink deletes that one link by its id and reloads the links; the licence is untouched', async () => {
+    results.aa_licenses = ok([aaRow])
+    results.shipments = ok([shipmentRow('s1', 'Order one'), shipmentRow('s2', 'Order two')])
+    results.licence_shipments = ok([
+      { id: 'l1', aa_license_id: 'a1', epcg_license_id: null, shipment_id: 's1' },
+      { id: 'l2', aa_license_id: 'a1', epcg_license_id: null, shipment_id: 's2' },
+    ])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-333')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Manage linked shipments for AA-333' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Manage linked shipments for AA-333' }))
+    const panel = await screen.findByRole('region', { name: 'Linked shipments for AA-333' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Unlink Order two' }))
+    await waitFor(() => expect(writes).toContain('licence_shipments:delete'))
+    expect(eqs).toContainEqual({ key: 'licence_shipments:delete', col: 'id', val: 'l2' })
+    expect(eqs.filter(e => e.key === 'licence_shipments:delete')).toHaveLength(1)
+    expect(writes.filter(w => w.startsWith('aa_licenses'))).toEqual([])
+    await waitFor(() => expect(readsOf('licence_shipments')).toBe(2))
+  })
+
+  it('an unlink that touches no row says so and keeps the link', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    results.aa_licenses = ok([aaRow])
+    results.shipments = ok([shipmentRow('s1', 'Order one')])
+    results.licence_shipments = ok([{ id: 'l1', aa_license_id: 'a1', epcg_license_id: null, shipment_id: 's1' }])
+    results['licence_shipments:delete'] = ok([])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-333')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Manage linked shipments for AA-333' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Manage linked shipments for AA-333' }))
+    const panel = await screen.findByRole('region', { name: 'Linked shipments for AA-333' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Unlink Order one' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not unlink this shipment. It is still linked; try again.')
+    expect(within(panel).getByRole('button', { name: 'Unlink Order one' })).toBeInTheDocument()
+  })
+
   it('a shipment already linked to a licence is not offered again', async () => {
     results.aa_licenses = ok([aaRow])
     results.shipments = ok([shipmentRow('s1', 'Order one'), shipmentRow('s2', 'Order two')])
