@@ -59,15 +59,16 @@ describe('igstTotals', () => {
       pending: 10700, // everything not credited: 1000+2000+3000+4000+700
       sanctioned: 6500, // 2500 (refund) + 4000 (refund missing, falls back to paid)
       credited: 4500, // 4500 + 0 (a refund of 0 counts 0 here: ?? only skips null)
+      noAmount: 0,
     })
   })
   it('is all zero for no claims (the screen prints the en dash while loading, not this)', () => {
-    expect(igstTotals([])).toEqual({ paid: 0, pending: 0, sanctioned: 0, credited: 0 })
+    expect(igstTotals([])).toEqual({ paid: 0, pending: 0, sanctioned: 0, credited: 0, noAmount: 0 })
   })
   it('reads string values as numbers', () => {
     expect(
       igstTotals([row({ igst_paid: '1500.00', refund_amount: '1400.50', refund_status: 'credited' })]),
-    ).toEqual({ paid: 1500, pending: 0, sanctioned: 0, credited: 1400.5 })
+    ).toEqual({ paid: 1500, pending: 0, sanctioned: 0, credited: 1400.5, noAmount: 0 })
   })
 })
 
@@ -166,5 +167,20 @@ describe('igstClaimFigure on an auto row', () => {
     expect(
       igstClaimFigure(row({ igst_paid: null, refund_amount: null, auto_created: true, arn_no: null })),
     ).toEqual({ amount: null, basis: 'paid' })
+  })
+})
+
+describe('igstTotals with rows that have no amount (never Rs 0)', () => {
+  const empty = (over: Partial<IgstFigureRow> = {}) =>
+    row({ igst_paid: null, refund_amount: null, auto_created: true, arn_no: null, ...over })
+
+  it('only empty rows: every total carries no amount and the count says how many', () => {
+    expect(igstTotals([empty(), empty()])).toEqual({
+      paid: null, pending: null, sanctioned: null, credited: null, noAmount: 2,
+    })
+  })
+  it('mixed rows sum only the rows with amounts and count the rest', () => {
+    const t = igstTotals([empty(), row({ igst_paid: 1000, refund_status: 'filed' }), row({ igst_paid: 500, refund_amount: 450, refund_status: 'credited' })])
+    expect(t).toEqual({ paid: 1500, pending: 1000, sanctioned: 0, credited: 450, noAmount: 1 })
   })
 })

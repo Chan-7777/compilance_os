@@ -209,13 +209,26 @@ function buyerPaymentFor(input: RecoveriesInput, today: string): BuyerPaymentLin
     value_currency: row.value_currency,
     date_source: row.date_source,
   }
+  // The newest non-cancelled invoice, the same one the no-BRC branch reads. A BRC
+  // row with no amount (the auto placeholder) falls back to its total, so the
+  // buyer-payment figure does not shrink once every billed shipment has a row.
+  const invoice = invoices.find((d) => d.invoice.status !== 'cancelled') ?? null
+  const invoiceFallback = (record: BRCRecord): MoneyAsRecorded => {
+    if (invoice && invoice.lines.length > 0) {
+      return { amount: invoiceTotals(invoice).amount, currency: invoice.invoice.currency ?? null }
+    }
+    return { amount: null, currency: record.invoice_currency }
+  }
   return brc.map((record): BuyerPaymentLine => {
     const { due, state } = deadlineFor(record, [shipment], today)
     return {
       recordId: record.id,
       source: 'brc',
       recordStatus: normaliseStatus(record.status),
-      invoiced: { amount: record.invoice_amount, currency: record.invoice_currency },
+      invoiced:
+        record.invoice_amount == null
+          ? invoiceFallback(record)
+          : { amount: record.invoice_amount, currency: record.invoice_currency },
       realised:
         record.status === 'realized'
           ? { amount: record.realized_amount, currency: record.realized_currency }

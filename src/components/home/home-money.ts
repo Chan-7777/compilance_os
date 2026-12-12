@@ -9,7 +9,7 @@ import { allLoaded, ready, type Loadable } from '@/components/shipment/loadable'
 import { recoveriesFor, type BuyerPaymentLine } from '@/components/shipment/recoveries'
 import { deadlineBadge, deadlineFor, recordLabel, type BRCRecord } from '@/components/ds/brc-view-model'
 import { buildClaimRows, isNotCovered, summariseClaims, unclaimedRodtepInr } from '@/lib/rodtep-claims'
-import { igstTotals } from '@/lib/igst-figures'
+import { igstTotals, isNotFiledYet } from '@/lib/igst-figures'
 import { totalsByCurrency, type CurrencyTotal } from '@/lib/money'
 import { localToday } from '@/lib/date'
 import type { InvoiceDocument } from '@/lib/invoice-documents'
@@ -105,8 +105,9 @@ export function moneyWaiting(sources: MoneySources, today: string = localToday()
   })
 
   const igstWaiting = map(igst, (claims) => ({
+    // null (no data yet), never 0, when no claim has an amount; placeholders are not money pending.
     pendingInr: claims.length ? igstTotals(claims).pending : null,
-    count: claims.filter((c) => c.refund_status !== 'credited').length,
+    count: claims.filter((c) => c.refund_status !== 'credited' && !isNotFiledYet(c)).length,
   }))
 
   const buyer = map(

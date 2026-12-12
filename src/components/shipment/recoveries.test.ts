@@ -402,3 +402,29 @@ describe('an auto BRC row (pending, no amount, no dates)', () => {
   })
 })
 
+describe('an auto BRC row beside an issued invoice (home buyer payment must not shrink)', () => {
+  it('invoiced comes from the invoice, the same as with no BRC row', () => {
+    const inv = [invoice({ currency: 'USD', amounts: [4000, 6000] })]
+    const withRow = line({ invoices: inv, brc: [autoBrc({ invoice_currency: null })] })
+    const withoutRow = line({ invoices: inv })
+    expect(withRow.invoiced).toEqual({ amount: 10000, currency: 'USD' })
+    expect(withRow.invoiced).toEqual(withoutRow.invoiced)
+    expect(withRow.source).toBe('brc')
+  })
+
+  it('a BRC row with its own amount keeps using it, with its own currency', () => {
+    const inv = [invoice({ currency: 'USD', amounts: [4000, 6000] })]
+    const l = line({ invoices: inv, brc: [brc({ invoice_amount: 5000, invoice_currency: 'EUR' })] })
+    expect(l.invoiced).toEqual({ amount: 5000, currency: 'EUR' })
+  })
+
+  it('no amount and no invoice is no amount, never 0', () => {
+    expect(line({ brc: [autoBrc()] }).invoiced.amount).toBeNull()
+  })
+
+  it('an amount-less row never takes an amount from a cancelled invoice', () => {
+    const l = line({ invoices: [invoice({ status: 'cancelled', amounts: [999] })], brc: [autoBrc()] })
+    expect(l.invoiced.amount).toBeNull()
+  })
+})
+

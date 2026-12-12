@@ -16,8 +16,9 @@ const ship = (id: string, over: Partial<HomeShipmentRow> = {}): HomeShipmentRow 
   gate_status: 'pending', status: 'pending', sanctions_risk: null, ...over,
 })
 
-const claim = (id: string, refund_status: IgstClaimRow['refund_status'], igst_paid: number) =>
-  ({ id, shipment_id: null, refund_status, igst_paid, refund_amount: null }) as IgstClaimRow
+const claim = (id: string, refund_status: IgstClaimRow['refund_status'], igst_paid: number | null, over: Partial<IgstClaimRow> = {}) =>
+  ({ id, shipment_id: null, refund_status, igst_paid, refund_amount: null, ...over }) as IgstClaimRow
+const autoClaim = (id: string) => claim(id, 'filed', null, { auto_created: true, arn_no: null })
 
 const record = (id: string, over: Partial<BRCRecord> = {}): BRCRecord => ({
   id, shipment_id: null, document_type: 'brc', document_no: null, invoice_no: id, invoice_date: '2026-09-01',
@@ -70,6 +71,21 @@ describe('IGST refund pending', () => {
   it('no claims is no amount, not 0', () => {
     expect(data(moneyWaiting(sources(), TODAY).igst)).toEqual({ pendingInr: null, count: 0 })
   })
+
+  it('claims that are only auto placeholders: no data yet, not Rs 0, and none counted as money pending', () => {
+    const m = data(moneyWaiting(sources({ igst: ready([autoClaim('a1'), autoClaim('a2')]) }), TODAY).igst)
+    expect(m).toEqual({ pendingInr: null, count: 0 })
+  })
+
+  it('a placeholder beside a real claim adds nothing to the amount or the count', () => {
+    const m = data(moneyWaiting(sources({ igst: ready([autoClaim('a1'), claim('2', 'filed', 700)]) }), TODAY).igst)
+    expect(m).toEqual({ pendingInr: 700, count: 1 })
+  })
+
+  it('a placeholder with its ARN typed counts again', () => {
+    const typed = claim('a1', 'filed', null, { auto_created: true, arn_no: 'AA1' })
+    expect(data(moneyWaiting(sources({ igst: ready([typed]) }), TODAY).igst).count).toBe(1)
+  })
 })
 
 describe('Buyer payments invoiced', () => {
@@ -105,6 +121,16 @@ describe('Buyer payments invoiced', () => {
       invoices: ready([invoice('a', 'EUR', 500)]),
     })
     expect(totals(s)).toEqual([])
+  })
+
+  it('a billed shipment whose auto BRC row has no amount keeps its invoice total (no shrink after the backfill)', () => {
+    const autoBrc = record('auto', { shipment_id: 'a', invoice_amount: null, invoice_currency: null, invoice_no: null, invoice_date: null })
+    const withRow = totals(sources({
+      shipments: shipmentsOf(ship('a')), invoices: ready([invoice('a', 'EUR', 500)]), brc: ready([autoBrc]),
+    }))
+    const withoutRow = totals(sources({ shipments: shipmentsOf(ship('a')), invoices: ready([invoice('a', 'EUR', 500)]) }))
+    expect(withRow).toEqual([{ currency: 'EUR', total: 500, count: 1 }])
+    expect(withRow).toEqual(withoutRow)
   })
 
   it('a line with no invoiced amount never makes a zero', () => {

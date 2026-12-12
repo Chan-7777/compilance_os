@@ -58,10 +58,13 @@ export interface IgstFigure {
 }
 
 export interface IgstTotals {
-  paid: number
-  pending: number
-  sanctioned: number
-  credited: number
+  /** Each total is null, never 0, when no claim at all has an amount. */
+  paid: number | null
+  pending: number | null
+  sanctioned: number | null
+  credited: number | null
+  /** How many claims have no amount paid (the auto placeholders): they are left out of every total. */
+  noAmount: number
 }
 
 /** The refund cell: the recorded refund, else the amount paid once credited, else nothing. */
@@ -78,17 +81,27 @@ export function igstClaimFigure(c: IgstFigureRow): IgstFigure {
   return { amount: c.igst_paid == null ? null : Number(c.igst_paid), basis: 'paid' }
 }
 
-/** The four stat totals on IGST Refunds, summed exactly as the screen always did. */
+/**
+ * The four stat totals on IGST Refunds. A claim with no amount (the auto
+ * placeholder) is skipped, never summed as 0, and counted in noAmount; when no
+ * claim has an amount the four totals are null ("no data yet"). With every claim
+ * carrying an amount the sums are exactly what the screen always showed.
+ */
 export function igstTotals(claims: readonly IgstFigureRow[]): IgstTotals {
-  const paid = claims.reduce((s, c) => s + Number(c.igst_paid), 0)
-  const pending = claims
+  const withAmount = claims.filter((c) => c.igst_paid != null)
+  const noAmount = claims.length - withAmount.length
+  if (claims.length > 0 && withAmount.length === 0) {
+    return { paid: null, pending: null, sanctioned: null, credited: null, noAmount }
+  }
+  const paid = withAmount.reduce((s, c) => s + Number(c.igst_paid), 0)
+  const pending = withAmount
     .filter((c) => c.refund_status !== 'credited')
     .reduce((s, c) => s + Number(c.igst_paid), 0)
-  const sanctioned = claims
+  const sanctioned = withAmount
     .filter((c) => c.refund_status === 'sanctioned')
     .reduce((s, c) => s + Number(c.refund_amount ?? c.igst_paid), 0)
-  const credited = claims
+  const credited = withAmount
     .filter((c) => c.refund_status === 'credited')
     .reduce((s, c) => s + Number(c.refund_amount ?? c.igst_paid), 0)
-  return { paid, pending, sanctioned, credited }
+  return { paid, pending, sanctioned, credited, noAmount }
 }

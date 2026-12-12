@@ -33,7 +33,8 @@ import { PageShell } from '@/components/ds/PageShell'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { StatStrip, type StatItem } from '@/components/ds/StatStrip'
 import { statusTone } from '@/components/ds/status-tone'
-import { IGST_STATUS_LABEL, igstRefundShown, igstTotals, type RefundStatus } from '@/lib/igst-figures'
+import { IGST_STATUS_LABEL, igstRefundShown, igstTotals, isNotFiledYet, type RefundStatus } from '@/lib/igst-figures'
+import { FIGURE_NO_DATA } from '@/components/shipment/Figure'
 
 interface IGSTClaim {
   id: string
@@ -66,7 +67,9 @@ const TIP =
   'Tip: Log your ARN number from the GST portal after filing. Refunds typically credit within 60 days of the shipping bill date. If a Deficiency Memo is issued, correct and re-file within 90 days to avoid lapsing.'
 
 // Stat figures are whole rupees in lakh / crore form; the table shows the full amount.
-const compact = (n: number) => formatMoneyCompact(n, 'INR', { maximumFractionDigits: 0 })
+// A total with no amount behind it is "No data yet", never ₹0 (Phase 8, D-03).
+const compact = (n: number | null) =>
+  n === null ? FIGURE_NO_DATA : formatMoneyCompact(n, 'INR', { maximumFractionDigits: 0 })
 
 const BLANK_FORM = {
   shipment_id: '',
@@ -416,12 +419,16 @@ export function IGSTTracker({ companyId, canDelete = true }: { companyId: string
   }
 
   // Summary stats
-  const { paid: totalPaid, pending: totalPending, sanctioned: totalSanctioned, credited: totalCredited } = igstTotals(claims)
+  const { paid: totalPaid, pending: totalPending, sanctioned: totalSanctioned, credited: totalCredited, noAmount } = igstTotals(claims)
 
   // While claims load every stat waits: the strip prints the en dash, never ₹0.
   const stats: StatItem[] = [
-    { label: 'Total IGST paid', values: [compact(totalPaid)], sub: plural(claims.length, 'bill') },
-    { label: 'Pending refund', values: [compact(totalPending)], sub: `${claims.filter(c => c.refund_status !== 'credited').length} pending` },
+    {
+      label: 'Total IGST paid',
+      values: [compact(totalPaid)],
+      sub: noAmount > 0 ? `${plural(claims.length, 'bill')}, ${noAmount} with no amount yet` : plural(claims.length, 'bill'),
+    },
+    { label: 'Pending refund', values: [compact(totalPending)], sub: `${claims.filter(c => c.refund_status !== 'credited' && !isNotFiledYet(c)).length} pending` },
     { label: 'Sanctioned', values: [compact(totalSanctioned)], sub: plural(claims.filter(c => c.refund_status === 'sanctioned').length, 'order') },
     { label: 'Credited to bank', values: [compact(totalCredited)], sub: plural(claims.filter(c => c.refund_status === 'credited').length, 'claim') },
   ].map(s => ({ ...s, waiting: loading }))
