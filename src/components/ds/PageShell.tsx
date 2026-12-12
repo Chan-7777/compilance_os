@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useEmbedded } from './embedded'
+import { useEmbedded, useNoPageFrame } from './embedded'
 
 // One content width and one page padding (DS-05). All sizing lives in the
 // .ds-page rule in ds.css (max-width 1200px, flush left, padding 32/24/16px),
@@ -8,5 +8,6 @@ import { useEmbedded } from './embedded'
 // the width and the padding.
 export function PageShell({ children }: { children: ReactNode }) {
   const embedded = useEmbedded()
-  return <div className={embedded ? undefined : 'ds-page'}>{children}</div>
+  const noFrame = useNoPageFrame()
+  return <div className={embedded || noFrame ? undefined : 'ds-page'}>{children}</div>
 }

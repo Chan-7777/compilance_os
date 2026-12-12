@@ -19,6 +19,21 @@ export function useEmbedded(): boolean {
   return useContext(EmbeddedContext)
 }
 
+const NoPageFrameContext = createContext(false)
+
+/**
+ * A screen whose page frame (its h1 and width) is drawn by a parent, so that frame stays up while the
+ * parent shows a picker or an empty state. Inside it PageHeader draws nothing and PageShell is a plain
+ * container; unlike EmbeddedScope the headings keep their levels.
+ */
+export function NoPageFrame({ children }: { children: ReactNode }) {
+  return <NoPageFrameContext.Provider value={true}>{children}</NoPageFrameContext.Provider>
+}
+
+export function useNoPageFrame(): boolean {
+  return useContext(NoPageFrameContext)
+}
+
 export type ScreenHeadingLevel = 2 | 3
 export type ShiftedHeadingLevel = 2 | 3 | 4 | 5
 

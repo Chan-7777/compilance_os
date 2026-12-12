@@ -40,8 +40,8 @@ import {
   Alerts,
   FTADealsForShipment,
   Shipments,
-  LabelValidator,
-  EUCompliance,
+  LabelValidatorForShipment,
+  EUComplianceForShipment,
   Invoices,
   Masters,
   RoDTEPCalculator,
@@ -1209,19 +1209,17 @@ function AppShell() {
         )
       case 'label-validator':
         return (
-          <LabelValidator
-            selectedProduct={selectedProduct}
-            selectedCountries={selectedCountries}
-            shipments={shipments.map(s => ({ id: s.id, name: s.name, country: s.country }))}
+          <LabelValidatorForShipment
+            companyId={auth.profile?.company_id ?? null}
+            onGoShipments={() => handleNavigate('shipments')}
           />
         )
       case 'eu-compliance':
         return (
-          <EUCompliance
+          <EUComplianceForShipment
+            companyId={auth.profile?.company_id ?? null}
             companyProfile={companyProfile}
-            selectedProduct={productInfo.label}
-            selectedCountries={selectedCountries}
-            shipments={shipments}
+            onGoShipments={() => handleNavigate('shipments')}
           />
         )
       case 'invoices':

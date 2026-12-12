@@ -11,6 +11,7 @@ import { DateInput } from '@/components/ds/DateInput'
 import { TextField, SelectField } from '@/components/ds/Field'
 import type { REXData } from '@/lib/eu-documents'
 import type { EuGspResult } from '@/lib/gsp'
+import { currencyOptions } from './EUCompliance.helpers'
 import { GspStatusNote, AckTick } from './EUGspParts'
 import { EUSection } from './EUSection'
 import type { SectionGate } from './EUGspSection'
@@ -73,9 +74,7 @@ export function EURexSection({
           placeholder="0" onChange={e => onChange({ shipmentValue: Number(e.target.value) })} />
         <SelectField id={id('currency')} label="Currency" value={values.currency}
           onChange={e => onChange({ currency: e.target.value as REXData['currency'] })}>
-          <option value="USD">USD</option>
-          <option value="EUR">EUR</option>
-          <option value="INR">INR</option>
+          {currencyOptions(values.currency).map(c => <option key={c} value={c}>{c}</option>)}
         </SelectField>
       </div>
 

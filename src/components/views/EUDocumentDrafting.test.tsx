@@ -234,3 +234,25 @@ describe('GSP and REX sections on ds fields', () => {
     expect(screen.getByRole('region', { name: "REX supplier's declaration" })).toBeTruthy()
   })
 })
+
+// 08-06 (D-05, D-06): on the standalone page both forms start from the picked shipment and its invoice.
+describe('EU document drafting prefill', () => {
+  const prefill = {
+    hsCode: '61091000', buyerName: 'Muller Textil GmbH', buyerCountry: 'EU', productDescription: 'T-shirts',
+    invoiceNumber: 'INV-12', invoiceDate: '2026-09-01', shipmentValue: 45000, currency: 'GBP',
+  }
+
+  it('starts GSP and REX from it, with the invoice currency kept as an option instead of USD', () => {
+    render(<EUCompliance companyProfile={profile} selectedProduct="T-shirts" selectedCountries={['EU']} shipments={[]} prefill={prefill} />)
+    expect(hsInputs().map(i => (i as HTMLInputElement).value)).toEqual(['61091000', '61091000'])
+    expect((screen.getByTestId('gsp-currency') as HTMLSelectElement).value).toBe('GBP')
+    expect(screen.getAllByLabelText('Currency').map(c => (c as HTMLSelectElement).value)).toEqual(['GBP', 'GBP'])
+    expect(screen.queryByTestId('eu-gsp-shipments')).toBeNull()
+  })
+
+  it('with no prefill the embedded copy-in still fills the forms', () => {
+    renderPage([ship({ hsCode: '61091000', buyerName: 'Acme GmbH' })])
+    fireEvent.click(screen.getByRole('button', { name: /Use this shipment/ }))
+    expect(hsInputs().map(i => (i as HTMLInputElement).value)).toEqual(['61091000', '61091000'])
+  })
+})

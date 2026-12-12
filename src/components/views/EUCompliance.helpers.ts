@@ -23,6 +23,26 @@ export type SupportedCurrency = (typeof SUPPORTED_CURRENCIES)[number]
 export const isSupportedCurrency = (c: string | undefined): c is SupportedCurrency =>
   !!c && (SUPPORTED_CURRENCIES as readonly string[]).includes(c)
 
+/**
+ * The currency choices for a form: the three it offers, plus the one a shipment's invoice is in when it is
+ * another. The invoice's own currency is never swapped for USD.
+ */
+export function currencyOptions(current: string): string[] {
+  return current && !isSupportedCurrency(current) ? [...SUPPORTED_CURRENCIES, current] : [...SUPPORTED_CURRENCIES]
+}
+
+/** What the standalone EU page fills both forms with, from the picked shipment and its chosen invoice. */
+export interface EuDraftPrefill {
+  hsCode: string
+  buyerName: string
+  buyerCountry: string
+  productDescription: string
+  invoiceNumber: string
+  invoiceDate: string
+  shipmentValue: number
+  currency: string
+}
+
 export const hsDigits = (hs: string) => hs.replace(/\D/g, '')
 
 /**

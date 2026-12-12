@@ -24,10 +24,10 @@ export type { ShipmentsProps } from './Shipments'
 // from './Settings' directly rather than re-exporting it here.
 export type { SettingsProps } from './Settings'
 
-export { LabelValidator } from './LabelValidator'
+export { LabelValidator, LabelValidatorForShipment } from './LabelValidator'
 export type { LabelValidatorProps } from './LabelValidator'
 
-export { EUCompliance } from './EUCompliance'
+export { EUCompliance, EUComplianceForShipment } from './EUCompliance'
 export type { EUComplianceProps } from './EUCompliance'
 
 export { Invoices } from './Invoices'

@@ -43,6 +43,12 @@ export interface ShipmentToolShellProps {
   fixedShipmentId?: string
   /** Where "Add a shipment first" goes. Without it the empty state has no button. */
   onGoShipments?: () => void
+  /** Standalone use only: the picker lists just the shipments this keeps (the EU page: open shipments to the EU). */
+  filter?: (shipment: ToolShipment) => boolean
+  /** Said when shipments exist but the filter keeps none ("No shipment to the EU yet"). */
+  noMatchText?: string
+  /** The tool needs the shipment's product and destination: a shipment without them draws no body. */
+  needsFacts?: boolean
   children: (input: ToolInput, ctx: ToolContext) => ReactNode
 }
 
@@ -83,12 +89,14 @@ function Local(props: ShipmentToolShellProps) {
   return <Body {...props} pickedId={id} onPick={setId} />
 }
 
-function Body({ companyId, needs, fixedShipmentId, onGoShipments, children, pickedId, onPick }: BodyProps) {
+function Body({ companyId, needs, fixedShipmentId, onGoShipments, filter, noMatchText, needsFacts, children, pickedId, onPick }: BodyProps) {
   const list = useToolShipments(companyId)
   const fixed = fixedShipmentId !== undefined
   const wantedId = fixed ? fixedShipmentId : pickedId
-  // Only ever the user's own list: an id outside it is "not found", never looked up.
-  const selected = wantedId ? list.shipments.find((s) => s.id === wantedId) ?? null : null
+  // The filter narrows what a person can pick; a tool embedded in a shipment page keeps its own shipment.
+  const offered = filter && !fixed ? list.shipments.filter(filter) : list.shipments
+  // Only ever the user's own list: an id outside it (or one the filter removed) is "not found", never looked up.
+  const selected = wantedId ? offered.find((s) => s.id === wantedId) ?? null : null
   const selectedId = selected?.id ?? null
 
   const [attempt, setAttempt] = useState(0)
@@ -123,13 +131,25 @@ function Body({ companyId, needs, fixedShipmentId, onGoShipments, children, pick
     )
   }
 
+  if (offered.length === 0 && !fixed) {
+    return (
+      <EmptyState
+        headingLevel={3}
+        title={noMatchText ?? 'No shipment fits this tool yet'}
+        description="Add one on the Shipments page and it will show up here."
+        actionLabel={onGoShipments ? 'Shipments' : undefined}
+        onAction={onGoShipments}
+      />
+    )
+  }
+
   const picker = fixed ? null : (
     <ShipmentPicker
       id="tool-shipment"
       label="Shipment"
       noneLabel="Pick a shipment"
       value={selectedId ?? ''}
-      shipments={list.shipments}
+      shipments={offered}
       loadFailed={false}
       onChange={(s) => { setChoice(null); onPick(s?.id ?? null) }}
     />
@@ -138,6 +158,8 @@ function Body({ companyId, needs, fixedShipmentId, onGoShipments, children, pick
   let content: ReactNode
   if (!selected) {
     content = <Note>{fixed ? 'This shipment is not in your list.' : PICK_FIRST}</Note>
+  } else if (needsFacts && (!selected.product || !selected.country)) {
+    content = <Note>This shipment has no product or destination yet. Add them on the shipment page.</Note>
   } else if (invoices.state === 'loading') {
     content = <StateLoading />
   } else if (invoices.state === 'failed') {

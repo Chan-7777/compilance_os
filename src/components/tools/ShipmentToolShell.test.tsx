@@ -2,7 +2,7 @@
 // mocked: the company's shipment list (RLS-scoped, so an id outside it is not in it) and the
 // invoice read. The derivation and the routing run for real.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, waitFor, cleanup, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { invoiceDocumentFromRows, type InvoiceDocument } from '@/lib/invoice-documents'
@@ -184,5 +184,73 @@ describe('ShipmentToolShell: fixed shipment (embedded use, Pitfall 9)', () => {
     at('/x?shipment=s-2', <Body fixed="gone" />)
     expect(screen.queryByTestId('body')).toBeNull()
     expect(screen.queryByRole('combobox', { name: 'Shipment' })).toBeNull()
+  })
+})
+
+describe('ShipmentToolShell: a filtered list (08-06, OQ3)', () => {
+  const EU_OPEN = { ...SHIP('s-eu', 'Steel to Hamburg'), country: 'EU', status: 'pending' }
+  const EU_DONE = { ...SHIP('s-done', 'Old steel to Lyon'), country: 'EU', status: 'delivered' }
+  const US_OPEN = { ...SHIP('s-us', 'Steel to Texas'), country: 'US', status: 'pending' }
+  const euOpen = (s: { country: string | null; status: string | null }) => s.country === 'EU' && s.status !== 'delivered'
+
+  function Filtered() {
+    return (
+      <ShipmentToolShell companyId="co-1" needs={[]} filter={euOpen} noMatchText="No shipment to the EU yet">
+        {(_input, ctx) => <p data-testid="body">{ctx.shipment.name}</p>}
+      </ShipmentToolShell>
+    )
+  }
+
+  it('lists only the shipments the filter keeps', async () => {
+    h.list = { shipments: [EU_OPEN, EU_DONE, US_OPEN], loadFailed: false, loading: false }
+    at('/eu-compliance', <Filtered />)
+    const names = within(screen.getByRole('combobox', { name: 'Shipment' })).getAllByRole('option').map(o => o.textContent)
+    expect(names.some(n => n?.includes('Steel to Hamburg'))).toBe(true)
+    expect(names.some(n => n?.includes('Old steel to Lyon'))).toBe(false)
+    expect(names.some(n => n?.includes('Steel to Texas'))).toBe(false)
+  })
+
+  it('says so, with no picker and no body, when shipments exist but none match', () => {
+    h.list = { shipments: [EU_DONE, US_OPEN], loadFailed: false, loading: false }
+    at('/eu-compliance', <Filtered />)
+    expect(screen.getByText('No shipment to the EU yet')).toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByTestId('body')).toBeNull()
+  })
+
+  it('treats an id the filter removed as not found, never as a pick', () => {
+    h.list = { shipments: [EU_OPEN, US_OPEN], loadFailed: false, loading: false }
+    at('/eu-compliance?shipment=s-us', <Filtered />)
+    expect(screen.getByText('Pick a shipment to start')).toBeInTheDocument()
+    expect(screen.queryByTestId('body')).toBeNull()
+    expect(h.loadInvoicesFor).not.toHaveBeenCalled()
+  })
+
+  it('with no shipments at all still says Add a shipment first', () => {
+    h.list = { shipments: [], loadFailed: false, loading: false }
+    at('/eu-compliance', <Filtered />)
+    expect(screen.getByText('Add a shipment first')).toBeInTheDocument()
+  })
+})
+
+describe('ShipmentToolShell: a tool that needs the product and destination (08-06, D-06)', () => {
+  function NeedsFacts() {
+    return (
+      <ShipmentToolShell companyId="co-1" needs={[]} needsFacts>
+        {(input) => <p data-testid="body">{input.product}|{input.destination}</p>}
+      </ShipmentToolShell>
+    )
+  }
+
+  it('draws the body when the shipment has both', async () => {
+    at('/label-validator?shipment=s-1', <NeedsFacts />)
+    expect(await screen.findByTestId('body')).toHaveTextContent('Steel coils|Germany')
+  })
+
+  it('names what is missing and draws no body when the shipment has no destination', async () => {
+    h.list = { shipments: [{ ...S1, country: null }], loadFailed: false, loading: false }
+    at('/label-validator?shipment=s-1', <NeedsFacts />)
+    expect(await screen.findByText(/no product or destination yet/i)).toBeInTheDocument()
+    expect(screen.queryByTestId('body')).toBeNull()
   })
 })

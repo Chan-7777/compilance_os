@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { ds } from '@theme/ds'
-import { useEmbedded } from './embedded'
+import { useEmbedded, useNoPageFrame } from './embedded'
 
 // ds PageHeader (Release B-1): the one h1 of a page, an optional status badge,
 // a one-line description and the page's one action (DS-05, DS-06). A new file
@@ -18,7 +18,8 @@ export interface PageHeaderProps {
 export function PageHeader({ title, subtitle, action, badge }: PageHeaderProps) {
   // Inside a tool panel the page already has its one h1 and the panel its title.
   const embedded = useEmbedded()
-  if (embedded) return null
+  const noFrame = useNoPageFrame()
+  if (embedded || noFrame) return null
   return (
     <header
       className="ds-page-header"

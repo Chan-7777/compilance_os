@@ -13,7 +13,7 @@ import { DateInput } from '@/components/ds/DateInput'
 import { TextField, SelectField } from '@/components/ds/Field'
 import type { GSPStatementData } from '@/lib/eu-documents'
 import type { EuGspResult } from '@/lib/gsp'
-import { SUPPORTED_CURRENCIES } from './EUCompliance.helpers'
+import { currencyOptions } from './EUCompliance.helpers'
 import { GspStatusNote, AckTick } from './EUGspParts'
 import { EUSection } from './EUSection'
 
@@ -94,7 +94,7 @@ export function EUGspSection({
           onChange={e => onChange({ shipmentValue: Number(e.target.value) })} />
         <SelectField id={id('currency')} label="Currency" data-testid="gsp-currency" value={values.currency}
           onChange={e => onChange({ currency: e.target.value })}>
-          {SUPPORTED_CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+          {currencyOptions(values.currency).map(c => <option key={c} value={c}>{c}</option>)}
         </SelectField>
         <TextField id={id('qty')} label="Quantity" value={values.quantity} placeholder="e.g. 500"
           onChange={e => onChange({ quantity: e.target.value })} />

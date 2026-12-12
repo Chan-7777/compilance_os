@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { ShipmentToolShell } from '@/components/tools/ShipmentToolShell'
+import { ToolPage } from '@/components/tools/ToolPage'
 import { PRODUCT_CATEGORIES } from '@/data/products'
 import { Banner } from '@/components/ds/Banner'
 import { EmptyState } from '@/components/ds/EmptyState'
@@ -24,7 +25,7 @@ import {
 import { FTAAgreementsTable, ExportSchemesTable } from './FTAScheduleTables'
 import { FTASavingsPanel } from './FTASavingsPanel'
 
-const SUBTITLE = 'Trade agreements and Indian government export benefits'
+export const FTA_SUBTITLE = 'Trade agreements and Indian government export benefits'
 
 /** The invoice the savings are computed on: its amount in its own currency, and where it came from. */
 export interface FTAInvoiceAmount {
@@ -146,7 +147,7 @@ export function FTASchemes({ invoiceAmount, selectedCountries, selectedProduct, 
     return () => { cancelled = true }
   }, [selectedHsCode])
 
-  const header = <PageHeader title={PAGE_TITLES.fta} subtitle={SUBTITLE} />
+  const header = <PageHeader title={PAGE_TITLES.fta} subtitle={FTA_SUBTITLE} />
 
   // No market chosen: say so at once, before any loading state.
   if (selectedCountries.length === 0) {
@@ -251,6 +252,7 @@ export interface FTADealsForShipmentProps {
  */
 export function FTADealsForShipment({ companyId, fixedShipmentId, onGoShipments, ftaMeta }: FTADealsForShipmentProps) {
   return (
+    <ToolPage title={PAGE_TITLES.fta} subtitle={FTA_SUBTITLE}>
     <ShipmentToolShell companyId={companyId} needs={['amount', 'hs']} fixedShipmentId={fixedShipmentId} onGoShipments={onGoShipments}>
       {(input) => {
         const amount = input.amount?.state === 'ready' ? input.amount.value : null
@@ -272,5 +274,6 @@ export function FTADealsForShipment({ companyId, fixedShipmentId, onGoShipments,
         )
       }}
     </ShipmentToolShell>
+    </ToolPage>
   )
 }

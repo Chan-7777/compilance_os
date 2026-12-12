@@ -20,6 +20,9 @@ export interface ToolShipmentFacts {
   hs_code: string | null
 }
 
+/** A shipment still in progress: not yet delivered. The one rule for "open" (research A2). */
+export const isOpenShipment = (s: { status: string | null }): boolean => s.status !== 'delivered'
+
 export type ToolNeed = 'amount' | 'hs' | 'buyerCountry'
 
 export const NO_INVOICE_YET = 'No invoice yet'

@@ -28,6 +28,8 @@ import type { CountryCode } from '@/types'
 import { LabelRuleRow } from './LabelRuleRow'
 import { categoryIcon, categoryTone, overallStatusView } from './LabelValidator.helpers'
 import { useWriteLock } from '@/components/ds/read-only-context'
+import { ShipmentToolShell } from '@/components/tools/ShipmentToolShell'
+import { ToolPage } from '@/components/tools/ToolPage'
 
 export interface LabelValidatorProps {
     selectedProduct: string
@@ -37,7 +39,7 @@ export interface LabelValidatorProps {
     initialLinkedShipmentId?: string | null
 }
 
-const SUBTITLE = 'Check if your product label meets destination country requirements'
+export const LABEL_SUBTITLE = 'Check if your product label meets destination country requirements'
 
 const body: React.CSSProperties = {
     fontSize: ds.fontSize.body,
@@ -64,8 +66,8 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments, 
   const writeLocked = useWriteLock()
     const phone = useMobile(641)
     const ids = useId()
-    const [activeCountry, setActiveCountry] = useState<CountryCode>(selectedCountries[0] || 'EU')
-    const [activeProduct, setActiveProduct] = useState(selectedProduct || 'food')
+    const [activeCountry, setActiveCountry] = useState<CountryCode>(selectedCountries[0])
+    const [activeProduct, setActiveProduct] = useState(selectedProduct)
     const [answers, setAnswers] = useState<Record<string, boolean>>({})
     const [expandedRules, setExpandedRules] = useState<Record<string, boolean>>({})
     const [uploadedImage, setUploadedImage] = useState<string | null>(null)
@@ -229,7 +231,7 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments, 
 
     return (
         <PageShell>
-            <PageHeader title={PAGE_TITLES['label-validator']} subtitle={SUBTITLE} />
+            <PageHeader title={PAGE_TITLES['label-validator']} subtitle={LABEL_SUBTITLE} />
 
             {message && <Banner kind={message.kind} text={message.text} />}
 
@@ -535,5 +537,31 @@ export function LabelValidator({ selectedProduct, selectedCountries, shipments, 
                 </section>
             )}
         </PageShell>
+    )
+}
+
+export interface LabelValidatorForShipmentProps {
+    companyId: string | null
+    onGoShipments?: () => void
+    /** Offer to link the score to the shipment and save it in this browser. Off for an accountant viewing a client. */
+    allowSave?: boolean
+}
+
+/** The label checker from the sidebar: it starts from the picked shipment's product and destination. */
+export function LabelValidatorForShipment({ companyId, onGoShipments, allowSave = true }: LabelValidatorForShipmentProps) {
+    return (
+        <ToolPage title={PAGE_TITLES['label-validator']} subtitle={LABEL_SUBTITLE}>
+        <ShipmentToolShell companyId={companyId} needs={[]} needsFacts onGoShipments={onGoShipments}>
+            {(input, ctx) => (
+                <LabelValidator
+                    key={ctx.shipment.id}
+                    selectedProduct={input.product}
+                    selectedCountries={[input.destination as CountryCode]}
+                    shipments={allowSave ? [{ id: ctx.shipment.id, name: ctx.shipment.name, country: input.destination }] : undefined}
+                    initialLinkedShipmentId={allowSave ? ctx.shipment.id : null}
+                />
+            )}
+        </ShipmentToolShell>
+        </ToolPage>
     )
 }

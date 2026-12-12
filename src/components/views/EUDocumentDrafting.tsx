@@ -16,7 +16,7 @@ import {
 import { euGspStatusForIndia } from '@/lib/gsp'
 import { savingCheckNote } from '@/lib/fta-savings'
 import { localToday } from '@/lib/date'
-import { isSupportedCurrency, hsDigits, documentGate, type SupportedCurrency } from './EUCompliance.helpers'
+import { isSupportedCurrency, hsDigits, documentGate, type EuDraftPrefill, type SupportedCurrency } from './EUCompliance.helpers'
 import { EuGspShipments } from './EUGspParts'
 import { EUGspSection, type GspValues } from './EUGspSection'
 import { EURexSection } from './EURexSection'
@@ -31,25 +31,28 @@ export function EUDocumentDrafting({
   companyProfile,
   selectedProduct,
   shipments,
+  prefill,
 }: {
   companyProfile: CompanyProfile
   selectedProduct: string
   shipments: Shipment[]
+  /** Standalone page: both forms start from the picked shipment and its chosen invoice. Absent: the form starts as it always did. */
+  prefill?: EuDraftPrefill
 }) {
   const uid = useId()
   const dateId = (k: DateKey) => `${uid}-date-${k}`
   const { dateValidity, dateError, guard } = useDateGuard({ dateKeys: DATE_KEYS, idOf: dateId })
 
   const [gsp, setGsp] = useState<GspValues>({
-    buyerName: '',
-    buyerCountry: 'EU',
+    buyerName: prefill?.buyerName ?? '',
+    buyerCountry: prefill?.buyerCountry ?? 'EU',
     exporterAddress: '',
-    productDescription: selectedProduct,
-    hsCode: '',
-    invoiceNumber: '',
-    invoiceDate: '',
-    shipmentValue: 0,
-    currency: 'USD',
+    productDescription: prefill?.productDescription ?? selectedProduct,
+    hsCode: prefill?.hsCode ?? '',
+    invoiceNumber: prefill?.invoiceNumber ?? '',
+    invoiceDate: prefill?.invoiceDate ?? '',
+    shipmentValue: prefill?.shipmentValue ?? 0,
+    currency: prefill?.currency ?? 'USD',
     // No rates are loaded for the GSP form, so the statement prints none.
     mfnRate: null,
     gspRate: null,
@@ -64,12 +67,12 @@ export function EUDocumentDrafting({
     exporterAddress: '',
     exporterIEC: companyProfile.iec ?? '',
     originCriteria: 'Wholly Obtained',
-    invoiceNumber: '',
-    invoiceDate: '',
-    productDescription: selectedProduct,
-    hsCode: '',
-    shipmentValue: 0,
-    currency: 'USD',
+    invoiceNumber: prefill?.invoiceNumber ?? '',
+    invoiceDate: prefill?.invoiceDate ?? '',
+    productDescription: prefill?.productDescription ?? selectedProduct,
+    hsCode: prefill?.hsCode ?? '',
+    shipmentValue: prefill?.shipmentValue ?? 0,
+    currency: prefill?.currency ?? 'USD',
   })
   const [gspLoading, setGspLoading] = useState(false)
   const [rexLoading, setRexLoading] = useState(false)

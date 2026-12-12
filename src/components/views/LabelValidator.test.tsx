@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
-import { LabelValidator } from './LabelValidator'
+import { MemoryRouter } from 'react-router'
+import { LabelValidator, LabelValidatorForShipment } from './LabelValidator'
 import { analyzeLabelVision } from '@/lib/api'
 import { ds } from '@theme/ds'
 import { LabelRuleRow } from './LabelRuleRow'
@@ -10,6 +11,20 @@ import type { CountryCode } from '@/types'
 vi.mock('@/lib/api', () => ({
   analyzeLabelVision: vi.fn(),
 }))
+
+// The standalone checker reads the company's shipments (RLS-scoped) and the picked one's invoices.
+const h = vi.hoisted(() => ({
+  list: { shipments: [] as unknown[], loadFailed: false, loading: false },
+  loadInvoicesFor: vi.fn(),
+}))
+vi.mock('@/components/views/ShipmentPicker', async () => {
+  const actual = await vi.importActual<typeof import('@/components/views/ShipmentPicker')>('@/components/views/ShipmentPicker')
+  return { ...actual, useToolShipments: () => h.list }
+})
+vi.mock('@/components/shipment/records', async () => {
+  const actual = await vi.importActual<typeof import('@/components/shipment/records')>('@/components/shipment/records')
+  return { ...actual, loadInvoicesFor: h.loadInvoicesFor }
+})
 
 const NEUTRAL_PROMPT = 'Upload a label image or answer the rules below to see a score.'
 
@@ -469,5 +484,64 @@ describe('Label checker on the design system (02.5-06)', () => {
     expect(h1s[0]).toHaveTextContent('Label Checker')
     expect(screen.getByText('Check if your product label meets destination country requirements')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 2, name: 'Label Checker' })).not.toBeInTheDocument()
+  })
+})
+
+// 08-06 (D-05, D-06): the standalone label checker starts from a picked shipment's product and destination.
+describe('LabelValidatorForShipment', () => {
+  const ROW = (over: Record<string, unknown> = {}) => ({
+    id: 'ls-1', name: 'Steel to Texas', date: '2026-09-01', date_source: 'entered', shipping_bill_no: null, hs_code: '72081000',
+    shipment_value: null, value_currency: null, status: 'pending', product: 'steel', country: 'US', buyer_name: 'Lone Star Inc', buyer_id: null,
+    ...over,
+  })
+  const at = (url: string, allowSave?: boolean) =>
+    render(
+      <MemoryRouter initialEntries={[url]}>
+        <LabelValidatorForShipment companyId="co-1" allowSave={allowSave} />
+      </MemoryRouter>,
+    )
+
+  beforeEach(() => {
+    localStorage.clear()
+    h.list = { shipments: [ROW()], loadFailed: false, loading: false }
+    h.loadInvoicesFor.mockReset()
+    h.loadInvoicesFor.mockResolvedValue([])
+  })
+
+  it('with no shipments says Add a shipment first and draws no checker, no food and no EU', () => {
+    h.list = { shipments: [], loadFailed: false, loading: false }
+    at('/label-validator')
+    expect(screen.getByText('Add a shipment first')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Product category')).toBeNull()
+    expect(screen.queryByRole('button', { pressed: true })).toBeNull()
+  })
+
+  it('with none picked shows only the picker', () => {
+    at('/label-validator')
+    expect(screen.getByRole('combobox', { name: 'Shipment' })).toBeInTheDocument()
+    expect(screen.getByText('Pick a shipment to start')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Product category')).toBeNull()
+  })
+
+  it('a picked shipment sets the product and the destination, and offers to link to that shipment only', async () => {
+    at('/label-validator?shipment=ls-1')
+    const product = await screen.findByLabelText('Product category')
+    expect(product).toHaveValue('steel')
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent('US')
+    expect(screen.getByLabelText('Shipment to link')).toHaveValue('ls-1')
+    expect(within(screen.getByLabelText('Shipment to link')).getAllByRole('option').map(o => o.textContent)).toEqual(['Select shipment', 'Steel to Texas (US)'])
+  })
+
+  it('a shipment with no destination draws no checker and does not fall back to the EU', async () => {
+    h.list = { shipments: [ROW({ country: null })], loadFailed: false, loading: false }
+    at('/label-validator?shipment=ls-1')
+    expect(await screen.findByText(/no product or destination yet/i)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Product category')).toBeNull()
+  })
+
+  it('for an accountant (allowSave off) it offers no "link to shipment" and so no save in this browser', async () => {
+    at('/label-validator?shipment=ls-1', false)
+    expect(await screen.findByLabelText('Product category')).toHaveValue('steel')
+    expect(screen.queryByLabelText('Shipment to link')).toBeNull()
   })
 })
