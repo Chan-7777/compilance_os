@@ -31,13 +31,16 @@ import {
   deadlineFor,
   localToday,
   formFromRecord,
+  invoiceOptionLabel,
   normaliseStatus,
+  pickInvoice,
   pickShipment,
   recordLabel,
   shipmentOptionLabel,
   toRecordInput,
   validateForm,
   type BRCForm,
+  type BRCInvoiceOption,
   type BRCRecord,
   type BRCRecordInput,
   type BRCShipment,
@@ -60,6 +63,11 @@ export interface BRCFIRCViewProps {
   records: BRCRecord[]
   shipments: BRCShipment[]
   shipmentsStatus: 'loading' | 'error' | 'ready'
+  /**
+   * The invoices of one shipment, for the invoice picker (D-04). The container
+   * supplies it; this view reads no database. Without it the form has no picker.
+   */
+  loadInvoices?: (shipmentId: string) => Promise<BRCInvoiceOption[]>
   /** The day deadlines are measured from; today when absent. */
   asOf?: string
   onRetryLoad: () => void
@@ -192,6 +200,13 @@ function typeChip(r: BRCRecord): ReactNode {
   return <DataChip>{r.document_type === 'firc' ? 'FIRC' : 'BRC'}</DataChip>
 }
 
+/** The invoices loaded for one shipment (the picker's source). */
+interface InvoiceLoad {
+  shipmentId: string
+  status: 'loading' | 'error' | 'ready'
+  options: BRCInvoiceOption[]
+}
+
 const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'JPY', 'AUD', 'SGD']
 
 // The date fields of the form, in form order. The key is also the suffix of the field's id.
@@ -204,6 +219,7 @@ interface BRCFormPanelProps {
   errors: FormErrors
   shipments: BRCShipment[]
   shipmentsStatus: BRCFIRCViewProps['shipmentsStatus']
+  loadInvoices?: BRCFIRCViewProps['loadInvoices']
   saveState: SaveState
   failedText?: string
   onChange: (next: BRCForm | ((f: BRCForm) => BRCForm)) => void
@@ -219,7 +235,7 @@ interface BRCFormPanelProps {
  * field starts from the values it was opened with.
  */
 function BRCFormPanel({
-  title, form, errors, shipments, shipmentsStatus, saveState, failedText, onChange, onClearError, onSave, onDiscard,
+  title, form, errors, shipments, shipmentsStatus, loadInvoices, saveState, failedText, onChange, onClearError, onSave, onDiscard,
 }: BRCFormPanelProps) {
   const set = <K extends keyof BRCForm>(key: K, value: BRCForm[K]) =>
     onChange(f => ({ ...f, [key]: value }))
@@ -228,6 +244,24 @@ function BRCFormPanel({
     value: form[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value),
   })
+
+  // The chosen shipment's invoices, loaded when the shipment is chosen. A reply for
+  // a shipment that is no longer chosen is dropped.
+  const [invoiceLoad, setInvoiceLoad] = useState<InvoiceLoad | null>(null)
+  useEffect(() => {
+    const shipmentId = form.shipment_id
+    if (!loadInvoices || !shipmentId) return
+    let live = true
+    setInvoiceLoad({ shipmentId, status: 'loading', options: [] })
+    loadInvoices(shipmentId).then(
+      options => { if (live) setInvoiceLoad({ shipmentId, status: 'ready', options }) },
+      () => { if (live) setInvoiceLoad({ shipmentId, status: 'error', options: [] }) },
+    )
+    return () => { live = false }
+  }, [form.shipment_id, loadInvoices])
+  const invoices = invoiceLoad && invoiceLoad.shipmentId === form.shipment_id ? invoiceLoad : null
+  const missingInvoice =
+    form.invoice_id !== '' && invoices?.status === 'ready' && !invoices.options.some(o => o.id === form.invoice_id)
 
   const missingLink = form.shipment_id !== '' && !shipments.some(s => s.id === form.shipment_id)
   const currencies = [...new Set([...CURRENCIES, form.invoice_currency])]
@@ -263,6 +297,24 @@ function BRCFormPanel({
               ))}
             </SelectField>
           </div>
+          {loadInvoices && (
+            <div style={full}>
+              <SelectField
+                id={id('invoice')}
+                label="Linked invoice"
+                value={form.invoice_id}
+                onChange={e => onChange(f => pickInvoice(f, invoices?.options.find(o => o.id === e.target.value) ?? null))}
+              >
+                <option value="">No invoice chosen</option>
+                {missingInvoice && <option value={form.invoice_id}>Linked invoice (not in list)</option>}
+                {invoices?.options.map(o => (
+                  <option key={o.id} value={o.id}>
+                    {invoiceOptionLabel(o)}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+          )}
           <SelectField
             id={id('document_type')}
             label="Document type"
@@ -377,6 +429,7 @@ export function BRCFIRCView({
   records,
   shipments,
   shipmentsStatus,
+  loadInvoices,
   asOf,
   onRetryLoad,
   onSave,
@@ -618,6 +671,7 @@ export function BRCFIRCView({
       errors={errors}
       shipments={shipments}
       shipmentsStatus={shipmentsStatus}
+      loadInvoices={loadInvoices}
       saveState={saveState}
       failedText={failedText}
       onChange={setForm}

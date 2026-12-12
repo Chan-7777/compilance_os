@@ -14,8 +14,15 @@ import { NOT_SAVED, requireWritten } from '@/lib/ca-write'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { BRCFIRCView } from '@/components/ds/BRCFIRCView'
-import type { BRCRecord, BRCRecordInput } from '@/components/ds/brc-view-model'
+import { linkedInvoiceFromJoin, usableInvoiceOptions, type BRCRecord, type BRCRecordInput } from '@/components/ds/brc-view-model'
+import { loadInvoicesFor } from '@/components/shipment/records'
 import { useCompanyShipments } from './ShipmentPicker'
+
+// The invoice picker's source: the chosen shipment's own invoices, cancelled ones
+// left out. Defined once so the form is not told to reload on every render.
+async function loadInvoiceOptions(shipmentId: string) {
+  return usableInvoiceOptions(await loadInvoicesFor(shipmentId))
+}
 
 export function BRCFIRCTracker({ companyId, canDelete = true }: { companyId: string | null; canDelete?: boolean }) {
   const [records, setRecords] = useState<BRCRecord[]>([])
@@ -36,7 +43,9 @@ export function BRCFIRCTracker({ companyId, canDelete = true }: { companyId: str
     setLoadFailed(false)
     const { data, error } = await supabase
       .from('brc_firc_records')
-      .select('*')
+      // The linked invoice's number, date, currency and line amounts come with the
+      // row (D-04): its total is shown labelled as the invoice's, never copied in.
+      .select('*, invoice:invoices(invoice_number, invoice_date, currency, invoice_line_items(amount))')
       .eq('company_id', cid)
       .order('invoice_date', { ascending: false })
     if (seq !== loadSeq.current) return
@@ -46,7 +55,10 @@ export function BRCFIRCTracker({ companyId, canDelete = true }: { companyId: str
       setLoading(false)
       return
     }
-    setRecords(data as BRCRecord[])
+    setRecords((data as unknown as (BRCRecord & { invoice?: unknown })[]).map(r => ({
+      ...r,
+      invoice: linkedInvoiceFromJoin(r.invoice),
+    })))
     setLoading(false)
   }, [])
 
@@ -93,6 +105,7 @@ export function BRCFIRCTracker({ companyId, canDelete = true }: { companyId: str
       records={records}
       shipments={shipments}
       shipmentsStatus={shipmentsLoading ? 'loading' : shipmentsFailed ? 'error' : 'ready'}
+      loadInvoices={loadInvoiceOptions}
       onRetryLoad={() => { if (companyId) loadRecords(companyId) }}
       onSave={handleSave}
       onDelete={handleDelete}

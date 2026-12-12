@@ -7,7 +7,7 @@ import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-li
 import userEvent from '@testing-library/user-event'
 import { setViewport, resetViewport } from '@/test/viewport'
 
-const { results, writes, held, reads, payloads, eqs } = vi.hoisted(() => ({
+const { results, writes, held, reads, payloads, eqs, selects } = vi.hoisted(() => ({
   // Keyed "table" for reads and "table:insert|update|delete" for writes.
   results: {} as Record<string, { data: unknown; error: unknown }>,
   writes: [] as string[],
@@ -19,6 +19,8 @@ const { results, writes, held, reads, payloads, eqs } = vi.hoisted(() => ({
   // What each write was given, and the id filters chained after a write.
   payloads: [] as { key: string; payload: Record<string, unknown> }[],
   eqs: [] as { key: string; col: string; val: unknown }[],
+  // The column list of each select, so a test can see what a screen asked for.
+  selects: [] as { table: string; cols: unknown }[],
 }))
 
 vi.mock('@/lib/supabase', () => {
@@ -28,7 +30,7 @@ vi.mock('@/lib/supabase', () => {
     const b: Record<string, unknown> = {}
     for (const m of ['in', 'not', 'order', 'limit', 'single']) b[m] = () => b
     b.eq = (col: string, val: unknown) => { eqs.push({ key, col, val }); return b }
-    b.select = () => { if (key !== table) returning = true; return b }
+    b.select = (cols?: unknown) => { selects.push({ table, cols }); if (key !== table) returning = true; return b }
     for (const op of ['insert', 'update', 'delete']) {
       b[op] = (payload?: Record<string, unknown>) => {
         key = `${table}:${op}`
@@ -94,6 +96,7 @@ beforeEach(() => {
   reads.length = 0
   payloads.length = 0
   eqs.length = 0
+  selects.length = 0
   for (const k of Object.keys(held)) delete held[k]
   // No screen asks with the native dialog any more. The spy is a tripwire: it answers
   // "cancel", so a screen that still called it would fail its test, and the delete
@@ -430,13 +433,51 @@ describe('BRCFIRCTracker writes', () => {
     await user.click(screen.getByRole('button', { name: 'Save record' }))
     await waitFor(() => expect(writes).toContain('brc_firc_records:insert'))
     expect(payloads.find(w => w.key === 'brc_firc_records:insert')!.payload).toEqual({
-      company_id: 'co-1', shipment_id: null, document_type: 'brc', document_no: null, invoice_no: null,
+      company_id: 'co-1', shipment_id: null, invoice_id: null, document_type: 'brc', document_no: null, invoice_no: null,
       invoice_date: '2026-08-01', invoice_amount: 5000, invoice_currency: 'USD', realized_amount: null,
       realized_currency: 'INR', realization_date: null, bank_name: null, ad_code: null, status: 'pending',
       notes: null, ad_extended_due_date: null, ad_confirmed_due_date: null,
     })
     await waitFor(() => expect(screen.queryByRole('heading', { level: 2, name: 'Add BRC / FIRC record' })).toBeNull())
     await waitFor(() => expect(readsOf('brc_firc_records')).toBe(2))
+  })
+
+  it('reads the linked invoice number, date, currency and line amounts with the list, and shows the number', async () => {
+    results.brc_firc_records = ok([{
+      ...brcRow, id: 'r9', invoice_no: null, document_no: null, invoice_id: 'inv-9',
+      invoice: { invoice_number: 'INV-LINKED-9', invoice_date: '2026-08-01', currency: 'USD', invoice_line_items: [{ amount: 5000 }] },
+    }])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    expect(await screen.findByText('INV-LINKED-9')).toBeInTheDocument()
+    const list = selects.find(s => s.table === 'brc_firc_records')!
+    expect(String(list.cols)).toContain('invoice:invoices')
+    expect(String(list.cols)).toMatch(/invoice_number/)
+    expect(String(list.cols)).toMatch(/invoice_line_items/)
+  })
+
+  it('picks an invoice from the chosen shipment and saves its id', async () => {
+    const user = userEvent.setup()
+    results.shipments = ok([{
+      id: 'shp-1', name: 'Shipment one', date: '2026-08-01', date_source: 'entered', shipping_bill_no: null,
+      hs_code: null, shipment_value: null, value_currency: null,
+    }])
+    results.invoices = ok([{
+      id: 'inv-1', kind: 'commercial', status: 'issued', invoice_number: 'INV-77', invoice_date: '2026-08-02',
+      currency: 'USD', shipment_id: 'shp-1',
+    }])
+    results.invoice_line_items = ok([{ invoice_id: 'inv-1', line_no: 1, amount: 2500 }])
+    render(<BRCFIRCTracker companyId="co-1" />)
+    await user.click((await screen.findAllByRole('button', { name: 'Add BRC / FIRC record' }))[0])
+    await user.selectOptions(screen.getByLabelText('Linked shipment'), 'shp-1')
+    await user.selectOptions(await screen.findByRole('combobox', { name: 'Linked invoice' }), 'inv-1')
+    await user.type(screen.getByLabelText('Invoice date'), '02/08/2026')
+    await user.type(screen.getByLabelText('Invoice amount'), '2500')
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    await waitFor(() => expect(writes).toContain('brc_firc_records:insert'))
+    expect(payloads.find(w => w.key === 'brc_firc_records:insert')!.payload).toMatchObject({
+      company_id: 'co-1', shipment_id: 'shp-1', invoice_id: 'inv-1',
+    })
+    expect(eqs).toContainEqual({ key: 'invoices', col: 'shipment_id', val: 'shp-1' })
   })
 
   it('an edit updates that record by id, closes the form and reloads the list', async () => {

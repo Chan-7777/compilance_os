@@ -398,6 +398,7 @@ describe('BRCFIRCView add form', () => {
     expect(onSave.mock.calls[0]).toEqual([
       {
         shipment_id: null,
+        invoice_id: null,
         document_type: 'brc',
         document_no: null,
         invoice_no: 'INV-9',
@@ -609,6 +610,64 @@ describe('BRCFIRCView linked shipment', () => {
     expect(within(currency).getAllByRole('option').map(o => o.textContent)).toEqual([
       'USD', 'EUR', 'GBP', 'AED', 'JPY', 'AUD', 'SGD', 'INR',
     ])
+  })
+})
+
+// ---- Invoice picker (08-04, D-04) -------------------------------------------
+
+const INV_A = { id: 'inv-a', number: 'INV-12', date: '2026-08-08', currency: 'EUR', total: 900 }
+const INV_B = { id: 'inv-b', number: 'INV-13', date: '2026-08-20', currency: 'EUR', total: 100 }
+const LABEL_A = 'INV-12 · 8 Aug 2026 · EUR'
+const LABEL_B = 'INV-13 · 20 Aug 2026 · EUR'
+/** Invoices by shipment: the picker must ask for the chosen shipment's own list only. */
+const BY_SHIPMENT: Record<string, typeof INV_A[]> = { 'shp-05': [INV_A, INV_B], 'shp-02': [] }
+const loaderFor = (table: Record<string, typeof INV_A[]> = BY_SHIPMENT) =>
+  vi.fn(async (shipmentId: string) => table[shipmentId] ?? [])
+
+describe('BRCFIRCView invoice picker (tracer)', () => {
+  it('lists only the chosen shipment invoices, and saves the chosen one by id', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => true)
+    const loadInvoices = loaderFor()
+    render(<BRCFIRCView {...makeProps({ onSave, loadInvoices })} />)
+    await user.click(openAddButton())
+    await user.selectOptions(screen.getByLabelText('Linked shipment'), 'shp-05')
+    await waitFor(() => expect(loadInvoices).toHaveBeenCalledWith('shp-05'))
+    expect(loadInvoices).toHaveBeenCalledTimes(1)
+    const picker = screen.getByLabelText('Linked invoice')
+    await waitFor(() => expect(within(picker).getAllByRole('option')).toHaveLength(3))
+    expect(within(picker).getAllByRole('option').map(o => o.textContent)).toEqual(['No invoice chosen', LABEL_A, LABEL_B])
+    await user.selectOptions(picker, 'inv-b')
+    await fillRequired(user)
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect((onSave.mock.calls[0] as unknown as [Record<string, unknown>])[0]).toMatchObject({
+      shipment_id: 'shp-05', invoice_id: 'inv-b',
+    })
+  })
+
+  it('clears the chosen invoice when the shipment changes', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...makeProps({ loadInvoices: loaderFor() })} />)
+    await user.click(openAddButton())
+    await user.selectOptions(screen.getByLabelText('Linked shipment'), 'shp-05')
+    await waitFor(() => expect(within(screen.getByLabelText('Linked invoice')).getAllByRole('option')).toHaveLength(3))
+    await user.selectOptions(screen.getByLabelText('Linked invoice'), 'inv-a')
+    expect(screen.getByLabelText('Linked invoice')).toHaveValue('inv-a')
+    await user.selectOptions(screen.getByLabelText('Linked shipment'), 'shp-02')
+    expect(screen.getByLabelText('Linked invoice')).not.toHaveValue('inv-a')
+  })
+
+  it('shows a linked record by its invoice number in the list', () => {
+    setViewport(1280)
+    const linked: BRCRecord = {
+      ...merRecords[1], id: 'lk', invoice_no: null, document_no: null, invoice_id: 'inv-a',
+      invoice: { number: 'INV-LINKED-1', date: '2026-08-08', currency: 'EUR', total: 900 },
+    }
+    render(<BRCFIRCView {...makeProps({ records: [linked] })} />)
+    expect(within(table()).getByText('INV-LINKED-1')).toBeInTheDocument()
   })
 })
 

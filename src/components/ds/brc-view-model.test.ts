@@ -24,8 +24,14 @@ import {
   formFromRecord,
   localToday,
   normaliseStatus,
+  pickInvoice,
   pickShipment,
+  recordLabel,
   shipmentOptionLabel,
+  invoiceOptionLabel,
+  linkedInvoiceFromJoin,
+  toInvoiceOption,
+  usableInvoiceOptions,
   toRecordInput,
   validateForm,
   type BRCForm,
@@ -342,6 +348,7 @@ describe('BLANK_FORM', () => {
   it('has the live tracker defaults', () => {
     expect(BLANK_FORM).toEqual({
       shipment_id: '',
+      invoice_id: '',
       document_type: 'brc',
       document_no: '',
       invoice_no: '',
@@ -382,6 +389,7 @@ describe('toRecordInput (the live tracker payload, field for field)', () => {
   it('covers every field of a full form', () => {
     const input = toRecordInput({
       shipment_id: 'shp-02',
+      invoice_id: 'inv-7',
       document_type: 'firc',
       document_no: '  FIRC/1 ',
       invoice_no: ' MTA/1 ',
@@ -400,6 +408,7 @@ describe('toRecordInput (the live tracker payload, field for field)', () => {
     })
     expect(input).toEqual({
       shipment_id: 'shp-02',
+      invoice_id: 'inv-7',
       document_type: 'firc',
       document_no: 'FIRC/1',
       invoice_no: 'MTA/1',
@@ -422,6 +431,7 @@ describe('toRecordInput (the live tracker payload, field for field)', () => {
     const input = toRecordInput(form({ invoice_date: '2026-08-01', invoice_amount: '1' }))
     expect(input).toEqual({
       shipment_id: null,
+      invoice_id: null,
       document_type: 'brc',
       document_no: null,
       invoice_no: null,
@@ -461,6 +471,7 @@ describe('formFromRecord', () => {
     }))
     expect(f).toEqual({
       shipment_id: '',
+      invoice_id: '',
       document_type: 'brc',
       document_no: '',
       invoice_no: 'INV-1',
@@ -508,6 +519,66 @@ describe('pickShipment', () => {
     const f = pickShipment(form({ shipment_id: 's9', invoice_amount: '5' }), null)
     expect(f.shipment_id).toBe('')
     expect(f.invoice_amount).toBe('5')
+  })
+})
+
+describe('invoice link (08-04, D-04)', () => {
+  const doc = (id: string, status: string, number: string | null, lines: number[] = [100]) => ({
+    invoice: { id, status, invoiceNumber: number, invoiceDate: '2026-08-01', currency: 'EUR' },
+    lines: lines.map((amount, i) => ({ lineNo: i + 1, amount })),
+  }) as unknown as Parameters<typeof toInvoiceOption>[0]
+
+  it('turns an invoice document into a picker option with its total', () => {
+    expect(toInvoiceOption(doc('i1', 'issued', 'INV-12', [100.1, 50.2]))).toEqual({
+      id: 'i1', number: 'INV-12', date: '2026-08-01', currency: 'EUR', total: 150.3,
+    })
+  })
+
+  it('an invoice with no lines has no total (null, never 0)', () => {
+    expect(toInvoiceOption(doc('i1', 'draft', null, [])).total).toBeNull()
+  })
+
+  it('leaves cancelled invoices out of the picker', () => {
+    const got = usableInvoiceOptions([doc('i1', 'issued', 'A'), doc('i2', 'cancelled', 'B'), doc('i3', 'draft', 'C')])
+    expect(got.map(o => o.id)).toEqual(['i1', 'i3'])
+  })
+
+  it('labels an option by number, date and currency, and a numberless draft as a draft', () => {
+    expect(invoiceOptionLabel({ id: 'i1', number: 'INV-12', date: '2026-08-08', currency: 'EUR', total: 1 }))
+      .toBe('INV-12 · 8 Aug 2026 · EUR')
+    expect(invoiceOptionLabel({ id: 'i2', number: null, date: null, currency: 'USD', total: null }))
+      .toBe('Draft invoice · USD')
+  })
+
+  it('reads the joined invoice off a list row; no join gives null', () => {
+    expect(linkedInvoiceFromJoin({
+      invoice_number: 'INV-12', invoice_date: '2026-08-01', currency: 'EUR',
+      invoice_line_items: [{ amount: 10.1 }, { amount: 20.2 }],
+    })).toEqual({ number: 'INV-12', date: '2026-08-01', currency: 'EUR', total: 30.3 })
+    expect(linkedInvoiceFromJoin({ invoice_number: 'X', invoice_date: null, currency: 'USD', invoice_line_items: [] })?.total)
+      .toBeNull()
+    expect(linkedInvoiceFromJoin(null)).toBeNull()
+    expect(linkedInvoiceFromJoin(undefined)).toBeNull()
+  })
+
+  it('recordLabel prefers the linked invoice number, then the typed number, then the document number', () => {
+    const linked = { number: 'INV-12', date: null, currency: null, total: null }
+    expect(recordLabel(rec({ invoice_id: 'i1', invoice: linked, invoice_no: 'TYPED', document_no: 'D' }))).toBe('INV-12')
+    expect(recordLabel(rec({ invoice: null, invoice_no: 'TYPED', document_no: 'D' }))).toBe('TYPED')
+    expect(recordLabel(rec({ invoice_no: null, document_no: 'D' }))).toBe('D')
+  })
+
+  it('pickInvoice sets the link and clears it for null', () => {
+    const f = pickInvoice(form({ shipment_id: 's1' }), { id: 'i1', number: 'INV-12', date: '2026-08-01', currency: 'EUR', total: 5 })
+    expect(f.invoice_id).toBe('i1')
+    expect(pickInvoice(f, null).invoice_id).toBe('')
+  })
+
+  it('choosing another shipment clears the chosen invoice; re-choosing the same one keeps it', () => {
+    const f = form({ shipment_id: 's1', invoice_id: 'i1' })
+    expect(pickShipment(f, ship({ id: 's2' })).invoice_id).toBe('')
+    expect(pickShipment(f, null).invoice_id).toBe('')
+    expect(pickShipment(f, ship({ id: 's1' })).invoice_id).toBe('i1')
   })
 })
 

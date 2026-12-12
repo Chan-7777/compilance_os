@@ -12,15 +12,41 @@ import {
   type RealisationState,
 } from '@/lib/brc'
 import { formatDate, localToday } from '@/lib/date'
+import { invoiceDocumentFromRows, invoiceTotals, type InvoiceDocument } from '@/lib/invoice-documents'
 import { formatMoneyCompact, totalsByCurrency } from '@/lib/money'
 import { NO_VALUE } from '@/lib/glyphs'
 
 export type DocType = 'brc' | 'firc'
 export type BRCStatus = 'pending' | 'partial' | 'realized' | 'overdue'
 
+/**
+ * The invoice a record is linked to, read with the list (Phase 8, D-04). The
+ * total is the sum of that invoice's lines, null when it has none; it is shown
+ * labelled as coming from the invoice, never copied into the record.
+ */
+export interface BRCLinkedInvoice {
+  number: string | null
+  date: string | null
+  currency: string | null
+  total: number | null
+}
+
+/** One choice in the invoice picker: an invoice of the chosen shipment. */
+export interface BRCInvoiceOption {
+  id: string
+  number: string | null
+  date: string | null
+  currency: string
+  total: number | null
+}
+
 export interface BRCRecord {
   id: string
   shipment_id: string | null
+  /** The invoice picked from the shipment's own invoices; null on an older record. */
+  invoice_id?: string | null
+  /** The linked invoice as the list read it; absent when none is linked. */
+  invoice?: BRCLinkedInvoice | null
   document_type: DocType
   document_no: string | null
   invoice_no: string | null
@@ -136,9 +162,59 @@ export function deadlineBadge(state: RealisationState): DeadlineBadge | null {
   }
 }
 
-/** What names a record in a list or a confirmation: its invoice no, else its document no. */
+/**
+ * What names a record in a list or a confirmation: the linked invoice's number,
+ * else an older typed invoice no, else its document no.
+ */
 export function recordLabel(record: BRCRecord): string | null {
-  return record.invoice_no || record.document_no || null
+  return record.invoice?.number || record.invoice_no || record.document_no || null
+}
+
+// ---- Invoice picker (Phase 8, D-04) -----------------------------------------
+
+/** An invoice document as a picker option. A total needs at least one line. */
+export function toInvoiceOption(doc: InvoiceDocument): BRCInvoiceOption {
+  return {
+    id: doc.invoice.id,
+    number: doc.invoice.invoiceNumber,
+    date: doc.invoice.invoiceDate,
+    currency: doc.invoice.currency,
+    total: doc.lines.length > 0 ? invoiceTotals(doc).amount : null,
+  }
+}
+
+/** The shipment's invoices a record may link to: cancelled ones are void and left out. */
+export function usableInvoiceOptions(docs: InvoiceDocument[]): BRCInvoiceOption[] {
+  return docs.filter(d => d.invoice.status !== 'cancelled').map(toInvoiceOption)
+}
+
+/** "INV-12 · 8 Aug 2026 · EUR"; a draft with no number yet reads "Draft invoice". */
+export function invoiceOptionLabel(o: BRCInvoiceOption): string {
+  return [o.number ?? 'Draft invoice', o.date ? formatDate(o.date.slice(0, 10)) : null, o.currency]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** The invoice joined to a list row (invoice:invoices(...)), as the record carries it. */
+export function linkedInvoiceFromJoin(raw: unknown): BRCLinkedInvoice | null {
+  if (!raw || typeof raw !== 'object') return null
+  const j = raw as {
+    invoice_number?: string | null
+    invoice_date?: string | null
+    currency?: string | null
+    invoice_line_items?: { amount: number | string | null }[] | null
+  }
+  const lines = j.invoice_line_items ?? []
+  const doc = invoiceDocumentFromRows(
+    { id: '', currency: j.currency },
+    lines.map((l, i) => ({ line_no: i + 1, amount: l.amount })),
+  )
+  return {
+    number: j.invoice_number ?? null,
+    date: j.invoice_date ?? null,
+    currency: j.currency ?? null,
+    total: lines.length > 0 ? invoiceTotals(doc).amount : null,
+  }
 }
 
 // ---- Stat strip ---------------------------------------------------------------
@@ -233,6 +309,8 @@ export function shipmentOptionLabel(s: BRCShipment): string {
 
 export interface BRCForm {
   shipment_id: string
+  /** The chosen invoice's id, '' when none. */
+  invoice_id: string
   document_type: DocType
   document_no: string
   invoice_no: string
@@ -253,6 +331,7 @@ export interface BRCForm {
 
 export const BLANK_FORM: BRCForm = {
   shipment_id: '',
+  invoice_id: '',
   document_type: 'brc',
   document_no: '',
   invoice_no: '',
@@ -272,6 +351,7 @@ export const BLANK_FORM: BRCForm = {
 
 export interface BRCRecordInput {
   shipment_id: string | null
+  invoice_id: string | null
   document_type: DocType
   document_no: string | null
   invoice_no: string | null
@@ -293,6 +373,7 @@ export interface BRCRecordInput {
 export function formFromRecord(r: BRCRecord): BRCForm {
   return {
     shipment_id: r.shipment_id ?? '',
+    invoice_id: r.invoice_id ?? '',
     document_type: r.document_type,
     document_no: r.document_no ?? '',
     invoice_no: r.invoice_no ?? '',
@@ -315,6 +396,7 @@ export function formFromRecord(r: BRCRecord): BRCForm {
 export function toRecordInput(f: BRCForm): BRCRecordInput {
   return {
     shipment_id: f.shipment_id || null,
+    invoice_id: f.invoice_id || null,
     document_type: f.document_type,
     document_no: f.document_no.trim() || null,
     invoice_no: f.invoice_no.trim() || null,
@@ -359,7 +441,14 @@ export function pickShipment(f: BRCForm, s: BRCShipment | null): BRCForm {
   return {
     ...f,
     shipment_id: s?.id ?? '',
+    // An invoice belongs to one shipment: another shipment drops the chosen one.
+    invoice_id: (s?.id ?? '') === f.shipment_id ? f.invoice_id : '',
     invoice_amount: fill ? String(s.shipment_value) : f.invoice_amount,
     invoice_currency: fill ? (s.value_currency || f.invoice_currency) : f.invoice_currency,
   }
+}
+
+/** Choosing an invoice sets the link; null clears it. */
+export function pickInvoice(f: BRCForm, o: BRCInvoiceOption | null): BRCForm {
+  return { ...f, invoice_id: o?.id ?? '' }
 }
