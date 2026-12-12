@@ -347,7 +347,7 @@ describe('BRCFIRCView add form', () => {
     expect(within(form).getAllByPlaceholderText('dd/mm/yyyy')).toHaveLength(4)
     expect(screen.getByLabelText('Invoice date')).toHaveValue('')
     expect(screen.getByLabelText('Invoice amount')).toHaveValue(null)
-    expect(screen.getByLabelText('Invoice no')).toHaveValue('')
+    expect(screen.queryByLabelText('Invoice no')).toBeNull()
   })
 
   it('has the live labels, unchanged', async () => {
@@ -356,7 +356,7 @@ describe('BRCFIRCView add form', () => {
     render(<BRCFIRCView {...makeProps()} />)
     await user.click(openAddButton())
     for (const label of [
-      'Linked shipment', 'Document type', 'Document / BRC no', 'Invoice no', 'Invoice date', 'Invoice amount',
+      'Linked shipment', 'Document type', 'Document / BRC no', 'Invoice date', 'Invoice amount',
       'Invoice currency', 'Realised amount (INR)', 'Realisation date', 'Status', 'Bank name', 'AD code',
       'AD bank extension: new due date', 'Due date confirmed by AD bank', 'Notes',
     ]) {
@@ -390,7 +390,7 @@ describe('BRCFIRCView add form', () => {
     render(<BRCFIRCView {...makeProps({ onSave })} />)
     await user.click(openAddButton())
     await fillRequired(user)
-    await user.type(screen.getByLabelText('Invoice no'), '  INV-9  ')
+    await user.type(screen.getByLabelText('Document / BRC no'), '  BRC-9  ')
     await user.type(screen.getByLabelText('Bank name'), '  HDFC Bank ')
     fireEvent.change(screen.getByLabelText('AD bank extension: new due date'), { target: { value: '2027-06-30' } })
     await user.click(screen.getByRole('button', { name: 'Save record' }))
@@ -400,8 +400,7 @@ describe('BRCFIRCView add form', () => {
         shipment_id: null,
         invoice_id: null,
         document_type: 'brc',
-        document_no: null,
-        invoice_no: 'INV-9',
+        document_no: 'BRC-9',
         invoice_date: '2026-08-01',
         invoice_amount: 5000,
         invoice_currency: 'USD',
@@ -419,17 +418,18 @@ describe('BRCFIRCView add form', () => {
     ])
   })
 
-  it('shows both field errors and does not call onSave for an empty form', async () => {
+  it('shows no required-field errors: a record may be saved before the bank has issued anything', async () => {
     setViewport(1280)
     const user = userEvent.setup()
     const onSave = vi.fn(async () => true)
     render(<BRCFIRCView {...makeProps({ onSave })} />)
     await user.click(openAddButton())
     await user.click(screen.getByRole('button', { name: 'Save record' }))
-    expect(screen.getByText('Enter a date as dd/mm/yyyy.')).toBeInTheDocument()
-    expect(screen.getByText('Enter the invoice amount.')).toBeInTheDocument()
-    expect(onSave).not.toHaveBeenCalled()
-    expect(screen.getByLabelText('Invoice date')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.queryByText('Enter a date as dd/mm/yyyy.')).toBeNull()
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect((onSave.mock.calls[0] as unknown as [Record<string, unknown>])[0]).toMatchObject({
+      invoice_date: null, invoice_amount: null,
+    })
   })
 
   it('keeps one save in flight: a second click calls onSave no more, with Saving… and a busy button', async () => {
@@ -491,12 +491,12 @@ describe('BRCFIRCView add form', () => {
     const onSave = vi.fn(async () => true)
     render(<BRCFIRCView {...makeProps({ onSave })} />)
     await user.click(openAddButton())
-    await user.type(screen.getByLabelText('Invoice no'), 'X')
+    await user.type(screen.getByLabelText('Document / BRC no'), 'X')
     await user.click(screen.getByRole('button', { name: 'Discard changes' }))
     expect(screen.queryByRole('heading', { level: 2, name: ADD })).toBeNull()
     expect(onSave).not.toHaveBeenCalled()
     await user.click(openAddButton())
-    expect(screen.getByLabelText('Invoice no')).toHaveValue('')
+    expect(screen.getByLabelText('Document / BRC no')).toHaveValue('')
   })
 })
 
@@ -509,7 +509,9 @@ describe('BRCFIRCView edit form', () => {
     await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: /^Edit / }))
     expect(panel('Edit BRC / FIRC record')).toBeInTheDocument()
     expect(screen.getByLabelText('Invoice date')).toHaveValue('08/10/2026')
-    expect(screen.getByLabelText('Invoice no')).toHaveValue('MTA/26-27/0041')
+    // The typed invoice no is read-only text now, marked Not linked.
+    expect(within(panel('Edit BRC / FIRC record')).getByText('MTA/26-27/0041')).toBeInTheDocument()
+    expect(within(panel('Edit BRC / FIRC record')).getByText('Not linked')).toBeInTheDocument()
     expect(screen.getByLabelText('Invoice amount')).toHaveValue(27650)
     expect(screen.getByLabelText('Invoice currency')).toHaveValue('EUR')
     expect(screen.getByLabelText('Bank name')).toHaveValue('HDFC Bank')
@@ -542,7 +544,8 @@ describe('BRCFIRCView edit form', () => {
     await user.click(within(rowFor('MTA/26-27/0041')).getByRole('button', { name: /^Edit / }))
     await user.click(within(rowFor('MTA/24-25/0117')).getByRole('button', { name: /^Edit / }))
     expect(screen.getByLabelText('Invoice date')).toHaveValue('24/01/2025')
-    expect(screen.getByLabelText('Invoice no')).toHaveValue('MTA/24-25/0117')
+    expect(within(panel('Edit BRC / FIRC record')).getByText('MTA/24-25/0117')).toBeInTheDocument()
+    expect(within(panel('Edit BRC / FIRC record')).queryByText('MTA/26-27/0041')).toBeNull()
   })
 })
 
@@ -668,6 +671,187 @@ describe('BRCFIRCView invoice picker (tracer)', () => {
     }
     render(<BRCFIRCView {...makeProps({ records: [linked] })} />)
     expect(within(table()).getByText('INV-LINKED-1')).toBeInTheDocument()
+  })
+})
+
+// A shipment with no stored value, so picking it prefills nothing and the amount rules show.
+const BARE = { id: 'shp-bare', name: 'Bare shipment', date: '2026-08-01', shipping_bill_no: null, shipment_value: null, value_currency: null, date_source: 'entered' as const }
+const BARE_TWO = { ...BARE, id: 'shp-two', name: 'Two invoices' }
+const BARE_NONE = { ...BARE, id: 'shp-none', name: 'No invoices' }
+const OTHER_INV = { id: 'inv-other', number: 'INV-OTHER', date: '2026-07-01', currency: 'USD', total: 1 }
+const RULES: Record<string, typeof INV_A[]> = {
+  'shp-bare': [INV_A],
+  'shp-two': [INV_A, INV_B],
+  'shp-none': [],
+  'shp-elsewhere': [OTHER_INV],
+}
+const rulesProps = (over: Partial<BRCFIRCViewProps> = {}) =>
+  makeProps({ shipments: [BARE, BARE_TWO, BARE_NONE], loadInvoices: loaderFor(RULES), ...over })
+
+describe('BRCFIRCView invoice picker rules (08-04)', () => {
+  it('selects the only invoice when the shipment is chosen, filling the date and currency but not the amount', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...rulesProps()} />)
+    await user.click(openAddButton())
+    await user.selectOptions(screen.getByLabelText('Linked shipment'), 'shp-bare')
+    await waitFor(() => expect(screen.getByLabelText('Linked invoice')).toHaveValue('inv-a'))
+    expect(screen.getByLabelText('Invoice date')).toHaveValue('08/08/2026')
+    expect(screen.getByLabelText('Invoice currency')).toHaveValue('EUR')
+    expect(screen.getByLabelText('Invoice amount')).toHaveValue(null)
+  })
+
+  it('selects nothing when the shipment has two or more invoices', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...rulesProps()} />)
+    await user.click(openAddButton())
+    await user.selectOptions(screen.getByLabelText('Linked shipment'), 'shp-two')
+    await waitFor(() => expect(within(screen.getByLabelText('Linked invoice')).getAllByRole('option')).toHaveLength(3))
+    expect(screen.getByLabelText('Linked invoice')).toHaveValue('')
+    expect(screen.getByLabelText('Invoice date')).toHaveValue('')
+  })
+
+  it('says so when the shipment has no invoices', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...rulesProps()} />)
+    await user.click(openAddButton())
+    await user.selectOptions(screen.getByLabelText('Linked shipment'), 'shp-none')
+    expect(await screen.findByText('No invoices on this shipment yet')).toBeInTheDocument()
+    expect(screen.getByLabelText('Linked invoice')).toBeDisabled()
+  })
+
+  it('asks for the shipment first, with the picker disabled', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...rulesProps()} />)
+    await user.click(openAddButton())
+    expect(screen.getByText('Pick the shipment first')).toBeInTheDocument()
+    expect(screen.getByLabelText('Linked invoice')).toBeDisabled()
+  })
+
+  it('says so when the invoices could not be loaded, and the record can still be saved without a link', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => true)
+    const loadInvoices = vi.fn(async () => { throw new Error('boom') })
+    render(<BRCFIRCView {...rulesProps({ loadInvoices, onSave })} />)
+    await user.click(openAddButton())
+    await user.selectOptions(screen.getByLabelText('Linked shipment'), 'shp-bare')
+    expect(await screen.findByText("Could not load this shipment's invoices. You can still save without a link.")).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(onSave).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks for the chosen shipment only, never another shipment (M14)', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const loadInvoices = loaderFor(RULES)
+    render(<BRCFIRCView {...rulesProps({ loadInvoices })} />)
+    await user.click(openAddButton())
+    await user.selectOptions(screen.getByLabelText('Linked shipment'), 'shp-two')
+    await waitFor(() => expect(within(screen.getByLabelText('Linked invoice')).getAllByRole('option')).toHaveLength(3))
+    expect(loadInvoices.mock.calls).toEqual([['shp-two']])
+    expect(within(screen.getByLabelText('Linked invoice')).queryByText(/INV-OTHER/)).toBeNull()
+  })
+
+  it('does not select an invoice by itself when an existing record is opened', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const rec: BRCRecord = { ...merRecords[1], id: 'old', invoice_no: 'OLD-1', shipment_id: 'shp-bare', invoice_id: null }
+    render(<BRCFIRCView {...rulesProps({ records: [rec] })} />)
+    await user.click(within(rowFor('OLD-1')).getByRole('button', { name: /^Edit / }))
+    await waitFor(() => expect(within(screen.getByLabelText('Linked invoice')).getAllByRole('option')).toHaveLength(2))
+    expect(screen.getByLabelText('Linked invoice')).toHaveValue('')
+  })
+})
+
+describe('BRCFIRCView form without a typed invoice number (08-04)', () => {
+  it('has no Invoice no field, and no required marks on the invoice date or amount', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    render(<BRCFIRCView {...rulesProps()} />)
+    await user.click(openAddButton())
+    expect(screen.queryByLabelText('Invoice no')).toBeNull()
+    expect(screen.getByLabelText('Invoice date')).not.toBeRequired()
+    expect(screen.getByLabelText('Invoice amount')).not.toBeRequired()
+  })
+
+  it('shows an older typed invoice no read-only with Not linked, and never writes it back', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => true)
+    const rec: BRCRecord = { ...merRecords[1], id: 'old', invoice_no: 'OLD-1', invoice_id: null }
+    render(<BRCFIRCView {...rulesProps({ records: [rec], onSave })} />)
+    await user.click(within(rowFor('OLD-1')).getByRole('button', { name: /^Edit / }))
+    const form = panel('Edit BRC / FIRC record')
+    expect(within(form).getByText('OLD-1')).toBeInTheDocument()
+    expect(within(form).getByText('Not linked')).toBeInTheDocument()
+    expect(within(form).queryByRole('textbox', { name: /Invoice no/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(Object.keys((onSave.mock.calls[0] as unknown as [Record<string, unknown>])[0])).not.toContain('invoice_no')
+  })
+
+  it('saves a record that has only a realisation date and a BRC/FIRC number, with no amount (null, not 0)', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => true)
+    render(<BRCFIRCView {...rulesProps({ onSave })} />)
+    await user.click(openAddButton())
+    await user.type(screen.getByLabelText('Document / BRC no'), 'BRC/9')
+    await user.type(screen.getByLabelText('Realisation date'), '25/09/2026')
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect((onSave.mock.calls[0] as unknown as [Record<string, unknown>])[0]).toMatchObject({
+      document_no: 'BRC/9', realization_date: '2026-09-25', invoice_date: null, invoice_amount: null, invoice_id: null,
+    })
+  })
+
+  it('still refuses a typed amount of zero', async () => {
+    setViewport(1280)
+    const user = userEvent.setup()
+    const onSave = vi.fn(async () => true)
+    render(<BRCFIRCView {...rulesProps({ onSave })} />)
+    await user.click(openAddButton())
+    await user.type(screen.getByLabelText('Invoice amount'), '0')
+    await user.click(screen.getByRole('button', { name: 'Save record' }))
+    expect(screen.getByText('Enter an amount above zero, or leave it empty.')).toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
+  })
+})
+
+describe('BRCFIRCView row amount from the linked invoice (08-04, OQ4)', () => {
+  const base: BRCRecord = { ...merRecords[1], id: 'amt', invoice_no: null, document_no: 'DOC-AMT', invoice_amount: null, invoice_currency: null }
+  const linked = { number: 'INV-12', date: '2026-08-08', currency: 'EUR', total: 900 }
+
+  it('shows the linked invoice total labelled as coming from that invoice', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ records: [{ ...base, invoice_id: 'i', invoice: linked }] })} />)
+    const row = rowFor('INV-12')
+    expect(within(row).getByText(/from invoice INV-12/)).toBeInTheDocument()
+    expect(within(row).getByText(/900/)).toBeInTheDocument()
+  })
+
+  it('shows No data yet when the record has no amount and no invoice total', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ records: [{ ...base, invoice: null }] })} />)
+    expect(within(rowFor('DOC-AMT')).getByText('No data yet')).toBeInTheDocument()
+  })
+
+  it('shows the record own amount, with no invoice label, when it has one', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ records: [{ ...base, invoice_amount: 5000, invoice_currency: 'USD', invoice: linked }] })} />)
+    const row = rowFor('INV-12')
+    expect(within(row).getByText(/5,000/)).toBeInTheDocument()
+    expect(within(row).queryByText(/from invoice/)).toBeNull()
+  })
+
+  it('marks an older typed invoice no as Not linked in the list', () => {
+    setViewport(1280)
+    render(<BRCFIRCView {...makeProps({ records: [{ ...merRecords[1], id: 'leg', invoice_no: 'LEG-1', invoice_id: null, invoice: null }] })} />)
+    expect(within(rowFor('LEG-1')).getByText('Not linked')).toBeInTheDocument()
   })
 })
 
@@ -1072,7 +1256,7 @@ describe('BRCDemoPage', () => {
     const user = userEvent.setup()
     render(<BRCDemoPage />)
     await user.click(openAddButton())
-    await user.type(screen.getByLabelText('Invoice no'), 'NEW-DEMO-1')
+    await user.type(screen.getByLabelText('Document / BRC no'), 'NEW-DEMO-1')
     await fillRequired(user)
     await user.click(screen.getByRole('button', { name: 'Save record' }))
     expect(await within(table()).findByText('NEW-DEMO-1', {}, { timeout: 3000 })).toBeInTheDocument()
@@ -1422,7 +1606,7 @@ describe('BRCFIRCView phone form is a dialog (WR-12)', () => {
     render(<BRCFIRCView {...makeProps()} />)
     await user.click(screen.getByRole('button', { name: 'Edit MTA/26-27/0041' }))
     const dialog = screen.getByRole('dialog', { name: 'Edit BRC / FIRC record' })
-    expect(within(dialog).getByLabelText('Invoice no')).toHaveValue('MTA/26-27/0041')
+    expect(within(dialog).getByText('MTA/26-27/0041')).toBeInTheDocument()
   })
 
   it('keeps Tab inside the sheet, so the page behind is not reachable', async () => {
@@ -1624,7 +1808,7 @@ describe('BRCFIRCView realisation rule, stat label, shipment dates and amount ch
     for (const o of options) expect(o).not.toMatch(/\d{4}-\d{2}-\d{2}/)
   })
 
-  it.each(['0', '-5'])('refuses an invoice amount of %s with "Enter the invoice amount." and does not save', async amount => {
+  it.each(['0', '-5'])('refuses an invoice amount of %s with "Enter an amount above zero, or leave it empty." and does not save', async amount => {
     setViewport(1280)
     const user = userEvent.setup()
     const onSave = vi.fn(async () => true)
@@ -1633,7 +1817,7 @@ describe('BRCFIRCView realisation rule, stat label, shipment dates and amount ch
     await user.type(screen.getByLabelText('Invoice date'), '01/08/2026')
     await user.type(screen.getByLabelText('Invoice amount'), amount)
     await user.click(screen.getByRole('button', { name: 'Save record' }))
-    expect(screen.getByText('Enter the invoice amount.')).toBeInTheDocument()
+    expect(screen.getByText('Enter an amount above zero, or leave it empty.')).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
   })
 })

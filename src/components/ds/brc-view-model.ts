@@ -217,6 +217,32 @@ export function linkedInvoiceFromJoin(raw: unknown): BRCLinkedInvoice | null {
   }
 }
 
+/** The amount a row shows and where it came from. */
+export interface InvoicedFigure {
+  amount: number | null
+  currency: string | null
+  /** "from invoice INV-12" when the figure is the linked invoice's total, else null. */
+  source: string | null
+}
+
+/**
+ * The row's own amount; else the linked invoice's total, labelled as coming from
+ * that invoice; else nothing (null, which the screen words "No data yet"). The
+ * invoice total is read at display time and never stored on the record (D-03).
+ */
+export function invoicedFigure(r: BRCRecord): InvoicedFigure {
+  if (r.invoice_amount != null) return { amount: r.invoice_amount, currency: r.invoice_currency, source: null }
+  const inv = r.invoice
+  if (inv && inv.total != null) {
+    return {
+      amount: inv.total,
+      currency: inv.currency ?? r.invoice_currency,
+      source: inv.number ? `from invoice ${inv.number}` : 'from the linked invoice',
+    }
+  }
+  return { amount: null, currency: r.invoice_currency, source: null }
+}
+
 // ---- Stat strip ---------------------------------------------------------------
 
 export interface StatSub {
@@ -270,7 +296,7 @@ export function brcStats(
 
   return [
     make('Total invoiced', wait.loading, lines(invoiced.totals), {
-      text: plural(rows.length, 'invoice', 'invoices'),
+      text: `${plural(rows.length, 'invoice', 'invoices')}${invoiced.missingAmount > 0 ? ` · ${invoiced.missingAmount} with no amount recorded` : ''}`,
     }),
     // IN-05, owner decision in05-a (2026-11-05): the figure adds only rows marked
     // fully realised, so the label says so. A part-realised amount is not in it.
@@ -313,7 +339,11 @@ export interface BRCForm {
   invoice_id: string
   document_type: DocType
   document_no: string
-  invoice_no: string
+  /**
+   * An invoice no typed before invoices could be picked. Shown read-only as "Not
+   * linked" and never written back: the form has no typed invoice number (D-04).
+   */
+  legacy_invoice_no: string
   /** ISO YYYY-MM-DD or ''. */
   invoice_date: string
   invoice_amount: string
@@ -334,7 +364,7 @@ export const BLANK_FORM: BRCForm = {
   invoice_id: '',
   document_type: 'brc',
   document_no: '',
-  invoice_no: '',
+  legacy_invoice_no: '',
   invoice_date: '',
   invoice_amount: '',
   invoice_currency: 'USD',
@@ -354,9 +384,9 @@ export interface BRCRecordInput {
   invoice_id: string | null
   document_type: DocType
   document_no: string | null
-  invoice_no: string | null
   invoice_date: string | null
-  invoice_amount: number
+  /** Null when none is typed: the row reads "No data yet", never 0 (D-03). */
+  invoice_amount: number | null
   invoice_currency: string
   realized_amount: number | null
   realized_currency: string
@@ -376,7 +406,7 @@ export function formFromRecord(r: BRCRecord): BRCForm {
     invoice_id: r.invoice_id ?? '',
     document_type: r.document_type,
     document_no: r.document_no ?? '',
-    invoice_no: r.invoice_no ?? '',
+    legacy_invoice_no: r.invoice_no ?? '',
     invoice_date: r.invoice_date?.slice(0, 10) ?? '',
     invoice_amount: r.invoice_amount?.toString() ?? '',
     invoice_currency: r.invoice_currency ?? 'USD',
@@ -399,9 +429,8 @@ export function toRecordInput(f: BRCForm): BRCRecordInput {
     invoice_id: f.invoice_id || null,
     document_type: f.document_type,
     document_no: f.document_no.trim() || null,
-    invoice_no: f.invoice_no.trim() || null,
     invoice_date: f.invoice_date || null,
-    invoice_amount: parseFloat(f.invoice_amount),
+    invoice_amount: f.invoice_amount.trim() ? parseFloat(f.invoice_amount) : null,
     invoice_currency: f.invoice_currency,
     realized_amount: f.realized_amount ? parseFloat(f.realized_amount) : null,
     realized_currency: f.realized_currency || 'INR',
@@ -416,18 +445,22 @@ export function toRecordInput(f: BRCForm): BRCRecordInput {
 }
 
 export interface FormErrors {
-  invoice_date?: string
   invoice_amount?: string
 }
 
-/** Invoice date and invoice amount are required; an empty object means the form may be saved. */
+/**
+ * Only what the system cannot know is asked for (D-03, OQ4): the realisation date
+ * and the BRC/FIRC number are typed when the bank issues them, and none of the form
+ * is required to save a pending record. An amount that is typed must be above zero.
+ */
 export function validateForm(f: BRCForm): FormErrors {
   const errors: FormErrors = {}
-  if (!f.invoice_date) errors.invoice_date = 'Enter a date as dd/mm/yyyy.'
-  const amount = parseFloat(f.invoice_amount)
-  // An invoice amount of zero or less is not an invoice (IN-12).
-  if (!f.invoice_amount.trim() || !Number.isFinite(amount) || amount <= 0) {
-    errors.invoice_amount = 'Enter the invoice amount.'
+  if (f.invoice_amount.trim()) {
+    const amount = parseFloat(f.invoice_amount)
+    // An invoice amount of zero or less is not an invoice (IN-12).
+    if (!Number.isFinite(amount) || amount <= 0) {
+      errors.invoice_amount = 'Enter an amount above zero, or leave it empty.'
+    }
   }
   return errors
 }
@@ -448,7 +481,18 @@ export function pickShipment(f: BRCForm, s: BRCShipment | null): BRCForm {
   }
 }
 
-/** Choosing an invoice sets the link; null clears it. */
+/**
+ * Choosing an invoice sets the link and fills an empty invoice date. The currency
+ * moves only with an empty amount, as in pickShipment. The amount is never copied
+ * from the invoice (D-03): its total is shown beside the row, labelled as the
+ * invoice's. null clears the link.
+ */
 export function pickInvoice(f: BRCForm, o: BRCInvoiceOption | null): BRCForm {
-  return { ...f, invoice_id: o?.id ?? '' }
+  if (!o) return { ...f, invoice_id: '' }
+  return {
+    ...f,
+    invoice_id: o.id,
+    invoice_date: f.invoice_date || o.date?.slice(0, 10) || '',
+    invoice_currency: !f.invoice_amount && o.currency ? o.currency : f.invoice_currency,
+  }
 }

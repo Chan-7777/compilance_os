@@ -29,6 +29,7 @@ import {
   recordLabel,
   shipmentOptionLabel,
   invoiceOptionLabel,
+  invoicedFigure,
   linkedInvoiceFromJoin,
   toInvoiceOption,
   usableInvoiceOptions,
@@ -351,7 +352,7 @@ describe('BLANK_FORM', () => {
       invoice_id: '',
       document_type: 'brc',
       document_no: '',
-      invoice_no: '',
+      legacy_invoice_no: '',
       invoice_date: '',
       invoice_amount: '',
       invoice_currency: 'USD',
@@ -371,14 +372,15 @@ describe('BLANK_FORM', () => {
 describe('toRecordInput (the live tracker payload, field for field)', () => {
   it('trims text, turns empty text into null, and uses parseFloat for the amount', () => {
     const input = toRecordInput(form({
-      invoice_no: '  INV-9  ',
+      legacy_invoice_no: '  INV-9  ',
       document_no: '',
       invoice_amount: '1500.50',
       realized_amount: '',
       realized_currency: '',
       shipment_id: '',
     }))
-    expect(input.invoice_no).toBe('INV-9')
+    // The typed invoice no left the form: an older value is never written back.
+    expect(Object.keys(input)).not.toContain('invoice_no')
     expect(input.document_no).toBeNull()
     expect(input.invoice_amount).toBe(1500.5)
     expect(input.realized_amount).toBeNull()
@@ -392,7 +394,7 @@ describe('toRecordInput (the live tracker payload, field for field)', () => {
       invoice_id: 'inv-7',
       document_type: 'firc',
       document_no: '  FIRC/1 ',
-      invoice_no: ' MTA/1 ',
+      legacy_invoice_no: ' MTA/1 ',
       invoice_date: '2026-08-01',
       invoice_amount: '12000',
       invoice_currency: 'EUR',
@@ -411,7 +413,6 @@ describe('toRecordInput (the live tracker payload, field for field)', () => {
       invoice_id: 'inv-7',
       document_type: 'firc',
       document_no: 'FIRC/1',
-      invoice_no: 'MTA/1',
       invoice_date: '2026-08-01',
       invoice_amount: 12000,
       invoice_currency: 'EUR',
@@ -434,7 +435,6 @@ describe('toRecordInput (the live tracker payload, field for field)', () => {
       invoice_id: null,
       document_type: 'brc',
       document_no: null,
-      invoice_no: null,
       invoice_date: '2026-08-01',
       invoice_amount: 1,
       invoice_currency: 'USD',
@@ -474,7 +474,7 @@ describe('formFromRecord', () => {
       invoice_id: '',
       document_type: 'brc',
       document_no: '',
-      invoice_no: 'INV-1',
+      legacy_invoice_no: 'INV-1',
       invoice_date: '2026-08-01',
       invoice_amount: '5000.5',
       invoice_currency: 'USD',
@@ -568,10 +568,32 @@ describe('invoice link (08-04, D-04)', () => {
     expect(recordLabel(rec({ invoice_no: null, document_no: 'D' }))).toBe('D')
   })
 
+  const opt = { id: 'i1', number: 'INV-12', date: '2026-08-01T00:00:00Z', currency: 'EUR', total: 900 }
+
   it('pickInvoice sets the link and clears it for null', () => {
-    const f = pickInvoice(form({ shipment_id: 's1' }), { id: 'i1', number: 'INV-12', date: '2026-08-01', currency: 'EUR', total: 5 })
+    const f = pickInvoice(form({ shipment_id: 's1' }), opt)
     expect(f.invoice_id).toBe('i1')
     expect(pickInvoice(f, null).invoice_id).toBe('')
+  })
+
+  it('pickInvoice fills an empty invoice date and the currency, and NEVER the amount (D-03, M15)', () => {
+    const f = pickInvoice(form({ shipment_id: 's1' }), opt)
+    expect(f.invoice_date).toBe('2026-08-01')
+    expect(f.invoice_currency).toBe('EUR')
+    expect(f.invoice_amount).toBe('')
+  })
+
+  it('pickInvoice keeps a typed date, and a typed amount with its own currency', () => {
+    const f = pickInvoice(form({ invoice_date: '2026-07-01', invoice_amount: '500', invoice_currency: 'GBP' }), opt)
+    expect(f.invoice_date).toBe('2026-07-01')
+    expect(f.invoice_amount).toBe('500')
+    expect(f.invoice_currency).toBe('GBP')
+  })
+
+  it('pickInvoice leaves date and currency alone for an invoice that has none', () => {
+    const f = pickInvoice(form({ invoice_currency: 'AED' }), { id: 'i2', number: null, date: null, currency: '', total: null })
+    expect(f.invoice_date).toBe('')
+    expect(f.invoice_currency).toBe('AED')
   })
 
   it('choosing another shipment clears the chosen invoice; re-choosing the same one keeps it', () => {
@@ -582,31 +604,78 @@ describe('invoice link (08-04, D-04)', () => {
   })
 })
 
-describe('validateForm', () => {
-  it('asks for the date and the amount', () => {
-    expect(validateForm(form())).toEqual({
-      invoice_date: 'Enter a date as dd/mm/yyyy.',
-      invoice_amount: 'Enter the invoice amount.',
+describe('validateForm (D-03, OQ4: only what the system cannot know is asked for)', () => {
+  it('accepts a record with only the realisation date and the BRC/FIRC number', () => {
+    expect(validateForm(form({ realization_date: '2026-09-25', document_no: 'BRC/1' }))).toEqual({})
+  })
+
+  it('accepts an empty form: a pending record has nothing to type yet', () => {
+    expect(validateForm(form())).toEqual({})
+  })
+
+  it('needs no invoice date and no amount, with or without a linked invoice', () => {
+    expect(validateForm(form({ invoice_id: 'inv-1', realization_date: '2026-09-25' }))).toEqual({})
+  })
+
+  it('refuses a typed amount that is not a number', () => {
+    expect(validateForm(form({ invoice_amount: 'abc' }))).toEqual({
+      invoice_amount: 'Enter an amount above zero, or leave it empty.',
     })
   })
 
-  it('asks for the amount when it is not a number', () => {
-    expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: 'abc' }))).toEqual({
-      invoice_amount: 'Enter the invoice amount.',
-    })
-  })
-
-  it('asks for the amount when it is zero or less (IN-12)', () => {
+  it('refuses a typed amount of zero or less (IN-12)', () => {
     for (const amount of ['0', '0.00', '-5', '-0.01']) {
-      expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: amount })), amount).toEqual({
-        invoice_amount: 'Enter the invoice amount.',
+      expect(validateForm(form({ invoice_amount: amount })), amount).toEqual({
+        invoice_amount: 'Enter an amount above zero, or leave it empty.',
       })
     }
   })
 
-  it('accepts the smallest positive amount and returns no errors for a complete form', () => {
-    expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: '0.01' }))).toEqual({})
-    expect(validateForm(form({ invoice_date: '2026-08-01', invoice_amount: '1500.50' }))).toEqual({})
+  it('accepts the smallest positive amount', () => {
+    expect(validateForm(form({ invoice_amount: '0.01' }))).toEqual({})
+    expect(validateForm(form({ invoice_amount: '1500.50' }))).toEqual({})
+  })
+})
+
+describe('invoicedFigure (the amount shown on a row)', () => {
+  const linked = { number: 'INV-12', date: null, currency: 'EUR', total: 900 }
+
+  it('shows the record own amount when it has one, with no source label', () => {
+    expect(invoicedFigure(rec({ invoice_amount: 5000, invoice_currency: 'USD', invoice: linked })))
+      .toEqual({ amount: 5000, currency: 'USD', source: null })
+  })
+
+  it('shows the linked invoice total, labelled as the invoice\'s, when the record has no amount', () => {
+    expect(invoicedFigure(rec({ invoice_amount: null, invoice_currency: null, invoice_id: 'i1', invoice: linked })))
+      .toEqual({ amount: 900, currency: 'EUR', source: 'from invoice INV-12' })
+  })
+
+  it('names a numberless draft invoice plainly', () => {
+    expect(invoicedFigure(rec({ invoice_amount: null, invoice: { ...linked, number: null } })).source)
+      .toBe('from the linked invoice')
+  })
+
+  it('has no figure when there is neither: null, never 0', () => {
+    expect(invoicedFigure(rec({ invoice_amount: null, invoice: null })).amount).toBeNull()
+    expect(invoicedFigure(rec({ invoice_amount: null, invoice: { ...linked, total: null } })).amount).toBeNull()
+  })
+})
+
+describe('brcStats with rows that have no stored amount', () => {
+  it('counts only stored amounts and says how many rows have none', () => {
+    const rows = [
+      rec({ id: 'a', invoice_amount: 5000 }),
+      rec({ id: 'b', invoice_amount: null, invoice: { number: 'X', date: null, currency: 'USD', total: 900 } }),
+      rec({ id: 'c', invoice_amount: null }),
+    ]
+    const stats = brcStats(rows, [], { loading: false, shipmentsLoading: false }, ASOF)
+    expect(stats[0].values).toEqual(['USD 5,000'])
+    expect(stats[0].sub?.text).toBe('3 invoices · 2 with no amount recorded')
+  })
+
+  it('keeps the plain invoice count when every row has an amount', () => {
+    const stats = brcStats([rec()], [], { loading: false, shipmentsLoading: false }, ASOF)
+    expect(stats[0].sub?.text).toBe('1 invoice')
   })
 })
 

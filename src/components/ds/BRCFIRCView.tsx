@@ -32,6 +32,7 @@ import {
   localToday,
   formFromRecord,
   invoiceOptionLabel,
+  invoicedFigure,
   normaliseStatus,
   pickInvoice,
   pickShipment,
@@ -84,6 +85,8 @@ const DESCRIPTION = 'Record each BRC or FIRC and see what is still waiting to be
 const SHIPMENTS_FAILED =
   "Couldn't load your shipments. Realise by dates below are worked out from invoice dates and show no status until shipments load."
 const ADD_LABEL = 'Add BRC / FIRC record'
+const NOT_LINKED = 'Not linked'
+const NO_DATA = 'No data yet'
 
 const STATUS_LABEL: Record<BRCStatus, string> = {
   pending: 'Pending',
@@ -178,6 +181,18 @@ function realisedAmount(r: BRCRecord): ReactNode {
   )
 }
 
+/** The invoiced figure of a row: its own amount, else the linked invoice's total with its source, else No data yet. */
+function invoicedAmount(r: BRCRecord): ReactNode {
+  const f = invoicedFigure(r)
+  if (f.amount === null) return <span style={{ color: ds.colors.textMuted }}>{NO_DATA}</span>
+  return (
+    <div>
+      <Money amount={f.amount} currency={f.currency} />
+      {f.source && <div style={CAPTION}>{f.source}</div>}
+    </div>
+  )
+}
+
 function bankAndCode(r: BRCRecord): ReactNode {
   if (!r.bank_name && !r.ad_code) return null
   return (
@@ -240,28 +255,48 @@ function BRCFormPanel({
   const set = <K extends keyof BRCForm>(key: K, value: BRCForm[K]) =>
     onChange(f => ({ ...f, [key]: value }))
 
-  const text = (key: 'document_no' | 'invoice_no' | 'bank_name' | 'ad_code' | 'notes') => ({
+  const text = (key: 'document_no' | 'bank_name' | 'ad_code' | 'notes') => ({
     value: form[key],
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => set(key, e.target.value),
   })
 
   // The chosen shipment's invoices, loaded when the shipment is chosen. A reply for
   // a shipment that is no longer chosen is dropped.
+  // Exactly one invoice on a shipment the user has just chosen is selected for them;
+  // two or more are left for the user to pick (D-08), and opening an existing record
+  // never changes its link by itself.
   const [invoiceLoad, setInvoiceLoad] = useState<InvoiceLoad | null>(null)
+  const autoPickFor = useRef<string | null>(null)
   useEffect(() => {
     const shipmentId = form.shipment_id
     if (!loadInvoices || !shipmentId) return
     let live = true
     setInvoiceLoad({ shipmentId, status: 'loading', options: [] })
     loadInvoices(shipmentId).then(
-      options => { if (live) setInvoiceLoad({ shipmentId, status: 'ready', options }) },
+      options => {
+        if (!live) return
+        setInvoiceLoad({ shipmentId, status: 'ready', options })
+        if (autoPickFor.current !== shipmentId) return
+        autoPickFor.current = null
+        const only = options.length === 1 ? options[0] : null
+        if (only) onChange(f => (f.shipment_id === shipmentId && f.invoice_id === '' ? pickInvoice(f, only) : f))
+      },
       () => { if (live) setInvoiceLoad({ shipmentId, status: 'error', options: [] }) },
     )
     return () => { live = false }
-  }, [form.shipment_id, loadInvoices])
+  }, [form.shipment_id, loadInvoices, onChange])
   const invoices = invoiceLoad && invoiceLoad.shipmentId === form.shipment_id ? invoiceLoad : null
-  const missingInvoice =
-    form.invoice_id !== '' && invoices?.status === 'ready' && !invoices.options.some(o => o.id === form.invoice_id)
+  const invoiceOptions = invoices?.options ?? []
+  const invoiceMissing = form.invoice_id !== '' && !invoiceOptions.some(o => o.id === form.invoice_id)
+  const invoiceHint =
+    form.shipment_id === '' ? 'Pick the shipment first'
+    : !invoices || invoices.status === 'loading' ? "Loading this shipment's invoices…"
+    : invoices.status === 'error' ? "Could not load this shipment's invoices. You can still save without a link."
+    : invoiceOptions.length === 0 ? 'No invoices on this shipment yet'
+    : undefined
+  // Nothing to choose from: the picker is switched off (a failed load leaves it usable
+  // so a linked record can still be saved as it is).
+  const invoiceOff = invoices?.status !== 'error' && (invoiceHint !== undefined && !invoiceMissing)
 
   const missingLink = form.shipment_id !== '' && !shipments.some(s => s.id === form.shipment_id)
   const currencies = [...new Set([...CURRENCIES, form.invoice_currency])]
@@ -284,7 +319,10 @@ function BRCFormPanel({
               label="Linked shipment"
               value={form.shipment_id}
               hint={shipmentsStatus === 'error' ? 'Could not load your shipments. You can still save without a link.' : undefined}
-              onChange={e => onChange(f => pickShipment(f, shipments.find(s => s.id === e.target.value) ?? null))}
+              onChange={e => {
+                autoPickFor.current = e.target.value || null
+                onChange(f => pickShipment(f, shipments.find(s => s.id === e.target.value) ?? null))
+              }}
             >
               <option value="">No shipment</option>
               {/* A linked shipment missing from the list (deleted, or the load failed)
@@ -303,16 +341,33 @@ function BRCFormPanel({
                 id={id('invoice')}
                 label="Linked invoice"
                 value={form.invoice_id}
-                onChange={e => onChange(f => pickInvoice(f, invoices?.options.find(o => o.id === e.target.value) ?? null))}
+                hint={invoiceHint}
+                disabled={invoiceOff}
+                onChange={e => onChange(f => pickInvoice(f, invoiceOptions.find(o => o.id === e.target.value) ?? null))}
               >
                 <option value="">No invoice chosen</option>
-                {missingInvoice && <option value={form.invoice_id}>Linked invoice (not in list)</option>}
-                {invoices?.options.map(o => (
+                {invoiceMissing && (
+                  <option value={form.invoice_id}>
+                    {invoices?.status === 'ready' ? 'Linked invoice (not in list)' : 'Linked invoice'}
+                  </option>
+                )}
+                {invoiceOptions.map(o => (
                   <option key={o.id} value={o.id}>
                     {invoiceOptionLabel(o)}
                   </option>
                 ))}
               </SelectField>
+            </div>
+          )}
+          {form.legacy_invoice_no && form.invoice_id === '' && (
+            <div style={full}>
+              <div style={{ fontSize: ds.fontSize.caption, fontWeight: 600, color: ds.colors.textMuted }}>
+                Invoice no typed earlier
+              </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: ds.spacing.sm }}>
+                <Num>{form.legacy_invoice_no}</Num>
+                <span style={{ fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>{NOT_LINKED}</span>
+              </div>
             </div>
           )}
           <SelectField
@@ -325,26 +380,20 @@ function BRCFormPanel({
             <option value="firc">FIRC (Foreign Inward Remittance Certificate)</option>
           </SelectField>
           <TextField id={id('document_no')} label="Document / BRC no" placeholder="Bank-issued reference number" {...text('document_no')} />
-          <TextField id={id('invoice_no')} label="Invoice no" placeholder="Your export invoice number" {...text('invoice_no')} />
           <DateInput
             id={id('invoice_date')}
             label="Invoice date"
-            required
             value={form.invoice_date}
-            error={errors.invoice_date ?? dateError('invoice_date')}
+            error={dateError('invoice_date')}
             onValidityChange={dateValidity('invoice_date')}
-            onChange={iso => {
-              set('invoice_date', iso)
-              onClearError('invoice_date')
-            }}
+            onChange={iso => set('invoice_date', iso)}
           />
           <TextField
             id={id('invoice_amount')}
             label="Invoice amount"
             type="number"
             step="0.01"
-            required
-            placeholder="0.00"
+            placeholder="Optional"
             error={errors.invoice_amount}
             value={form.invoice_amount}
             onChange={e => {
@@ -514,7 +563,7 @@ export function BRCFIRCView({
     if (savingRef.current) return
     const found = validateForm(form)
     setErrors(found)
-    if (found.invoice_date || found.invoice_amount) return
+    if (found.invoice_amount) return
     savingRef.current = true
     setDeleteError(null)
     setSaveState('saving')
@@ -613,11 +662,17 @@ export function BRCFIRCView({
       nowrap: true,
       render: r => {
         const label = recordLabel(r)
-        return label ? (
-          <span className="ds-id" title={label} style={{ maxWidth: '120px' }}>
-            {label}
-          </span>
-        ) : null
+        if (!label) return null
+        // An invoice no typed before invoices could be picked stays as it was, marked Not linked.
+        const typedOnly = !r.invoice_id && !r.invoice && !!r.invoice_no
+        return (
+          <>
+            <span className="ds-id" title={label} style={{ maxWidth: '120px' }}>
+              {label}
+            </span>
+            {typedOnly && <div style={CAPTION}>{NOT_LINKED}</div>}
+          </>
+        )
       },
     },
     { key: 'invoice_date', header: 'Invoice date', nowrap: true, render: r => <DateText value={r.invoice_date} /> },
@@ -626,7 +681,7 @@ export function BRCFIRCView({
       header: 'Invoice amount',
       align: 'right',
       nowrap: true,
-      render: r => <Money amount={r.invoice_amount} currency={r.invoice_currency} />,
+      render: invoicedAmount,
     },
     {
       key: 'realise_by',
@@ -647,7 +702,7 @@ export function BRCFIRCView({
     lines: [
       { label: 'Type', render: typeChip },
       { label: 'Invoice date', render: r => <DateText value={r.invoice_date} /> },
-      { label: 'Invoice amount', render: r => <Money amount={r.invoice_amount} currency={r.invoice_currency} /> },
+      { label: 'Invoice amount', render: invoicedAmount },
       { label: 'Realise by', render: r => realiseBy(deadlines.get(r.id), shipmentsStatus) },
       { label: 'Realised amount', render: realisedAmount },
       { label: 'Bank / AD code', render: bankAndCode },

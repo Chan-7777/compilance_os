@@ -433,7 +433,7 @@ describe('BRCFIRCTracker writes', () => {
     await user.click(screen.getByRole('button', { name: 'Save record' }))
     await waitFor(() => expect(writes).toContain('brc_firc_records:insert'))
     expect(payloads.find(w => w.key === 'brc_firc_records:insert')!.payload).toEqual({
-      company_id: 'co-1', shipment_id: null, invoice_id: null, document_type: 'brc', document_no: null, invoice_no: null,
+      company_id: 'co-1', shipment_id: null, invoice_id: null, document_type: 'brc', document_no: null,
       invoice_date: '2026-08-01', invoice_amount: 5000, invoice_currency: 'USD', realized_amount: null,
       realized_currency: 'INR', realization_date: null, bank_name: null, ad_code: null, status: 'pending',
       notes: null, ad_extended_due_date: null, ad_confirmed_due_date: null,
@@ -487,8 +487,10 @@ describe('BRCFIRCTracker writes', () => {
     await waitFor(() => expect(readsOf('brc_firc_records')).toBe(2))
     expect(eqs).toContainEqual({ key: 'brc_firc_records:update', col: 'id', val: 'r1' })
     expect(payloads.find(w => w.key === 'brc_firc_records:update')!.payload).toMatchObject({
-      company_id: 'co-1', invoice_no: 'INV-222', invoice_date: '2026-08-01', invoice_amount: 5000,
+      company_id: 'co-1', invoice_date: '2026-08-01', invoice_amount: 5000,
     })
+    // An older typed invoice no is read-only: an edit never writes it (D-04).
+    expect(payloads.find(w => w.key === 'brc_firc_records:update')!.payload).not.toHaveProperty('invoice_no')
     expect(screen.queryByRole('heading', { level: 2, name: 'Edit BRC / FIRC record' })).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -503,7 +505,7 @@ describe('BRCFIRCTracker writes', () => {
     expect(screen.getByRole('button', { name: 'Retry saving' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: 'Edit BRC / FIRC record' })).toBeInTheDocument()
     expect(screen.getByLabelText('Invoice amount')).toHaveValue(5000)
-    expect(screen.getByLabelText('Invoice no')).toHaveValue('INV-222')
+    expect(within(screen.getByRole('heading', { level: 2, name: 'Edit BRC / FIRC record' }).closest('section') as HTMLElement).getByText('Not linked')).toBeInTheDocument()
     // The database's own words stay in the console (T-02.1-21).
     expect(document.body.textContent).not.toMatch(/permission denied/)
   })

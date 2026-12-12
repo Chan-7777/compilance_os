@@ -39,8 +39,9 @@ const MODES: { value: Mode; label: string }[] = [
 
 const wait = () => new Promise<void>(resolve => setTimeout(resolve, DELAY_MS))
 
-function toRecord(input: BRCRecordInput, id: string): BRCRecord {
-  return { ...input, id, notes: input.notes, created_at: '2026-10-30T09:00:00Z' }
+// The form no longer carries an invoice no; an older record keeps the one it had.
+function toRecord(input: BRCRecordInput, id: string, previous?: BRCRecord): BRCRecord {
+  return { ...input, id, invoice_no: previous?.invoice_no ?? null, notes: input.notes, created_at: '2026-10-30T09:00:00Z' }
 }
 
 export function BRCDemoPage() {
@@ -60,7 +61,7 @@ export function BRCDemoPage() {
     await wait()
     if (mode === 'saves-fail') return false
     if (editId) {
-      setRecords(list => list.map(r => (r.id === editId ? toRecord(input, editId) : r)))
+      setRecords(list => list.map(r => (r.id === editId ? toRecord(input, editId, r) : r)))
     } else {
       setRecords(list => [toRecord(input, `demo-new-${nextId}`), ...list])
       setNextId(n => n + 1)
