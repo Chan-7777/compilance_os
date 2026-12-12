@@ -108,7 +108,7 @@ describe('Records for this shipment (04-05)', () => {
     expect(bill.textContent).toContain('7654321')
     expect(bill.textContent).toContain('1 Aug 2026')
     fireEvent.click(within(bill).getByRole('button', { name: '7654321' }))
-    expect(a.onNavigate).toHaveBeenCalledWith('rodtep')
+    expect(a.onNavigate).toHaveBeenCalledWith('rodtep', 'Ab12-Cd34')
   })
 
   it('shipping bill with an entered date reads SB date not recorded', () => {
@@ -122,7 +122,7 @@ describe('Records for this shipment (04-05)', () => {
     const { onNavigate } = renderRecords(allReady())
     expect(screen.getByText('No shipping bill recorded')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Import shipping bill' }))
-    expect(onNavigate).toHaveBeenCalledWith('rodtep')
+    expect(onNavigate).toHaveBeenCalledWith('rodtep', 'Ab12-Cd34')
   })
 
   it('RoDTEP line with no claim reads No data yet and has no Link action', () => {

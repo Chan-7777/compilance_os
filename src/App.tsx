@@ -11,7 +11,7 @@ import { Sidebar } from '@/components/Sidebar'
 import { NotFound } from '@/components/NotFound'
 import { LockedScreen } from '@/components/LockedScreen'
 import { isFeatureLocked, lockedViews } from '@/lib/feature-access'
-import { HOME_PATH, clientPathParts, isPublicLocation, pathFor, viewForPath } from '@/lib/routes'
+import { HOME_PATH, clientPathParts, isPublicLocation, pathFor, toolPath, viewForPath } from '@/lib/routes'
 import { acceptInvite, captureInviteToken, clearInviteToken } from '@/lib/team'
 import { ClientView } from '@/components/ca/ClientView'
 import { CAHome } from '@/components/ca/CAHome'
@@ -711,14 +711,14 @@ function AppShell() {
   }, [auth.profile])
 
   const handleNavigate = useCallback(
-    (view: ViewType) => {
-      const target = pathFor(view)
+    (view: ViewType, shipmentId?: string) => {
+      const target = toolPath(view, shipmentId)
       startTransition(() => {
         // A repeat click on the open screen replaces the entry, so Back is not polluted.
-        navigate(target, { replace: target === location.pathname })
+        navigate(target, { replace: target === location.pathname + location.search })
       })
     },
-    [startTransition, navigate, location.pathname]
+    [startTransition, navigate, location.pathname, location.search]
   )
 
   const handleModeChange = useCallback(
@@ -1247,6 +1247,7 @@ function AppShell() {
             companyId={auth.profile?.company_id ?? null}
             onImported={() => { void loadShipments() }}
             onGoHome={() => handleNavigate('dashboard')}
+            onGoShipments={() => handleNavigate('shipments')}
             recoveryLocked={PAYWALL_ENFORCED && !recoveryUnlocked}
             onBuyCredits={() => handleNavigate('upgrade')}
           />

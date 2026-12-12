@@ -47,7 +47,7 @@ export interface ShipmentPageProps {
   /** The signed-in company, for the Link lists. */
   companyId?: string | null
   /** Opens another screen by view id (invoices, igst-tracker, brc-firc, rodtep). */
-  onNavigate?: (view: ViewType) => void
+  onNavigate?: (view: ViewType, shipmentId?: string) => void
   /** Clears the tools message when a link starts, so one message shows at a time. */
   onClearMessage?: () => void
   /** The state and actions of the tools inside the stages, for this shipment. */
@@ -82,7 +82,7 @@ function FoundBody({
   phone: boolean
   tools?: ShipmentTools
   companyId: string | null
-  onNavigate: (view: ViewType) => void
+  onNavigate: (view: ViewType, shipmentId?: string) => void
   onClearMessage?: () => void
   onLinkMessage: (m: BannerMessage | null) => void
 }) {

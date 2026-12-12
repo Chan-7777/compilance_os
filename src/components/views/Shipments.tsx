@@ -44,7 +44,7 @@ export interface ShipmentsProps {
   /** Opens a shipment's page, or the list when null. */
   onOpenShipment?: (id: string | null) => void
   /** Opens another screen (used by the stages built in later plans). */
-  onNavigate?: (view: import('@/types').ViewType) => void
+  onNavigate?: (view: import('@/types').ViewType, shipmentId?: string) => void
   companyId?: string | null
   /** Screens the plan locks: their tools show as locked cards in their stage. */
   lockedViews?: ReadonlySet<import('@/types').ViewType>

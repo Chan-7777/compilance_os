@@ -111,7 +111,9 @@ export function ClientView({ path, onNavigatePath, ftaMeta, myRole, myCompanyId,
   }
   if (!link.data || !parts) return <PageShell><p>{NO_ACCESS}</p></PageShell>
 
-  const go = (view: ViewType) => { if (isClientScreen(view)) onNavigatePath(clientPath(clientId, view)) }
+  const go = (view: ViewType, shipmentId?: string) => {
+    if (isClientScreen(view)) onNavigatePath(clientPath(clientId, view) + (shipmentId ? `?shipment=${encodeURIComponent(shipmentId)}` : ''))
+  }
 
   const reason = lockReason(parts.screen, link.data, myRole)
 
@@ -266,7 +268,7 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
       return (
         <RoDTEPCalculator
           companyProfile={profile} companyId={clientId} clientView
-          onImported={() => {}} onGoHome={() => go('dashboard')}
+          onImported={() => {}} onGoHome={() => go('dashboard')} onGoShipments={() => go('shipments')}
         />
       )
     case 'eu-compliance':

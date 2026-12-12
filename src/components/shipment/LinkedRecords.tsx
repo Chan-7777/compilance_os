@@ -43,7 +43,8 @@ export interface LinkedRecordsProps {
   companyId: string | null
   records: Pick<ShipmentRecords, 'row' | 'figures' | 'invoices' | 'igst' | 'brc'>
   onRetry: (kind: RecordKind) => void
-  onNavigate: (view: ViewType) => void
+  /** Opens another screen; a tool screen gets the shipment to open on (/rodtep?shipment=ID). */
+  onNavigate: (view: ViewType, shipmentId?: string) => void
   /** Links one candidate; the page owns the write, its message and the reload. */
   onLink: (kind: LinkKind, candidate: LinkCandidate) => Promise<RunResult>
   busy: boolean
@@ -125,8 +126,8 @@ export function LinkedRecords({ shipmentId, companyId, records, onRetry, onNavig
     </>
   )
 
-  const goto = (view: ViewType, text: string) => (
-    <Button variant="ghost" size="sm" onClick={() => onNavigate(view)}>{text}</Button>
+  const goto = (view: ViewType, text: string, toolShipmentId?: string) => (
+    <Button variant="ghost" size="sm" onClick={() => (toolShipmentId ? onNavigate(view, toolShipmentId) : onNavigate(view))}>{text}</Button>
   )
 
   // Invoice
@@ -163,7 +164,7 @@ export function LinkedRecords({ shipmentId, companyId, records, onRetry, onNavig
   else if (row.data?.shipping_bill_no) {
     billBody = (
       <Line>
-        {goto('rodtep', row.data.shipping_bill_no)}
+        {goto('rodtep', row.data.shipping_bill_no, shipmentId)}
         {row.data.date_source === 'shipping_bill'
           ? <DateText value={row.data.date} />
           : <Muted>SB date not recorded</Muted>}
@@ -173,7 +174,7 @@ export function LinkedRecords({ shipmentId, companyId, records, onRetry, onNavig
     billBody = (
       <Line>
         <Muted>No shipping bill recorded</Muted>
-        {goto('rodtep', 'Import shipping bill')}
+        {goto('rodtep', 'Import shipping bill', shipmentId)}
       </Line>
     )
   }
