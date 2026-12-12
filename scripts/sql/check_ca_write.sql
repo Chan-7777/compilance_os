@@ -38,6 +38,10 @@ update fx set link = r.id from public.ca_relationships r where r.client_company_
 insert into public.shipments (id, company_id, name, product, country, date, shipping_bill_no)
 select ship, co, 'write-check', 'steel', 'EU', current_date, case when k <> 'e' then 'SB-' || k end
   from fx where k <> 'av';
+-- The shipments above are billed, so 20261212000001 gave each an IGST and a BRC
+-- row. These checks count rows per company: start from the typed rows alone.
+delete from public.igst_claims where auto_created;
+delete from public.brc_firc_records where auto_created;
 insert into public.igst_claims (company_id, shipping_bill_no, shipping_bill_date, invoice_value, igst_paid)
 select co, 'seed', current_date, 100, 18 from fx where k <> 'av';
 insert into public.brc_firc_records (company_id, invoice_amount) select co, 100 from fx where k <> 'av';
