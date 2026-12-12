@@ -3,7 +3,10 @@ import {
   IGST_STATUS_LABEL,
   igstClaimFigure,
   igstRefundShown,
+  igstStatusLabel,
   igstTotals,
+  IGST_NOT_FILED_LABEL,
+  isNotFiledYet,
   type IgstFigureRow,
 } from './igst-figures'
 
@@ -124,5 +127,44 @@ describe('IGST_STATUS_LABEL', () => {
       credited: 'Credited',
       deficiency_memo: 'Deficiency',
     })
+  })
+})
+
+// ---- Auto rows (Phase 8, plan 08-02, D-03) ----------------------------------
+// The database creates an IGST row with no amounts and no ARN when a shipping
+// bill is saved. It is a placeholder: "Not filed yet", never "Filed", never Rs 0.
+
+describe('isNotFiledYet (the one rule for an auto IGST row)', () => {
+  it('an auto row with no ARN is not filed yet', () => {
+    expect(isNotFiledYet({ auto_created: true, arn_no: null })).toBe(true)
+    expect(isNotFiledYet({ auto_created: true, arn_no: '' })).toBe(true)
+    expect(isNotFiledYet({ auto_created: true, arn_no: '   ' })).toBe(true)
+  })
+  it('an auto row with an ARN typed is a normal claim again', () => {
+    expect(isNotFiledYet({ auto_created: true, arn_no: 'AA270123456789A' })).toBe(false)
+  })
+  it('a hand-typed claim is never not-filed-yet, even with no ARN', () => {
+    expect(isNotFiledYet({ auto_created: false, arn_no: null })).toBe(false)
+    expect(isNotFiledYet({ arn_no: null })).toBe(false)
+    expect(isNotFiledYet({ auto_created: null, arn_no: null })).toBe(false)
+  })
+})
+
+describe('igstStatusLabel', () => {
+  it('says Not filed yet for an auto row with no ARN, whatever refund_status holds', () => {
+    expect(IGST_NOT_FILED_LABEL).toBe('Not filed yet')
+    expect(igstStatusLabel(row({ igst_paid: null, auto_created: true, arn_no: null, refund_status: 'filed' }))).toBe('Not filed yet')
+  })
+  it('says the status word once the ARN is typed', () => {
+    expect(igstStatusLabel(row({ auto_created: true, arn_no: 'ARN1', refund_status: 'filed' }))).toBe('Filed')
+    expect(igstStatusLabel(row({ refund_status: 'credited' }))).toBe('Credited')
+  })
+})
+
+describe('igstClaimFigure on an auto row', () => {
+  it('has no amount, never a zero', () => {
+    expect(
+      igstClaimFigure(row({ igst_paid: null, refund_amount: null, auto_created: true, arn_no: null })),
+    ).toEqual({ amount: null, basis: 'paid' })
   })
 })

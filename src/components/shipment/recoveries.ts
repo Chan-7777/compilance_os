@@ -33,7 +33,7 @@ import {
 } from '@/components/ds/brc-view-model'
 import { localToday } from '@/lib/date'
 import { fxIsEstimate } from '@/lib/fx'
-import { igstClaimFigure, type IgstFigure, type RefundStatus } from '@/lib/igst-figures'
+import { igstClaimFigure, isNotFiledYet, type IgstFigure, type RefundStatus } from '@/lib/igst-figures'
 import { invoiceTotals, type InvoiceDocument } from '@/lib/invoice-documents'
 import { buildClaimRows, deadlineLabel, isNotCovered, NOT_COVERED_NOTE } from '@/lib/rodtep-claims'
 import type { RodtepClaimStatus, RodtepMatchType, ShipmentLineFigures } from '@/lib/api'
@@ -85,6 +85,8 @@ export interface IgstRecovery {
   basis: IgstFigure['basis']
   status: RefundStatus
   creditedDate: string | null
+  /** An auto row with no ARN yet: shown as "Not filed yet", never as Filed (D-03). */
+  notFiledYet: boolean
 }
 
 // ---- Buyer payment ----------------------------------------------------------
@@ -147,7 +149,10 @@ export function igstFor(claims: IgstClaimRow[]): IgstRecovery[] {
     .sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0))
     .map((c): IgstRecovery => {
       const { amount, basis } = igstClaimFigure(c)
-      return { id: c.id, amountInr: amount, basis, status: c.refund_status, creditedDate: c.credited_date }
+      return {
+        id: c.id, amountInr: amount, basis, status: c.refund_status, creditedDate: c.credited_date,
+        notFiledYet: isNotFiledYet(c),
+      }
     })
 }
 

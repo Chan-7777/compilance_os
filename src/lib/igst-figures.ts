@@ -27,6 +27,27 @@ export interface IgstFigureRow {
   igst_paid: number | string | null
   refund_amount: number | string | null
   refund_status: string
+  /** True for the placeholder row the database creates when a shipping bill is saved (Phase 8). */
+  auto_created?: boolean | null
+  arn_no?: string | null
+}
+
+/** What an auto IGST row says until the exporter types the ARN (D-03). */
+export const IGST_NOT_FILED_LABEL = 'Not filed yet'
+
+/**
+ * The one rule for a placeholder IGST row: created by the database, no ARN typed
+ * yet. The IGST screen, the shipment card, the linked-records list and the home
+ * count all ask this, so none of them can read it as "Filed" (Phase 8, D-03).
+ */
+export function isNotFiledYet(c: { auto_created?: boolean | null; arn_no?: string | null }): boolean {
+  return c.auto_created === true && (c.arn_no ?? '').trim() === ''
+}
+
+/** The status word for one claim: "Not filed yet" for a placeholder, else the refund status word. */
+export function igstStatusLabel(c: Pick<IgstFigureRow, 'auto_created' | 'arn_no' | 'refund_status'>): string {
+  if (isNotFiledYet(c)) return IGST_NOT_FILED_LABEL
+  return IGST_STATUS_LABEL[c.refund_status as RefundStatus] ?? c.refund_status
 }
 
 export interface IgstFigure {

@@ -25,8 +25,9 @@ export interface BRCRecord {
   document_no: string | null
   invoice_no: string | null
   invoice_date: string | null
-  invoice_amount: number
-  invoice_currency: string
+  /** Null on the placeholder row the database creates (Phase 8, D-03): no amount yet, never 0. */
+  invoice_amount: number | null
+  invoice_currency: string | null
   realized_amount: number | null
   realized_currency: string | null
   realization_date: string | null

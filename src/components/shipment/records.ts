@@ -35,6 +35,8 @@ export interface IgstClaimRow {
   credited_date: string | null
   notes: string | null
   created_at: string
+  /** True for the placeholder the database creates when a shipping bill is saved (Phase 8, D-03). */
+  auto_created?: boolean
 }
 
 export const RECORD_LOAD_ERROR: Record<RecordKind, string> = {

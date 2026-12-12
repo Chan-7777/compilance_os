@@ -341,3 +341,64 @@ describe('IGST', () => {
     expect(r[0].amountInr).toBeNull()
   })
 })
+
+// ---- Auto rows (Phase 8, plan 08-02, D-03) ----------------------------------
+
+const autoIgst = (over: Partial<IgstClaimRow> = {}) =>
+  igst({
+    id: 'ig-auto', auto_created: true, invoice_value: null, igst_paid: null, arn_no: null,
+    refund_status: 'filed', ...over,
+  })
+
+const autoBrc = (over: Partial<BRCRecord> = {}) =>
+  brc({
+    id: 'brc-auto', document_no: null, invoice_no: null, invoice_date: null, invoice_amount: null,
+    invoice_currency: 'USD', status: 'pending', ...over,
+  })
+
+describe('an auto IGST row', () => {
+  it('is not filed yet and has no amount, never a zero', () => {
+    const r = recoveriesFor(input({ igst: [autoIgst()] }), TODAY, NOW).igst
+    expect(r).toHaveLength(1)
+    expect(r[0]).toMatchObject({ amountInr: null, notFiledYet: true })
+  })
+
+  it('with an ARN typed it is a normal claim again, status from refund_status', () => {
+    const r = recoveriesFor(input({ igst: [autoIgst({ arn_no: 'AA270123456789A', igst_paid: 18000 })] }), TODAY, NOW).igst
+    expect(r[0]).toMatchObject({ amountInr: 18000, notFiledYet: false, status: 'filed' })
+  })
+
+  it('a hand-typed claim with no ARN is not marked not-filed-yet', () => {
+    const r = recoveriesFor(input({ igst: [igst({ auto_created: false, arn_no: null })] }), TODAY, NOW).igst
+    expect(r[0].notFiledYet).toBe(false)
+  })
+})
+
+describe('RoDTEP needs no inserted row (COLL-01, OQ5)', () => {
+  it('a shipment with a shipping bill and no IGST or BRC row still has its RoDTEP claim', () => {
+    const r = recoveriesFor(input({ igst: [], brc: [] }), TODAY, NOW).rodtep
+    expect(r.kind).toBe('claim')
+  })
+})
+
+describe('an auto BRC row (pending, no amount, no dates)', () => {
+  it('inside the 14 Nov 2025 to 4 Jun 2026 window shows both dates and is never overdue', () => {
+    for (const today of ['2028-01-01', '2035-06-30']) {
+      const l = recoveriesFor(
+        input({ row: shipment({ date: '2026-01-10', date_source: 'shipping_bill' }), brc: [autoBrc()] }), today, NOW,
+      ).buyerPayment[0]
+      expect(l.source).toBe('brc')
+      expect(l.unsettled).toBe(true)
+      expect(l.dates).toMatchObject({ computedDue: '2027-04-10', alternateDue: '2026-10-10' })
+      expect(l.state.status).toBe('confirm_with_ad')
+      expect(l.badge).toEqual({ text: 'Confirm with your AD bank', tone: 'warning' })
+    }
+  })
+
+  it('after 4 Jun 2026 it gets its single due date', () => {
+    const l = line({ row: shipment({ date: '2026-07-01' }), brc: [autoBrc()] })
+    expect(l.unsettled).toBe(false)
+    expect(l.dates).toMatchObject({ computedDue: '2027-04-01', alternateDue: null, dueDate: '2027-04-01' })
+  })
+})
+

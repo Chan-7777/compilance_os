@@ -181,6 +181,28 @@ describe('IGST refund (Q7)', () => {
   })
 })
 
+describe('IGST refund: an auto row (Phase 8, D-03)', () => {
+  const auto = (over: Partial<IgstClaimRow> = {}) =>
+    igst({ id: 'ig-auto', auto_created: true, invoice_value: null, igst_paid: null, arn_no: null, ...over })
+
+  it('reads Not filed yet and No data yet: no Filed badge, no rupee figure', () => {
+    const { rows } = setup({ igst: ready([auto()]) })
+    const t = rows('igst')[0].textContent ?? ''
+    expect(t).toContain('Not filed yet')
+    expect(t).toContain('No data yet')
+    expect(t).not.toMatch(/Filed(?! yet)/)
+    expect(t).not.toMatch(/Rs|₹/)
+  })
+
+  it('with an ARN typed it is an ordinary claim again', () => {
+    const { rows } = setup({ igst: ready([auto({ arn_no: 'AA270123456789A', igst_paid: 18000 })]) })
+    const t = rows('igst')[0].textContent ?? ''
+    expect(t).not.toContain('Not filed yet')
+    expect(t).toContain(IGST_STATUS_LABEL.filed)
+    expect(t).toContain(formatMoney(18000, 'INR'))
+  })
+})
+
 describe('Buyer payment (Q4, Q5, D4)', () => {
   const windowRow = () => row({ date: '2026-01-10', date_source: 'shipping_bill' })
 

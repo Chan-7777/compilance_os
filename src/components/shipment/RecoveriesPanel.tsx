@@ -18,7 +18,7 @@ import { DateText } from '@/components/ds/Num'
 import { deadlineBadge, recordLabel } from '@/components/ds/brc-view-model'
 import { statusTone } from '@/components/ds/status-tone'
 import { localToday } from '@/lib/date'
-import { IGST_STATUS_LABEL } from '@/lib/igst-figures'
+import { IGST_NOT_FILED_LABEL, IGST_STATUS_LABEL } from '@/lib/igst-figures'
 import { Figure, FIGURE_NO_DATA } from './Figure'
 import { allLoaded, FAILED, LOADING, ready, type Loadable } from './loadable'
 import type { RecordKind } from './records'
@@ -202,7 +202,9 @@ export function RecoveriesPanel({ records, onRetry, today = localToday() }: Reco
           </div>
           <Captions>
             <Caption>{`Source: ${claim?.shipping_bill_no ? `Shipping bill ${claim.shipping_bill_no}` : claim?.arn_no ? `ARN ${claim.arn_no}` : 'IGST claim'}`}</Caption>
-            <Badge variant={statusTone(r.status)}>{IGST_STATUS_LABEL[r.status]}</Badge>
+            {r.notFiledYet
+              ? <Badge variant="neutral">{IGST_NOT_FILED_LABEL}</Badge>
+              : <Badge variant={statusTone(r.status)}>{IGST_STATUS_LABEL[r.status]}</Badge>}
           </Captions>
           <Captions>
             {r.creditedDate
