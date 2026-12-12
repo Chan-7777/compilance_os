@@ -1431,3 +1431,71 @@ describe('BRCFIRCTracker ledger', () => {
     await waitFor(() => expect(statValue('Pending / partial')).toBe('1'))
   })
 })
+
+// Linking shipments to a licence (08-03, D-16): one insert per pick, by id, and a write
+// that touches no row is a failure, never a silent success.
+describe('LicenseTracker linked shipments', () => {
+  const shipmentRow = (id: string, name: string) => ({
+    id, name, date: '2026-08-01', date_source: 'entered', shipping_bill_no: null, hs_code: null,
+    shipment_value: 40000, value_currency: 'USD',
+  })
+  const LINK_FAILED = 'Could not link this shipment. Another licence may already have it; try again.'
+
+  async function openLinkPanel(no: string) {
+    await screen.findByText(no)
+    await waitFor(() => expect(screen.getByRole('button', { name: `Link shipments for ${no}` })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: `Link shipments for ${no}` }))
+    return screen.findByRole('region', { name: `Linked shipments for ${no}` })
+  }
+
+  it('AA: picking a shipment inserts one link with the company, the licence id and the shipment id, then reloads the links', async () => {
+    results.aa_licenses = ok([aaRow])
+    results.shipments = ok([shipmentRow('s1', 'Order one'), shipmentRow('s2', 'Order two')])
+    render(<LicenseTracker companyId="co-1" />)
+    const panel = await openLinkPanel('AA-333')
+    fireEvent.change(within(panel).getByLabelText('Shipment to link'), { target: { value: 's2' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Link shipment' }))
+    await waitFor(() => expect(writes).toContain('licence_shipments:insert'))
+    expect(payloads.find(w => w.key === 'licence_shipments:insert')!.payload).toEqual({
+      company_id: 'co-1', aa_license_id: 'a1', shipment_id: 's2',
+    })
+    await waitFor(() => expect(readsOf('licence_shipments')).toBe(2))
+  })
+
+  it('a shipment already linked to a licence is not offered again', async () => {
+    results.aa_licenses = ok([aaRow])
+    results.shipments = ok([shipmentRow('s1', 'Order one'), shipmentRow('s2', 'Order two')])
+    results.licence_shipments = ok([{ id: 'l1', aa_license_id: 'other', epcg_license_id: null, shipment_id: 's1' }])
+    render(<LicenseTracker companyId="co-1" />)
+    const panel = await openLinkPanel('AA-333')
+    const options = within(panel).getAllByRole('option').map(o => o.textContent)
+    expect(options.some(o => o?.includes('Order one'))).toBe(false)
+    expect(options.some(o => o?.includes('Order two'))).toBe(true)
+  })
+
+  it('a link that touches no row shows the fixed message and keeps the panel', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    results.aa_licenses = ok([aaRow])
+    results.shipments = ok([shipmentRow('s1', 'Order one')])
+    results['licence_shipments:insert'] = ok([])
+    render(<LicenseTracker companyId="co-1" />)
+    const panel = await openLinkPanel('AA-333')
+    fireEvent.change(within(panel).getByLabelText('Shipment to link'), { target: { value: 's1' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Link shipment' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Not saved. You may not have permission.')
+    expect(screen.getByRole('region', { name: 'Linked shipments for AA-333' })).toBeInTheDocument()
+  })
+
+  it('a link the database rejects (for example the shipment is taken) shows the link message, not the database words', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    results.aa_licenses = ok([aaRow])
+    results.shipments = ok([shipmentRow('s1', 'Order one')])
+    results['licence_shipments:insert'] = { data: null, error: { code: '23505', message: 'duplicate key value' } }
+    render(<LicenseTracker companyId="co-1" />)
+    const panel = await openLinkPanel('AA-333')
+    fireEvent.change(within(panel).getByLabelText('Shipment to link'), { target: { value: 's1' } })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Link shipment' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(LINK_FAILED)
+    expect(document.body.textContent).not.toMatch(/duplicate key/)
+  })
+})

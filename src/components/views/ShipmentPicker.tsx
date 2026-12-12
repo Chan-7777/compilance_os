@@ -50,7 +50,7 @@ export function useCompanyShipments(companyId: string | null) {
 }
 
 // The ship date prints in the house format (15 Jul 2026), like the BRC / FIRC picker.
-const optionLabel = (s: ShipmentOption) =>
+export const shipmentOptionLabel = (s: ShipmentOption) =>
   [s.name, s.date ? formatDate(s.date.slice(0, 10)) : null, s.shipping_bill_no ? `SB ${s.shipping_bill_no}` : null]
     .filter(Boolean)
     .join(' · ')
@@ -75,7 +75,7 @@ export function ShipmentPicker({ id, value, shipments, loadFailed, onChange }: {
     >
       <option value="">No shipment</option>
       {missing && <option value={value}>Linked shipment (not in list)</option>}
-      {shipments.map(s => <option key={s.id} value={s.id}>{optionLabel(s)}</option>)}
+      {shipments.map(s => <option key={s.id} value={s.id}>{shipmentOptionLabel(s)}</option>)}
     </SelectField>
   )
 }

@@ -18,6 +18,9 @@ import {
   type AALicense, type AAStatus, type EPCGLicense, type EPCGStatus, type ValidityTone,
 } from '@/lib/licences'
 import { useFocusReturn } from '@/hooks/useFocusReturn'
+import { shipmentsLinkedTo, type LicenceLink } from '@/lib/licence-exports'
+import { useCompanyShipments } from './ShipmentPicker'
+import { ExportBasisNote, LicenceLinksPanel, LinkedExportsCell, type LinksState } from './LicenceLinks'
 import { PAGE_TITLES } from '@/components/page-titles'
 import { ds } from '@theme/ds'
 import { Tab, TabList, TabPanel, TabPanels, Tabs } from '@/components/Tabs'
@@ -50,6 +53,8 @@ const NO_COMPANY = 'Sign in and complete your company profile to track your lice
 const AA_LOAD_FAILED = "Couldn't load your AA licences."
 const EPCG_LOAD_FAILED = "Couldn't load your EPCG licences."
 const DELETE_FAILED = 'Could not delete this licence. It is still saved; try again.'
+const LINK_FAILED = 'Could not link this shipment. Another licence may already have it; try again.'
+const UNLINK_FAILED = 'Could not unlink this shipment. It is still linked; try again.'
 const AA_REQUIRED = 'Licence no, issue date and validity date are required.'
 const EPCG_REQUIRED = 'Licence no, issue date and duty saved are required.'
 const ADD_AA = 'Add AA licence'
@@ -366,6 +371,17 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
   const aaLoadSeq = useRef(0)
   const epcgLoadSeq = useRef(0)
 
+  // Shipments linked to a licence (D-16). Read once per company; a failed read says so.
+  const { shipments, loadFailed: shipmentsFailed, loading: shipmentsLoading } = useCompanyShipments(companyId)
+  const [links, setLinks] = useState<LicenceLink[]>([])
+  const [linksLoading, setLinksLoading] = useState(true)
+  const [linksFailed, setLinksFailed] = useState(false)
+  const linksSeq = useRef(0)
+  const [linkTarget, setLinkTarget] = useState<{ kind: 'aa' | 'epcg'; id: string; no: string } | null>(null)
+  const [linkBusy, setLinkBusy] = useState(false)
+  const [linkError, setLinkError] = useState<string | null>(null)
+  const linkingRef = useRef(false)
+
   const loadAA = useCallback(async (cid: string) => {
     const seq = ++aaLoadSeq.current
     setAALoading(true)
@@ -377,6 +393,21 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
       setAALoadError(AA_LOAD_FAILED)
     } else setAALicenses(data as AALicense[])
     setAALoading(false)
+  }, [])
+
+  const loadLinks = useCallback(async (cid: string) => {
+    const seq = ++linksSeq.current
+    const { data, error } = await supabase
+      .from('licence_shipments').select('id, aa_license_id, epcg_license_id, shipment_id').eq('company_id', cid)
+    if (seq !== linksSeq.current) return
+    if (error || !data) {
+      console.error('licence_shipments load failed', error)
+      setLinksFailed(true)
+    } else {
+      setLinksFailed(false)
+      setLinks(data as LicenceLink[])
+    }
+    setLinksLoading(false)
   }, [])
 
   const loadEPCG = useCallback(async (cid: string) => {
@@ -395,9 +426,10 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
   useEffect(() => {
     const aaSeq = aaLoadSeq
     const epcgSeq = epcgLoadSeq
-    if (companyId) { loadAA(companyId); loadEPCG(companyId) }
-    return () => { aaSeq.current++; epcgSeq.current++ }
-  }, [companyId, loadAA, loadEPCG])
+    const lSeq = linksSeq
+    if (companyId) { loadAA(companyId); loadEPCG(companyId); loadLinks(companyId) }
+    return () => { aaSeq.current++; epcgSeq.current++; lSeq.current++ }
+  }, [companyId, loadAA, loadEPCG, loadLinks])
 
   // ── AA handlers ──────────────────────────────────────────────────────────────
   const openAAForm = (next: AAForm, id: string | null, trigger: HTMLElement | null = null) => {
@@ -503,7 +535,9 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
       aaFocus.forget()
       closeAAForm()
     }
+    if (linkTarget?.id === id) setLinkTarget(null)
     loadAA(companyId)
+    loadLinks(companyId)
   }
 
   // ── EPCG handlers ─────────────────────────────────────────────────────────────
@@ -607,8 +641,86 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
       epcgFocus.forget()
       closeEPCGForm()
     }
+    if (linkTarget?.id === id) setLinkTarget(null)
     loadEPCG(companyId)
+    loadLinks(companyId)
   }
+
+  // ── Linked shipments ────────────────────────────────────────────────────────────────────
+  const linksState: LinksState = linksFailed || shipmentsFailed ? 'failed' : linksLoading || shipmentsLoading ? 'loading' : 'ready'
+  const linkedTo = (kind: 'aa' | 'epcg', id: string) => shipmentsLinkedTo(links, shipments, kind, id)
+  const openLinks = (kind: 'aa' | 'epcg', id: string, no: string) => {
+    setLinkError(null)
+    setLinkTarget({ kind, id, no })
+  }
+
+  // RLS can refuse a write with no error and no rows, so each write selects 'id' and
+  // an empty result counts as a failure.
+  const addLink = async (shipmentId: string) => {
+    if (!companyId || !linkTarget || linkingRef.current) return
+    linkingRef.current = true
+    setLinkBusy(true)
+    setLinkError(null)
+    try {
+      requireWritten(await supabase.from('licence_shipments')
+        .insert({
+          company_id: companyId,
+          [linkTarget.kind === 'aa' ? 'aa_license_id' : 'epcg_license_id']: linkTarget.id,
+          shipment_id: shipmentId,
+        })
+        .select('id'))
+    } catch (error) {
+      console.error('licence_shipments link failed', error)
+      setLinkError((error as Error).message === NOT_SAVED ? NOT_SAVED : LINK_FAILED)
+    }
+    linkingRef.current = false
+    setLinkBusy(false)
+    loadLinks(companyId)
+  }
+
+  const removeLink = async (linkId: string) => {
+    if (!companyId || linkingRef.current) return
+    linkingRef.current = true
+    setLinkBusy(true)
+    setLinkError(null)
+    const { data: removed, error } = await supabase.from('licence_shipments').delete().eq('id', linkId).select('id')
+    if (error || !removed?.length) {
+      console.error('licence_shipments unlink failed', error)
+      setLinkError(UNLINK_FAILED)
+    }
+    linkingRef.current = false
+    setLinkBusy(false)
+    loadLinks(companyId)
+  }
+
+  const linksPanel = (kind: 'aa' | 'epcg') => {
+    if (!linkTarget || linkTarget.kind !== kind) return null
+    const mine = links.filter(l => (kind === 'aa' ? l.aa_license_id : l.epcg_license_id) === linkTarget.id)
+    const taken = new Set(links.map(l => l.shipment_id))
+    return (
+      <LicenceLinksPanel
+        key={linkTarget.id}
+        title={`Linked shipments for ${linkTarget.no}`}
+        rows={mine.map(link => ({ link, shipment: shipments.find(s => s.id === link.shipment_id) ?? null }))}
+        available={shipments.filter(s => !taken.has(s.id))}
+        loadFailed={shipmentsFailed}
+        busy={linkBusy}
+        error={linkError}
+        onLink={addLink}
+        onUnlink={removeLink}
+        onClose={() => setLinkTarget(null)}
+      />
+    )
+  }
+
+  const aaLinked = (l: AALicense): ReactNode => (
+    <LinkedExportsCell state={linksState} linked={linkedTo('aa', l.id)} licenceNo={l.license_no}
+      onManage={() => openLinks('aa', l.id, l.license_no)} />
+  )
+  const epcgLinked = (l: EPCGLicense): ReactNode => (
+    <LinkedExportsCell state={linksState} linked={linkedTo('epcg', l.id)} licenceNo={l.license_no}
+      onManage={() => openLinks('epcg', l.id, l.license_no)} />
+  )
 
   // ── Computed stats ────────────────────────────────────────────────────────────
   const aaActive   = aaLicenses.filter(l => l.status === 'active')
@@ -653,7 +765,14 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
     const done = what === 'import' ? l.import_fulfilled : l.export_fulfilled
     const total = what === 'import' ? l.import_obligation : l.export_obligation
     const p = pct(done, total)
-    return <ProgressBar label={label} percent={p} valueText={`${p}% of the ${what} obligation, ${l.license_no}`} />
+    const bar = <ProgressBar label={label} percent={p} valueText={`${p}% of the ${what} obligation, ${l.license_no}`} />
+    if (what === 'import') return bar
+    return (
+      <>
+        {bar}
+        <ExportBasisNote linked={linkedTo('aa', l.id)} obligation={l.export_obligation} ready={linksState === 'ready'} />
+      </>
+    )
   }
 
   // Ledger columns in the order of the old table; rows keep the query order.
@@ -667,6 +786,7 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
     { key: 'import_pct', header: 'Import %', minWidth: '96px', render: aaProgress('Import', 'import') },
     { key: 'export_obligation', header: 'Export obligation', align: 'right', nowrap: true, render: l => <Money amount={l.export_obligation} currency="INR" /> },
     { key: 'export_pct', header: 'Export %', minWidth: '96px', render: aaProgress('Export', 'export') },
+    { key: 'linked_exports', header: 'Linked exports', minWidth: '200px', render: aaLinked },
     { key: 'status', header: 'Status', nowrap: true, render: aaStatusBadge },
     { key: 'actions', header: 'Actions', nowrap: true, stickyEnd: true, render: aaRowActions },
   ]
@@ -684,6 +804,7 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
       { label: 'Import %', render: aaProgress('Import', 'import') },
       { label: 'Export obligation', render: l => <Money amount={l.export_obligation} currency="INR" /> },
       { label: 'Export %', render: aaProgress('Export', 'export') },
+      { label: 'Linked exports', render: aaLinked },
     ],
     actions: l => <>{aaRowActions(l)}<EnteredBy entries={aaHistory.get(l.id)} /></>,
   }
@@ -705,7 +826,12 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
 
   const epcgProgress = (l: EPCGLicense): ReactNode => {
     const p = pct(l.export_fulfilled, l.export_obligation)
-    return <ProgressBar label="Export obligation" percent={p} valueText={`${p}% of the export obligation, ${l.license_no}`} />
+    return (
+      <>
+        <ProgressBar label="Export obligation" percent={p} valueText={`${p}% of the export obligation, ${l.license_no}`} />
+        <ExportBasisNote linked={linkedTo('epcg', l.id)} obligation={l.export_obligation} ready={linksState === 'ready'} />
+      </>
+    )
   }
 
   const epcgColumns: DataColumn<EPCGLicense>[] = [
@@ -718,6 +844,7 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
     { key: 'export_fulfilled', header: 'Fulfilled', align: 'right', nowrap: true, render: l => <Money amount={l.export_fulfilled} currency="INR" /> },
     { key: 'remaining', header: 'Remaining', align: 'right', nowrap: true, render: l => <Money amount={remainingOf(l)} currency="INR" /> },
     { key: 'progress', header: 'Progress', minWidth: '120px', render: epcgProgress },
+    { key: 'linked_exports', header: 'Linked exports', minWidth: '200px', render: epcgLinked },
     { key: 'status', header: 'Status', nowrap: true, render: epcgStatusBadge },
     { key: 'actions', header: 'Actions', nowrap: true, stickyEnd: true, render: epcgRowActions },
   ]
@@ -735,6 +862,7 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
       { label: 'Fulfilled', render: l => <Money amount={l.export_fulfilled} currency="INR" /> },
       { label: 'Remaining', render: l => <Money amount={remainingOf(l)} currency="INR" /> },
       { label: 'Progress', render: epcgProgress },
+      { label: 'Linked exports', render: epcgLinked },
     ],
     actions: l => <>{epcgRowActions(l)}<EnteredBy entries={epcgHistory.get(l.id)} /></>,
   }
@@ -801,6 +929,8 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
         />
       )}
 
+      {linksPanel('aa')}
+
       {aaLoading ? (
         <StateLoading />
       ) : aaLicenses.length === 0 ? (
@@ -845,6 +975,8 @@ export function LicenseTracker({ companyId, canDelete = true }: { companyId: str
           onDiscard={discardEPCG}
         />
       )}
+
+      {linksPanel('epcg')}
 
       {epcgLoading ? (
         <StateLoading />

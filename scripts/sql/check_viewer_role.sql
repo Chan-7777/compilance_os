@@ -16,7 +16,7 @@ update public.user_profiles p set company_id = fx.co, role = fx.k from fx where 
 
 -- One row in every table a signed-in user can write.
 do $$
-declare c uuid := (select co from fx limit 1); s uuid; i uuid;
+declare c uuid := (select co from fx limit 1); s uuid; i uuid; a uuid;
 begin
   insert into public.shipments (company_id, name, product, country, date)
   values (c, 'v', 'steel', 'EU', current_date) returning id into s;
@@ -31,7 +31,8 @@ begin
   values (c, '1', current_date, 100, 18);
   insert into public.brc_firc_records (company_id, invoice_amount) values (c, 100);
   insert into public.aa_licenses (company_id, license_no, issue_date, validity_date)
-  values (c, 'A', current_date, current_date);
+  values (c, 'A', current_date, current_date) returning id into a;
+  insert into public.licence_shipments (company_id, aa_license_id, shipment_id) values (c, a, s);
   insert into public.epcg_licenses (company_id, license_no, issue_date, validity_date, duty_saved, export_obligation)
   values (c, 'E', current_date, current_date, 1, 6);
   insert into public.checklist_progress (company_id, shipment_id, country_code, product) values (c, s, 'EU', 'steel');

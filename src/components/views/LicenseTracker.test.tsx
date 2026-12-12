@@ -338,13 +338,13 @@ describe('AA ledger', () => {
     import_obligation: 250000, export_obligation: 400000, import_fulfilled: 125000, export_fulfilled: 400000,
   }
 
-  it('has the eleven columns in order, in sentence case', async () => {
+  it('has the twelve columns in order, in sentence case', async () => {
     results.aa_licenses = ok([row])
     render(<LicenseTracker companyId="co-1" />)
     await screen.findByText('AA-1')
     expect(within(screen.getByRole('table', { name: 'AA licences' })).getAllByRole('columnheader').map(h => h.textContent)).toEqual([
       'Licence no', 'Issue date', 'Valid until', 'Days left', 'HS codes', 'Import obligation', 'Import %',
-      'Export obligation', 'Export %', 'Status', 'Actions',
+      'Export obligation', 'Export %', 'Linked exports', 'Status', 'Actions',
     ])
   })
 
@@ -422,11 +422,11 @@ describe('EPCG ledger', () => {
     await screen.findByText(String(rows[0].license_no))
   }
 
-  it('has the eleven columns in order, in sentence case', async () => {
+  it('has the twelve columns in order, in sentence case', async () => {
     await show(row)
     expect(within(screen.getByRole('table', { name: 'EPCG licences' })).getAllByRole('columnheader').map(h => h.textContent)).toEqual([
       'Licence no', 'Issue date', 'Deadline', 'Days left', 'Duty saved', 'Export obligation', 'Fulfilled', 'Remaining',
-      'Progress', 'Status', 'Actions',
+      'Progress', 'Linked exports', 'Status', 'Actions',
     ])
   })
 
@@ -829,6 +829,120 @@ describe('an obligation reads 100% only when it is met (WR-01)', () => {
       expect(bar).toHaveAttribute('aria-valuenow', '0')
       expect(bar).toHaveAttribute('aria-valuetext', '0% of the import obligation, AA-NAN')
       expect(bar).not.toHaveAttribute('aria-busy')
+    })
+  })
+})
+
+// Linked shipments (08-03, D-16): what a licence has exported is what the user linked
+// to it, by id, per currency. A typed licence number is never matched.
+describe('linked shipments on a licence', () => {
+  const shipment = (id: string, value: number | null, currency: string | null, extra: object = {}) => ({
+    id, name: `Ship ${id}`, date: '2026-08-01', date_source: 'entered', shipping_bill_no: null, hs_code: null,
+    shipment_value: value, value_currency: currency, ...extra,
+  })
+  const linkRow = (shipment_id: string, aaId: string | null, epcgId: string | null) =>
+    ({ id: `l-${shipment_id}`, company_id: 'co-1', aa_license_id: aaId, epcg_license_id: epcgId, shipment_id })
+  const linkedCell = (table: 'AA licences' | 'EPCG licences', no: string) => cellOf(table, no, 'Linked exports')
+
+  it('an AA row with one linked USD shipment shows its value in that currency and the count', async () => {
+    results.aa_licenses = ok([aa('AA-1', 'active', 200)])
+    results.shipments = ok([shipment('s1', 40000, 'USD')])
+    results.licence_shipments = ok([linkRow('s1', 'AA-1', null)])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-1')
+    await waitFor(() => expect(linkedCell('AA licences', 'AA-1')).toHaveTextContent('Exported on linked shipments: USD 40,000 (1 shipment)'))
+  })
+
+  it('with nothing linked it says so and offers Link shipments', async () => {
+    results.aa_licenses = ok([aa('AA-1', 'active', 200)])
+    results.shipments = ok([shipment('s1', 40000, 'USD')])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-1')
+    await waitFor(() => expect(linkedCell('AA licences', 'AA-1')).toHaveTextContent('No shipments linked yet'))
+    expect(within(linkedCell('AA licences', 'AA-1')).getByRole('button', { name: /link shipments/i })).toBeInTheDocument()
+  })
+
+  it('two currencies stay on two figures and a linked shipment with no value is said, not zeroed', async () => {
+    results.aa_licenses = ok([aa('AA-1', 'active', 200)])
+    results.shipments = ok([
+      shipment('s1', 40000, 'USD'), shipment('s2', 5000, 'USD'), shipment('s3', 12000, 'EUR'), shipment('s4', null, 'USD'),
+    ])
+    results.licence_shipments = ok(['s1', 's2', 's3', 's4'].map(s => linkRow(s, 'AA-1', null)))
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-1')
+    await waitFor(() => expect(linkedCell('AA licences', 'AA-1')).toHaveTextContent('EUR 12,000, USD 45,000'))
+    const text = linkedCell('AA licences', 'AA-1').textContent!
+    expect(text).toContain('(4 shipments)')
+    expect(text).toContain('1 without a value')
+    expect(text).not.toMatch(/57,000/)
+  })
+
+  it('a shipment that only carries the licence number in its text is not counted', async () => {
+    results.aa_licenses = ok([aa('AA-1', 'active', 200)])
+    results.shipments = ok([shipment('s1', 40000, 'USD', { name: 'AA-1 steel', notes: 'against AA-1' })])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-1')
+    await waitFor(() => expect(linkedCell('AA licences', 'AA-1')).toHaveTextContent('No shipments linked yet'))
+  })
+
+  it('a link of one kind is not read as the other kind', async () => {
+    results.aa_licenses = ok([aa('SAME', 'active', 200)])
+    results.epcg_licenses = ok([epcg('SAME', 'active', 200)])
+    results.shipments = ok([shipment('s1', 40000, 'USD')])
+    results.licence_shipments = ok([linkRow('s1', null, 'SAME')])
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findAllByText('SAME')
+    await waitFor(() => expect(linkedCell('AA licences', 'SAME')).toHaveTextContent('No shipments linked yet'))
+    openEpcg()
+    await waitFor(() => expect(linkedCell('EPCG licences', 'SAME')).toHaveTextContent('USD 40,000 (1 shipment)'))
+  })
+
+  it('a failed load of the links says so and never claims nothing is linked', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    results.aa_licenses = ok([aa('AA-1', 'active', 200)])
+    results.licence_shipments = failed
+    render(<LicenseTracker companyId="co-1" />)
+    await screen.findByText('AA-1')
+    await waitFor(() => expect(linkedCell('AA licences', 'AA-1')).toHaveTextContent("Couldn't load linked shipments"))
+    expect(linkedCell('AA licences', 'AA-1')).not.toHaveTextContent('No shipments linked yet')
+  })
+
+  describe('the percent met', () => {
+    const exportBar = (table: 'AA licences' | 'EPCG licences', no: string, header: string) =>
+      cellOf(table, no, header)
+
+    it('EPCG: the bar stays on the typed figure, labelled as entered, and an INR-only link adds a linked percent', async () => {
+      results.epcg_licenses = ok([{ ...epcg('EP-1', 'active', 800), export_obligation: 10000, export_fulfilled: 4000 }])
+      results.shipments = ok([shipment('s1', 2000, 'INR'), shipment('s2', 3000, 'INR')])
+      results.licence_shipments = ok([linkRow('s1', null, 'EP-1'), linkRow('s2', null, 'EP-1')])
+      render(<LicenseTracker companyId="co-1" />)
+      openEpcg()
+      await screen.findByText('EP-1')
+      const cell = exportBar('EPCG licences', 'EP-1', 'Progress')
+      expect(within(cell).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40')
+      expect(cell).toHaveTextContent('as entered')
+      await waitFor(() => expect(cell).toHaveTextContent('50% met by linked shipments'))
+    })
+
+    it('EPCG: any linked shipment in another currency shows no linked percent', async () => {
+      results.epcg_licenses = ok([{ ...epcg('EP-1', 'active', 800), export_obligation: 10000, export_fulfilled: 4000 }])
+      results.shipments = ok([shipment('s1', 2000, 'INR'), shipment('s2', 3000, 'USD')])
+      results.licence_shipments = ok([linkRow('s1', null, 'EP-1'), linkRow('s2', null, 'EP-1')])
+      render(<LicenseTracker companyId="co-1" />)
+      openEpcg()
+      await screen.findByText('EP-1')
+      await waitFor(() => expect(linkedCell('EPCG licences', 'EP-1')).toHaveTextContent('USD 3,000'))
+      const cell = exportBar('EPCG licences', 'EP-1', 'Progress')
+      expect(cell).toHaveTextContent('as entered')
+      expect(cell).not.toHaveTextContent('met by linked shipments')
+    })
+
+    it('AA: the export bar is labelled as entered and the import bar is not touched', async () => {
+      results.aa_licenses = ok([{ ...aa('AA-1', 'active', 200), export_obligation: 10000, export_fulfilled: 2500, import_obligation: 10000, import_fulfilled: 1000 }])
+      render(<LicenseTracker companyId="co-1" />)
+      await screen.findByText('AA-1')
+      expect(exportBar('AA licences', 'AA-1', 'Export %')).toHaveTextContent('as entered')
+      expect(exportBar('AA licences', 'AA-1', 'Import %')).not.toHaveTextContent('as entered')
     })
   })
 })
