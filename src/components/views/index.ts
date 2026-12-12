@@ -14,7 +14,7 @@ export type { ChecklistProps } from './Checklist'
 export { Alerts } from './Alerts'
 export type { AlertsProps } from './Alerts'
 
-export { FTASchemes } from './FTASchemes'
+export { FTASchemes, FTADealsForShipment } from './FTASchemes'
 export type { FTASchemesProps } from './FTASchemes'
 
 export { Shipments } from './Shipments'

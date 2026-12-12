@@ -38,7 +38,7 @@ import {
   RiskAnalysis,
   Checklist,
   Alerts,
-  FTASchemes,
+  FTADealsForShipment,
   Shipments,
   LabelValidator,
   EUCompliance,
@@ -1145,12 +1145,10 @@ function AppShell() {
         )
       case 'fta':
         return (
-          <FTASchemes
+          <FTADealsForShipment
+            companyId={auth.profile?.company_id ?? null}
+            onGoShipments={() => handleNavigate('shipments')}
             ftaMeta={ftaMeta}
-            selectedCountries={selectedCountries}
-            selectedProduct={selectedProduct as any}
-            selectedHsCode={selectedHsCode}
-            selectedHsProductName={selectedHsProductName}
           />
         )
       case 'shipments':

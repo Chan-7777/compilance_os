@@ -67,14 +67,14 @@ describe('EU GSP form', () => {
 
 describe('Trade Deals savings rows', () => {
   it('a row with no loaded rate shows the check note and no Rs saving', async () => {
-    render(<FTASchemes selectedCountries={['UAE']} selectedHsCode="61091000" />)
+    render(<FTASchemes selectedCountries={['UAE']} selectedHsCode="61091000" invoiceAmount={{ amount: 1_000_000, currency: 'INR', source: 'From invoice INV-1' }} />)
     await waitFor(() => expect(screen.getAllByText(/Saving depends on the HS line/).length).toBeGreaterThan(0))
     expect(screen.queryByText(/saved per shipment/)).toBeNull()
     expect(screen.queryByText(/Preferential null/)).toBeNull()
   })
 
   it('a row with no sourced tariff row shows no MFN duty figure, only the official tool', async () => {
-    render(<FTASchemes selectedCountries={['UAE']} selectedHsCode="61091000" />)
+    render(<FTASchemes selectedCountries={['UAE']} selectedHsCode="61091000" invoiceAmount={{ amount: 1_000_000, currency: 'INR', source: 'From invoice INV-1' }} />)
     await waitFor(() => expect(screen.getByText(/No tariff rate on file for HS 61091000/)).toBeInTheDocument())
     expect(document.body.textContent).not.toContain('50,000')
     expect(screen.getAllByRole('link').map(a => a.getAttribute('href'))).toContain('https://www.moet.gov.ae/en/cepa_india')

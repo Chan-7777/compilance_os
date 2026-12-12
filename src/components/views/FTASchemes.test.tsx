@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest'
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
-import { FTASchemes } from './FTASchemes'
+import { FTASchemes as FTASchemesBase, type FTASchemesProps } from './FTASchemes'
 import type { CountryCode } from '@/types'
 import { setViewport, resetViewport } from '@/test/viewport'
 import { isoDatesIn, pageText } from '@/test/rendered-dates'
-import { formatMoneyCompact } from '@/lib/money'
 import { ds } from '@theme/ds'
 
 // Mock API module
@@ -36,6 +35,13 @@ const mockCountries = [
   { code: 'UAE', name: 'United Arab Emirates', flag: '🇦🇪' },
   { code: 'Australia', name: 'Australia', flag: '🇦🇺' },
 ]
+
+// The screen is always given the invoice it computes on. These tests use a ten-lakh rupee invoice as their
+// fixture so the figures below stay easy to read; a test passes `invoiceAmount` (or null) to say otherwise.
+const FIXTURE_INVOICE = { amount: 1_000_000, currency: 'INR', source: 'From invoice INV-1' }
+function FTASchemes({ invoiceAmount = FIXTURE_INVOICE, ...rest }: Omit<FTASchemesProps, 'invoiceAmount'> & { invoiceAmount?: FTASchemesProps['invoiceAmount'] }) {
+  return <FTASchemesBase invoiceAmount={invoiceAmount} {...rest} />
+}
 
 beforeEach(() => {
   vi.mocked(fetchFTAAgreements).mockResolvedValue({ agreements: mockAgreements })
@@ -378,25 +384,14 @@ describe('Characterisation before the 02.5 restyle', () => {
     expect(screen.queryByText(/Tip: Select a specific product/)).not.toBeInTheDocument()
   })
 
-  it('preset buttons are named by the compact money format, the selected one is pressed, each sets the shipment value', async () => {
+  it('has no preset buttons and no typed value: the value is the invoice amount, printed with its source', async () => {
     vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
     render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
     await calculator()
-    const presets: Array<number> = [500000, 1000000, 5000000, 10000000]
-    const name = (v: number) => formatMoneyCompact(v, 'INR', { maximumFractionDigits: 0 })
-    expect(screen.getByRole('button', { name: name(1000000) })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: name(1000000) })).toHaveAttribute('data-variant', 'secondary')
-    expect(screen.getByRole('button', { name: name(500000) })).toHaveAttribute('aria-pressed', 'false')
-    expect(screen.getByRole('button', { name: name(500000) })).toHaveAttribute('data-variant', 'ghost')
-    for (const value of presets) {
-      fireEvent.click(screen.getByRole('button', { name: name(value) }))
-      await waitFor(() => {
-        const secondArgs = vi.mocked(fetchBatchFTASavings).mock.calls.map(c => c[1])
-        expect(secondArgs).toContain(value)
-      })
-      expect(screen.getByRole('button', { name: name(value) })).toHaveAttribute('aria-pressed', 'true')
-    }
-    expect((screen.getByLabelText('Shipment value (INR)') as HTMLInputElement).value).toBe('10000000')
+    expect(screen.queryByRole('spinbutton')).toBeNull()
+    expect(screen.queryByRole('button', { pressed: true })).toBeNull()
+    expect(screen.getByText('Shipment value (INR)')).toBeInTheDocument()
+    expect(screen.getByText('From invoice INV-1')).toBeInTheDocument()
   })
 
   it('the calculator and the rebates panel are regions with their own headings', async () => {
@@ -408,11 +403,12 @@ describe('Characterisation before the 02.5 restyle', () => {
     expect(within(rebates).getByRole('heading', { level: 3, name: 'RoDTEP and export rebates' })).toBeInTheDocument()
   })
 
-  it('typing a shipment value calls the savings request with it', async () => {
+  it('the savings request is made with the invoice amount, and again when the invoice changes', async () => {
     vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
-    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    const { rerender } = render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
     await calculator()
-    fireEvent.change(screen.getByLabelText('Shipment value (INR)'), { target: { value: '25000' } })
+    expect(vi.mocked(fetchBatchFTASavings).mock.calls.map(c => c[1])).toContain(1_000_000)
+    rerender(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} invoiceAmount={{ amount: 25000, currency: 'INR', source: 'From invoice INV-2' }} />)
     await waitFor(() => expect(vi.mocked(fetchBatchFTASavings).mock.calls.map(c => c[1])).toContain(25000))
   })
 
@@ -456,9 +452,8 @@ describe('Characterisation before the 02.5 restyle', () => {
   it('a fractional rebate prints at most two decimals (accepted display change, orchestrator decision 4)', async () => {
     vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
     vi.mocked(fetchRodtepRateDetailed).mockResolvedValue(scheduled(0.675))
-    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
+    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" invoiceAmount={{ amount: 1001, currency: 'INR', source: 'From invoice INV-1' }} />)
     await calculator()
-    fireEvent.change(screen.getByLabelText('Shipment value (INR)'), { target: { value: '1001' } })
     expect(await screen.findByText('₹6.76')).toBeInTheDocument()
     expect(bodyText()).not.toContain('6.757')
   })
@@ -554,9 +549,9 @@ describe('Characterisation before the 02.5 restyle', () => {
     vi.mocked(fetchBatchFTASavings)
       .mockResolvedValueOnce({ results: [savingsRow('UAE')] })
       .mockRejectedValueOnce(new Error('savings down'))
-    render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
+    const { rerender } = render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
     await calculator()
-    fireEvent.click(screen.getByRole('button', { name: formatMoneyCompact(500000, 'INR', { maximumFractionDigits: 0 }) }))
+    rerender(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} invoiceAmount={{ amount: 500000, currency: 'INR', source: 'From invoice INV-2' }} />)
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't calculate your savings.")
     expect(screen.queryByText('Landed cost and margin calculator')).not.toBeInTheDocument()
     expect(errorSpy).toHaveBeenCalledWith('Savings calc failed:', expect.any(Error))
@@ -679,14 +674,14 @@ describe('Characterisation before the 02.5 restyle', () => {
     expect(isoDatesIn(pageText())).toEqual([])
   })
 
-  it('never opens a browser dialog through load, preset clicks and an HS change', async () => {
+  it('never opens a browser dialog through load, an invoice change and an HS change', async () => {
     const alertSpy = watch(vi.spyOn(window, 'alert').mockImplementation(() => {}))
     const confirmSpy = watch(vi.spyOn(window, 'confirm').mockImplementation(() => true))
     const promptSpy = watch(vi.spyOn(window, 'prompt').mockImplementation(() => null))
     vi.mocked(fetchBatchFTASavings).mockResolvedValue({ results: [savingsRow('UAE')] })
     const { rerender } = render(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} />)
     await calculator()
-    fireEvent.click(screen.getByRole('button', { name: formatMoneyCompact(5000000, 'INR', { maximumFractionDigits: 0 }) }))
+    rerender(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} invoiceAmount={{ amount: 5000000, currency: 'INR', source: 'From invoice INV-2' }} />)
     rerender(<FTASchemes selectedCountries={['UAE'] as CountryCode[]} selectedHsCode="61091000" />)
     await waitFor(() => expect(fetchIndiaMFNRate).toHaveBeenCalledWith('61091000'))
     expect(alertSpy).not.toHaveBeenCalled()

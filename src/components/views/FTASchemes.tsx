@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react'
+import { ShipmentToolShell } from '@/components/tools/ShipmentToolShell'
+import { PRODUCT_CATEGORIES } from '@/data/products'
 import { Banner } from '@/components/ds/Banner'
 import { EmptyState } from '@/components/ds/EmptyState'
 import { StateLoading } from '@/components/ds/Skeleton'
@@ -24,7 +26,17 @@ import { FTASavingsPanel } from './FTASavingsPanel'
 
 const SUBTITLE = 'Trade agreements and Indian government export benefits'
 
+/** The invoice the savings are computed on: its amount in its own currency, and where it came from. */
+export interface FTAInvoiceAmount {
+  amount: number
+  currency: string
+  /** "From invoice INV-12" */
+  source: string
+}
+
 export interface FTASchemesProps {
+  /** Null when the shipment has no issued invoice: nothing is computed and the screen says so. */
+  invoiceAmount: FTAInvoiceAmount | null
   selectedCountries: CountryCode[]
   selectedProduct?: ProductCode
   selectedHsCode?: string | null
@@ -33,8 +45,8 @@ export interface FTASchemesProps {
   ftaMeta?: FTASourceMeta
 }
 
-export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode, selectedHsProductName, ftaMeta }: FTASchemesProps) {
-  const [savingsInput, setSavingsInput] = useState(1000000)
+export function FTASchemes({ invoiceAmount, selectedCountries, selectedProduct, selectedHsCode, selectedHsProductName, ftaMeta }: FTASchemesProps) {
+  const savingsInput = invoiceAmount?.amount ?? null
 
   // API-fetched data
   const [agreements, setAgreements] = useState<FTAAgreement[]>([])
@@ -90,9 +102,9 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
     return () => { cancelled = true }
   }, [reloadKey])
 
-  // Fetch savings when countries, product, or shipment value changes
+  // Fetch savings when countries, product, or the invoice amount changes
   useEffect(() => {
-    if (selectedCountries.length === 0) {
+    if (selectedCountries.length === 0 || savingsInput === null) {
       setSavingsResults([])
       return
     }
@@ -193,12 +205,15 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
         <Banner kind="error" text="Couldn't calculate your savings." onRetry={retrySavings} retryLabel="Retry loading" />
       )}
 
-      {showBody && (savingsResults.length > 0 || savingsLoading) && (
+      {showBody && invoiceAmount === null && <Banner kind="info" text="No invoice yet" />}
+
+      {showBody && invoiceAmount !== null && (savingsResults.length > 0 || savingsLoading) && (
         <FTASavingsPanel
           savingsResults={savingsResults}
           savingsLoading={savingsLoading}
-          savingsInput={savingsInput}
-          onSavingsInput={setSavingsInput}
+          savingsInput={invoiceAmount.amount}
+          currency={invoiceAmount.currency}
+          amountSource={invoiceAmount.source}
           selectedHsCode={selectedHsCode}
           selectedHsProductName={selectedHsProductName}
           indiaRate={indiaRate}
@@ -219,5 +234,43 @@ export function FTASchemes({ selectedCountries, selectedProduct, selectedHsCode,
         </>
       )}
     </PageShell>
+  )
+}
+
+export interface FTADealsForShipmentProps {
+  companyId: string | null
+  /** Embedded on a shipment page: open on this shipment, no picker. */
+  fixedShipmentId?: string
+  onGoShipments?: () => void
+  ftaMeta?: FTASourceMeta
+}
+
+/**
+ * Trade Deals started from a shipment: its destination, product and HS code, and the amount of its
+ * issued invoice in that invoice's own currency. Several invoices or HS lines make the person choose.
+ */
+export function FTADealsForShipment({ companyId, fixedShipmentId, onGoShipments, ftaMeta }: FTADealsForShipmentProps) {
+  return (
+    <ShipmentToolShell companyId={companyId} needs={['amount', 'hs']} fixedShipmentId={fixedShipmentId} onGoShipments={onGoShipments}>
+      {(input) => {
+        const amount = input.amount?.state === 'ready' ? input.amount.value : null
+        const hs = input.hs?.state === 'ready' ? input.hs.value : null
+        const productLabel = PRODUCT_CATEGORIES.find((p) => p.id === input.product)?.label ?? input.product
+        return (
+          <FTASchemes
+            ftaMeta={ftaMeta}
+            invoiceAmount={amount && {
+              amount: amount.amount,
+              currency: amount.currency,
+              source: amount.invoiceNumber ? `From invoice ${amount.invoiceNumber}` : 'From an issued invoice',
+            }}
+            selectedCountries={input.destination ? [input.destination as CountryCode] : []}
+            selectedProduct={input.product as ProductCode}
+            selectedHsCode={hs}
+            selectedHsProductName={productLabel}
+          />
+        )
+      }}
+    </ShipmentToolShell>
   )
 }

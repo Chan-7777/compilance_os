@@ -4,25 +4,21 @@
 // ============================================================================
 
 import { useId } from 'react'
-import { Check, Info } from 'lucide-react'
+import { Info } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { ScreenHeading } from '@/components/ds/embedded'
 import { useMobile } from '@/hooks/useMobile'
 import { Banner } from '@/components/ds/Banner'
-import { Button } from '@/components/ds/Button'
 import { CountryChip } from '@/components/ds/Chip'
-import { TextField } from '@/components/ds/Field'
 import { DsIcon } from '@/components/ds/icons'
 import { Money, Num } from '@/components/ds/Num'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { tariffToolFor } from '@/lib/fta-savings'
 import { schemeNoteFor } from '@/lib/gsp'
 import { localToday, formatDate } from '@/lib/date'
-import { formatMoney, formatMoneyCompact } from '@/lib/money'
+import { formatMoney } from '@/lib/money'
 import type { SchemeSource } from '@/types'
 import type { CountryInfo, ExportScheme, FTAAgreement, RodtepLine, SavingsResult } from './FTASchemes.helpers'
-
-const PRESETS = [500000, 1000000, 5000000, 10000000]
 
 const body: React.CSSProperties = {
   fontSize: ds.fontSize.body,
@@ -52,8 +48,12 @@ const linkStyle: React.CSSProperties = { color: ds.colors.accent, textDecoration
 interface FTASavingsPanelProps {
   savingsResults: SavingsResult[]
   savingsLoading: boolean
+  /** The invoice amount the figures are computed on, in `currency`. */
   savingsInput: number
-  onSavingsInput: (value: number) => void
+  /** The invoice's own currency: every figure here is in it, none is converted. */
+  currency: string
+  /** Where the amount comes from, as printed beside it: "From invoice INV-12". */
+  amountSource: string
   selectedHsCode?: string | null
   selectedHsProductName?: string | null
   /** India's own import duty for the HS code, or null when not looked up. */
@@ -98,7 +98,8 @@ export function FTASavingsPanel({
   savingsResults,
   savingsLoading,
   savingsInput,
-  onSavingsInput,
+  currency,
+  amountSource,
   selectedHsCode,
   selectedHsProductName,
   indiaRate,
@@ -110,7 +111,6 @@ export function FTASavingsPanel({
   totalSavings,
 }: FTASavingsPanelProps) {
   const ids = useId()
-  const valueId = `${ids}-value`
   const calcHeading = `${ids}-calc`
   const rebateHeading = `${ids}-rebate`
   const today = localToday()
@@ -147,7 +147,7 @@ export function FTASavingsPanel({
               <div>
                 <div style={label}>Total savings</div>
                 <div style={{ fontSize: ds.fontSize.display, fontWeight: ds.fontWeight.strong, color: ds.colors.text }}>
-                  <Money amount={totalSavings} currency="INR" />
+                  <Money amount={totalSavings} currency={currency} />
                 </div>
               </div>
             )}
@@ -165,34 +165,9 @@ export function FTASavingsPanel({
           )}
 
           <div style={{ marginBottom: ds.spacing.md }}>
-            <div style={{ maxWidth: 240 }}>
-              <TextField
-                id={valueId}
-                label="Shipment value (INR)"
-                type="number"
-                inputMode="decimal"
-                className="ds-num"
-                value={savingsInput}
-                onChange={e => onSavingsInput(Number(e.target.value) || 0)}
-              />
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.xs, marginTop: ds.spacing.sm }}>
-              {PRESETS.map(v => {
-                const selected = savingsInput === v
-                return (
-                  <Button
-                    key={v}
-                    size="sm"
-                    variant={selected ? 'secondary' : 'ghost'}
-                    aria-pressed={selected}
-                    leftIcon={selected ? <DsIcon icon={Check} size={16} /> : undefined}
-                    onClick={() => onSavingsInput(v)}
-                  >
-                    {formatMoneyCompact(v, 'INR', { maximumFractionDigits: 0 })}
-                  </Button>
-                )
-              })}
-            </div>
+            <div style={label}>{`Shipment value (${currency})`}</div>
+            <div style={strong}><Money amount={savingsInput} currency={currency} /></div>
+            <div style={label}>{amountSource}</div>
           </div>
 
           {savingsLoading ? (
@@ -246,7 +221,7 @@ export function FTASavingsPanel({
                         </div>
                         <div style={label}>
                           {s.mfnSource ? (
-                            `Import duty (MFN) ${s.mfn_rate}% from ${s.mfnSource}: ${formatMoney(s.mfn_duty, 'INR')}`
+                            `Import duty (MFN) ${s.mfn_rate}% from ${s.mfnSource}: ${formatMoney(s.mfn_duty, currency)}`
                           ) : (
                             <>
                               {selectedHsCode ? `No tariff rate on file for HS ${selectedHsCode}: check ` : 'Needs your HS code: check '}
@@ -259,7 +234,7 @@ export function FTASavingsPanel({
                     </div>
                     {saving != null && (
                       <div>
-                        <div style={strong}><Money amount={saving} currency="INR" /></div>
+                        <div style={strong}><Money amount={saving} currency={currency} /></div>
                         <div style={label}>saved per shipment</div>
                       </div>
                     )}
@@ -300,7 +275,7 @@ export function FTASavingsPanel({
                 </dd>
               </div>
               {rodtepRebate !== null && (
-                <dd style={{ ...strong, margin: 0 }}><Money amount={rodtepRebate} currency="INR" /></dd>
+                <dd style={{ ...strong, margin: 0 }}><Money amount={rodtepRebate} currency={currency} /></dd>
               )}
             </div>
 
@@ -332,7 +307,7 @@ export function FTASavingsPanel({
 
             <div style={rowStyle(false)}>
               <dt style={{ ...body, color: ds.colors.textMuted }}>Export value entered</dt>
-              <dd style={{ ...strong, margin: 0 }}><Money amount={savingsInput} currency="INR" /></dd>
+              <dd style={{ ...strong, margin: 0 }}><Money amount={savingsInput} currency={currency} /></dd>
             </div>
           </dl>
 

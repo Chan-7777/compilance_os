@@ -21,16 +21,29 @@ vi.mock('@/lib/eu-documents', () => ({
   generateGSPStatement: vi.fn(),
   generateREXDeclaration: vi.fn(),
 }))
-// CBAMReadiness reads the company's shipments; the case below renders it in a scope only.
+// CBAMReadiness reads the company's shipments; the shipment tool shell reads the same list for the
+// open shipment (its own row, snake_case as the table has it). Every other table is empty.
+const SHIPMENT_ROW = {
+  id: 'Ab12-Cd34', name: 'Steel pipes batch 7', date: '2026-07-15', date_source: 'entered', shipping_bill_no: null,
+  hs_code: '73041900', shipment_value: null, value_currency: null, status: 'pending', product: 'steel',
+  country: 'EU', buyer_name: 'Acme GmbH', buyer_id: null,
+}
 vi.mock('@/lib/supabase', () => {
-  const builder = () => {
+  const builder = (table: string) => {
     const b: Record<string, unknown> = {}
     for (const m of ['select', 'eq', 'not', 'order', 'limit']) b[m] = () => b
-    b.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok)
+    b.then = (ok: (v: unknown) => unknown) =>
+      Promise.resolve({ data: table === 'shipments' ? [SHIPMENT_ROW] : [], error: null }).then(ok)
     return b
   }
-  return { supabase: { from: () => builder() } }
+  return { supabase: { from: (table: string) => builder(table) } }
 })
+// The shell reads the open shipment's invoices; each test sets what they are.
+const invoiceRead = vi.hoisted(() => ({ loadInvoicesFor: vi.fn() }))
+vi.mock('./records', async () => ({
+  ...(await vi.importActual<typeof import('./records')>('./records')),
+  loadInvoicesFor: invoiceRead.loadInvoicesFor,
+}))
 
 import { fetchFTAAgreements, fetchExportSchemes, fetchBatchFTASavings, fetchCountries, fetchIndiaMFNRate, fetchRodtepRateDetailed } from '@/lib/api'
 import { ChecksStage } from './ChecksStage'
@@ -44,6 +57,7 @@ import { DocumentReview } from '@/components/views/DocumentReview'
 import { PageShell } from '@/components/ds/PageShell'
 import { PageHeader } from '@/components/ds/PageHeader'
 import type { ShipmentTools } from './tools'
+import { invoiceDocumentFromRows } from '@/lib/invoice-documents'
 import type { CompanyProfile, Shipment } from '@/types'
 
 const profile = { name: 'Acme', products: [] } as unknown as CompanyProfile
@@ -77,14 +91,24 @@ function Page({ children }: { children: ReactNode }) {
   )
 }
 
+const USD_INVOICE = invoiceDocumentFromRows(
+  { id: 'i-12', kind: 'commercial', status: 'issued', invoice_number: 'INV-12', currency: 'USD', buyer_country: 'EU' },
+  [{ invoice_id: 'i-12', line_no: 1, hs_code: '73041900', quantity: 1, unit_price: 45000, amount: 45000 }],
+)
+
+// What the shipment page provides: the company the embedded tools read the open shipment under.
+const pageCtx = { lockedViews: new Set<never>(), onUpgrade: () => {}, companyId: 'co-1' }
+
 const renderChecks = (s: Shipment, open: string[], tools: ShipmentTools = toolsOf()) =>
   render(
-    <Page>
-      <ChecksStage
-        shipment={s} companyProfile={profile} tools={tools} current={false}
-        toolOpen={(id) => open.includes(id)} onToggleTool={vi.fn()}
-      />
-    </Page>,
+    <ShipmentPageContext.Provider value={pageCtx}>
+      <Page>
+        <ChecksStage
+          shipment={s} companyProfile={profile} tools={tools} current={false}
+          toolOpen={(id) => open.includes(id)} onToggleTool={vi.fn()}
+        />
+      </Page>
+    </ShipmentPageContext.Provider>,
   )
 
 const bodyOf = (id: string) => document.getElementById(`tool-${id}-body`) as HTMLElement
@@ -92,6 +116,9 @@ const levelsIn = (el: HTMLElement) =>
   within(el).queryAllByRole('heading').map((h) => Number(h.tagName.slice(1)))
 
 beforeEach(() => {
+  vi.mocked(fetchBatchFTASavings).mockReset()
+  invoiceRead.loadInvoicesFor.mockReset()
+  invoiceRead.loadInvoicesFor.mockResolvedValue([USD_INVOICE])
   vi.mocked(fetchFTAAgreements).mockResolvedValue({
     agreements: [{ country_code: 'EU', name: 'India-EU FTA', status: 'Under Negotiation', preferential_tariff: false, notes: 'n' }],
   })
@@ -141,11 +168,37 @@ describe('FTA eligibility inside Checks (04-09, D-05)', () => {
   })
 })
 
+describe('FTA eligibility inside Checks uses the shipment\'s invoice (08-06, Pitfall 9)', () => {
+  const savedRow = (amount: number) => ({
+    country: 'EU', agreement: 'MFN', mfn_rate: 5, preferential_rate: 0, mfn_duty: amount * 0.05, preferential_duty: 0,
+    savings: amount * 0.05, rates_loaded: true, mfnSource: 'WTO ADB 2023', check_note: 'n',
+  })
+
+  it('computes on the invoice amount in the invoice currency, with no second shipment picker', async () => {
+    vi.mocked(fetchBatchFTASavings).mockImplementation(async (_c, amount) => ({ results: [savedRow(amount)] }) as never)
+    renderChecks(eu, ['fta-eligibility'])
+    const body = bodyOf('fta-eligibility')
+    expect(await within(body).findByText('From invoice INV-12')).toBeInTheDocument()
+    expect(within(body).getByText('Shipment value (USD)')).toBeInTheDocument()
+    expect(fetchBatchFTASavings).toHaveBeenCalledWith(['EU'], 45000, 'steel', '73041900')
+    expect(within(body).queryByRole('combobox', { name: 'Shipment' })).toBeNull()
+    expect(body.textContent).not.toContain('10,00,000')
+    expect(body.textContent).not.toContain('₹')
+  })
+
+  it('with no issued invoice says "No invoice yet" and asks for no savings', async () => {
+    invoiceRead.loadInvoicesFor.mockResolvedValue([])
+    renderChecks(eu, ['fta-eligibility'])
+    expect(await within(bodyOf('fta-eligibility')).findByText('No invoice yet')).toBeInTheDocument()
+    expect(fetchBatchFTASavings).not.toHaveBeenCalled()
+  })
+})
+
 describe('FTA source line on the shipment page (04-10)', () => {
   it("shows App's agreement-source line when the page context carries ftaMeta, as Trade Deals does", async () => {
     render(
       <ShipmentPageContext.Provider
-        value={{ lockedViews: new Set(), onUpgrade: () => {}, ftaMeta: { source: 'database', updatedAt: new Date().toISOString() } }}
+        value={{ ...pageCtx, ftaMeta: { source: 'database', updatedAt: new Date().toISOString() } }}
       >
         <Page>
           <ChecksStage

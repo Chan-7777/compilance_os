@@ -26,7 +26,7 @@ import { EmbeddedScope } from '@/components/ds/embedded'
 import { GateStamp } from '@/components/GateStamp'
 import { ContractReview } from '@/components/views/ContractReview'
 import { EUCompliance } from '@/components/views/EUCompliance'
-import { FTASchemes } from '@/components/views/FTASchemes'
+import { FTADealsForShipment } from '@/components/views/FTASchemes'
 import { LabelValidator } from '@/components/views/LabelValidator'
 import { PRODUCT_CATEGORIES } from '@/data/products'
 import { REGULATORY_DB } from '@/data/regulatory-db'
@@ -39,7 +39,7 @@ import { useShipmentPageContext } from './page-context'
 import { ToolPanel } from './ToolPanel'
 import type { ShipmentTools } from './tools'
 import type { HSMismatchResult } from '@/lib/api'
-import type { CompanyProfile, CountryCode, GateCheckResult, GateStatus, ProductCode, Shipment } from '@/types'
+import type { CompanyProfile, CountryCode, GateCheckResult, GateStatus, Shipment } from '@/types'
 
 export interface ChecksStageProps {
   shipment: Shipment
@@ -466,7 +466,7 @@ export function ChecksStage({ shipment, companyProfile, tools, current, toolOpen
   const country = REGULATORY_DB[shipment.country as CountryCode]
   const cbamActive = !!country?.cbam?.active
   const productLabel = PRODUCT_CATEGORIES.find((p) => p.id === shipment.product)?.label ?? shipment.product
-  const { ftaMeta } = useShipmentPageContext()
+  const { ftaMeta, companyId } = useShipmentPageContext()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
       {country?.cbam?.active && (
@@ -508,13 +508,7 @@ export function ChecksStage({ shipment, companyProfile, tools, current, toolOpen
             onToggle={() => onToggleTool('fta-eligibility', !toolOpen('fta-eligibility'))}
           >
             <EmbeddedScope>
-              <FTASchemes
-                selectedCountries={[shipment.country as CountryCode]}
-                selectedProduct={shipment.product as ProductCode}
-                selectedHsCode={shipment.hsCode ?? null}
-                selectedHsProductName={productLabel}
-                ftaMeta={ftaMeta}
-              />
+              <FTADealsForShipment companyId={companyId ?? null} fixedShipmentId={shipment.id} ftaMeta={ftaMeta} />
             </EmbeddedScope>
           </ToolPanel>
           <ToolPanel

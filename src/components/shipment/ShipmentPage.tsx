@@ -233,8 +233,8 @@ export function ShipmentPage({
   companyId = null, onNavigate, onClearMessage, tools, lockedViews, onUpgrade, ftaMeta, readOnly, review,
 }: ShipmentPageProps) {
   const pageContext = useMemo<ShipmentPageContextValue>(
-    () => ({ lockedViews: lockedViews ?? NO_LOCKS, onUpgrade: onUpgrade ?? (() => {}), ftaMeta }),
-    [lockedViews, onUpgrade, ftaMeta],
+    () => ({ lockedViews: lockedViews ?? NO_LOCKS, onUpgrade: onUpgrade ?? (() => {}), ftaMeta, companyId }),
+    [lockedViews, onUpgrade, ftaMeta, companyId],
   )
   const [linkMessage, setLinkMessage] = useState<BannerMessage | null>(null)
   const wide = !useMobile(1024)

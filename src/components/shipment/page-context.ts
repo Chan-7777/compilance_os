@@ -16,6 +16,8 @@ export interface ShipmentPageContextValue {
   lockedViews: ReadonlySet<ViewType>
   onUpgrade: () => void
   ftaMeta?: FTASourceMeta
+  /** The company the page's shipment belongs to: the embedded tools read the open shipment under it. */
+  companyId?: string | null
 }
 
 const DEFAULT_CONTEXT: ShipmentPageContextValue = {
