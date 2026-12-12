@@ -40,7 +40,7 @@ export type { RoDTEPCalculatorProps } from './RoDTEPCalculator'
 
 export { PublicCBAMChecker } from './PublicCBAMChecker'
 
-export { DocumentReview } from './DocumentReview'
+export { DocumentReview, DocumentReviewForShipment } from './DocumentReview'
 export type { DocumentReviewProps } from './DocumentReview'
 
 
@@ -48,7 +48,7 @@ export { IGSTTracker } from './IGSTTracker'
 export { BRCFIRCTracker } from './BRCFIRCTracker'
 export { LicenseTracker } from './LicenseTracker'
 
-export { ContractReview } from './ContractReview'
+export { ContractReview, ContractReviewForShipment } from './ContractReview'
 export type { ContractReviewProps } from './ContractReview'
 
 export { Upgrade } from './Upgrade'

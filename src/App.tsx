@@ -45,8 +45,8 @@ import {
   Invoices,
   Masters,
   RoDTEPCalculator,
-  DocumentReview,
-  ContractReview,
+  DocumentReviewForShipment,
+  ContractReviewForShipment,
   PublicCBAMChecker,
   IGSTTracker,
   BRCFIRCTracker,
@@ -1250,10 +1250,10 @@ function AppShell() {
         )
       case 'doc-review':
         return (
-          <DocumentReview
+          <DocumentReviewForShipment
+            companyId={auth.profile?.company_id ?? null}
             companyProfile={companyProfile}
-            selectedProduct={selectedProduct}
-            selectedCountries={selectedCountries}
+            onGoShipments={() => handleNavigate('shipments')}
           />
         )
       case 'ca-dashboard':
@@ -1279,9 +1279,9 @@ function AppShell() {
         return <LicenseTracker companyId={auth.profile?.company_id ?? null} />
       case 'contract-review':
         return (
-          <ContractReview
-            selectedProduct={selectedProduct}
-            selectedCountries={selectedCountries}
+          <ContractReviewForShipment
+            companyId={auth.profile?.company_id ?? null}
+            onGoShipments={() => handleNavigate('shipments')}
           />
         )
       case 'upgrade':

@@ -67,3 +67,60 @@ describe('ClientView', () => {
     expect((await screen.findAllByText(NOT_SHARED)).length).toBeGreaterThanOrEqual(2)
   })
 })
+
+// 08-06 (D-05, D-06, T-08-17): the tool screens start from one of the client's shipments, read under the
+// accountant's existing policies; with none readable they say so and show no form.
+describe('ClientView tool screens start from a picked client shipment', () => {
+  const picker = () => screen.findByRole('combobox', { name: 'Shipment' })
+
+  it('RoDTEP lists the client shipments only, and the calculator waits for a pick', async () => {
+    seed()
+    show(`${base}/rodtep`)
+    expect(await picker()).toBeTruthy()
+    expect(screen.getByText('Pick a shipment to start')).toBeTruthy()
+    expect(h.filters).toContainEqual({ table: 'shipments', col: 'company_id', val: CLIENT })
+    expect(h.writes).toEqual([])
+  })
+
+  it('RoDTEP with no readable shipment says Add a shipment first', async () => {
+    seed()
+    h.rows.shipments = []
+    show(`${base}/rodtep`)
+    expect(await screen.findByText('Add a shipment first')).toBeTruthy()
+    expect(screen.queryByRole('combobox', { name: 'Shipment' })).toBeNull()
+  })
+
+  it('Label Checker waits for a pick, then starts from that shipment and offers no save in this browser', async () => {
+    seed()
+    show(`${base}/label-validator`)
+    await userEvent.selectOptions(await picker(), shipmentRow.id)
+    expect(await screen.findByLabelText('Product category')).toHaveProperty('value', 'steel')
+    expect(screen.queryByLabelText('Shipment to link')).toBeNull()
+    expect(screen.queryByRole('button', { name: /save/i })).toBeNull()
+    expect(h.filters).toContainEqual({ table: 'shipments', col: 'company_id', val: CLIENT })
+  })
+
+  it('Label Checker with no readable shipment says Add a shipment first and shows no checker', async () => {
+    seed()
+    h.rows.shipments = []
+    show(`${base}/label-validator`)
+    expect(await screen.findByText('Add a shipment first')).toBeTruthy()
+    expect(screen.queryByLabelText('Product category')).toBeNull()
+  })
+
+  it('EU Compliance lists open EU shipments of the client and says No shipment to the EU yet when there are none', async () => {
+    seed()
+    h.rows.shipments = [{ ...shipmentRow, country: 'US' }]
+    show(`${base}/eu-compliance`)
+    expect(await screen.findByText('No shipment to the EU yet')).toBeTruthy()
+    expect(screen.queryByRole('tablist')).toBeNull()
+  })
+
+  it('EU Compliance waits for a pick and then for an invoice, with no form until there is one', async () => {
+    seed()
+    show(`${base}/eu-compliance`)
+    await userEvent.selectOptions(await picker(), shipmentRow.id)
+    expect(await screen.findByText('No invoice yet')).toBeTruthy()
+    expect(screen.queryByRole('tablist')).toBeNull()
+  })
+})

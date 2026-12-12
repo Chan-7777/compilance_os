@@ -17,6 +17,8 @@ import { ScreenHeading } from '@/components/ds/embedded'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { reviewSeverityTone } from '@/components/ds/status-tone'
 import { PAGE_TITLES } from '@/components/page-titles'
+import { ShipmentToolShell } from '@/components/tools/ShipmentToolShell'
+import { ToolPage } from '@/components/tools/ToolPage'
 import { reviewDocuments } from '@/lib/api'
 import type { DocumentReviewResult, DocumentReviewIssue } from '@/lib/api'
 import { plural } from '@/lib/plural'
@@ -47,7 +49,7 @@ export interface DocumentReviewProps {
   selectedCountries: readonly string[]
 }
 
-const SUBTITLE =
+export const DOC_REVIEW_SUBTITLE =
   'Upload your commercial invoice, packing list, and shipping bill draft — Claude reviews all three for mismatches and missing fields before customs.'
 const REVIEW_FAILED = 'Review failed - please try again'
 const FILE_FAILED = 'Could not read that file. Try another one.'
@@ -155,7 +157,7 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
 
   return (
     <PageShell>
-      <PageHeader title={PAGE_TITLES['doc-review']} subtitle={SUBTITLE} />
+      <PageHeader title={PAGE_TITLES['doc-review']} subtitle={DOC_REVIEW_SUBTITLE} />
 
       {message && <Banner kind={message.kind} text={message.text} />}
 
@@ -327,5 +329,29 @@ export function DocumentReview({ selectedProduct, selectedCountries }: DocumentR
         />
       )}
     </PageShell>
+  )
+}
+
+export interface DocumentReviewForShipmentProps {
+  companyId: string | null
+  companyProfile: CompanyProfile
+  onGoShipments?: () => void
+}
+
+/** Document review from the sidebar: the request carries the picked shipment's product and destination. */
+export function DocumentReviewForShipment({ companyId, companyProfile, onGoShipments }: DocumentReviewForShipmentProps) {
+  return (
+    <ToolPage title={PAGE_TITLES['doc-review']} subtitle={DOC_REVIEW_SUBTITLE}>
+      <ShipmentToolShell companyId={companyId} needs={[]} needsFacts onGoShipments={onGoShipments}>
+        {(input, ctx) => (
+          <DocumentReview
+            key={ctx.shipment.id}
+            companyProfile={companyProfile}
+            selectedProduct={input.product}
+            selectedCountries={[input.destination]}
+          />
+        )}
+      </ShipmentToolShell>
+    </ToolPage>
   )
 }

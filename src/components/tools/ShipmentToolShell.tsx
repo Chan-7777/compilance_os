@@ -47,6 +47,8 @@ export interface ShipmentToolShellProps {
   filter?: (shipment: ToolShipment) => boolean
   /** Said when shipments exist but the filter keeps none ("No shipment to the EU yet"). */
   noMatchText?: string
+  /** Needs that may be missing: with no option the body is still drawn (the person types it). Several options still make them choose. */
+  optional?: readonly ToolNeed[]
   /** The tool needs the shipment's product and destination: a shipment without them draws no body. */
   needsFacts?: boolean
   children: (input: ToolInput, ctx: ToolContext) => ReactNode
@@ -89,7 +91,7 @@ function Local(props: ShipmentToolShellProps) {
   return <Body {...props} pickedId={id} onPick={setId} />
 }
 
-function Body({ companyId, needs, fixedShipmentId, onGoShipments, filter, noMatchText, needsFacts, children, pickedId, onPick }: BodyProps) {
+function Body({ companyId, needs, fixedShipmentId, onGoShipments, filter, noMatchText, needsFacts, optional = [], children, pickedId, onPick }: BodyProps) {
   const list = useToolShipments(companyId)
   const fixed = fixedShipmentId !== undefined
   const wantedId = fixed ? fixedShipmentId : pickedId
@@ -171,12 +173,15 @@ function Body({ companyId, needs, fixedShipmentId, onGoShipments, filter, noMatc
     )
   } else {
     const input = withChoices(deriveToolInput(selected, invoices.data, needs), picks)
-    if (input.state === 'ready') {
+    // A missing optional value does not stop the tool: it is drawn and the person types that value.
+    const blockedBy = needs.filter((n) => input[n]?.state === 'none' && !optional.includes(n))
+    const mustChoose = needs.some((n) => input[n]?.state === 'choose')
+    if (blockedBy.length === 0 && !mustChoose) {
       content = children(input, { shipment: selected, invoices: invoices.data })
-    } else if (input.state === 'none') {
+    } else if (blockedBy.length > 0) {
       content = (
         <>
-          {needs.map((n) => {
+          {blockedBy.map((n) => {
             const v = input[n]
             return v?.state === 'none' ? <Note key={n}>{v.reason}</Note> : null
           })}

@@ -16,6 +16,8 @@ import { PageHeader } from '@/components/ds/PageHeader'
 import { PageShell } from '@/components/ds/PageShell'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { PAGE_TITLES } from '@/components/page-titles'
+import { ShipmentToolShell } from '@/components/tools/ShipmentToolShell'
+import { ToolPage } from '@/components/tools/ToolPage'
 import { reviewExportContract } from '@/lib/api'
 import type { ContractReviewResult as ContractReviewData, ContractType, PartyPosition } from '@/lib/api'
 import { CONTRACT_TOPICS, CONTRACT_TYPE_OPTIONS, CONTRACT_VERDICT, contractCounts } from './ContractReview.helpers'
@@ -28,7 +30,7 @@ export interface ContractReviewProps {
   selectedCountries?: readonly string[]
 }
 
-const SUBTITLE =
+export const CONTRACT_REVIEW_SUBTITLE =
   'AI review tailored to Indian export law — LC terms, RBI/FEMA obligations, INCOTERMS, DGFT, and market standard benchmarks.'
 const REVIEW_FAILED = 'Review failed - please try again'
 const FILE_FAILED = 'Could not read that file. Try another one.'
@@ -123,7 +125,7 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
 
   return (
     <PageShell>
-      <PageHeader title={PAGE_TITLES['contract-review']} subtitle={SUBTITLE} />
+      <PageHeader title={PAGE_TITLES['contract-review']} subtitle={CONTRACT_REVIEW_SUBTITLE} />
 
       {message && <Banner kind={message.kind} text={message.text} />}
 
@@ -331,5 +333,33 @@ export function ContractReview({ selectedCountries }: ContractReviewProps) {
         </>
       )}
     </PageShell>
+  )
+}
+
+export interface ContractReviewForShipmentProps {
+  companyId: string | null
+  onGoShipments?: () => void
+}
+
+/**
+ * Contract review from the sidebar: the counterparty country comes from the chosen invoice's buyer country.
+ * Several buyer countries make the person choose; with none the field is left empty to type, with no default.
+ */
+export function ContractReviewForShipment({ companyId, onGoShipments }: ContractReviewForShipmentProps) {
+  return (
+    <ToolPage title={PAGE_TITLES['contract-review']} subtitle={CONTRACT_REVIEW_SUBTITLE}>
+      <ShipmentToolShell companyId={companyId} needs={['buyerCountry']} optional={['buyerCountry']} onGoShipments={onGoShipments}>
+        {(input, ctx) => {
+          const country = input.buyerCountry?.state === 'ready' ? input.buyerCountry.value : null
+          return (
+            <ContractReview
+              key={`${ctx.shipment.id}:${country ?? ''}`}
+              selectedProduct={input.product}
+              selectedCountries={country ? [country] : []}
+            />
+          )
+        }}
+      </ShipmentToolShell>
+    </ToolPage>
   )
 }

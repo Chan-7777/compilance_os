@@ -3,8 +3,25 @@
 // deleted. Wording, handlers and next steps are unchanged.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { invoiceDocumentFromRows, type InvoiceDocument } from '@/lib/invoice-documents'
 
 const { reviewExportContract } = vi.hoisted(() => ({ reviewExportContract: vi.fn() }))
+
+// The standalone screens read the company's shipments (RLS-scoped) and the picked one's invoices.
+const h = vi.hoisted(() => ({
+  list: { shipments: [] as unknown[], loadFailed: false, loading: false },
+  loadInvoicesFor: vi.fn(),
+}))
+vi.mock('@/components/views/ShipmentPicker', async () => {
+  const actual = await vi.importActual<typeof import('@/components/views/ShipmentPicker')>('@/components/views/ShipmentPicker')
+  return { ...actual, useToolShipments: () => h.list }
+})
+vi.mock('@/components/shipment/records', async () => {
+  const actual = await vi.importActual<typeof import('@/components/shipment/records')>('@/components/shipment/records')
+  return { ...actual, loadInvoicesFor: h.loadInvoicesFor }
+})
 
 vi.mock('@/lib/api', () => ({
   reviewExportContract,
@@ -12,8 +29,8 @@ vi.mock('@/lib/api', () => ({
 }))
 
 import { reviewDocuments } from '@/lib/api'
-import { ContractReview } from './ContractReview'
-import { DocumentReview } from './DocumentReview'
+import { ContractReview, ContractReviewForShipment } from './ContractReview'
+import { DocumentReview, DocumentReviewForShipment } from './DocumentReview'
 
 const profile = { companyName: 'Acme Exports' } as never
 
@@ -671,5 +688,73 @@ describe('Characterisation before the 02.6 restyle (Document review)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Review 1 document/ }))
     await screen.findByText('Review needed')
     expect(screen.queryByText('One rejected shipment costs ₹2–15 lakh')).toBeNull()
+  })
+})
+
+// 08-06 (D-05, D-06, D-08): Document review and Contract review start from a picked shipment.
+describe('Document and Contract review from a picked shipment', () => {
+  const ROW = (over: Record<string, unknown> = {}) => ({
+    id: 'rs-1', name: 'Steel to Hamburg', date: '2026-09-01', date_source: 'entered', shipping_bill_no: null, hs_code: '72081000',
+    shipment_value: null, value_currency: null, status: 'pending', product: 'steel', country: 'EU', buyer_name: 'Muller Stahl GmbH', buyer_id: null,
+    ...over,
+  })
+  const inv = (id: string, number: string, buyerCountry: string | null): InvoiceDocument =>
+    invoiceDocumentFromRows(
+      { id, kind: 'commercial', status: 'issued', invoice_number: number, currency: 'USD', buyer_country: buyerCountry },
+      [{ invoice_id: id, line_no: 1, hs_code: '72081000', quantity: 1, unit_price: 100, amount: 100 }],
+    )
+  const at = (url: string, ui: React.ReactElement) => render(<MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>)
+
+  beforeEach(() => {
+    h.list = { shipments: [ROW()], loadFailed: false, loading: false }
+    h.loadInvoicesFor.mockReset()
+    h.loadInvoicesFor.mockResolvedValue([inv('i-1', 'INV-12', 'Germany')])
+    vi.mocked(reviewDocuments).mockReset()
+  })
+
+  it('Document review with no shipments says Add a shipment first and shows no upload form', () => {
+    h.list = { shipments: [], loadFailed: false, loading: false }
+    at('/doc-review', <DocumentReviewForShipment companyId="co-1" companyProfile={profile} />)
+    expect(screen.getByText('Add a shipment first')).toBeInTheDocument()
+    expect(screen.queryByText('Upload documents')).toBeNull()
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('Document review sends the picked shipment product and destination, not the global settings', async () => {
+    vi.mocked(reviewDocuments).mockResolvedValue(DOCUMENT_RESULT as never)
+    const { container } = at('/doc-review?shipment=rs-1', <DocumentReviewForShipment companyId="co-1" companyProfile={profile} />)
+    await screen.findByRole('heading', { level: 2, name: 'Upload documents' })
+    pickFiles(container, [pdf('invoice-1.pdf')])
+    await screen.findByText('invoice-1.pdf')
+    fireEvent.click(screen.getByRole('button', { name: /Review 1 document/ }))
+    await waitFor(() => expect(reviewDocuments).toHaveBeenCalled())
+    expect(vi.mocked(reviewDocuments).mock.calls[0][1]).toEqual({ hsCode: undefined, destinationCountry: 'EU', product: 'steel' })
+  })
+
+  it('Contract review sets the counterparty country from the invoice buyer country', async () => {
+    at('/contract-review?shipment=rs-1', <ContractReviewForShipment companyId="co-1" />)
+    expect(await screen.findByLabelText('Counterparty country')).toHaveValue('Germany')
+  })
+
+  it('Contract review asks which buyer country when the invoices name several', async () => {
+    h.loadInvoicesFor.mockResolvedValue([inv('i-1', 'INV-12', 'Germany'), inv('i-2', 'INV-13', 'France')])
+    at('/contract-review?shipment=rs-1', <ContractReviewForShipment companyId="co-1" />)
+    const choice = await screen.findByRole('combobox', { name: 'Buyer country' })
+    expect(screen.queryByLabelText('Counterparty country')).toBeNull()
+    await userEvent.selectOptions(choice, 'France')
+    expect(await screen.findByLabelText('Counterparty country')).toHaveValue('France')
+  })
+
+  it('Contract review leaves the counterparty empty for the person to type when no country is known, with no default', async () => {
+    h.list = { shipments: [ROW({ country: null })], loadFailed: false, loading: false }
+    h.loadInvoicesFor.mockResolvedValue([inv('i-1', 'INV-12', null)])
+    at('/contract-review?shipment=rs-1', <ContractReviewForShipment companyId="co-1" />)
+    expect(await screen.findByLabelText('Counterparty country')).toHaveValue('')
+  })
+
+  it('Contract review keeps its one h1 over the picker', () => {
+    at('/contract-review', <ContractReviewForShipment companyId="co-1" />)
+    expect(screen.getAllByRole('heading', { level: 1 }).map(x => x.textContent)).toEqual(['Contract Review'])
+    expect(screen.getByText('Pick a shipment to start')).toBeInTheDocument()
   })
 })

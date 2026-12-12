@@ -20,7 +20,7 @@ import { REGULATORY_DB } from '@/data/regulatory-db'
 import { CREDIT_PRICING } from '../../../supabase/functions/_shared/plans'
 import type { LoadStatus } from '@/components/views/Dashboard'
 import {
-  BRCFIRCTracker, Checklist, EUCompliance, IGSTTracker, Invoices, LabelValidator, LicenseTracker,
+  BRCFIRCTracker, Checklist, EUComplianceForShipment, IGSTTracker, Invoices, LabelValidatorForShipment, LicenseTracker,
   RiskAnalysis, RoDTEPCalculator,
 } from '@/components/views'
 import { useChecklistProgress } from '@/hooks/useChecklistProgress'
@@ -272,10 +272,10 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
         />
       )
     case 'eu-compliance':
-      return <EUCompliance companyProfile={profile} selectedProduct={label} selectedCountries={countries} shipments={shipments} />
+      return <EUComplianceForShipment companyId={clientId} companyProfile={profile} onGoShipments={() => go('shipments')} />
     case 'label-validator':
-      // No shipments are passed, so there is no "Save score in this browser".
-      return <LabelValidator selectedProduct={product} selectedCountries={countries} />
+      // allowSave is off: no shipments list is passed, so there is no "Save score in this browser".
+      return <LabelValidatorForShipment companyId={clientId} allowSave={false} onGoShipments={() => go('shipments')} />
     case 'igst-tracker':
       return (
         <>

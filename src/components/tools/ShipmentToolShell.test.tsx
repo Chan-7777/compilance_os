@@ -254,3 +254,37 @@ describe('ShipmentToolShell: a tool that needs the product and destination (08-0
     expect(screen.queryByTestId('body')).toBeNull()
   })
 })
+
+describe('ShipmentToolShell: an optional value (08-06)', () => {
+  const NOBUYER = { ...S1, country: null }
+  function Optional() {
+    return (
+      <ShipmentToolShell companyId="co-1" needs={['buyerCountry']} optional={['buyerCountry']}>
+        {(input) => <p data-testid="body">{input.buyerCountry?.state === 'none' ? 'nothing to start from' : 'has a country'}</p>}
+      </ShipmentToolShell>
+    )
+  }
+
+  it('draws the body with nothing for the value when there is none, instead of stopping', async () => {
+    h.list = { shipments: [NOBUYER], loadFailed: false, loading: false }
+    h.loadInvoicesFor.mockResolvedValue([])
+    at('/contract-review?shipment=s-1', <Optional />)
+    expect(await screen.findByTestId('body')).toHaveTextContent('nothing to start from')
+  })
+
+  it('still asks first when the optional value has several options', async () => {
+    h.loadInvoicesFor.mockResolvedValue([
+      invoiceDocumentFromRows(
+        { id: 'a', kind: 'commercial', status: 'issued', invoice_number: 'A', currency: 'USD', buyer_country: 'Germany' },
+        [{ invoice_id: 'a', line_no: 1, hs_code: '72081000', quantity: 1, unit_price: 1, amount: 1 }],
+      ),
+      invoiceDocumentFromRows(
+        { id: 'b', kind: 'commercial', status: 'issued', invoice_number: 'B', currency: 'USD', buyer_country: 'France' },
+        [{ invoice_id: 'b', line_no: 1, hs_code: '72081000', quantity: 1, unit_price: 1, amount: 1 }],
+      ),
+    ])
+    at('/contract-review?shipment=s-1', <Optional />)
+    expect(await screen.findByRole('combobox', { name: 'Buyer country' })).toBeInTheDocument()
+    expect(screen.queryByTestId('body')).toBeNull()
+  })
+})
