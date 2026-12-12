@@ -9,6 +9,12 @@ vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-anon-key')
 
 const { writes } = vi.hoisted(() => ({ writes: [] as string[] }))
 
+// The tool screens start from a shipment: the one read that names buyer_id (the tool shell's list) gets a row.
+const TOOL_SHIPMENT = {
+  id: 'sh-1', name: 'Steel to Hamburg', date: '2026-09-01', date_source: 'entered', shipping_bill_no: null, hs_code: '72081000',
+  shipment_value: null, value_currency: null, status: 'pending', product: 'steel', country: 'EU', buyer_name: 'Muller Stahl GmbH', buyer_id: null,
+}
+
 vi.mock('@/hooks/useAuth', () => {
   const auth = {
     user: { id: 'user-2', email: 'viewer@example.com' },
@@ -25,14 +31,19 @@ vi.mock('@/hooks/useAuth', () => {
 
 vi.mock('@/lib/supabase', () => {
   const makeChain = (table: string) => {
+    let toolList = false
     const chain: Record<string, unknown> = new Proxy({} as Record<string, unknown>, {
       get: (_t, prop) => {
         if (prop === 'then') {
           return (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
             // No saved settings row, so the App would normally look for a local backup.
             const error = table === 'user_settings' ? { code: 'PGRST116', message: 'no rows' } : null
-            return Promise.resolve({ data: table === 'user_settings' ? null : [], error }).then(resolve, reject)
+            const data = table === 'user_settings' ? null : table === 'shipments' && toolList ? [TOOL_SHIPMENT] : []
+            return Promise.resolve({ data, error }).then(resolve, reject)
           }
+        }
+        if (prop === 'select') {
+          return (cols?: unknown) => { toolList = typeof cols === 'string' && cols.includes('buyer_id'); return chain }
         }
         if (prop === 'insert' || prop === 'upsert' || prop === 'update' || prop === 'delete') {
           return () => { writes.push(`${table}.${String(prop)}`); return chain }
@@ -107,10 +118,10 @@ describe('viewer read-only screens', () => {
   })
 
   it('greys the AI run button on Contract review and Document review', async () => {
-    const view = open('/contract-review')
+    const view = open('/contract-review?shipment=sh-1')
     expectLocked(await screen.findByRole('button', { name: 'Review contract' }, { timeout: 10000 }))
     view.unmount()
-    open('/doc-review')
+    open('/doc-review?shipment=sh-1')
     expectLocked(await screen.findByRole('button', { name: 'Review documents' }, { timeout: 10000 }))
   })
 
