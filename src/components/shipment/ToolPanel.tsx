@@ -78,7 +78,7 @@ export function ToolPanel({ id, name, title, result, badge, open, onToggle, lock
         >
           {title}
         </h3>
-        <span style={{ flex: 1, minWidth: 0, color: ds.colors.textMuted, overflowWrap: 'anywhere' }}>{result}</span>
+        <span style={{ flex: '1 1 14rem', minWidth: 0, color: ds.colors.textMuted, overflowWrap: 'anywhere' }}>{result}</span>
         {badge}
         <Button
           variant="secondary"
