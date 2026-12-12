@@ -32,6 +32,11 @@ export function pathFor(view: ViewType): string {
   return VIEW_PATHS[view]
 }
 
+/** A tool's screen opened on one shipment: /rodtep?shipment=<id>. The id is only ever matched against the user's own list. */
+export function toolPath(view: ViewType, shipmentId?: string | null): string {
+  return shipmentId ? `${VIEW_PATHS[view]}?shipment=${encodeURIComponent(shipmentId)}` : VIEW_PATHS[view]
+}
+
 function cleanPath(pathname: string): string {
   return pathname.split(/[?#]/)[0].toLowerCase().replace(/\/+$/, '')
 }

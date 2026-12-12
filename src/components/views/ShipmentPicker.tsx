@@ -20,10 +20,22 @@ export interface ShipmentOption {
   date_source: 'shipping_bill' | 'entered' | null
 }
 
+/** The shipment columns a tool needs besides the picker's own: what to start the tool from. */
+export interface ToolShipment extends ShipmentOption {
+  status: string | null
+  product: string | null
+  country: string | null
+  buyer_name: string | null
+  buyer_id: string | null
+}
+
+const PICKER_COLUMNS = 'id, name, date, date_source, shipping_bill_no, hs_code, shipment_value, value_currency'
+const TOOL_COLUMNS = `${PICKER_COLUMNS}, status, product, country, buyer_name, buyer_id`
+
 // Loaded once per company. A failed load leaves the list empty and says so;
 // the record can still be saved without a link.
-export function useCompanyShipments(companyId: string | null) {
-  const [shipments, setShipments] = useState<ShipmentOption[]>([])
+function useShipmentList<T>(companyId: string | null, columns: string) {
+  const [shipments, setShipments] = useState<T[]>([])
   const [loadFailed, setLoadFailed] = useState(false)
   // The company the last response was for. Loading is derived from it, so it is
   // already true on the first render that has a company (no flash of "loaded").
@@ -34,19 +46,28 @@ export function useCompanyShipments(companyId: string | null) {
     let live = true
     supabase
       .from('shipments')
-      .select('id, name, date, date_source, shipping_bill_no, hs_code, shipment_value, value_currency')
+      .select(columns)
       .eq('company_id', companyId)
       .order('date', { ascending: false })
       .then(({ data, error }) => {
         if (!live) return
         if (error || !data) { setLoadFailed(true); setShipments([]) }
-        else { setLoadFailed(false); setShipments(data as ShipmentOption[]) }
+        else { setLoadFailed(false); setShipments(data as unknown as T[]) }
         setLoadedFor(companyId)
       })
     return () => { live = false }
-  }, [companyId])
+  }, [companyId, columns])
 
   return { shipments, loadFailed, loading: companyId != null && loadedFor !== companyId }
+}
+
+export function useCompanyShipments(companyId: string | null) {
+  return useShipmentList<ShipmentOption>(companyId, PICKER_COLUMNS)
+}
+
+/** The same list with what a tool starts from (product, destination, buyer). Read under RLS: only the user's own shipments. */
+export function useToolShipments(companyId: string | null) {
+  return useShipmentList<ToolShipment>(companyId, TOOL_COLUMNS)
 }
 
 // The ship date prints in the house format (15 Jul 2026), like the BRC / FIRC picker.
@@ -55,12 +76,15 @@ export const shipmentOptionLabel = (s: ShipmentOption) =>
     .filter(Boolean)
     .join(' · ')
 
-export function ShipmentPicker({ id, value, shipments, loadFailed, onChange }: {
+export function ShipmentPicker({ id, value, shipments, loadFailed, onChange, label = 'Linked shipment', noneLabel = 'No shipment' }: {
   id: string
   value: string
   shipments: ShipmentOption[]
   loadFailed: boolean
   onChange: (shipment: ShipmentOption | null) => void
+  /** A tool's picker is labelled "Shipment" and starts on "Pick a shipment". */
+  label?: string
+  noneLabel?: string
 }) {
   // A linked shipment missing from the list (deleted, or the load failed)
   // stays selected rather than silently becoming "No shipment".
@@ -68,12 +92,12 @@ export function ShipmentPicker({ id, value, shipments, loadFailed, onChange }: {
   return (
     <SelectField
       id={id}
-      label="Linked shipment"
+      label={label}
       value={value}
       hint={loadFailed ? 'Could not load your shipments. You can still save without a link.' : undefined}
       onChange={e => onChange(shipments.find(s => s.id === e.target.value) ?? null)}
     >
-      <option value="">No shipment</option>
+      <option value="">{noneLabel}</option>
       {missing && <option value={value}>Linked shipment (not in list)</option>}
       {shipments.map(s => <option key={s.id} value={s.id}>{shipmentOptionLabel(s)}</option>)}
     </SelectField>

@@ -9,10 +9,12 @@
 // is carried over unchanged.
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest'
 import { render, screen, waitFor, within, cleanup } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
 import userEvent from '@testing-library/user-event'
 import { setViewport, resetViewport } from '@/test/viewport'
 import { isoDatesIn, pageText } from '@/test/rendered-dates'
 import { NOT_COVERED_NOTE } from '@/lib/rodtep-claims'
+import { invoiceDocumentFromRows } from '@/lib/invoice-documents'
 import type { CompanyProfile } from '@/types'
 
 const h = vi.hoisted(() => ({
@@ -22,7 +24,6 @@ const h = vi.hoisted(() => ({
   // One entry per shipments read, with the filters the screen chained on it.
   reads: [] as { eqs: [string, unknown][]; nots: unknown[][]; orders: unknown[][]; select: string }[],
   api: {
-    fetchRodtepRateDetailed: vi.fn(),
     backfillRodtepRates: vi.fn(),
     bulkImportShippingBills: vi.fn(),
     downloadTextFile: vi.fn(),
@@ -30,7 +31,9 @@ const h = vi.hoisted(() => ({
     checkHSMismatch: vi.fn(),
     fetchShipmentLineFigures: vi.fn(),
   },
-  generateRoDTEPReport: vi.fn(),
+  // The picked-shipment edges (08-05): the user's own shipment list, and the three reads behind it.
+  toolList: { shipments: [] as unknown[], loadFailed: false, loading: false },
+  records: { loadInvoicesFor: vi.fn(), loadShipmentRow: vi.fn(), loadLineFiguresFor: vi.fn() },
 }))
 
 vi.mock('@/lib/supabase', () => ({
@@ -58,7 +61,14 @@ vi.mock('@/lib/api', async () => {
   return { ...actual, ...h.api }
 })
 
-vi.mock('@/lib/rodtep-report', () => ({ generateRoDTEPReport: h.generateRoDTEPReport }))
+vi.mock('@/components/views/ShipmentPicker', async () => {
+  const actual = await vi.importActual<typeof import('@/components/views/ShipmentPicker')>('@/components/views/ShipmentPicker')
+  return { ...actual, useToolShipments: () => h.toolList }
+})
+vi.mock('@/components/shipment/records', async () => {
+  const actual = await vi.importActual<typeof import('@/components/shipment/records')>('@/components/shipment/records')
+  return { ...actual, ...h.records }
+})
 
 import { RoDTEPCalculator } from './RoDTEPCalculator'
 
@@ -139,7 +149,8 @@ beforeEach(() => {
   h.shipments = { data: [], error: null }
   h.hold = null
   h.reads.length = 0
-  for (const fn of [...Object.values(h.api), h.generateRoDTEPReport]) fn.mockReset()
+  for (const fn of [...Object.values(h.api), ...Object.values(h.records)]) fn.mockReset()
+  h.toolList = { shipments: [], loadFailed: false, loading: false }
   h.api.backfillRodtepRates.mockResolvedValue(0)
   h.api.fetchShipmentLineFigures.mockResolvedValue(new Map())
   h.api.updateRodtepClaimStatus.mockResolvedValue(undefined)
@@ -733,236 +744,163 @@ describe('RoDTEP Recovery: status writes', () => {
   })
 })
 
-// ── Single-shipment calculator ──────────────────────────────────────────────
+// ── The calculator starts from a picked shipment (08-05) ────────────────────
 
-const RATE = { rate: 2.5, matchType: 'exact', matchedHs: '72081000', validFrom: null, validUntil: null }
-
-const hsField = () => screen.getByLabelText('HS code (4–8 digits)')
-const valueField = () => screen.getByLabelText('Export value (FOB, ₹)')
-// The result is one labelled group of two figures; a cell is found by its label.
-const resultCell = (label: string): HTMLElement =>
-  within(screen.getByRole('group', { name: 'RoDTEP estimate' })).getByText(label).parentElement as HTMLElement
-// A preset is found by its exact text, so a missing no-break space fails the lookup.
-const preset = (label: string): HTMLElement => {
-  const b = screen.getAllByRole('button').find(x => x.textContent === label)
-  if (!b) throw new Error(`no preset button with the exact text ${JSON.stringify(label)}`)
-  return b
+const PICKED = {
+  id: 's-a', name: 'Steel to Hamburg', date: '2026-09-01', date_source: 'entered', shipping_bill_no: null,
+  hs_code: '72081000', shipment_value: null, value_currency: null, status: 'pending', product: 'Steel coils',
+  country: 'Germany', buyer_name: 'Muller Stahl GmbH', buyer_id: null,
 }
 
-async function calculate(user: ReturnType<typeof userEvent.setup>, hs = '72081000') {
-  await user.type(hsField(), hs)
-  await user.click(screen.getByRole('button', { name: 'Calculate entitlement' }))
+function invoiceDoc(id: string, number: string, currency: string, amount: number) {
+  return invoiceDocumentFromRows(
+    { id, kind: 'commercial', status: 'issued', invoice_number: number, currency, buyer_country: 'Germany' },
+    [{ invoice_id: id, line_no: 1, hs_code: '72081000', quantity: 1, unit_price: amount, amount }],
+  )
 }
 
-describe('RoDTEP Recovery: the single-shipment calculator', () => {
-  it('has HS code and export value as ds text fields, with the value starting at ₹10 L', async () => {
-    await renderScreen([])
-    expect(hsField()).toHaveClass('ds-control')
-    expect(hsField()).toHaveAttribute('placeholder', 'e.g. 72081000')
-    expect(valueField()).toHaveClass('ds-control')
-    expect(valueField()).toHaveValue(1_000_000)
-    expect(screen.getByText('Enter your HS code and FOB export value to estimate entitlement for a single shipment.')).toBeInTheDocument()
+// One line at 2%: the figure the claim tracker and the shipment page also show.
+function figures(over: { amountInr?: number | null; complete?: boolean; lines?: unknown[] } = {}) {
+  return {
+    lines: [], hsCodes: ['72081000'], primaryHs: '72081000',
+    rodtep: {
+      amountInr: over.amountInr === undefined ? 9000 : over.amountInr,
+      claimable: true, complete: over.complete ?? true,
+      lines: over.lines ?? [{
+        line: { invoiceId: 'i-12', invoiceNumber: 'INV-12', lineNo: 1, hsCode: '72081000', currency: 'USD', amount: 45000 },
+        ratePct: 2, amountInr: 9000, claimable: true,
+      }],
+    },
+  }
+}
+
+async function renderPicked(url = '/rodtep?shipment=s-a', claimRows: unknown[] = [], override?: () => void) {
+  h.toolList = { shipments: [PICKED], loadFailed: false, loading: false }
+  h.records.loadInvoicesFor.mockResolvedValue([invoiceDoc('i-12', 'INV-12', 'USD', 45000)])
+  h.records.loadShipmentRow.mockResolvedValue({ ...PICKED })
+  h.records.loadLineFiguresFor.mockResolvedValue(figures())
+  override?.()
+  showRows(claimRows)
+  const user = userEvent.setup()
+  const onGoShipments = vi.fn()
+  const view = render(
+    <MemoryRouter initialEntries={[url]}>
+      <RoDTEPCalculator companyProfile={profile} companyId="co-1" onGoShipments={onGoShipments} />
+    </MemoryRouter>,
+  )
+  await waitFor(() => expect(view.container.querySelector('[aria-busy="true"]')).toBeNull())
+  return { user, onGoShipments, ...view }
+}
+
+describe('RoDTEP Recovery: the calculator starts from a picked shipment (08-05)', () => {
+  it('opens on /rodtep?shipment=ID: that shipment picked, its figure from loadLineFiguresFor, each invoice as the source in its own currency', async () => {
+    await renderPicked()
+    expect(screen.getByRole('combobox', { name: 'Shipment' })).toHaveValue('s-a')
+    const group = await screen.findByRole('group', { name: 'RoDTEP estimate' })
+    expect(group).toHaveTextContent('₹9,000')
+    expect(screen.getByText(/^From invoice INV-12: USD.45,000$/)).toBeInTheDocument()
+    expect(h.records.loadLineFiguresFor).toHaveBeenCalledWith(expect.objectContaining({ id: 's-a' }))
+    expect(screen.getByText('HS 72081000: 2% = ₹9,000')).toBeInTheDocument()
   })
 
-  it('keeps the calculator when the bills fail to load', async () => {
-    h.shipments = { data: null, error: { message: 'down' } }
-    render(<RoDTEPCalculator companyProfile={profile} companyId="co-1" />)
-    await screen.findByRole('alert')
-    expect(hsField()).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Calculate entitlement' })).toBeEnabled()
-  })
-
-  it('is the only other primary action on the page: presets are secondary, report secondary, reset ghost', async () => {
-    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
-    const { user } = await renderScreen([])
-    await calculate(user)
-    await screen.findByRole('group', { name: 'RoDTEP estimate' })
-    const primaries = screen.getAllByRole('button').filter(b => b.getAttribute('data-variant') === 'primary')
-    expect(primaries.map(b => b.textContent)).toEqual(['Download claim register (CSV) · 0', 'Calculate entitlement'])
-    expect(screen.getByRole('button', { name: 'Download report' })).toHaveAttribute('data-variant', 'secondary')
-    expect(screen.getByRole('button', { name: 'Reset calculator' })).toHaveAttribute('data-variant', 'ghost')
-    expect(preset('₹5 L')).toHaveAttribute('data-variant', 'secondary')
-  })
-
-  it('asks for at least a 4-digit HS code and does not look a rate up', async () => {
-    const { user } = await renderScreen([])
-    await calculate(user, '12')
-    expect(screen.getByText('Enter at least a 4-digit HS code').closest('[role="alert"]')).not.toBeNull()
-    expect(h.api.fetchRodtepRateDetailed).not.toHaveBeenCalled()
-    expect(screen.queryByRole('group', { name: 'RoDTEP estimate' })).toBeNull()
-  })
-
-  it('asks for an export value above zero and does not look a rate up', async () => {
-    const { user } = await renderScreen([])
-    await user.clear(valueField())
-    await calculate(user)
-    expect(screen.getByText('Enter a valid export value')).toBeInTheDocument()
-    expect(h.api.fetchRodtepRateDetailed).not.toHaveBeenCalled()
-  })
-
-  it('looks the HS code up and shows the rounded export value times the rate', async () => {
-    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
-    const { user } = await renderScreen([])
-    await calculate(user)
-    expect(await screen.findByRole('group', { name: 'RoDTEP estimate' })).toBeInTheDocument()
-    expect(h.api.fetchRodtepRateDetailed).toHaveBeenCalledTimes(1)
-    expect(h.api.fetchRodtepRateDetailed).toHaveBeenCalledWith('72081000')
-    expect(resultCell('Estimated entitlement')).toHaveTextContent('₹25,000')
-    expect(resultCell('Estimated entitlement')).toHaveTextContent('Unclaimed RoDTEP on ₹10 L export value')
-    expect(resultCell('RoDTEP rate')).toHaveTextContent('2.5%')
-    expect(resultCell('RoDTEP rate')).toHaveTextContent('Appendix 4R · row 72081000')
-    expect(screen.getByText('Exact match')).toHaveAttribute('data-variant', 'success')
-    expect(screen.getByText(/Calculation: ₹10 L × 2\.5% = ₹25,000\./)).toBeInTheDocument()
-    expect(screen.getByText(/^How we got this: 8-digit HS code found in Appendix 4R\. Filing-ready\./)).toBeInTheDocument()
-  })
-
-  it('rounds a fractional entitlement to the rupee', async () => {
-    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, rate: 1.7 })
-    const { user } = await renderScreen([])
-    await user.clear(valueField())
-    await user.type(valueField(), '123457')
-    await calculate(user)
-    // 123457 x 1.7% = 2098.769
-    expect(await screen.findByText('₹2,099')).toBeInTheDocument()
-  })
-
-  it.each([
-    ['₹5 L', '₹5 L', '₹12,500'],
-    ['₹10 L', '₹10 L', '₹25,000'],
-    ['₹50 L', '₹50 L', '₹1,25,000'],
-    ['₹1 Cr', '₹1 Cr', '₹2,50,000'],
-  ])('the %j preset sets the value used by the next calculation', async (label, shown, entitlement) => {
-    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
-    const { user } = await renderScreen([])
-    await user.click(preset(label))
-    await calculate(user)
-    await screen.findByRole('group', { name: 'RoDTEP estimate' })
-    expect(resultCell('Estimated entitlement')).toHaveTextContent(`Unclaimed RoDTEP on ${shown} export value`)
-    expect(resultCell('Estimated entitlement')).toHaveTextContent(entitlement)
-  })
-
-  it('marks the chosen preset with aria-pressed, and none when the value is typed', async () => {
-    const { user } = await renderScreen([])
-    const labels = ['₹5 L', '₹10 L', '₹50 L', '₹1 Cr']
-    const pressed = () => labels.map(l => preset(l).getAttribute('aria-pressed'))
-    expect(pressed()).toEqual(['false', 'true', 'false', 'false'])
-    await user.click(preset('₹50 L'))
-    expect(pressed()).toEqual(['false', 'false', 'true', 'false'])
-    expect(valueField()).toHaveValue(5_000_000)
-    await user.clear(valueField())
-    await user.type(valueField(), '123')
-    expect(pressed()).toEqual(['false', 'false', 'false', 'false'])
-  })
-
-  it('clears a shown result when the value, a preset or the HS code changes', async () => {
-    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
-    const { user } = await renderScreen([])
-    await calculate(user)
-    await screen.findByRole('group', { name: 'RoDTEP estimate' })
-    await user.click(preset('₹5 L'))
-    expect(screen.queryByRole('group', { name: 'RoDTEP estimate' })).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Calculate entitlement' }))
-    await screen.findByRole('group', { name: 'RoDTEP estimate' })
-    await user.type(hsField(), '0')
-    expect(screen.queryByRole('group', { name: 'RoDTEP estimate' })).toBeNull()
-  })
-
-  it('shows the connection error when the rate lookup rejects, and leaves the button usable', async () => {
-    h.api.fetchRodtepRateDetailed.mockRejectedValue(new Error('network'))
-    const { user } = await renderScreen([])
-    await calculate(user)
-    const text = await screen.findByText('Could not fetch RoDTEP rate. Check your connection.')
-    expect(text.closest('[role="alert"]')).not.toBeNull()
-    expect(screen.queryByRole('group', { name: 'RoDTEP estimate' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Calculate entitlement' })).toBeEnabled()
-  })
-
-  it('disables the button and says so while the rate is being fetched', async () => {
-    let finish!: (v: unknown) => void
-    h.api.fetchRodtepRateDetailed.mockReturnValue(new Promise(r => { finish = r }))
-    const { user } = await renderScreen([])
-    await calculate(user)
-    expect(await screen.findByRole('button', { name: 'Fetching rate…' })).toBeDisabled()
-    finish(RATE)
-    expect(await screen.findByRole('group', { name: 'RoDTEP estimate' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Calculate entitlement' })).toBeEnabled()
-  })
-
-  it('names the Notification 60 half-rate window for chapter 25 and above only, as an info banner after a calculation', async () => {
-    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
-    const { user } = await renderScreen([])
-    await user.type(hsField(), '72081000')
-    expect(screen.getByText(/^Chapter 72: half this rate for let-export dates 23 Feb/)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Calculate entitlement' }))
-    const note = await screen.findByText(/^Notification 60\/2025-26: Ch 25\+ exports/)
-    expect(note.closest('[role="status"]')).not.toBeNull()
-
-    await user.clear(hsField())
-    await user.type(hsField(), '10063020')
-    expect(screen.queryByText(/half this rate/)).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Calculate entitlement' }))
-    expect(await screen.findByText(/Calculation:/)).toBeInTheDocument()
-    expect(screen.queryByText(/^Notification 60\/2025-26/)).toBeNull()
-  })
-
-  it('shows a NIL line as not eligible: no calculation, a zero entitlement, the reason in an info banner', async () => {
-    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, rate: 0 })
-    const { user } = await renderScreen([])
-    await calculate(user)
-    expect(await screen.findByText('NIL (not eligible)')).toHaveAttribute('data-variant', 'neutral')
-    expect(resultCell('Estimated entitlement')).toHaveTextContent('₹0')
-    expect(resultCell('RoDTEP rate')).toHaveTextContent('NIL')
-    const reason = screen.getByText(/printed NIL in Appendix 4R: listed, not eligible for RoDTEP\./)
-    expect(reason.closest('[role="status"]')).not.toBeNull()
-    expect(screen.queryByText(/Calculation:/)).toBeNull()
-  })
-
-  it('Download report hands the HS code, export value, rate, company and match to generateRoDTEPReport', async () => {
-    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
-    const { user } = await renderScreen([])
-    await calculate(user)
-    await user.click(await screen.findByRole('button', { name: 'Download report' }))
-    expect(h.generateRoDTEPReport).toHaveBeenCalledTimes(1)
-    expect(h.generateRoDTEPReport).toHaveBeenCalledWith('72081000', 1_000_000, 2.5, 'Acme Exports Pvt Ltd', 'exact', '72081000', undefined)
-  })
-
-  it('Download report for a NIL line adds the rate text and the reason', async () => {
-    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, rate: 0 })
-    const { user } = await renderScreen([])
-    await calculate(user)
-    await user.click(await screen.findByRole('button', { name: 'Download report' }))
-    expect(h.generateRoDTEPReport).toHaveBeenCalledWith('72081000', 1_000_000, 0, 'Acme Exports Pvt Ltd', 'exact', '72081000', {
-      rateText: 'NIL',
-      reason: 'Tariff item 72081000 is printed NIL in Appendix 4R: listed, not eligible for RoDTEP.',
+  it('lists every issued invoice with its own currency and never adds them', async () => {
+    await renderPicked('/rodtep?shipment=s-a', [], () => {
+      h.records.loadInvoicesFor.mockResolvedValue([invoiceDoc('i-12', 'INV-12', 'USD', 45000), invoiceDoc('i-13', 'INV-13', 'EUR', 1000)])
     })
+    await screen.findByRole('group', { name: 'RoDTEP estimate' })
+    expect(screen.getByText(/^From invoice INV-12: USD.45,000$/)).toBeInTheDocument()
+    expect(screen.getByText(/^From invoice INV-13: EUR.1,000$/)).toBeInTheDocument()
+    expect(screen.queryByText(/46,000/)).toBeNull()
   })
 
-  it('Reset calculator clears the result, the HS code and the value', async () => {
-    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
-    const { user } = await renderScreen([])
-    await user.click(preset('₹5 L'))
-    await calculate(user)
+  it('shows the not-covered note for a shipment dated after the notified window', async () => {
+    await renderPicked('/rodtep?shipment=s-a', [], () => {
+      h.records.loadShipmentRow.mockResolvedValue({ ...PICKED, date: '2027-01-15' })
+    })
     await screen.findByRole('group', { name: 'RoDTEP estimate' })
-    await user.click(screen.getByRole('button', { name: 'Reset calculator' }))
+    expect(screen.getByText(NOT_COVERED_NOTE)).toBeInTheDocument()
+  })
+
+  it('shows No invoice yet and no figure when the shipment has no issued invoice, never Rs 0', async () => {
+    h.toolList = { shipments: [PICKED], loadFailed: false, loading: false }
+    h.records.loadInvoicesFor.mockResolvedValue([])
+    h.records.loadShipmentRow.mockResolvedValue({ ...PICKED })
+    h.records.loadLineFiguresFor.mockResolvedValue(null)
+    render(<MemoryRouter initialEntries={['/rodtep?shipment=s-a']}><RoDTEPCalculator companyProfile={profile} companyId="co-1" /></MemoryRouter>)
+    expect(await screen.findByText('No invoice yet')).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'RoDTEP estimate' })).toBeNull()
-    expect(hsField()).toHaveValue('')
-    expect(valueField()).toHaveValue(1_000_000)
+    expect(within(screen.getByRole('region', { name: 'RoDTEP Recovery Calculator' })).queryByText(/₹/)).toBeNull()
   })
 
-  it('at 390px stacks the calculator in one column with ds fields and buttons (DS-08)', async () => {
-    setViewport(390)
-    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
-    const { user } = await renderScreen([])
-    expect(hsField()).toHaveClass('ds-control')
-    expect(valueField()).toHaveClass('ds-control')
-    const calc = screen.getByRole('button', { name: 'Calculate entitlement' })
-    expect(calc).toHaveClass('ds-btn')
-    await calculate(user)
+  it('shows the failure sentence with a retry when the line figures do not load, never Rs 0', async () => {
+    h.toolList = { shipments: [PICKED], loadFailed: false, loading: false }
+    h.records.loadInvoicesFor.mockResolvedValue([invoiceDoc('i-12', 'INV-12', 'USD', 45000)])
+    h.records.loadShipmentRow.mockResolvedValue({ ...PICKED })
+    h.records.loadLineFiguresFor.mockRejectedValueOnce(new Error("Couldn't load this shipment's line figures."))
+    h.records.loadLineFiguresFor.mockResolvedValue(figures())
+    const user = userEvent.setup()
+    render(<MemoryRouter initialEntries={['/rodtep?shipment=s-a']}><RoDTEPCalculator companyProfile={profile} companyId="co-1" /></MemoryRouter>)
+    expect(await screen.findByText("Couldn't load this shipment's line figures.")).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'RoDTEP estimate' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(await screen.findByRole('group', { name: 'RoDTEP estimate' })).toHaveTextContent('₹9,000')
+  })
+
+  it('from the sidebar (no ?shipment=) shows the picker and Pick a shipment to start, and reads no invoices', async () => {
+    await renderPicked('/rodtep')
+    expect(screen.getByRole('combobox', { name: 'Shipment' })).toHaveValue('')
+    expect(screen.getByText('Pick a shipment to start')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'RoDTEP estimate' })).toBeNull()
+    expect(h.records.loadInvoicesFor).not.toHaveBeenCalled()
+  })
+
+  it('treats an id outside the user\'s list as not found: the picker shows and nothing is looked up (T-08-15)', async () => {
+    await renderPicked('/rodtep?shipment=somebody-elses')
+    expect(screen.getByText('Pick a shipment to start')).toBeInTheDocument()
+    expect(h.records.loadInvoicesFor).not.toHaveBeenCalled()
+    expect(h.records.loadShipmentRow).not.toHaveBeenCalled()
+  })
+
+  it('with no shipments says Add a shipment first with a way to Shipments, and shows no form', async () => {
+    const { user, onGoShipments } = await renderScreenWith(() => { h.toolList = { shipments: [], loadFailed: false, loading: false } })
+    expect(screen.getByText('Add a shipment first')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Shipments' }))
+    expect(onGoShipments).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('combobox', { name: 'Shipment' })).toBeNull()
+  })
+
+  it('has no export-value input, no HS input, no preset buttons, no reset, and never prints 10,00,000', async () => {
+    await renderPicked()
     await screen.findByRole('group', { name: 'RoDTEP estimate' })
-    expect(screen.getByRole('button', { name: 'Download report' })).toHaveClass('ds-btn')
-    expect(screen.getByRole('button', { name: 'Reset calculator' })).toHaveClass('ds-btn')
+    expect(screen.queryByLabelText('Export value (FOB, ₹)')).toBeNull()
+    expect(screen.queryByLabelText('HS code (4–8 digits)')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Calculate entitlement' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Reset calculator' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '₹5 L' })).toBeNull()
+    expect(pageText()).not.toContain('10,00,000')
+    expect(pageText()).not.toContain('₹10 L')
+  })
+
+  it('keeps the claim tracker above the calculator unchanged', async () => {
+    await renderPicked('/rodtep?shipment=s-a', FIXTURE)
+    expect(screen.getByRole('table', { name: 'RoDTEP claims' })).toBeInTheDocument()
+    expect(statCell('Unclaimed RoDTEP')).toHaveTextContent('48,500')
   })
 })
+
+async function renderScreenWith(setup: () => void) {
+  setup()
+  showRows([])
+  const user = userEvent.setup()
+  const onGoShipments = vi.fn()
+  const view = render(
+    <MemoryRouter initialEntries={['/rodtep']}>
+      <RoDTEPCalculator companyProfile={profile} companyId="co-1" onGoShipments={onGoShipments} />
+    </MemoryRouter>,
+  )
+  await waitFor(() => expect(view.container.querySelector('[aria-busy="true"]')).toBeNull())
+  return { user, onGoShipments, ...view }
+}
 
 // "Today" is the user's calendar day. At 00:30 on 1 Jan 2027 in India the UTC day is still
 // 31 Dec 2026, which made the rate check and the register's file name a day behind.
@@ -974,25 +912,6 @@ describe('RoDTEP Recovery: "today" is the local calendar day (02.2-08)', () => {
     else process.env.TZ = original
   })
   const JUST_AFTER_MIDNIGHT_IST = '2026-12-31T19:00:00Z'   // 00:30 IST on 1 Jan 2027
-
-  it('checks the rate window against the local day: a row valid until 31 Dec has already left the schedule', async () => {
-    vi.setSystemTime(new Date(JUST_AFTER_MIDNIGHT_IST))
-    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, validUntil: '2026-12-31' })
-    const { user } = await renderScreen([])
-    await calculate(user)
-    expect(await screen.findByText(/left Appendix 4R after 2026-12-31/)).toBeInTheDocument()
-    expect(resultCell('Estimated entitlement')).toHaveTextContent('₹0')
-    expect(screen.queryByText(/Calculation:/)).toBeNull()
-  })
-
-  it('still quotes the rate on 31 Dec itself', async () => {
-    vi.setSystemTime(new Date('2026-12-31T05:00:00Z'))   // 10:30 IST on 31 Dec
-    h.api.fetchRodtepRateDetailed.mockResolvedValue({ ...RATE, validUntil: '2026-12-31' })
-    const { user } = await renderScreen([])
-    await calculate(user)
-    expect(await screen.findByText(/Calculation:/)).toBeInTheDocument()
-    expect(screen.queryByText(/left Appendix 4R/)).toBeNull()
-  })
 
   it('names the claim register file with the local day', async () => {
     vi.setSystemTime(new Date(JUST_AFTER_MIDNIGHT_IST))
@@ -1220,11 +1139,9 @@ describe('RoDTEP Recovery: no date prints as YYYY-MM-DD (DS-03)', () => {
     expect(isoDatesIn(pageText())).toEqual([])
   })
 
-  it('after an in-window calculation: the estimate holds no ISO date', async () => {
+  it('with a picked shipment: the estimate holds no ISO date', async () => {
     setViewport(1280)
-    h.api.fetchRodtepRateDetailed.mockResolvedValue(RATE)
-    const { user } = await renderScreen()
-    await calculate(user)
+    await renderPicked('/rodtep?shipment=s-a', FIXTURE)
     expect(await screen.findByRole('group', { name: 'RoDTEP estimate' })).toBeInTheDocument()
     expect(isoDatesIn(pageText())).toEqual([])
   })
@@ -1249,7 +1166,7 @@ describe('RoDTEP Recovery: locked until a purchase', () => {
     await renderLocked()
     expect(statCell('Unclaimed RoDTEP')).toHaveTextContent(`48,500`)
     expect(screen.getByRole('heading', { level: 2, name: 'RoDTEP Recovery Calculator' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Calculate entitlement' })).toBeInTheDocument()
+    expect(screen.getByText('Add a shipment first')).toBeInTheDocument()
   })
 
   it('replaces the bill-by-bill list, status buttons and the register download with one locked card', async () => {

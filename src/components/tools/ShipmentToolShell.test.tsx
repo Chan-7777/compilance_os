@@ -1,0 +1,188 @@
+// The one "pick a shipment first" shell (Phase 8, D-05 to D-08). Only the two network edges are
+// mocked: the company's shipment list (RLS-scoped, so an id outside it is not in it) and the
+// invoice read. The derivation and the routing run for real.
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, waitFor, cleanup } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { invoiceDocumentFromRows, type InvoiceDocument } from '@/lib/invoice-documents'
+
+const h = vi.hoisted(() => ({
+  list: { shipments: [] as unknown[], loadFailed: false, loading: false },
+  loadInvoicesFor: vi.fn(),
+}))
+
+vi.mock('@/components/views/ShipmentPicker', async () => {
+  const actual = await vi.importActual<typeof import('@/components/views/ShipmentPicker')>('@/components/views/ShipmentPicker')
+  return { ...actual, useToolShipments: () => h.list }
+})
+vi.mock('@/components/shipment/records', async () => {
+  const actual = await vi.importActual<typeof import('@/components/shipment/records')>('@/components/shipment/records')
+  return { ...actual, loadInvoicesFor: h.loadInvoicesFor }
+})
+
+import { ShipmentToolShell } from './ShipmentToolShell'
+
+const SHIP = (id: string, name: string) => ({
+  id, name, date: '2026-09-01', date_source: 'entered', shipping_bill_no: null, hs_code: '72081000',
+  shipment_value: null, value_currency: null, status: 'pending', product: 'Steel coils', country: 'Germany',
+  buyer_name: 'Muller Stahl GmbH', buyer_id: null,
+})
+const S1 = SHIP('s-1', 'Steel to Hamburg')
+const S2 = SHIP('s-2', 'Steel to Lyon')
+
+function inv(id: string, number: string, currency: string, amount: number): InvoiceDocument {
+  return invoiceDocumentFromRows(
+    { id, kind: 'commercial', status: 'issued', invoice_number: number, currency, buyer_country: 'Germany' },
+    [{ invoice_id: id, line_no: 1, hs_code: '72081000', quantity: 1, unit_price: amount, amount }],
+  )
+}
+const INV_12 = inv('i-12', 'INV-12', 'USD', 45000)
+const INV_13 = inv('i-13', 'INV-13', 'EUR', 1000)
+
+function Body({ needs = ['amount'] as ('amount' | 'hs' | 'buyerCountry')[], fixed, onGoShipments }: {
+  needs?: ('amount' | 'hs' | 'buyerCountry')[]; fixed?: string; onGoShipments?: () => void
+}) {
+  return (
+    <ShipmentToolShell companyId="co-1" needs={needs} fixedShipmentId={fixed} onGoShipments={onGoShipments}>
+      {(input, ctx) => (
+        <p data-testid="body">
+          {ctx.shipment.name}|{input.amount?.state === 'ready' ? `${input.amount.value.source} ${input.amount.value.currency} ${input.amount.value.amount}` : 'no amount'}
+        </p>
+      )}
+    </ShipmentToolShell>
+  )
+}
+
+function at(url: string, ui = <Body />) {
+  return render(<MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>)
+}
+
+beforeEach(() => {
+  cleanup()
+  h.list = { shipments: [S1, S2], loadFailed: false, loading: false }
+  h.loadInvoicesFor.mockReset()
+  h.loadInvoicesFor.mockImplementation(async (id: string) => (id === 's-1' ? [INV_12] : [INV_12, INV_13]))
+})
+
+describe('ShipmentToolShell: empty states (D-06)', () => {
+  it('with no shipments says Add a shipment first, offers Shipments, and shows no picker and no body', async () => {
+    h.list = { shipments: [], loadFailed: false, loading: false }
+    const go = vi.fn()
+    at('/rodtep', <Body onGoShipments={go} />)
+    expect(screen.getByText('Add a shipment first')).toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByTestId('body')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Shipments' }))
+    expect(go).toHaveBeenCalledTimes(1)
+  })
+
+  it('with shipments but none picked shows only the picker and Pick a shipment to start', () => {
+    at('/rodtep')
+    expect(screen.getByRole('combobox', { name: 'Shipment' })).toBeInTheDocument()
+    expect(screen.getByText('Pick a shipment to start')).toBeInTheDocument()
+    expect(screen.queryByTestId('body')).toBeNull()
+    expect(h.loadInvoicesFor).not.toHaveBeenCalled()
+  })
+
+  it('treats a ?shipment= id that is not in the RLS-scoped list as not found: picker only, id never looked up (T-08-15)', () => {
+    at('/rodtep?shipment=other-company-id')
+    expect(screen.getByText('Pick a shipment to start')).toBeInTheDocument()
+    expect(screen.queryByTestId('body')).toBeNull()
+    expect(h.loadInvoicesFor).not.toHaveBeenCalled()
+  })
+
+  it('shows the failure sentence, not an empty state, when the shipment list does not load', () => {
+    h.list = { shipments: [], loadFailed: true, loading: false }
+    at('/rodtep')
+    expect(screen.getByRole('alert')).toHaveTextContent("Couldn't load your shipments.")
+    expect(screen.queryByText('Add a shipment first')).toBeNull()
+  })
+
+  it('shows a loading state, not the empty state, while the list loads', () => {
+    h.list = { shipments: [], loadFailed: false, loading: true }
+    const { container } = at('/rodtep')
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull()
+    expect(screen.queryByText('Add a shipment first')).toBeNull()
+  })
+})
+
+describe('ShipmentToolShell: a picked shipment', () => {
+  it('opens on ?shipment=ID with that shipment selected and its invoice amount in its own currency with its number as the source', async () => {
+    at('/rodtep?shipment=s-1')
+    expect(await screen.findByTestId('body')).toHaveTextContent('Steel to Hamburg|Invoice INV-12 USD 45000')
+    expect(screen.getByRole('combobox', { name: 'Shipment' })).toHaveValue('s-1')
+  })
+
+  it('picking from the picker loads that shipment', async () => {
+    at('/rodtep')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Shipment' }), 's-1')
+    expect(await screen.findByTestId('body')).toHaveTextContent('Steel to Hamburg')
+    expect(h.loadInvoicesFor).toHaveBeenCalledWith('s-1')
+  })
+
+  it('shows the failure sentence with a retry when the invoices do not load, never the body', async () => {
+    h.loadInvoicesFor.mockRejectedValueOnce(new Error('down'))
+    at('/rodtep?shipment=s-1')
+    expect(await screen.findByText("Couldn't load invoices.")).toBeInTheDocument()
+    expect(screen.queryByTestId('body')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Retry loading' }))
+    expect(await screen.findByTestId('body')).toBeInTheDocument()
+  })
+
+  it('works with no router around it (the ids then come from the picker only)', async () => {
+    render(<Body />)
+    expect(screen.getByText('Pick a shipment to start')).toBeInTheDocument()
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Shipment' }), 's-1')
+    expect(await screen.findByTestId('body')).toBeInTheDocument()
+  })
+})
+
+describe('ShipmentToolShell: required choices (D-08)', () => {
+  it('asks which invoice when there are two, shows no default and hides the body until one is chosen', async () => {
+    at('/rodtep?shipment=s-2')
+    const choice = await screen.findByRole('combobox', { name: 'Invoice' })
+    expect(choice).toHaveValue('')
+    expect(screen.queryByTestId('body')).toBeNull()
+    await userEvent.selectOptions(choice, 'i-13')
+    await waitFor(() => expect(screen.getByTestId('body')).toHaveTextContent('Invoice INV-13 EUR 1000'))
+  })
+
+  it('forgets the choice when another shipment is picked', async () => {
+    at('/rodtep?shipment=s-2')
+    await userEvent.selectOptions(await screen.findByRole('combobox', { name: 'Invoice' }), 'i-13')
+    await screen.findByTestId('body')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Shipment' }), 's-1')
+    expect(await screen.findByTestId('body')).toHaveTextContent('Steel to Hamburg|Invoice INV-12')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Shipment' }), 's-2')
+    expect(await screen.findByRole('combobox', { name: 'Invoice' })).toHaveValue('')
+    expect(screen.queryByTestId('body')).toBeNull()
+  })
+
+  it('a tool that needs no value is not asked, even with two invoices', async () => {
+    at('/rodtep?shipment=s-2', <Body needs={[]} />)
+    expect(await screen.findByTestId('body')).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Invoice' })).toBeNull()
+  })
+
+  it('says No invoice yet and hides the body when the tool needs an amount and there is none', async () => {
+    h.loadInvoicesFor.mockResolvedValue([])
+    at('/rodtep?shipment=s-1')
+    expect(await screen.findByText('No invoice yet')).toBeInTheDocument()
+    expect(screen.queryByTestId('body')).toBeNull()
+  })
+})
+
+describe('ShipmentToolShell: fixed shipment (embedded use, Pitfall 9)', () => {
+  it('renders no picker and the body for that shipment', async () => {
+    at('/shipments/s-1', <Body fixed="s-1" />)
+    expect(await screen.findByTestId('body')).toHaveTextContent('Steel to Hamburg')
+    expect(screen.queryByRole('combobox', { name: 'Shipment' })).toBeNull()
+  })
+
+  it('ignores ?shipment= and says nothing is found for an id outside the list', () => {
+    at('/x?shipment=s-2', <Body fixed="gone" />)
+    expect(screen.queryByTestId('body')).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Shipment' })).toBeNull()
+  })
+})

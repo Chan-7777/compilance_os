@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { VIEW_PATHS, HOME_PATH, pathFor, viewForPath, isPublicLocation, clientPath, clientPathParts } from './routes'
+import { VIEW_PATHS, HOME_PATH, pathFor, toolPath, viewForPath, isPublicLocation, clientPath, clientPathParts } from './routes'
 import type { ViewType } from '@/types'
 
 const VIEWS = Object.keys(VIEW_PATHS) as ViewType[]
@@ -89,5 +89,22 @@ describe('isInviteLocation', () => {
     expect(isInviteLocation('/invite/')).toBe(true)
     expect(isInviteLocation('/dashboard')).toBe(false)
     expect(isPublicLocation('/invite', '')).toBe(false)
+  })
+})
+
+describe('toolPath (08-05)', () => {
+  it('puts the shipment id in the query, encoded', () => {
+    expect(toolPath('rodtep', 'abc')).toBe('/rodtep?shipment=abc')
+    expect(toolPath('rodtep', 'a b/c')).toBe('/rodtep?shipment=a%20b%2Fc')
+  })
+
+  it('is the plain path with no shipment, and pathFor is unchanged', () => {
+    expect(toolPath('rodtep')).toBe('/rodtep')
+    expect(toolPath('rodtep', null)).toBe('/rodtep')
+    expect(pathFor('rodtep')).toBe('/rodtep')
+  })
+
+  it('still reads as the same screen', () => {
+    expect(viewForPath(toolPath('rodtep', 'abc'))).toBe('rodtep')
   })
 })

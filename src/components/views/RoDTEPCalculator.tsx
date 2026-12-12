@@ -23,14 +23,17 @@ import { StatStrip, type StatItem } from '@/components/ds/StatStrip'
 import { statusTone, type Tone } from '@/components/ds/status-tone'
 import { useConfirm } from '@/components/ds/use-confirm'
 import {
-  fetchRodtepRateDetailed, backfillRodtepRates, bulkImportShippingBills,
+  backfillRodtepRates, bulkImportShippingBills,
   parseCSV, csvToShippingBills, buildRodtepClaimCSV, downloadTextFile, updateRodtepClaimStatus,
   checkHSMismatch, fetchShipmentLineFigures,
 } from '@/lib/api'
 import type { RodtepMatchType, RodtepClaimStatus, BulkImportResult } from '@/lib/api'
 import { buildClaimRows, summariseClaims, isNotCovered, deadlineLabel, NOT_COVERED_NOTE, type ClaimRow } from '@/lib/rodtep-claims'
-import { NOTIF60_NOTE, noRodtepRateReason, rodtepResultView, type RodtepResultView } from '@/lib/rodtep'
-import { generateRoDTEPReport } from '@/lib/rodtep-report'
+import { ShipmentToolShell } from '@/components/tools/ShipmentToolShell'
+import { loadLineFiguresFor, loadShipmentRow, RECORD_LOAD_ERROR, type ShipmentRow as PickedShipmentRow } from '@/components/shipment/records'
+import { FAILED, LOADING, ready, type Loadable } from '@/components/shipment/loadable'
+import type { ShipmentLineFigures } from '@/lib/api'
+import type { ToolInput } from '@/lib/shipment-tool-input'
 import { supabase } from '@/lib/supabase'
 import type { CompanyProfile } from '@/types'
 import { useWriteLock } from '@/components/ds/read-only-context'
@@ -52,6 +55,8 @@ export interface RoDTEPCalculatorProps {
   recoveryLocked?: boolean
   /** Where Buy credits on the locked card goes. */
   onBuyCredits?: () => void
+  /** Where "Add a shipment first" goes. */
+  onGoShipments?: () => void
 }
 
 interface ShipmentRow {
@@ -118,8 +123,6 @@ function importSummary(r: BulkImportResult): string {
 }
 
 
-const PRESET_VALUES = [500_000, 1_000_000, 5_000_000, 10_000_000]
-
 // iec, gstin, invoice_no and invoice_date are optional. With them, a bill whose
 // invoice was made in ComplianceOS updates that invoice's shipment.
 const CSV_TEMPLATE = `shipping_bill_no,sb_date,hs_code,description,fob_value,currency,destination,buyer,iec,gstin,invoice_no,invoice_date
@@ -133,21 +136,15 @@ const MATCH_META: Record<RodtepMatchType, { label: string; hint: string }> = {
   default: { label: 'Not in schedule', hint: 'HS code not found in Appendix 4R. 0.5% placeholder shown — do NOT file on this figure.' },
 }
 
-// The colour meaning of the old badges, on the four ds tones: green stays green, amber stays
-// amber, red stays red. A looked-up line with no rate (NIL, per-unit, outside its window) is
-// 'muted' and so neutral, never the success colour.
+// The colour meaning of the badges: green stays green, amber stays amber, red stays red.
 const MATCH_TONE: Record<RodtepMatchType, Tone> = { exact: 'success', prefix: 'warning', default: 'danger' }
-const VIEW_TONE: Record<RodtepResultView['tone'], Tone> = { success: 'success', amber: 'warning', danger: 'danger', muted: 'neutral' }
 
-function MatchBadge({ type, view }: { type: RodtepMatchType | null | undefined; view?: RodtepResultView }) {
+function MatchBadge({ type }: { type: RodtepMatchType | null | undefined }) {
   const key = type ?? 'default'
   const meta = MATCH_META[key]
-  const look = view
-    ? { variant: VIEW_TONE[view.tone], label: view.badge, hint: view.hint ?? meta.hint }
-    : { variant: MATCH_TONE[key], label: meta.label, hint: meta.hint }
   return (
-    <span title={look.hint} style={{ cursor: 'help' }}>
-      <Badge variant={look.variant}>{look.label}</Badge>
+    <span title={meta.hint} style={{ cursor: 'help' }}>
+      <Badge variant={MATCH_TONE[key]}>{meta.label}</Badge>
     </span>
   )
 }
@@ -159,14 +156,90 @@ const STATUS_LABELS: Record<RodtepClaimStatus, string> = {
   rejected: 'Rejected',
 }
 
-export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHome, clientView = false, recoveryLocked = false, onBuyCredits }: RoDTEPCalculatorProps) {
-  const writeLocked = useWriteLock()
-  const [hsCode, setHsCode] = useState('')
-  const [exportValue, setExportValue] = useState(1_000_000)
-  const [result, setResult] = useState<{ rate: number; entitlement: number; matchType: RodtepMatchType; matchedHs: string | null; noRate?: string; view: RodtepResultView } | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+interface PickedFigures {
+  row: PickedShipmentRow
+  figures: ShipmentLineFigures | null
+}
 
+/** The picked shipment's RoDTEP: the same per-line, rupee, dated-rate figure the claim tracker and shipment page show. */
+function PickedShipmentRodtep({ shipmentId, input }: { shipmentId: string; input: ToolInput }) {
+  const [attempt, setAttempt] = useState(0)
+  const [loaded, setLoaded] = useState<{ key: string; result: Loadable<PickedFigures>; sentence: string } | null>(null)
+  const key = `${shipmentId}#${attempt}`
+  useEffect(() => {
+    let live = true
+    loadShipmentRow(shipmentId)
+      .then(async (row) => {
+        if (!row) throw new Error(RECORD_LOAD_ERROR.row)
+        return { row, figures: await loadLineFiguresFor(row) }
+      })
+      .then(
+        (data) => { if (live) setLoaded({ key, result: ready(data), sentence: '' }) },
+        (e: unknown) => { if (live) setLoaded({ key, result: FAILED, sentence: e instanceof Error ? e.message : RECORD_LOAD_ERROR.figures }) },
+      )
+    return () => { live = false }
+  }, [key, shipmentId])
+  const current = loaded?.key === key ? loaded : null
+  const result = current?.result ?? LOADING
+
+  if (result.state === 'loading') return <StateLoading />
+  if (result.state === 'failed') {
+    return (
+      <div role="alert" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: ds.spacing.sm, fontSize: ds.fontSize.body, color: ds.colors.text }}>
+        <span>{current?.sentence}</span>
+        <Button variant="ghost" size="sm" onClick={() => setAttempt((n) => n + 1)}>Retry loading</Button>
+      </div>
+    )
+  }
+
+  const { row, figures } = result.data
+  const sources = input.choices.amount
+  // No issued commercial invoice: no figure at all, never a zero.
+  if (!figures || sources.length === 0) {
+    return <p style={{ margin: 0, fontSize: ds.fontSize.body, color: ds.colors.textMuted }}>No invoice yet</p>
+  }
+
+  const { rodtep } = figures
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
+      <ul style={{ margin: 0, paddingLeft: ds.spacing.lg, fontSize: ds.fontSize.body, color: ds.colors.textMuted }}>
+        {sources.map((o) => (
+          <li key={o.invoiceId}>
+            {o.invoiceNumber ? `From invoice ${o.invoiceNumber}` : 'From an issued invoice'}: {formatMoney(o.amount, o.currency)}
+          </li>
+        ))}
+      </ul>
+
+      <StatStrip
+        label="RoDTEP estimate"
+        stats={[{
+          label: 'Estimated entitlement',
+          values: rodtep.amountInr === null ? [] : [formatMoney(rodtep.amountInr, 'INR')],
+          sub: rodtep.amountInr === null ? 'No claimable line yet' : `${plural(rodtep.lines.length, 'invoice line')}, each at its own rate`,
+        }]}
+      />
+
+      {!rodtep.complete && rodtep.amountInr !== null && (
+        <Banner kind="info" text="Some lines have no figure yet, so this total is a floor." />
+      )}
+      {isNotCovered(row.date) && <Banner kind="info" text={NOT_COVERED_NOTE} />}
+
+      <ul style={{ margin: 0, paddingLeft: ds.spacing.lg, fontSize: ds.fontSize.body, color: ds.colors.text }}>
+        {rodtep.lines.map((l) => (
+          <li key={`${l.line.invoiceId}-${l.line.lineNo}`}>
+            {`HS ${l.line.hsCode}`}
+            {l.claimable && l.amountInr !== null
+              ? `: ${l.ratePct}% = ${formatMoney(l.amountInr, 'INR')}`
+              : `: ${l.note ?? 'No figure'}`}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHome, clientView = false, recoveryLocked = false, onBuyCredits, onGoShipments }: RoDTEPCalculatorProps) {
+  const writeLocked = useWriteLock()
   // Claim tracker state
   const [shipments, setShipments] = useState<ShipmentRodtep[]>([])
   // Loading from the first render when there is a company to read, so no frame shows zeros.
@@ -187,29 +260,6 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
   const [importing, setImporting] = useState(false)
   const [importResult, setImportResult] = useState<BulkImportResult | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
-
-  const chapter = parseInt(hsCode.replace(/\D/g, '').slice(0, 2), 10)
-  const notif60 = !isNaN(chapter) && chapter >= 25
-
-  async function handleCalculate() {
-    const digits = hsCode.replace(/\D/g, '')
-    if (digits.length < 4) { setError('Enter at least a 4-digit HS code'); return }
-    if (exportValue <= 0) { setError('Enter a valid export value'); return }
-    setError(null)
-    setLoading(true)
-    try {
-      const r = await fetchRodtepRateDetailed(hsCode)
-      const today = localToday()
-      const noRate = noRodtepRateReason(r, today)
-      const view = rodtepResultView(r, today)
-      const entitlement = view.showCalculation ? Math.round(exportValue * (r.rate / 100)) : 0
-      setResult({ rate: r.rate, entitlement, matchType: r.matchType, matchedHs: r.matchedHs, noRate, view })
-    } catch {
-      setError('Could not fetch RoDTEP rate. Check your connection.')
-    } finally {
-      setLoading(false)
-    }
-  }
 
   async function loadShipments(cid: string) {
     setTrackLoading(true)
@@ -609,109 +659,16 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
         ))}
       </section>
 
-      {/* ── Single-shipment calculator ── */}
+      {/* ── One shipment: its RoDTEP from its invoices ── */}
       <section aria-labelledby="rodtep-calc-heading">
         <SectionHeading id="rodtep-calc-heading">RoDTEP Recovery Calculator</SectionHeading>
         <p style={{ margin: `0 0 ${ds.spacing.md}`, fontSize: ds.fontSize.body, lineHeight: ds.lineHeight.body, color: ds.colors.textMuted }}>
-          Enter your HS code and FOB export value to estimate entitlement for a single shipment.
+          Pick a shipment to see its RoDTEP, worked out from its issued invoices at each line&apos;s own rate.
         </p>
-
-        <div
-          style={{
-            display: 'flex', flexDirection: 'column', gap: ds.spacing.md,
-            maxWidth: '480px', marginBottom: ds.spacing.lg, padding: ds.spacing.lg,
-            border: `1px solid ${ds.colors.divider}`, borderRadius: ds.radius.base, backgroundColor: ds.colors.surface,
-          }}
-        >
-          <TextField
-            id="rodtep-calc-hs"
-            label="HS code (4–8 digits)"
-            placeholder="e.g. 72081000"
-            maxLength={10}
-            value={hsCode}
-            onChange={e => { setHsCode(e.target.value); setResult(null); setError(null) }}
-            hint={notif60 ? `Chapter ${chapter}: half this rate for let-export dates 23 Feb – 22 Mar 2026 (Notification 60/2025-26)` : undefined}
-          />
-
-          <div>
-            <TextField
-              id="rodtep-calc-value"
-              label="Export value (FOB, ₹)"
-              type="number"
-              value={exportValue}
-              onChange={e => { setExportValue(Number(e.target.value) || 0); setResult(null) }}
-            />
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.sm, marginTop: ds.spacing.sm }}>
-              {PRESET_VALUES.map(value => (
-                <Button
-                  key={value}
-                  variant="secondary"
-                  size="sm"
-                  aria-pressed={exportValue === value}
-                  style={exportValue === value ? { backgroundColor: ds.colors.surfaceMuted, borderColor: ds.colors.selected } : undefined}
-                  onClick={() => { setExportValue(value); setResult(null) }}
-                >
-                  {formatMoneyCompact(value, 'INR')}
-                </Button>
-              ))}
-            </div>
-          </div>
-
-          {error && <Banner kind="error" text={error} />}
-
-          <div>
-            <Button variant="primary" disabled={loading} onClick={handleCalculate}>
-              {loading ? 'Fetching rate…' : 'Calculate entitlement'}
-            </Button>
-          </div>
-        </div>
-
-        {result && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: ds.spacing.sm, fontSize: ds.fontSize.body, color: ds.colors.textMuted }}>
-              <span>Rate match</span>
-              <MatchBadge type={result.matchType} view={result.view} />
-            </div>
-
-            <StatStrip
-              label="RoDTEP estimate"
-              stats={[
-                {
-                  label: 'Estimated entitlement',
-                  values: [formatMoney(result.entitlement, 'INR')],
-                  sub: `Unclaimed RoDTEP on ${compact(exportValue)} export value`,
-                },
-                {
-                  label: 'RoDTEP rate',
-                  values: [result.view.rateText],
-                  sub: `Appendix 4R${result.matchedHs ? ` · row ${result.matchedHs}` : ''}`,
-                },
-              ]}
-            />
-
-            {/* How this number was produced: the audit trail */}
-            <Banner kind="info" text={`How we got this: ${result.noRate ?? MATCH_META[result.matchType].hint}`} />
-            {result.view.showCalculation && (
-              <p style={{ margin: 0, fontSize: ds.fontSize.body, color: ds.colors.text }}>
-                Calculation: {compact(exportValue)} × {result.rate}% = {formatMoney(result.entitlement, 'INR')}.
-              </p>
-            )}
-            {notif60 && result.view.showCalculation && <Banner kind="info" text={NOTIF60_NOTE} />}
-
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.sm }}>
-              <Button
-                variant="secondary"
-                onClick={() => generateRoDTEPReport(hsCode, exportValue, result.rate, companyProfile.name || 'Exporter', result.matchType, result.matchedHs,
-                  result.view.showCalculation ? undefined : { rateText: result.view.rateText, reason: result.noRate ?? result.view.badge })}
-              >
-                Download report
-              </Button>
-              <Button variant="ghost" onClick={() => { setHsCode(''); setExportValue(1_000_000); setResult(null) }}>
-                Reset calculator
-              </Button>
-            </div>
-          </div>
-        )}
+        {/* RoDTEP needs no choice: the figure covers every invoice and HS line, so nothing is picked silently. */}
+        <ShipmentToolShell companyId={companyId} needs={[]} onGoShipments={onGoShipments}>
+          {(input, ctx) => <PickedShipmentRodtep shipmentId={ctx.shipment.id} input={input} />}
+        </ShipmentToolShell>
       </section>
 
       {confirmDialog}
