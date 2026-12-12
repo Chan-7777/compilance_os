@@ -150,6 +150,50 @@ describe('Records for this shipment (04-05)', () => {
     expect(document.querySelector('[data-record="brc"]')!.textContent).toMatch(/€|EUR/)
   })
 
+  it('an auto IGST row reads Not filed yet with no amount: never Filed, never a rupee figure (D-03)', () => {
+    renderRecords(allReady({
+      igst: ready([igstRow('g-auto', { auto_created: true, igst_paid: null, invoice_value: null, refund_status: 'filed' })]),
+    }))
+    const line = document.querySelector('[data-record="igst"]') as HTMLElement
+    expect(line.textContent).toContain('Not filed yet')
+    expect(line.textContent).toContain('No data yet')
+    expect(line.textContent).not.toMatch(/Filed(?! yet)/)
+    expect(line.textContent).not.toMatch(/Rs|₹/)
+  })
+
+  it('an auto IGST row with its ARN typed reads as a normal claim', () => {
+    renderRecords(allReady({
+      igst: ready([igstRow('g-auto', { auto_created: true, arn_no: 'AA1', refund_status: 'filed' })]),
+    }))
+    const line = document.querySelector('[data-record="igst"]') as HTMLElement
+    expect(line.textContent).not.toContain('Not filed yet')
+    expect(line.textContent).toContain('Filed')
+  })
+
+  describe('an auto BRC row (no amount, no dates)', () => {
+    const autoBrc = (over = {}) => ({
+      id: 'b-auto', shipment_id: 'Ab12-Cd34', document_type: 'brc', document_no: null, invoice_no: null,
+      invoice_date: null, invoice_amount: null, invoice_currency: 'USD', realized_amount: null, realized_currency: null,
+      status: 'pending', ad_extended_due_date: null, ad_confirmed_due_date: null, created_at: '2026-08-03', ...over,
+    })
+    const brcLine = () => document.querySelector('[data-record="brc"]') as HTMLElement
+
+    it('reads No data yet for the amount and shows its due date from the shipment date', () => {
+      renderRecords(allReady({ brc: ready([autoBrc()]) }))
+      expect(brcLine().textContent).toContain('No data yet')
+      expect(brcLine().textContent).toContain('Due 1 May 2027') // 9 months from 1 Aug 2026
+      expect(brcLine().textContent).not.toMatch(/Rs|₹/)
+    })
+
+    it('inside the 14 Nov 2025 to 4 Jun 2026 window it shows both dates and never Overdue', () => {
+      renderRecords(allReady({ row: ready({ ...baseRow, date: '2026-01-10', date_source: 'shipping_bill' }), brc: ready([autoBrc()]) }))
+      expect(brcLine().textContent).toContain('Confirm with your AD bank')
+      expect(brcLine().textContent).toContain('9 months: 10 Oct 2026')
+      expect(brcLine().textContent).toContain('15 months: 10 Apr 2027')
+      expect(brcLine().textContent).not.toContain('Overdue')
+    })
+  })
+
   it('missing, loading and failed amounts never print a zero', () => {
     renderRecords(allReady({ invoices: ready([{ invoice: { ...invoiceDoc('i1', 'INV-1').invoice }, lines: [] }]) }))
     const inv = document.querySelector('[data-record="invoices"]') as HTMLElement

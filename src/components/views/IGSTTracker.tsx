@@ -33,7 +33,7 @@ import { PageShell } from '@/components/ds/PageShell'
 import { StateLoading } from '@/components/ds/Skeleton'
 import { StatStrip, type StatItem } from '@/components/ds/StatStrip'
 import { statusTone } from '@/components/ds/status-tone'
-import { IGST_STATUS_LABEL, igstRefundShown, igstTotals, isNotFiledYet, type RefundStatus } from '@/lib/igst-figures'
+import { IGST_NOT_FILED_LABEL, IGST_STATUS_LABEL, igstRefundShown, igstTotals, isNotFiledYet, type RefundStatus } from '@/lib/igst-figures'
 import { FIGURE_NO_DATA } from '@/components/shipment/Figure'
 
 interface IGSTClaim {
@@ -43,14 +43,16 @@ interface IGSTClaim {
   shipping_bill_date: string
   port_code: string | null
   hs_code: string | null
-  invoice_value: number
-  igst_paid: number
+  /** Null on the placeholder row the database creates when a shipping bill is saved (D-03). */
+  invoice_value: number | null
+  igst_paid: number | null
   arn_no: string | null
   refund_status: RefundStatus
   refund_amount: number | null
   credited_date: string | null
   notes: string | null
   created_at: string
+  auto_created?: boolean
 }
 
 const TITLE = PAGE_TITLES['igst-tracker']
@@ -60,6 +62,8 @@ const NO_COMPANY = 'Sign in and complete your company profile to track IGST refu
 const LOAD_FAILED = "Couldn't load your IGST claims."
 const DELETE_FAILED = 'Could not delete this claim. It is still saved; try again.'
 const REQUIRED = 'Shipping bill no, date and IGST paid are required.'
+// An auto row already carries its bill number and date; its amounts stay empty until the exporter has them.
+const REQUIRED_AUTO = 'Shipping bill no and date are required.'
 const EMPTY_TITLE = 'No IGST claims yet'
 const EMPTY_BODY = 'Add your shipping bills to track IGST refunds from the GST portal.'
 // The refund timelines are regulatory wording: only the look of this note changed (HR-9, HR-10).
@@ -121,9 +125,18 @@ function refundCell(c: IGSTClaim): ReactNode {
   return shown === null ? null : <Money amount={shown} currency="INR" />
 }
 
-const statusBadge = (c: IGSTClaim): ReactNode => (
-  <Badge variant={statusTone(c.refund_status)}>{IGST_STATUS_LABEL[c.refund_status]}</Badge>
-)
+// An auto row with no ARN is a placeholder: "Not filed yet", never "Filed" (D-03).
+const statusBadge = (c: IGSTClaim): ReactNode =>
+  isNotFiledYet(c)
+    ? <Badge variant="neutral">{IGST_NOT_FILED_LABEL}</Badge>
+    : <Badge variant={statusTone(c.refund_status)}>{IGST_STATUS_LABEL[c.refund_status]}</Badge>
+
+// An empty amount is "No data yet", never ₹0 (D-03).
+const amountCell = (n: number | null): ReactNode =>
+  n === null ? <span style={{ color: ds.colors.textMuted }}>{FIGURE_NO_DATA}</span> : <Money amount={n} currency="INR" />
+
+// An empty box is saved as empty, never as 0.
+const amountOrNull = (v: string): number | null => (v.trim() === '' ? null : parseFloat(v))
 
 const idCell = (value: string | null): ReactNode =>
   value ? (
@@ -150,6 +163,8 @@ interface IGSTFormPanelProps {
   onClearError: () => void
   onSave: () => void
   onDiscard: () => void
+  /** Editing an auto row: IGST paid is not required, the exporter types the ARN first. */
+  autoRow: boolean
 }
 
 /**
@@ -159,7 +174,7 @@ interface IGSTFormPanelProps {
  * values it was opened with.
  */
 function IGSTFormPanel({
-  title, form, formError, shipments, shipmentsFailed, saveState, failedText, onChange, onClearError, onSave, onDiscard,
+  title, form, formError, shipments, shipmentsFailed, saveState, failedText, onChange, onClearError, onSave, onDiscard, autoRow,
 }: IGSTFormPanelProps) {
   const set = <K extends keyof IGSTForm>(key: K, value: IGSTForm[K]) =>
     onChange(f => ({ ...f, [key]: value }))
@@ -215,7 +230,7 @@ function IGSTFormPanel({
           <TextField id={id('port_code')} label="Port code" placeholder="e.g. INMUN1" {...text('port_code')} />
           <TextField id={id('hs_code')} label="HS code" placeholder="e.g. 72081000" {...text('hs_code')} />
           <TextField id={id('invoice_value')} label="Invoice value (₹)" type="number" step="0.01" placeholder="0.00" {...text('invoice_value')} />
-          <TextField id={id('igst_paid')} label="IGST paid (₹)" type="number" step="0.01" required placeholder="0.00" {...text('igst_paid')} />
+          <TextField id={id('igst_paid')} label="IGST paid (₹)" type="number" step="0.01" required={!autoRow} placeholder="0.00" {...text('igst_paid')} />
           <TextField id={id('arn_no')} label="ARN no (GST portal)" placeholder="AA0000000000000" {...text('arn_no')} />
           <SelectField
             id={id('refund_status')}
@@ -344,8 +359,10 @@ export function IGSTTracker({ companyId, canDelete = true }: { companyId: string
 
   const handleSave = async () => {
     if (!companyId || savingRef.current) return
-    if (!form.shipping_bill_no.trim() || !form.shipping_bill_date || !form.igst_paid) {
-      setFormError(REQUIRED)
+    // An auto row has no amounts yet, so IGST paid is only required on a claim typed by hand.
+    const autoRow = !!editId && claims.find(c => c.id === editId)?.auto_created === true
+    if (!form.shipping_bill_no.trim() || !form.shipping_bill_date || (!autoRow && !form.igst_paid)) {
+      setFormError(autoRow ? REQUIRED_AUTO : REQUIRED)
       setSaveState('idle')
       return
     }
@@ -361,8 +378,8 @@ export function IGSTTracker({ companyId, canDelete = true }: { companyId: string
       shipping_bill_date: form.shipping_bill_date,
       port_code: form.port_code.trim() || null,
       hs_code: form.hs_code.trim() || null,
-      invoice_value: parseFloat(form.invoice_value) || 0,
-      igst_paid: parseFloat(form.igst_paid),
+      invoice_value: amountOrNull(form.invoice_value),
+      igst_paid: amountOrNull(form.igst_paid),
       arn_no: form.arn_no.trim() || null,
       refund_status: form.refund_status,
       refund_amount: form.refund_amount ? parseFloat(form.refund_amount) : null,
@@ -455,8 +472,8 @@ export function IGSTTracker({ companyId, canDelete = true }: { companyId: string
     { key: 'sb_date', header: 'SB date', nowrap: true, render: c => <DateText value={c.shipping_bill_date} /> },
     { key: 'port', header: 'Port', nowrap: true, render: c => c.port_code },
     { key: 'hs_code', header: 'HS code', nowrap: true, render: hsCell },
-    { key: 'invoice_value', header: 'Invoice value', align: 'right', nowrap: true, render: c => <Money amount={c.invoice_value} currency="INR" /> },
-    { key: 'igst_paid', header: 'IGST paid', align: 'right', nowrap: true, render: c => <Money amount={c.igst_paid} currency="INR" /> },
+    { key: 'invoice_value', header: 'Invoice value', align: 'right', nowrap: true, render: c => amountCell(c.invoice_value) },
+    { key: 'igst_paid', header: 'IGST paid', align: 'right', nowrap: true, render: c => amountCell(c.igst_paid) },
     { key: 'arn_no', header: 'ARN no', nowrap: true, render: c => idCell(c.arn_no) },
     { key: 'status', header: 'Status', nowrap: true, render: statusBadge },
     { key: 'refund', header: 'Refund amount', align: 'right', nowrap: true, render: refundCell },
@@ -471,8 +488,8 @@ export function IGSTTracker({ companyId, canDelete = true }: { companyId: string
       { label: 'SB date', render: c => <DateText value={c.shipping_bill_date} /> },
       { label: 'Port', render: c => c.port_code },
       { label: 'HS code', render: hsCell },
-      { label: 'Invoice value', render: c => <Money amount={c.invoice_value} currency="INR" /> },
-      { label: 'IGST paid', render: c => <Money amount={c.igst_paid} currency="INR" /> },
+      { label: 'Invoice value', render: c => amountCell(c.invoice_value) },
+      { label: 'IGST paid', render: c => amountCell(c.igst_paid) },
       { label: 'ARN no', render: c => idCell(c.arn_no) },
       { label: 'Refund amount', render: refundCell },
     ],
@@ -529,6 +546,7 @@ export function IGSTTracker({ companyId, canDelete = true }: { companyId: string
           onClearError={() => setFormError(null)}
           onSave={handleSave}
           onDiscard={discard}
+          autoRow={!!editId && claims.find(c => c.id === editId)?.auto_created === true}
         />
       )}
 

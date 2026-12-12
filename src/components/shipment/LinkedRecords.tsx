@@ -17,10 +17,10 @@ import { Badge } from '@/components/ds/Badge'
 import { Button } from '@/components/ds/Button'
 import { DsIcon } from '@/components/ds/icons'
 import { DateText, Money, Num } from '@/components/ds/Num'
-import { recordLabel } from '@/components/ds/brc-view-model'
+import { deadlineBadge, recordLabel } from '@/components/ds/brc-view-model'
 import { invoiceStatusTone, statusTone } from '@/components/ds/status-tone'
 import { invoiceTotals } from '@/lib/invoice-documents'
-import { IGST_STATUS_LABEL } from '@/lib/igst-figures'
+import { IGST_NOT_FILED_LABEL, IGST_STATUS_LABEL, isNotFiledYet } from '@/lib/igst-figures'
 import { PENDING } from '@/lib/glyphs'
 import { plural } from '@/lib/plural'
 import type { RunResult } from '@/hooks/useRun'
@@ -190,13 +190,16 @@ export function LinkedRecords({ shipmentId, companyId, records, onRetry, onNavig
         figureOf.set(r.id, r.amountInr)
       }
     }
+    // An auto row with no ARN is a placeholder, never "Filed" (D-03).
     igstBody = (
       <>
         {igst.data.length > 1 && <Muted>{plural(igst.data.length, 'IGST claim')}</Muted>}
         {igst.data.map((c) => (
           <Line key={c.id}>
             {goto('igst-tracker', c.shipping_bill_no ?? c.arn_no ?? 'IGST claim')}
-            <Badge variant={statusTone(c.refund_status)}>{IGST_STATUS_LABEL[c.refund_status]}</Badge>
+            {isNotFiledYet(c)
+              ? <Badge variant="neutral">{IGST_NOT_FILED_LABEL}</Badge>
+              : <Badge variant={statusTone(c.refund_status)}>{IGST_STATUS_LABEL[c.refund_status]}</Badge>}
             <Figure
               value={row.state === 'ready' ? ready(figureOf.get(c.id) ?? null) : row.state === 'failed' ? { state: 'failed' } : { state: 'loading' }}
               currency="INR"
@@ -214,18 +217,44 @@ export function LinkedRecords({ shipmentId, companyId, records, onRetry, onNavig
   else if (brc.state === 'failed') brcBody = failedLine('brc')
   else if (brc.data.length === 0) brcBody = notLinked('brc')
   else {
+    // Each record's invoiced figure and deadline come from the same function the
+    // Recoveries card uses, so the two never disagree (an amount-less auto row
+    // takes the invoice total, else reads No data yet).
+    const lineOf = new Map<string, ReturnType<typeof recoveriesFor>['buyerPayment'][number]>()
+    if (row.state === 'ready' && row.data && invoices.state === 'ready') {
+      for (const l of recoveriesFor({ row: row.data, figures: null, invoices: invoices.data, igst: [], brc: brc.data }).buyerPayment) {
+        if (l.recordId) lineOf.set(l.recordId, l)
+      }
+    }
     brcBody = (
       <>
         {brc.data.length > 1 && <Muted>{plural(brc.data.length, 'BRC record')}</Muted>}
-        {brc.data.map((r) => (
-          <Line key={r.id}>
-            {goto('brc-firc', recordLabel(r) ?? 'BRC record')}
-            <Badge variant={statusTone(r.status)}>{r.status.replace(/_/g, ' ')}</Badge>
-            {r.realized_amount !== null
-              ? <><Muted>Realised</Muted><Money amount={r.realized_amount} currency={r.realized_currency ?? r.invoice_currency} /></>
-              : <><Muted>Invoiced</Muted><Money amount={r.invoice_amount} currency={r.invoice_currency} /></>}
-          </Line>
-        ))}
+        {brc.data.map((r) => {
+          const l = lineOf.get(r.id)
+          const invoiced = l ? l.invoiced : { amount: r.invoice_amount, currency: r.invoice_currency }
+          const badge = l ? deadlineBadge(l.state) : null
+          const showBoth = !!l && l.unsettled && l.due?.dueSource === 'computed' && l.dates.alternateDue !== null
+          return (
+            <Line key={r.id}>
+              {goto('brc-firc', recordLabel(r) ?? 'BRC record')}
+              <Badge variant={statusTone(r.status)}>{r.status.replace(/_/g, ' ')}</Badge>
+              {r.realized_amount !== null
+                ? <><Muted>Realised</Muted><Money amount={r.realized_amount} currency={r.realized_currency ?? r.invoice_currency} /></>
+                : <><Muted>Invoiced</Muted><Figure value={ready(invoiced.amount)} currency={invoiced.currency} /></>}
+              {r.realized_amount === null && l?.due && (
+                showBoth ? (
+                  <>
+                    <span style={{ color: ds.colors.text }}>{`${l.due.months} months: `}<DateText value={l.dates.computedDue} /></span>
+                    <span style={{ color: ds.colors.text }}>{`${l.due.rule.unsettledAltMonths} months: `}<DateText value={l.dates.alternateDue} /></span>
+                  </>
+                ) : (
+                  <span style={{ color: ds.colors.text }}>{'Due '}<DateText value={l.dates.dueDate} /></span>
+                )
+              )}
+              {r.realized_amount === null && badge && <Badge variant={badge.tone} wrap>{badge.text}</Badge>}
+            </Line>
+          )
+        })}
       </>
     )
   }
