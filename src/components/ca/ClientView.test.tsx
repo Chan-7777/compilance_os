@@ -5,6 +5,12 @@ import { CLIENT, h, reset, seed, shipmentRow } from './test-supabase'
 
 vi.mock('@/lib/supabase', async () => ({ supabase: (await import('./test-supabase')).supabase }))
 
+const api = vi.hoisted(() => ({ alerts: [] as unknown[] }))
+vi.mock('@/lib/api', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/lib/api')>()),
+  fetchAlerts: (markets: string[], categories: string[]) => { api.alerts.push([markets, categories]); return Promise.resolve({ alerts: [] }) },
+}))
+
 import { ClientView } from './ClientView'
 
 const base = `/ca-dashboard/${CLIENT}`
@@ -122,5 +128,41 @@ describe('ClientView tool screens start from a picked client shipment', () => {
     await userEvent.selectOptions(await picker(), shipmentRow.id)
     expect(await screen.findByText('No invoice yet')).toBeTruthy()
     expect(screen.queryByRole('tablist')).toBeNull()
+  })
+})
+
+describe('ClientView: risk, checklist and alerts come from the client shipments (08-09)', () => {
+  const textiles = { ...shipmentRow, name: 'Cotton shirts', product: 'textiles', country: 'US', hs_code: '61091000' }
+  const seedTextiles = () => { seed(); h.rows.shipments = [textiles] }
+  const seedNone = () => { seed(); h.rows.shipments = [] }
+
+  it('the checklist is grouped by the client shipment', async () => {
+    seedTextiles()
+    show(`${base}/checklist`)
+    expect(await screen.findByText(/HS 61091000 to US: Cotton shirts/)).toBeInTheDocument()
+    expect(h.writes).toEqual([])
+  })
+
+  it('the risk screen scores the client shipment', async () => {
+    seedTextiles()
+    show(`${base}/risk`)
+    expect((await screen.findAllByText(/HS 61091000 to US/)).length).toBeGreaterThan(0)
+  })
+
+  it('the home summarises the client shipments and asks for their alerts', async () => {
+    seedTextiles()
+    show()
+    expect(await screen.findByText('1 shipment, 1 market')).toBeInTheDocument()
+    await waitFor(() => expect(api.alerts.at(-1)).toEqual([['EU', 'US', 'IN'], ['textiles']]))
+  })
+
+  it.each([
+    ['/checklist', 'Add a shipment to see its checklist'],
+    ['', 'No open shipments'],
+  ])('with no shipment, %s shows its empty state and never the saved steel', async (path, empty) => {
+    seedNone()
+    show(`${base}${path}`)
+    expect(await screen.findByText(empty)).toBeInTheDocument()
+    expect(screen.queryByText(/Steel & Iron Products/)).toBeNull()
   })
 })

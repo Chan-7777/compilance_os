@@ -1,5 +1,5 @@
 // ============================================================================
-// Settings View - Configuration for product and market selection + notifications
+// Settings View - Configuration for market selection + notifications
 // ============================================================================
 
 import { useState, useEffect } from 'react'
@@ -18,7 +18,6 @@ import { PAGE_TITLES } from '@/components/page-titles'
 import { WriteFence } from '@/components/ds/plan'
 import { TeamAccess, type TeamAccessProps } from './TeamAccess'
 import { Tabs, TabList, Tab, TabPanels, TabPanel } from '@/components/Tabs'
-import { PRODUCT_CATEGORIES } from '@/data'
 import { validateGstin } from '@/lib/gstin'
 import { DGFT_STATES, DGFT_PORTS } from '@/lib/dgft-reference-maps'
 import { resolveStatePick, resolvePortPick, applyStatePick } from '@/lib/reference-pickers'
@@ -33,7 +32,6 @@ export interface SettingsProps {
   /** Present when the account has a team. Shows the Team tab. */
   team?: TeamAccessProps
   companyProfile: CompanyProfile
-  selectedProduct: string
   selectedCountries: CountryCode[]
   onUpdateProfile: (profile: CompanyProfile) => void
   /** Whether the last company profile edit reached the database. */
@@ -44,11 +42,10 @@ export interface SettingsProps {
   onRetrySettingsSave?: () => void
   /** True when the user_settings read failed: the selection shown is the in-code default, not the user's. */
   settingsLoadFailed?: boolean
-  /** False until the saved product and markets have loaded; until then the options are locked. */
+  /** False until the saved markets have loaded; until then the options are locked. */
   settingsLoaded?: boolean
   /** Re-runs only the user_settings read. */
   onRetrySettingsLoad?: () => void
-  onSelectProduct: (productId: string) => void
   onToggleCountry: (country: CountryCode) => void
   onNavigateToDashboard?: () => void
   /** Owner/admin: show the Accountant access tab (CA consent). */
@@ -78,7 +75,6 @@ const COMPANY_SIZES: Array<{ id: CompanySize; label: string; description: string
 export function Settings({
   team,
   companyProfile,
-  selectedProduct,
   selectedCountries,
   onUpdateProfile,
   profileSaveState = 'idle',
@@ -88,7 +84,6 @@ export function Settings({
   settingsLoadFailed = false,
   settingsLoaded = true,
   onRetrySettingsLoad,
-  onSelectProduct,
   onToggleCountry,
   onNavigateToDashboard,
   canManageAccountants = false,
@@ -188,7 +183,7 @@ export function Settings({
     letterSpacing: '0.5px',
   }
 
-  // Until the saved product and markets have loaded, what is selected is the in-code default,
+  // Until the saved markets have loaded, what is selected is the in-code default,
   // not the user's choice, and a click would save it over the saved row. The options stay on
   // screen (HR-12) but do nothing, and the line under the heading says why.
   const selectionLocked = settingsLoadFailed || !settingsLoaded
@@ -408,37 +403,6 @@ export function Settings({
               </div>
             </div>
 
-            {/* Product Category Section */}
-            <div style={sectionStyle}>
-              <h2 style={sectionTitleStyle}>Product Category</h2>
-              {settingsLoadFailed && (
-                <Banner kind="error" text="Couldn't load your product and markets." onRetry={onRetrySettingsLoad} />
-              )}
-              {selectionLocked && (
-                <div style={{ ...captionStyle, marginBottom: ds.spacing.md }}>
-                  You can change your product and markets once your saved choice has loaded.
-                </div>
-              )}
-              {settingsSaveState === 'saving' && savingLine}
-              {settingsSaveState === 'saved' && <Banner kind="ok" text="Saved" />}
-              {settingsSaveState === 'failed' && (
-                <Banner kind="error" text="Couldn't save your product and markets." onRetry={onRetrySettingsSave} />
-              )}
-              <div style={gridStyle}>
-                {PRODUCT_CATEGORIES.map(product => (
-                  <OptionCard
-                    key={product.id}
-                    testId={`product-${product.id}`}
-                    selected={selectedProduct === product.id}
-                    disabled={selectionLocked}
-                    onSelect={() => onSelectProduct(product.id)}
-                    title={product.label}
-                    description={`HS: ${product.hsPrefix.join(', ')}`}
-                  />
-                ))}
-              </div>
-            </div>
-
             {/* Target Markets Section */}
             <div style={sectionStyle}>
               <h2 style={sectionTitleStyle}>
@@ -447,6 +411,19 @@ export function Settings({
                   <Badge>{selectedCountries.length} selected</Badge>
                 </span>
               </h2>
+              {settingsLoadFailed && (
+                <Banner kind="error" text="Couldn't load your markets." onRetry={onRetrySettingsLoad} />
+              )}
+              {selectionLocked && (
+                <div style={{ ...captionStyle, marginBottom: ds.spacing.md }}>
+                  You can change your markets once your saved choice has loaded.
+                </div>
+              )}
+              {settingsSaveState === 'saving' && savingLine}
+              {settingsSaveState === 'saved' && <Banner kind="ok" text="Saved" />}
+              {settingsSaveState === 'failed' && (
+                <Banner kind="error" text="Couldn't save your markets." onRetry={onRetrySettingsSave} />
+              )}
               <div style={gridStyle}>
                 {COUNTRY_LIST.map(country => {
                   const isSelected = selectedCountries.includes(country.code)

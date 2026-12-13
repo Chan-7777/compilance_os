@@ -23,7 +23,7 @@ interface Props extends ComplianceContextProps {
   onOpenShipment: (id: string) => void
   /** The accountant's client view: no first-run card, nothing kept in the browser. */
   clientView?: boolean
-  /** Set when the link does not cover IGST, BRC, licences, product and markets: the sentence shown instead (D-02). */
+  /** Set when the link does not cover IGST, BRC, licences and markets: the sentence shown instead (D-02). */
   notShared?: string | null
 }
 

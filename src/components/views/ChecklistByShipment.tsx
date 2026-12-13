@@ -25,7 +25,10 @@ interface Shared {
   enabled: boolean
   /** AI items already paid for, keyed `${hsCode}|${destination}`. */
   aiItems: Record<string, ChecklistItem[]>
-  onGenerateAi: (hsCode: string, destination: CountryCode, requestKey: string) => Promise<void>
+  /** Left out where no AI items can be bought (an accountant's client view). */
+  onGenerateAi?: (hsCode: string, destination: CountryCode, requestKey: string) => Promise<void>
+  /** Show the saved ticks and never write them. */
+  readOnly?: boolean
 }
 
 export interface ChecklistByShipmentProps extends Shared {
@@ -35,13 +38,13 @@ export interface ChecklistByShipmentProps extends Shared {
   onGoShipments: () => void
 }
 
-function DestinationChecklist({ country, groups, companyId, enabled, aiItems, onGenerateAi, onCount }: Shared & {
+function DestinationChecklist({ country, groups, companyId, enabled, aiItems, onGenerateAi, readOnly, onCount }: Shared & {
   country: CountryCode
   groups: ShipmentGroup[]
   onCount: (country: string, count: Count) => void
 }) {
   const { checkedItems, toggle, saveState, loadState, retrySave, reload } = useChecklistProgress({
-    companyId, countryCode: country, product: groups[0].product, enabled, ownRowWins: true,
+    companyId, countryCode: country, product: groups[0].product, enabled, readOnly, ownRowWins: true,
   })
   const [lists, setLists] = useState<ChecklistItem[][] | null>(null)
 
@@ -100,7 +103,7 @@ function DestinationChecklist({ country, groups, companyId, enabled, aiItems, on
           selectedProduct={PRODUCT_CATEGORIES.find(p => p.id === g.product)?.label ?? g.product}
           selectedHsCode={g.hsCode}
           checklist={own[i] ?? []}
-          onGenerateAi={g.hsCode ? key => onGenerateAi(g.hsCode as string, country, key) : undefined}
+          onGenerateAi={onGenerateAi && g.hsCode ? key => onGenerateAi(g.hsCode as string, country, key) : undefined}
           aiGenerated={Boolean(aiItems[`${g.hsCode}|${country}`])}
         />
       ))}

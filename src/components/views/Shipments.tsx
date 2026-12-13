@@ -26,7 +26,6 @@ import { useWriteLock } from '@/components/ds/read-only-context'
 
 export interface ShipmentsProps {
   shipments: Shipment[]
-  selectedProduct: string
   selectedCountries: CountryCode[]
   companyProfile: CompanyProfile
   checkedItems: Record<string, boolean>
@@ -58,7 +57,6 @@ export interface ShipmentsProps {
 
 export function Shipments({
   shipments,
-  selectedProduct,
   selectedCountries,
   companyProfile,
   checkedItems,
@@ -89,7 +87,7 @@ export function Shipments({
     buyerName: string
   }>({
     name: '',
-    product: selectedProduct || '',
+    product: '',
     description: '',
     country: selectedCountries[0] || '',
     date: '',
@@ -176,7 +174,7 @@ export function Shipments({
     setHasDraft(false)
     setFormData({
       name: '',
-      product: selectedProduct || '',
+      product: '',
       description: '',
       country: selectedCountries[0] || '',
       date: '',
@@ -263,7 +261,7 @@ export function Shipments({
       setHasDraft(false)
       setFormData({
         name: '',
-        product: selectedProduct || '',
+        product: '',
         description: '',
         country: selectedCountries[0] || '',
         date: '',

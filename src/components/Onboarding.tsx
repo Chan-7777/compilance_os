@@ -1,15 +1,14 @@
 // ============================================================================
 // Onboarding — setup flow shown to first-time users. Step 1 picks the account role
-// (D-12): exporters get steps 2-6, a CA or CHA gets firm name and number, 'both' gets all.
+// (D-12): exporters get steps 2-5, a CA or CHA gets firm name and number, 'both' gets all.
 // Step 1: Who are you? (role)
 // Step 2: Company profile (name, designation, city, whatsapp, turnover, years)
-// Step 3: What do you trade? (product + HS code)
-// Step 4: Which markets?
-// Step 5: Compliance self-assessment
-// Step 6: Export credentials (IEC + GSTIN)
+// Step 3: Which markets?
+// Step 4: Compliance self-assessment
+// Step 5: Export credentials (IEC + GSTIN)
 // ============================================================================
 
-import { useState, useRef, useEffect } from 'react'
+import { useState } from 'react'
 import { useMobile } from '@/hooks/useMobile'
 import { ds } from '@theme/ds'
 import { ArrowLeftRight, ArrowRight, Briefcase } from 'lucide-react'
@@ -21,9 +20,6 @@ import { OptionCard } from '@/components/ds/OptionCard'
 import { ProgressBar } from '@/components/ds/ProgressBar'
 import { DsIcon } from '@/components/ds/icons'
 import type { CountryCode } from '@/types'
-import { searchHSProducts } from '@/data/hs-product-db'
-import { fetchHSLookup } from '@/lib/api'
-import type { HSLookupResult } from '@/lib/api'
 import type { AccountRole } from '@/hooks/useAccountRole'
 import { ACCOUNT_ROLES, MEMBERSHIP_LABEL, MEMBERSHIP_NOTE } from '@/components/account-roles'
 
@@ -49,25 +45,10 @@ export interface OnboardingDetails {
 
 interface OnboardingProps {
   onComplete: (
-    product: string,
     countries: CountryCode[],
-    companyDetails?: OnboardingDetails,
-    hsCode?: string,
-    hsProductName?: string
+    companyDetails?: OnboardingDetails
   ) => void
 }
-
-const PRODUCTS = [
-  { id: 'food', label: 'Food & Agriculture', hint: 'Grains, spices, processed food' },
-  { id: 'textiles', label: 'Textiles & Apparel', hint: 'Fabric, garments, yarn' },
-  { id: 'chemicals', label: 'Chemicals & Fertilizers', hint: 'Industrial chemicals, dyes' },
-  { id: 'electronics', label: 'Electronics & Electricals', hint: 'Consumer electronics, cables' },
-  { id: 'steel', label: 'Steel & Iron Products', hint: 'Rolled steel, pipes, structural' },
-  { id: 'pharma', label: 'Pharmaceuticals', hint: 'Medicines, APIs, medical devices' },
-  { id: 'automotive', label: 'Automotive & Parts', hint: 'Vehicles, spare parts' },
-  { id: 'machinery', label: 'Machinery & Equipment', hint: 'Industrial machinery, tools' },
-  { id: 'general', label: 'Other / General', hint: 'Handicrafts, gems, leather' },
-]
 
 const MARKETS = [
   { code: 'EU' as CountryCode, name: 'European Union', note: 'CBAM + EUDR rules' },
@@ -80,9 +61,9 @@ const MARKETS = [
 
 const ROLE_ICONS = { exporter: ArrowRight, ca: Briefcase, both: ArrowLeftRight }
 
-type StepId = 'role' | 'company' | 'product' | 'markets' | 'assessment' | 'credentials' | 'firm' | 'membership'
+type StepId = 'role' | 'company' | 'markets' | 'assessment' | 'credentials' | 'firm' | 'membership'
 
-const EXPORTER_STEPS: readonly StepId[] = ['role', 'company', 'product', 'markets', 'assessment', 'credentials']
+const EXPORTER_STEPS: readonly StepId[] = ['role', 'company', 'markets', 'assessment', 'credentials']
 const STEPS: Record<AccountRole, readonly StepId[]> = {
   exporter: EXPORTER_STEPS,
   ca: ['role', 'firm', 'membership'],
@@ -92,7 +73,6 @@ const STEPS: Record<AccountRole, readonly StepId[]> = {
 const STEP_TITLES: Record<StepId, string> = {
   role: 'Welcome to ComplianceOS',
   company: 'About your company',
-  product: 'What do you trade?',
   markets: 'Which markets do you target?',
   assessment: 'Your compliance situation',
   credentials: 'Your export credentials',
@@ -128,7 +108,7 @@ const DESIGNATIONS = [
   'Compliance Officer', 'Director', 'Other',
 ]
 
-// Multi-select toggle (step 5). Selected = 2px dark border like OptionCard, so a
+// Multi-select toggle (step 4). Selected = 2px dark border like OptionCard, so a
 // selection never reads as an action.
 function ToggleChip({ selected, onToggle, children }: { selected: boolean; onToggle: () => void; children: string }) {
   return (
@@ -174,23 +154,15 @@ export function Onboarding({ onComplete }: OnboardingProps) {
   const [yearsExporting, setYearsExporting] = useState('')
 
   // Step 3
-  const [product, setProduct] = useState<string | null>(null)
-  const [hsQuery, setHsQuery] = useState('')
-  const [hsResults, setHsResults] = useState<HSLookupResult[]>([])
-  const [hsLoading, setHsLoading] = useState(false)
-  const [selectedHsProduct, setSelectedHsProduct] = useState<HSLookupResult | null>(null)
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  // Step 4
   const [countries, setCountries] = useState<CountryCode[]>([])
 
-  // Step 5
+  // Step 4
   const [knownRegulations, setKnownRegulations] = useState<string[]>([])
   const [complianceConfidence, setComplianceConfidence] = useState(3)
   const [pastIssues, setPastIssues] = useState<string[]>([])
   const [painPoints, setPainPoints] = useState<string[]>([])
 
-  // Step 6
+  // Step 5
   const [iec, setIec] = useState('')
   const [gstin, setGstin] = useState('')
 
@@ -203,50 +175,18 @@ export function Onboarding({ onComplete }: OnboardingProps) {
   const canProceed =
     (stepId === 'role' && role !== null) ||
     ((stepId === 'company' || stepId === 'firm') && companyName.trim().length > 1) ||
-    (stepId === 'product' && product !== null) ||
     (stepId === 'markets' && countries.length > 0) ||
     stepId === 'assessment' ||
     stepId === 'credentials' ||
     stepId === 'membership'
 
-  const handleHsQueryChange = (q: string) => {
-    setHsQuery(q)
-    setSelectedHsProduct(null)
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    if (q.trim().length < 2) { setHsResults([]); setHsLoading(false); return }
-    const local = searchHSProducts(q, product ?? undefined).map(p => ({
-      hsCode: p.hsCode, name: p.name, confidence: 'high' as const, reason: '', source: 'local' as const,
-    }))
-    setHsResults(local)
-    setHsLoading(true)
-    debounceRef.current = setTimeout(async () => {
-      try {
-        const apiResults = await fetchHSLookup(q, product ?? undefined)
-        const apiCodes = new Set(apiResults.map(r => r.hsCode))
-        setHsResults([...apiResults, ...local.filter(l => !apiCodes.has(l.hsCode))].slice(0, 8))
-      } catch {
-        // Lookup failed. Keep the local matches already on screen rather than
-        // leaving the spinner running forever.
-      } finally {
-        setHsLoading(false)
-      }
-    }, 600)
-  }
-
-  useEffect(() => () => { if (debounceRef.current) clearTimeout(debounceRef.current) }, [])
-
-  const handleSelectHsProduct = (p: HSLookupResult) => {
-    setSelectedHsProduct(p); setHsQuery(p.name); setHsResults([]); setHsLoading(false)
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-  }
-
   const handleFinish = () => {
     if (role === 'ca') {
-      onComplete('', [], { accountRole: 'ca', caMembershipNo: membershipNo.trim() || null, name: companyName })
+      onComplete([], { accountRole: 'ca', caMembershipNo: membershipNo.trim() || null, name: companyName })
       return
     }
-    if (product && countries.length > 0) {
-      onComplete(product, countries, {
+    if (countries.length > 0) {
+      onComplete(countries, {
         accountRole: role ?? undefined,
         ...(role === 'both' && { caMembershipNo: membershipNo.trim() || null }),
         tradeRole: 'exporter',
@@ -262,7 +202,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         complianceConfidence,
         pastComplianceIssues: pastIssues.length > 0 ? pastIssues : undefined,
         painPoints: painPoints.length > 0 ? painPoints : undefined,
-      }, selectedHsProduct?.hsCode, selectedHsProduct?.name)
+      })
     }
   }
 
@@ -353,50 +293,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
           </>
         )}
 
-        {/* ── Step 3: Product ───────────────────────────────────────────────── */}
-        {stepId === 'product' && (
-          <>
-            <p style={intro}>Choose your product category, then search for the exact product for HS code-specific compliance.</p>
-            <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: ds.spacing.sm, maxHeight: 220, overflowY: 'auto' }}>
-              {PRODUCTS.map(p => (
-                <OptionCard key={p.id} selected={product === p.id} title={p.label} description={p.hint}
-                  onSelect={() => { setProduct(p.id); setSelectedHsProduct(null); setHsQuery(''); setHsResults([]) }} />
-              ))}
-            </div>
-            {product && (
-              <div style={{ marginTop: ds.spacing.md, borderTop: `1px solid ${ds.colors.divider}`, paddingTop: ds.spacing.md }}>
-                <TextField id="ob-hs" label="Specific product (optional)" type="text" value={hsQuery}
-                  onChange={e => handleHsQueryChange(e.target.value)} placeholder={`e.g. "Basmati Rice", "SS 304 coil"…`} />
-                {selectedHsProduct && (
-                  <Button variant="ghost" size="sm" onClick={() => { setSelectedHsProduct(null); setHsQuery(''); setHsResults([]) }}>
-                    Clear product
-                  </Button>
-                )}
-                {hsLoading && hsResults.length === 0 && (
-                  <div style={{ padding: `${ds.spacing.sm} 0`, ...hint }}>Searching…</div>
-                )}
-                {hsResults.length > 0 && (
-                  <div style={{ marginTop: ds.spacing.xs, border: `1px solid ${ds.colors.divider}`, borderRadius: ds.radius.base, background: ds.colors.surface, overflow: 'hidden', maxHeight: 200, overflowY: 'auto' }}>
-                    {hsResults.map(r => (
-                      <button key={r.hsCode} type="button" className="ds-tap" onClick={() => handleSelectHsProduct(r)}
-                        style={{ display: 'flex', alignItems: 'center', gap: ds.spacing.sm, width: '100%', padding: `${ds.spacing.sm} ${ds.spacing.md}`, border: 'none', borderBottom: `1px solid ${ds.colors.divider}`, background: 'none', cursor: 'pointer', textAlign: 'left', fontFamily: ds.fontFamily.ui, fontSize: ds.fontSize.body, color: ds.colors.text }}>
-                        <span style={{ fontFamily: ds.fontFamily.code, whiteSpace: 'nowrap' }}>{r.hsCode}</span>
-                        <span style={{ flex: 1 }}>{r.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {selectedHsProduct && (
-                  <div style={{ marginTop: ds.spacing.sm, color: ds.colors.textMuted }}>
-                    <strong>{selectedHsProduct.hsCode}</strong> — {selectedHsProduct.name}
-                  </div>
-                )}
-              </div>
-            )}
-          </>
-        )}
-
-        {/* ── Step 4: Markets ───────────────────────────────────────────────── */}
+        {/* ── Step 3: Markets ───────────────────────────────────────────────── */}
         {stepId === 'markets' && (
           <>
             <p style={intro}>Select all countries you sell to. We'll show compliance rules only for your chosen markets.</p>
@@ -414,7 +311,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
           </>
         )}
 
-        {/* ── Step 5: Compliance Assessment ────────────────────────────────── */}
+        {/* ── Step 4: Compliance Assessment ────────────────────────────────── */}
         {stepId === 'assessment' && (
           <>
             <p style={intro}>Help us understand your current setup so we can flag what matters most.</p>
@@ -455,7 +352,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
           </>
         )}
 
-        {/* ── Step 6: Credentials ──────────────────────────────────────────── */}
+        {/* ── Step 5: Credentials ──────────────────────────────────────────── */}
         {stepId === 'credentials' && (
           <>
             <p style={intro}>Used for customs filing and document generation. You can add these later in Settings.</p>

@@ -31,7 +31,7 @@ export interface RiskAnalysisProps {
   /** The exporter's shipments, scored per group. When given, riskResults is ignored (D-09, D-10). */
   groups?: RiskGroup[]
   onGoShipments?: () => void
-  selectedProduct: string
+  selectedProduct?: string
   /** The company HS code on file. Falls back to the product default. */
   hsCode?: string | null
   riskResults: Array<RiskResult & { country: CountryCode }>
@@ -98,7 +98,7 @@ const mutedLabel: React.CSSProperties = {
 }
 
 export function RiskAnalysis({
-  selectedProduct,
+  selectedProduct = '',
   riskResults,
   companyProfile,
   hsCode = null,

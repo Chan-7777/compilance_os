@@ -140,7 +140,6 @@ describe('Shipments', () => {
 
   const defaultProps = {
     shipments: mockShipments,
-    selectedProduct: 'steel',
     selectedCountries: ['EU', 'UAE'] as CountryCode[],
     companyProfile: { name: 'Test Co', size: 'small' as const },
     checkedItems: {},
@@ -182,8 +181,9 @@ describe('Shipments', () => {
       const onAddShipment = vi.fn()
       render(<Shipments {...defaultProps} onAddShipment={onAddShipment} />)
 
-      // Open form
+      // Open form: no product is chosen for the user
       fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      expect(screen.getByLabelText(/^product$/i)).toHaveValue('')
 
       // Fill form
       fireEvent.change(screen.getByLabelText(/shipment name/i), {
@@ -1238,7 +1238,7 @@ describe('Shipments', () => {
         expect(screen.getByLabelText('Date')).toHaveValue('')
         expect(screen.getByLabelText('Buyer name')).toHaveValue('')
         // defaults come back: the selected product and the first selected destination
-        expect(screen.getByLabelText('Product')).toHaveValue('steel')
+        expect(screen.getByLabelText('Product')).toHaveValue('')
         expect(screen.getByLabelText('Destination')).toHaveValue('EU')
       })
 
@@ -1358,6 +1358,7 @@ describe('Shipments', () => {
         vi.mocked(classifyProductHSCode).mockReturnValue(pending.promise)
         render(<Shipments {...defaultProps} />)
         openForm()
+        type('Product', 'steel')
         type(DESCRIPTION_LABEL, 'Hot rolled steel sheet')
         fireEvent.click(suggestButton())
         expect(classifyProductHSCode).toHaveBeenCalledTimes(1)

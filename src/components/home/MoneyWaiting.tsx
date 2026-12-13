@@ -67,7 +67,7 @@ export function MoneyWaiting({ figures, onRetry, onRetryBuyer, rodtepEstimate, r
           )}
           {rodtepEstimate ? (
             <div style={{ ...caption, marginTop: ds.spacing.sm }}>
-              {`Indicative: ${inrCompact(rodtepEstimate.amountInr)} if your whole turnover band midpoint (${inrCompact(rodtepEstimate.turnoverMidpointInr)}) were exports at ${rodtepEstimate.ratePct}% RoDTEP for HS ${rodtepEstimate.hsCode}${rodtepEstimate.hsFromCategory ? ' (HS from your product category)' : ''}`}
+              {`Indicative: ${inrCompact(rodtepEstimate.amountInr)} if your whole turnover band midpoint (${inrCompact(rodtepEstimate.turnoverMidpointInr)}) were exports at ${rodtepEstimate.ratePct}% RoDTEP for HS ${rodtepEstimate.hsCode}`}
             </div>
           ) : rodtepEstimateNote ? (
             <div style={{ ...caption, marginTop: ds.spacing.sm }}>{rodtepEstimateNote}</div>

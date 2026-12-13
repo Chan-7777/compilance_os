@@ -97,10 +97,10 @@ export async function loadClientProfile(clientId: string): Promise<CompanyProfil
   return toCompanyProfile(data)
 }
 
-/** Product and markets (R6). Under scope 1 they are not shared and nothing is asked. */
-export async function loadClientContext(clientId: string): Promise<{ product: string; countries: CountryCode[] }> {
+/** Markets (R6). Under scope 1 they are not shared and nothing is asked. */
+export async function loadClientContext(clientId: string): Promise<{ countries: CountryCode[] }> {
   const { data, error } = await supabase.rpc('ca_client_context', { p_client: clientId })
-  if (error) failed('product and markets', error)
-  const row = (data as { selected_product: string | null; selected_countries: string[] | null }[] | null)?.[0]
-  return { product: row?.selected_product ?? '', countries: (row?.selected_countries ?? []) as CountryCode[] }
+  if (error) failed('markets', error)
+  const row = (data as { selected_countries: string[] | null }[] | null)?.[0]
+  return { countries: (row?.selected_countries ?? []) as CountryCode[] }
 }

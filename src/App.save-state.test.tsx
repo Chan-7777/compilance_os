@@ -17,7 +17,7 @@ const { writes, nextOutcomes, nextSettingsOutcomes } = vi.hoisted(() => ({
   writes: [] as Array<{ table: string; payload: Record<string, unknown> }>,
   // Outcomes handed to successive companies updates; each may be held back by a promise.
   nextOutcomes: [] as Array<() => Promise<{ data: unknown; error: unknown }>>,
-  // Same, for user_settings upserts (product and markets).
+  // Same, for user_settings upserts (markets).
   nextSettingsOutcomes: [] as Array<() => Promise<{ data: unknown; error: unknown }>>,
 }))
 
@@ -182,20 +182,21 @@ describe('Settings company profile save state', () => {
   })
 })
 
-describe('Settings product and markets save state', () => {
+describe('Settings markets save state', () => {
   const settingsOk = (): Promise<Outcome> => Promise.resolve({ data: [{ company_id: 'co-1' }], error: null })
   const settingsNoRow = (): Promise<Outcome> => Promise.resolve({ data: [], error: null })
   const settingsError = (): Promise<Outcome> => Promise.resolve({ data: null, error: { message: 'permission denied' } })
 
-  it('says Saved after a product change is confirmed by a written row', async () => {
+  it('says Saved after a market change is confirmed by a written row', async () => {
     nextSettingsOutcomes.push(settingsOk)
     await openSettings()
 
-    fireEvent.click(screen.getByTestId('product-textiles'))
+    fireEvent.click(screen.getByTestId('country-UAE'))
 
     expect(await screen.findByText('Saved', {}, { timeout: 3000 })).toBeInTheDocument()
     expect(settingsWrites()).toHaveLength(1)
-    expect(settingsWrites()[0].payload).toMatchObject({ company_id: 'co-1', selected_product: 'textiles' })
+    expect(settingsWrites()[0].payload).toMatchObject({ company_id: 'co-1' })
+    expect(settingsWrites()[0].payload).not.toHaveProperty('selected_product')
   })
 
   it("reports a market change that wrote no row as Couldn't save, never Saved", async () => {
@@ -204,11 +205,11 @@ describe('Settings product and markets save state', () => {
 
     fireEvent.click(screen.getByTestId('country-Japan'))
 
-    expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent("Couldn't save your product and markets.")
+    expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent("Couldn't save your markets.")
     expect(screen.queryByText('Saved')).not.toBeInTheDocument()
   })
 
-  it('Retry re-sends the latest product and markets, and then says Saved', async () => {
+  it('Retry re-sends the latest markets, and then says Saved', async () => {
     nextSettingsOutcomes.push(settingsError, settingsOk)
     await openSettings()
 

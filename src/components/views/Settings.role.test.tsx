@@ -5,10 +5,8 @@ import { Settings } from './Settings'
 
 const props: ComponentProps<typeof Settings> = {
   companyProfile: { name: 'Co' } as ComponentProps<typeof Settings>['companyProfile'],
-  selectedProduct: '',
   selectedCountries: [],
   onUpdateProfile: vi.fn(),
-  onSelectProduct: vi.fn(),
   onToggleCountry: vi.fn(),
 }
 

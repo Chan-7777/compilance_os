@@ -43,7 +43,7 @@ const row = (over: Record<string, unknown> = {}) => ({
 const onNavigate = vi.fn()
 const props = (over: Record<string, unknown> = {}) => ({
   companyId: 'co-1', onOpenShipment: vi.fn(), onNavigate,
-  selectedProduct: 'Steel', selectedCountries: [], riskResults: [], alerts: [], ...over,
+  shipments: [], riskResults: [], alerts: [], ...over,
 }) as ComponentProps<typeof ExporterHome>
 
 const money = () => screen.getByRole('region', { name: 'Money waiting' })
@@ -115,7 +115,7 @@ describe('Money waiting on the home', () => {
     render(<ExporterHome {...props()} />)
     expect(await within(money()).findByText('₹20,000')).toBeInTheDocument()
     expect(within(cell('RoDTEP unclaimed')).getByText('Source: 1 shipping bill')).toBeInTheDocument()
-    expect(screen.getByText(/Set up your profile/i)).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Compliance context' })).toBeInTheDocument()
     for (const t of ['shipments', 'invoices', 'igst_claims', 'brc_firc_records']) {
       expect(h.filters).toContainEqual({ table: t, col: 'company_id', val: 'co-1' })
     }
@@ -164,7 +164,7 @@ describe('Money waiting on the home', () => {
   })
 
   describe('indicative estimate (moved from the Dashboard, FIX-27)', () => {
-    const estimate = { amountInr: 1_125_000, turnoverMidpointInr: 150_000_000, ratePct: 0.75, hsCode: '72081000', hsFromCategory: false }
+    const estimate = { amountInr: 1_125_000, turnoverMidpointInr: 150_000_000, ratePct: 0.75, hsCode: '72081000' }
 
     it('is a labelled secondary line with its basis, not the headline', async () => {
       showShipments(row())
@@ -179,10 +179,6 @@ describe('Money waiting on the home', () => {
       expect(line.closest('[data-part="value"]')).toBeNull()
     })
 
-    it('says when the HS code came from the product category', () => {
-      render(<ExporterHome {...props({ rodtepEstimate: { ...estimate, hsFromCategory: true } })} />)
-      expect(within(money()).getByText(/indicative/i)).toHaveTextContent(/HS from your product category/i)
-    })
 
     it('shows the schedule note, or nothing', () => {
       render(<ExporterHome {...props({ rodtepEstimateNote: 'No RoDTEP rate on file for HS 99999999.' })} />)
@@ -280,7 +276,7 @@ describe('Shipments by stage on the home', () => {
 
 describe('section order (HOME-05)', () => {
   it('puts compliance context last, below the money and the next actions', () => {
-    render(<ExporterHome {...props({ selectedCountries: ['EU'] })} />)
+    render(<ExporterHome {...props({ shipments: [{ id: 's1', name: 'Coils', product: 'steel', country: 'EU', status: 'pending' }] })} />)
     const names = ['Money waiting', 'Needs you today', 'Shipments by stage', 'Compliance context']
     const sections = names.map((name) => screen.getByRole('region', { name }))
     for (let i = 1; i < sections.length; i++) {

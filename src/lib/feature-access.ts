@@ -24,9 +24,9 @@ export interface FeatureRule {
 // Exhaustive: adding a view or feature without a plan rule is a compile error.
 export const FEATURE_ACCESS: Readonly<Record<FeatureKey, FeatureRule>> = {
   dashboard: { label: 'Dashboard', requires: 'every-plan', description: 'Shows your compliance position and the next step at a glance.' },
-  risk: { label: 'Risk Score', requires: 'every-plan', description: 'Scores your export risk for the product and markets you selected.' },
-  checklist: { label: 'My Checklist', requires: 'every-plan', description: 'Ticks off the documents and steps your product and markets need.' },
-  alerts: { label: 'Regulatory Updates', requires: 'every-plan', description: 'Lists regulatory changes that affect your product and markets.' },
+  risk: { label: 'Risk Score', requires: 'every-plan', description: 'Scores your export risk for each of your shipments.' },
+  checklist: { label: 'My Checklist', requires: 'every-plan', description: 'Ticks off the documents and steps your shipments need.' },
+  alerts: { label: 'Regulatory Updates', requires: 'every-plan', description: 'Lists regulatory changes that affect your shipments and markets.' },
   fta: { label: 'Trade Deals', requires: 'every-plan', description: 'Shows the duty you could save under trade agreements for your product.' },
   shipments: { label: 'Shipments', requires: 'every-plan', description: 'Tracks each shipment and runs the pre-shipment compliance gate.' },
   invoices: { label: 'Invoices', requires: 'every-plan', description: 'Creates, issues and downloads commercial and proforma invoices from saved buyers and products.' },

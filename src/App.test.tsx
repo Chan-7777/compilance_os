@@ -277,34 +277,21 @@ describe('App Component', () => {
       })
     })
 
-    // The Dashboard shows product and markets only once user_settings has been read
-    // (Dashboard.test.tsx, now ComplianceContext, pins the before-load dash); a signed-in profile triggers that read.
     const settingsProfile = { id: 'test-user', email: 'test@example.com', company_id: 'co-1', role: 'member', company: null }
 
-    it('displays selected product', async () => {
+    it('summarises the home from shipments, never from a saved or default product', async () => {
       authState.profile = settingsProfile
+      shipmentRows.push({ id: 's1', name: 'Order 1', product: 'textiles', country: 'US', date: '2026-12-01', status: 'planned' })
       render(<App />)
-      await waitFor(() => {
-        expect(screen.getByText(/steel/i)).toBeInTheDocument()
-      })
-    })
-
-    it('does not show the default product as a choice while settings have not loaded', async () => {
-      render(<App />)
-      await waitFor(() => {
-        expect(screen.getByRole('region', { name: 'Compliance context' })).toBeInTheDocument()
-      })
+      expect(await screen.findByText('1 shipment, 1 market')).toBeInTheDocument()
       expect(screen.queryByText(/steel/i)).toBeNull()
-      expect(screen.queryByText(/2 markets/i)).toBeNull()
     })
 
-    it('displays selected countries', async () => {
+    it('with no shipment the compliance block asks for one', async () => {
       authState.profile = settingsProfile
       render(<App />)
-      await waitFor(() => {
-        // Dashboard subtitle shows market count for selected countries
-        expect(screen.getAllByText(/2 markets/i).length).toBeGreaterThan(0)
-      })
+      expect(await screen.findByRole('button', { name: /add a shipment/i })).toBeInTheDocument()
+      expect(screen.queryByText(/steel/i)).toBeNull()
     })
 
     it('calculates and displays risk scores', async () => {
@@ -322,8 +309,11 @@ describe('App Component', () => {
         company: { name: 'Meridian Exports', size: 'small', turnover_range: '₹5–25 Crore', onboarded_at: '2026-01-01' },
       }
 
+      const billed = { id: 'r1', name: 'Order 1', product: 'steel', country: 'UAE', date: '2026-12-01', status: 'planned', hs_code: '72081000' }
+
       it('an HS code outside the schedule gets a note, not an estimate built from the 0.5% default', async () => {
         authState.profile = withTurnover
+        shipmentRows.push(billed)
         vi.mocked(fetchRodtepRateDetailed).mockResolvedValue({ rate: 0.5, matchType: 'default', matchedHs: null })
         render(<App />)
         await waitFor(() => {
@@ -334,6 +324,7 @@ describe('App Component', () => {
 
       it('a scheduled HS code gets a labelled indicative line with its basis', async () => {
         authState.profile = withTurnover
+        shipmentRows.push(billed)
         vi.mocked(fetchRodtepRateDetailed).mockResolvedValue({ rate: 0.9, matchType: 'prefix', matchedHs: '72081000' })
         render(<App />)
         const line = await screen.findByText(/indicative/i)
@@ -341,7 +332,7 @@ describe('App Component', () => {
         expect(line.textContent).toContain('₹15 Cr')
         expect(line.textContent).not.toContain('15.0')
         expect(line).toHaveTextContent('0.9% RoDTEP')
-        expect(line).toHaveTextContent(/HS from your product category/i)
+        expect(line).toHaveTextContent('72081000')
       })
     })
 

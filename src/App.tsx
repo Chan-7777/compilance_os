@@ -57,12 +57,12 @@ import {
 } from '@/components/views'
 // Loaded on demand: Settings carries the ~1,000-row DGFT port list.
 const Settings = lazy(() => import('@/components/views/Settings').then(m => ({ default: m.Settings })))
-import { getProductById } from '@/data'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { classifyAlerts } from '@/lib/alert-match'
+import { scoreGroups, topPerDestination } from '@/lib/group-risks'
 import { deriveGroups, openShipments, shipmentCategories } from '@/lib/shipment-groups'
-import { fetchBatchRiskScore, generateAIChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
+import { generateAIChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
 import {
   creditRefusal, isAlreadySaved, newRequestKey, onCreditRefusal, useCredits, usePaymentReturnPoll,
   type AddShipmentFailure, type CreditRefusal,
@@ -149,17 +149,15 @@ function AppShell() {
   // Guard against re-running onboarding logic on auth token refreshes (tab switches)
   const settingsLoadedRef = useRef(false)
 
-  const [selectedProduct, setSelectedProduct] = useState<string>('steel')
-  const [selectedHsCode, setSelectedHsCode] = useState<string | null>(null)
-  const [, setSelectedHsProductName] = useState<string | null>(null)
   const [selectedCountries, setSelectedCountries] = useState<CountryCode[]>(['EU', 'UAE'])
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile>(DEFAULT_PROFILE)
   // Checklist ticks: loaded per company, saved with one awaited upsert at a time.
-  // Read-only here (gate check and deal pack). Ticks are written by ChecklistByShipment.
+  // Read-only here (gate check and deal pack), so every saved row is merged and no
+  // country or product is named. Ticks are written by ChecklistByShipment.
   const { checkedItems, reload: reloadChecklist } = useChecklistProgress({
     companyId: auth.profile?.company_id ?? null,
-    countryCode: selectedCountries[0] || 'EU',
-    product: selectedProduct,
+    countryCode: '',
+    product: '',
     enabled: SUPABASE_ENABLED && !!auth.profile,
     readOnly: true,
   })
@@ -168,18 +166,14 @@ function AppShell() {
   const [shipments, setShipments] = useState<Shipment[]>([])
   // Tri-state so the Dashboard never reads "not loaded yet" or "load failed" as "no shipments".
   const [shipmentsStatus, setShipmentsStatus] = useState<LoadStatus>(SUPABASE_ENABLED ? 'loading' : 'ready')
-  // Tri-state for the user_settings read. Until it is 'ready', product and markets are
+  // Tri-state for the user_settings read. Until it is 'ready', markets are
   // in-code defaults, not the user's choice; 'failed' is told to the user with Retry.
   const [settingsStatus, setSettingsStatus] = useState<LoadStatus>(SUPABASE_ENABLED ? 'loading' : 'ready')
   const settingsLoaded = settingsStatus === 'ready'
   const shipmentsRequestRef = useRef(0)
   const settingsRequestRef = useRef(0)
-  // The HS code actually in play: onboarding's choice if it is still in memory,
-  // otherwise the most recent shipment on file.
-  const activeHsCode = useMemo(
-    () => selectedHsCode || shipments.find(sh => sh.hsCode)?.hsCode || null,
-    [selectedHsCode, shipments]
-  )
+  // The HS code of the most recent shipment that has one (the RoDTEP estimate).
+  const activeHsCode = useMemo(() => shipments.find(sh => sh.hsCode)?.hsCode || null, [shipments])
 
   // Turnover-band guess with its basis, or the reason there is none. Secondary to the unclaimed figure.
   const [rodtepEstimateState, setRodtepEstimateState] = useState<{ estimate: RodtepEstimate | null; note: string | null }>({ estimate: null, note: null })
@@ -218,14 +212,7 @@ function AppShell() {
   const [alertsDone, setAlertsDone] = useState<{ key: string; failed: boolean } | null>(null)
   const riskFeedStatus: LoadStatus = riskDone?.key === riskRequestKey ? (riskDone.failed ? 'failed' : 'ready') : 'loading'
   const riskStatus: LoadStatus = shipmentsStatus === 'ready' ? riskFeedStatus : shipmentsStatus
-  // One row per destination (the highest score) for the home's existing props.
-  const riskResults = useMemo(() => {
-    const byCountry = new Map<string, any>()
-    for (const { result, destination } of groupRisks) {
-      if (result && result.score > (byCountry.get(destination)?.score ?? -1)) byCountry.set(destination, result)
-    }
-    return [...byCountry.values()]
-  }, [groupRisks])
+  const riskResults = useMemo(() => topPerDestination(groupRisks), [groupRisks])
   const feedStatus: LoadStatus = alertsDone?.key === alertsRequestKey ? (alertsDone.failed ? 'failed' : 'ready') : 'loading'
   const alertsStatus: LoadStatus = shipmentsStatus === 'ready' ? feedStatus : shipmentsStatus
   // Without the shipments nothing can be called FYI, so the plain feed shows until they are read.
@@ -250,12 +237,6 @@ function AppShell() {
     setPendingCaRequests((data as Array<{ status: string }>).filter(l => l.status === 'pending').length)
   }, [canManageAccountants, auth.profile?.company_id])
   useEffect(() => { refreshPendingCaRequests() }, [refreshPendingCaRequests])
-
-  // Product info (UI labels only — stays client-side)
-  const productInfo = useMemo(() => {
-    const product = getProductById(selectedProduct)
-    return product || { id: selectedProduct, label: selectedProduct, icon: '', hsPrefix: [] }
-  }, [selectedProduct])
 
   // After Razorpay redirects back with ?payment=success the app only asks the
   // server for the balance (every 3 s, up to 60 s). The address never grants or
@@ -290,16 +271,10 @@ function AppShell() {
     }
 
     let cancelled = false
-    const products = [...new Set(groups.map(g => g.product))]
-
-    Promise.all(products.map(async product => {
-      const own = groups.filter(g => g.product === product)
-      const data = await fetchBatchRiskScore(product, [...new Set(own.map(g => g.destination))], companyProfile.size)
-      return own.map(g => ({ ...g, result: (data.results.find((r: any) => r.country === g.destination) ?? null) as RiskGroup['result'] }))
-    }))
+    scoreGroups(groups, companyProfile.size)
       .then(scored => {
         if (!cancelled) {
-          setGroupRisks(scored.flat())
+          setGroupRisks(scored)
           setRiskDone({ key: riskRequestKey, failed: false })
         }
       })
@@ -350,10 +325,7 @@ function AppShell() {
       '₹100 Crore+': 2_000_000_000,
     }
     const midpoint = companyProfile.turnoverRange ? TURNOVER_MIDPOINTS[companyProfile.turnoverRange] : null
-    // Onboarding's HS code lives only in memory, so after a reload fall back to
-    // the most recent shipment on file before the product's generic prefix.
-    const hsFromCategory = !activeHsCode
-    const hsCode = activeHsCode || (productInfo.hsPrefix?.[0] ?? null)
+    const hsCode = activeHsCode
     if (!midpoint || !hsCode) { setRodtepEstimateState({ estimate: null, note: null }); return }
     let cancelled = false
     fetchRodtepRateDetailed(hsCode).then(r => {
@@ -366,13 +338,13 @@ function AppShell() {
         setRodtepEstimateState({ estimate: null, note: `RoDTEP for HS ${hsCode} is not a percentage of value, so no estimate is shown.` })
       } else {
         setRodtepEstimateState({
-          estimate: { amountInr: midpoint * (r.rate / 100), turnoverMidpointInr: midpoint, ratePct: r.rate, hsCode, hsFromCategory },
+          estimate: { amountInr: midpoint * (r.rate / 100), turnoverMidpointInr: midpoint, ratePct: r.rate, hsCode },
           note: null,
         })
       }
     }).catch(() => { if (!cancelled) setRodtepEstimateState({ estimate: null, note: null }) })
     return () => { cancelled = true }
-  }, [activeHsCode, companyProfile.turnoverRange, productInfo.hsPrefix])
+  }, [activeHsCode, companyProfile.turnoverRange])
 
   // -------------------------------------------------------------------------
   // Load persisted data from Supabase when authenticated
@@ -383,8 +355,8 @@ function AppShell() {
   // The old condition was `auth.user && !auth.profile`, which is a profile-load
   // failure, not a completion state. In exactly that state persistProfile and
   // persistSettings return early, so every answer was discarded. user_settings
-  // cannot substitute either: selected_product is NOT NULL DEFAULT 'steel' and
-  // the signup trigger inserts a row, so every company looks pre-configured.
+  // cannot substitute either: the signup trigger inserts a row with column
+  // defaults, so every company looks pre-configured.
   //
   // Depends on primitives, not on auth.user or auth.profile identity. Supabase
   // hands out a new user object on token refresh and tab focus, and re-running
@@ -438,7 +410,7 @@ function AppShell() {
     }, () => { /* invoice lines unavailable: single-HS figures stand */ })
   }, [shipmentsCompanyId])
 
-  // The saved product and markets for the signed-in company. PGRST116 (no row) means
+  // The saved markets for the signed-in company. PGRST116 (no row) means
   // "no saved settings"; any other error, or a rejected request, is a failed load:
   // it is shown with Retry, and it never applies the localStorage backup or upserts,
   // so a read failure cannot overwrite the user's saved row. A newer call makes an
@@ -455,7 +427,7 @@ function AppShell() {
     }
     const requestId = ++settingsRequestRef.current
     setSettingsStatus('loading')
-    let data: { selected_product?: string | null; selected_countries?: unknown } | null = null
+    let data: { selected_countries?: unknown } | null = null
     let error: { code?: string; message?: string } | null = null
     try {
       const res = await supabase
@@ -467,20 +439,19 @@ function AppShell() {
       error = res.error
     } catch (e) {
       if (requestId !== settingsRequestRef.current) return
-      console.error('Failed to load product and markets:', e)
+      console.error('Failed to load markets:', e)
       setSettingsStatus('failed')
       return
     }
     if (requestId !== settingsRequestRef.current) return
     if (error && error.code !== 'PGRST116') {
-      console.error('Failed to load product and markets:', error.message)
+      console.error('Failed to load markets:', error.message)
       setSettingsStatus('failed')
       return
     }
     setSettingsStatus('ready')
     const userId = settingsUserId
-    if (data && data.selected_product) {
-      setSelectedProduct(data.selected_product)
+    if (data && Array.isArray(data.selected_countries)) {
       setSelectedCountries(data.selected_countries as CountryCode[])
       // Backfill the onboarding-done flag so Effect 1 never shows onboarding
       // again on a new browser or after localStorage is cleared.
@@ -496,15 +467,14 @@ function AppShell() {
       const savedSel = localStorage.getItem(`cos_sel_${userId}`)
       if (savedSel) {
         try {
-          const { product: p, countries: c } = JSON.parse(savedSel) as { product: string; countries: CountryCode[] }
-          setSelectedProduct(p)
+          const { countries: c } = JSON.parse(savedSel) as { countries: CountryCode[] }
           setSelectedCountries(c)
           // Profile is now loaded — save to Supabase and clean up the backup.
           // A viewer cannot write (07-08): leave the backup alone and do not try.
           if (settingsRole !== 'viewer') void Promise.resolve(
             supabase
               .from('user_settings')
-              .upsert({ company_id: settingsCompanyId, selected_product: p, selected_countries: c }, { onConflict: 'company_id' })
+              .upsert({ company_id: settingsCompanyId, selected_countries: c }, { onConflict: 'company_id' })
           ).then(() => localStorage.removeItem(`cos_sel_${userId}`), () => {})
         } catch {
           // Corrupt backup. Whether to onboard is decided by companies.onboarded_at.
@@ -543,21 +513,20 @@ function AppShell() {
 
   // Resolves true only when the database returns the written row.
   const persistSettings = useCallback(
-    async (product: string, countries: CountryCode[]): Promise<boolean> => {
+    async (countries: CountryCode[]): Promise<boolean> => {
       if (!SUPABASE_ENABLED || !auth.profile) return false
       const { data: savedRows, error: saveError } = await supabase
         .from('user_settings')
         .upsert(
           {
             company_id: auth.profile.company_id,
-            selected_product: product,
             selected_countries: countries,
           },
           { onConflict: 'company_id' }
         )
         .select('company_id')
       if (saveError || !savedRows?.length) {
-        console.error('Product and markets were not saved:', saveError?.message ?? 'no row written; check the user_settings policies')
+        console.error('Markets were not saved:', saveError?.message ?? 'no row written; check the user_settings policies')
         return false
       }
       return true
@@ -613,7 +582,7 @@ function AppShell() {
   // -------------------------------------------------------------------------
 
   const handleOnboardingComplete = useCallback(
-    (product: string, countries: CountryCode[], companyDetails?: OnboardingDetails, hsCode?: string, hsProductName?: string) => {
+    (countries: CountryCode[], companyDetails?: OnboardingDetails) => {
       const accountRole = companyDetails?.accountRole
       const caFields = accountRole && {
         account_role: accountRole,
@@ -633,19 +602,16 @@ function AppShell() {
         startTransition(() => navigate(pathFor('ca-dashboard')))
         return
       }
-      setSelectedProduct(product)
       setSelectedCountries(countries)
-      if (hsCode) setSelectedHsCode(hsCode)
-      if (hsProductName) setSelectedHsProductName(hsProductName)
       onboardingCompletedRef.current = true
       setShowOnboarding(false)
-      persistSettings(product, countries)
+      persistSettings(countries)
       // Mark onboarding done in localStorage so it won't reappear if profile row is missing.
       // Also save the selection as a backup — if auth.profile wasn't loaded yet when
       // persistSettings ran (e.g. slow DB trigger), Effect 2 will restore + re-save it.
       if (auth.user?.id) {
         localStorage.setItem(`cos_ob_${auth.user.id}`, '1')
-        localStorage.setItem(`cos_sel_${auth.user.id}`, JSON.stringify({ product, countries }))
+        localStorage.setItem(`cos_sel_${auth.user.id}`, JSON.stringify({ countries }))
       }
       if (companyDetails) {
         setCompanyProfile(prev => {
@@ -913,25 +879,25 @@ function AppShell() {
   // company profile: only the newest request may set the state.
   const [settingsSaveState, setSettingsSaveState] = useState<SaveState>('idle')
   const settingsSaveSeqRef = useRef(0)
-  const latestSelectionRef = useRef<{ product: string; countries: CountryCode[] } | null>(null)
+  const latestSelectionRef = useRef<CountryCode[] | null>(null)
 
   const saveSettings = useCallback(
-    (product: string, countries: CountryCode[]) => {
+    (countries: CountryCode[]) => {
       if (!SUPABASE_ENABLED) return
       // A read that failed or is still in flight leaves the in-code defaults in place;
       // saving from them would overwrite the user's saved row (CR-01).
       if (settingsStatus !== 'ready') return
-      // A viewer cannot change product or markets (07-08); no write and no error.
+      // A viewer cannot change markets (07-08); no write and no error.
       if (auth.profile?.role === 'viewer') return
-      latestSelectionRef.current = { product, countries }
+      latestSelectionRef.current = countries
       const seq = ++settingsSaveSeqRef.current
       setSettingsSaveState('saving')
       void (async () => {
         let saved = false
         try {
-          saved = await persistSettings(product, countries)
+          saved = await persistSettings(countries)
         } catch (err) {
-          console.error('Product and markets were not saved:', err)
+          console.error('Markets were not saved:', err)
         }
         if (seq === settingsSaveSeqRef.current) setSettingsSaveState(saved ? 'saved' : 'failed')
       })()
@@ -941,17 +907,8 @@ function AppShell() {
 
   const retrySettingsSave = useCallback(() => {
     const selection = latestSelectionRef.current
-    if (selection) saveSettings(selection.product, selection.countries)
+    if (selection) saveSettings(selection)
   }, [saveSettings])
-
-  const handleSelectProduct = useCallback(
-    (productId: string) => {
-      if (settingsStatus !== 'ready') return
-      setSelectedProduct(productId)
-      saveSettings(productId, selectedCountries)
-    },
-    [selectedCountries, saveSettings, settingsStatus]
-  )
 
   const handleToggleCountry = useCallback(
     (country: CountryCode) => {
@@ -960,9 +917,9 @@ function AppShell() {
         ? selectedCountries.filter(c => c !== country)
         : [...selectedCountries, country]
       setSelectedCountries(updated)
-      saveSettings(selectedProduct, updated)
+      saveSettings(updated)
     },
-    [selectedProduct, selectedCountries, saveSettings, settingsStatus]
+    [selectedCountries, saveSettings, settingsStatus]
   )
 
   // -------------------------------------------------------------------------
@@ -1065,8 +1022,8 @@ function AppShell() {
           <ExporterHome
             companyId={auth.profile?.company_id ?? null}
             onOpenShipment={id => navigate(`/shipments/${encodeURIComponent(id)}`)}
-            selectedProduct={productInfo.label}
-            selectedCountries={selectedCountries}
+            shipments={shipments}
+            shipmentsStatus={shipmentsStatus}
             riskResults={riskResults}
             alerts={alerts}
             onNavigate={handleNavigate}
@@ -1083,7 +1040,6 @@ function AppShell() {
       case 'risk':
         return (
           <RiskAnalysis
-            selectedProduct={productInfo.label}
             riskResults={[]}
             groups={groupRisks}
             onGoShipments={() => handleNavigate('shipments')}
@@ -1132,7 +1088,6 @@ function AppShell() {
           <Shipments
             myRole={auth.profile?.role}
             shipments={shipments}
-            selectedProduct={selectedProduct}
             selectedCountries={selectedCountries}
             companyProfile={companyProfile}
             checkedItems={checkedItems}
@@ -1155,7 +1110,6 @@ function AppShell() {
           <Suspense fallback={<Spinner />}>
           <Settings
             companyProfile={companyProfile}
-            selectedProduct={selectedProduct}
             selectedCountries={selectedCountries}
             onUpdateProfile={handleUpdateProfile}
             profileSaveState={profileSaveState}
@@ -1165,7 +1119,6 @@ function AppShell() {
             settingsLoaded={settingsLoaded}
             settingsLoadFailed={settingsStatus === 'failed'}
             onRetrySettingsLoad={loadSettings}
-            onSelectProduct={handleSelectProduct}
             onToggleCountry={handleToggleCountry}
             onNavigateToDashboard={() => handleNavigate('dashboard')}
             canManageAccountants={canManageAccountants}

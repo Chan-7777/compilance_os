@@ -23,7 +23,7 @@ beforeEach(() => {
   sendWhatsAppAlert.mockReset().mockResolvedValue({ success: true })
 })
 
-const LOCK_LINE = 'You can change your product and markets once your saved choice has loaded.'
+const LOCK_LINE = 'You can change your markets once your saved choice has loaded.'
 
 describe('Settings', () => {
   const mockProfile: CompanyProfile = {
@@ -33,10 +33,8 @@ describe('Settings', () => {
 
   const defaultProps = {
     companyProfile: mockProfile,
-    selectedProduct: 'steel',
     selectedCountries: ['EU', 'UAE'] as CountryCode[],
     onUpdateProfile: vi.fn(),
-    onSelectProduct: vi.fn(),
     onToggleCountry: vi.fn(),
   }
 
@@ -51,9 +49,10 @@ describe('Settings', () => {
       expect(screen.getByText(/company profile/i)).toBeInTheDocument()
     })
 
-    it('displays product category section', () => {
+    it('offers no product picker: the product comes from each shipment', () => {
       render(<Settings {...defaultProps} />)
-      expect(screen.getByText(/product category/i)).toBeInTheDocument()
+      expect(screen.queryByText(/product category/i)).toBeNull()
+      expect(screen.queryByTestId('product-steel')).toBeNull()
     })
 
     it('displays target markets section', () => {
@@ -103,29 +102,6 @@ describe('Settings', () => {
     })
   })
 
-  describe('Product Category', () => {
-    it('displays product options', () => {
-      render(<Settings {...defaultProps} />)
-      expect(screen.getByTestId('product-steel')).toBeInTheDocument()
-      expect(screen.getByTestId('product-textiles')).toBeInTheDocument()
-    })
-
-    it('calls onSelectProduct when product is clicked', () => {
-      const onSelectProduct = vi.fn()
-      render(<Settings {...defaultProps} onSelectProduct={onSelectProduct} />)
-
-      fireEvent.click(screen.getByTestId('product-textiles'))
-
-      expect(onSelectProduct).toHaveBeenCalledWith('textiles')
-    })
-
-    it('highlights selected product', () => {
-      render(<Settings {...defaultProps} selectedProduct="steel" />)
-      const steelCard = screen.getByTestId('product-steel')
-      expect(steelCard).toHaveAttribute('aria-pressed', 'true')
-    })
-  })
-
   describe('Target Markets', () => {
     it('displays all country options', () => {
       render(<Settings {...defaultProps} />)
@@ -169,15 +145,6 @@ describe('Settings', () => {
       expect(onUpdateProfile).toHaveBeenCalled()
     })
 
-    it('product options are native buttons, so the keyboard works', () => {
-      const onSelectProduct = vi.fn()
-      render(<Settings {...defaultProps} onSelectProduct={onSelectProduct} />)
-
-      const productOption = screen.getByTestId('product-chemicals')
-      fireEvent.click(productOption)
-
-      expect(onSelectProduct).toHaveBeenCalledWith('chemicals')
-    })
 
     it('country options are native buttons, so the keyboard works', () => {
       const onToggleCountry = vi.fn()
@@ -225,17 +192,17 @@ describe('Settings', () => {
     })
   })
 
-  describe('Product and markets save state', () => {
-    it("shows Couldn't save your product and markets with a Retry that calls onRetrySettingsSave", () => {
+  describe('Markets save state', () => {
+    it("shows Couldn't save your markets with a Retry that calls onRetrySettingsSave", () => {
       const onRetrySettingsSave = vi.fn()
       render(<Settings {...defaultProps} settingsSaveState="failed" onRetrySettingsSave={onRetrySettingsSave} />)
 
-      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save your product and markets.")
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save your markets.")
       fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
       expect(onRetrySettingsSave).toHaveBeenCalledTimes(1)
     })
 
-    it('says Saved when the product and markets save is confirmed', () => {
+    it('says Saved when the markets save is confirmed', () => {
       render(<Settings {...defaultProps} settingsSaveState="saved" />)
 
       expect(screen.getByText('Saved').closest('[role="status"]')).not.toBeNull()
@@ -245,72 +212,59 @@ describe('Settings', () => {
     it('keeps the profile and product states independent', () => {
       render(<Settings {...defaultProps} profileSaveState="saved" settingsSaveState="failed" />)
 
-      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save your product and markets.")
+      expect(screen.getByRole('alert')).toHaveTextContent("Couldn't save your markets.")
       expect(screen.getByText('Saved')).toBeInTheDocument()
     })
   })
 
-  describe('Product and markets load failure (FIX-04)', () => {
+  describe('Markets load failure (FIX-04)', () => {
     // CR-01: the 01-19 version of this case asserted that the options stay clickable while
     // the read has failed. That encoded the defect: a click saved the in-code defaults over the
     // user's saved row. Every option stays on screen (HR-12) but is locked until the read succeeds.
-    it("shows Couldn't load your product and markets with a Retry, keeps every option on screen and locks them", () => {
+    it("shows Couldn't load your markets with a Retry, keeps every option on screen and locks them", () => {
       const onRetrySettingsLoad = vi.fn()
-      const onSelectProduct = vi.fn()
       const onToggleCountry = vi.fn()
-      render(<Settings {...defaultProps} onSelectProduct={onSelectProduct} onToggleCountry={onToggleCountry} settingsLoadFailed onRetrySettingsLoad={onRetrySettingsLoad} />)
+      render(<Settings {...defaultProps} onToggleCountry={onToggleCountry} settingsLoadFailed onRetrySettingsLoad={onRetrySettingsLoad} />)
 
       const alert = screen.getByRole('alert')
-      expect(alert).toHaveTextContent("Couldn't load your product and markets.")
+      expect(alert).toHaveTextContent("Couldn't load your markets.")
       fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
       expect(onRetrySettingsLoad).toHaveBeenCalledTimes(1)
 
-      const product = screen.getByTestId('product-textiles')
       const country = screen.getByTestId('country-Japan')
-      expect(product).toBeDisabled()
       expect(country).toHaveAttribute('aria-disabled', 'true')
-      fireEvent.click(product)
       fireEvent.click(country)
-      expect(onSelectProduct).not.toHaveBeenCalled()
       expect(onToggleCountry).not.toHaveBeenCalled()
       expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
     })
 
     it('locks the options with the reason, and no load alert, while the first read is still in flight', () => {
-      const onSelectProduct = vi.fn()
       const onToggleCountry = vi.fn()
-      render(<Settings {...defaultProps} onSelectProduct={onSelectProduct} onToggleCountry={onToggleCountry} settingsLoaded={false} />)
+      render(<Settings {...defaultProps} onToggleCountry={onToggleCountry} settingsLoaded={false} />)
 
-      expect(screen.queryByText(/couldn't load your product and markets/i)).not.toBeInTheDocument()
-      const product = screen.getByTestId('product-textiles')
+      expect(screen.queryByText(/couldn't load your markets/i)).not.toBeInTheDocument()
       const country = screen.getByTestId('country-Japan')
-      expect(product).toBeDisabled()
       expect(country).toHaveAttribute('aria-disabled', 'true')
-      fireEvent.click(product)
       fireEvent.click(country)
-      expect(onSelectProduct).not.toHaveBeenCalled()
       expect(onToggleCountry).not.toHaveBeenCalled()
       expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
     })
 
     it('shows no lock and no lock line when the saved choice has loaded, and the options still work', () => {
-      const onSelectProduct = vi.fn()
       const onToggleCountry = vi.fn()
-      render(<Settings {...defaultProps} onSelectProduct={onSelectProduct} onToggleCountry={onToggleCountry} />)
+      render(<Settings {...defaultProps} onToggleCountry={onToggleCountry} />)
 
       expect(screen.queryByText(LOCK_LINE)).not.toBeInTheDocument()
       expect(document.querySelectorAll('[aria-disabled="true"]')).toHaveLength(0)
-      fireEvent.click(screen.getByTestId('product-textiles'))
-      expect(onSelectProduct).toHaveBeenCalledWith('textiles')
       fireEvent.click(screen.getByTestId('country-Japan'))
       expect(onToggleCountry).toHaveBeenCalledWith('Japan')
     })
 
     it('shows no such alert when the load did not fail', () => {
       const { rerender } = render(<Settings {...defaultProps} />)
-      expect(screen.queryByText(/couldn't load your product and markets/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/couldn't load your markets/i)).not.toBeInTheDocument()
       rerender(<Settings {...defaultProps} settingsLoadFailed={false} />)
-      expect(screen.queryByText(/couldn't load your product and markets/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/couldn't load your markets/i)).not.toBeInTheDocument()
     })
   })
 

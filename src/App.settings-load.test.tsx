@@ -1,5 +1,5 @@
 // FIX-04 / WR-03: a failed user_settings read must be said out loud (alert + Retry),
-// never shown as the user's own product and markets, and never lead to the in-code
+// never shown as the user's own markets, and never lead to the in-code
 // defaults or the localStorage backup being written over the saved row.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react'
@@ -20,6 +20,8 @@ const { state, authState } = vi.hoisted(() => ({
     readCount: 0,
     // Every user_settings upsert payload, in order.
     upserts: [] as Array<Record<string, unknown>>,
+    // The markets of each alerts request: what the home does with the loaded choice.
+    alertMarkets: [] as string[][],
   },
   // Mutable per test; the object stays the same for the whole render so App effects see a stable identity.
   authState: { profile: null as null | Record<string, unknown> },
@@ -86,7 +88,7 @@ vi.mock('@/lib/api', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/api')>()),
   fetchBatchRiskScore: () => Promise.resolve({ results: [] }),
   fetchChecklist: () => Promise.resolve({ items: [] }),
-  fetchAlerts: () => Promise.resolve({ alerts: [] }),
+  fetchAlerts: (markets: string[]) => { state.alertMarkets.push(markets); return Promise.resolve({ alerts: [] }) },
   fetchRodtepRate: () => Promise.resolve(0),
   fetchRodtepRateDetailed: () => Promise.resolve({ rate: 0, matchType: 'default', matchedHs: null }),
   fetchShipmentLineFigures: () => Promise.resolve(new Map()),
@@ -123,6 +125,7 @@ beforeEach(() => {
   state.reads.length = 0
   state.readCount = 0
   state.upserts.length = 0
+  state.alertMarkets.length = 0
   authState.profile = profileWithCompany
   localStorage.clear()
   errorSpy.mockClear()
@@ -138,8 +141,8 @@ const savedTextiles = (): Promise<Outcome> => Promise.resolve({
   error: null,
 })
 
-const COULDNT_LOAD = "Couldn't load your product and markets."
-const LOCK_LINE = 'You can change your product and markets once your saved choice has loaded.'
+const COULDNT_LOAD = "Couldn't load your markets."
+const LOCK_LINE = 'You can change your markets once your saved choice has loaded.'
 
 describe('user_settings read failure (FIX-04, WR-03)', () => {
   it('a failed read shows the alert with Retry, never the default product or markets', async () => {
@@ -149,13 +152,12 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(COULDNT_LOAD)
     expect(within(alert).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
-    expect(screen.queryByText(/Steel & Iron Products/)).toBeNull()
     expect(screen.queryByText(/2 markets/i)).toBeNull()
     // The raw error text stays in the console (T-01-43).
     expect(screen.queryByText(/permission denied/i)).toBeNull()
   })
 
-  it('one Retry issues exactly one more read, and a saved row replaces the alert with the saved product and markets', async () => {
+  it('one Retry issues exactly one more read, and a saved row replaces the alert with the saved markets', async () => {
     state.reads.push(permissionDenied, savedTextiles)
     render(<App />)
 
@@ -166,17 +168,14 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
 
     await waitFor(() => expect(screen.queryByText(COULDNT_LOAD)).toBeNull())
     expect(state.readCount).toBe(2)
-    expect((await screen.findAllByText(/Textiles & Apparel/)).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/1 market\b/).length).toBeGreaterThan(0)
-    expect(screen.queryByText(/Steel & Iron Products/)).toBeNull()
+    await waitFor(() => expect(state.alertMarkets.at(-1)).toEqual(['US', 'IN']))
   })
 
   it('PGRST116 (no row) is "no saved settings": no alert, the in-code defaults show as for a user with nothing saved', async () => {
     state.reads.push(() => Promise.resolve({ data: null, error: { code: 'PGRST116', message: 'no rows' } }))
     render(<App />)
 
-    expect((await screen.findAllByText(/Steel & Iron Products/)).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/2 markets/i).length).toBeGreaterThan(0)
+    await waitFor(() => expect(state.alertMarkets.at(-1)).toEqual(['EU', 'UAE', 'IN']))
     expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
     expect(state.upserts).toHaveLength(0)
   })
@@ -186,9 +185,10 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
     state.reads.push(() => Promise.resolve({ data: null, error: { code: 'PGRST116', message: 'no rows' } }))
     render(<App />)
 
-    expect((await screen.findAllByText(/Chemicals & Fertilizers/)).length).toBeGreaterThan(0)
+    await waitFor(() => expect(state.alertMarkets.at(-1)).toEqual(['UK', 'IN']))
     await waitFor(() => expect(state.upserts).toHaveLength(1))
-    expect(state.upserts[0]).toMatchObject({ company_id: 'co-1', selected_product: 'chemicals', selected_countries: ['UK'] })
+    expect(state.upserts[0]).toMatchObject({ company_id: 'co-1', selected_countries: ['UK'] })
+    expect(state.upserts[0]).not.toHaveProperty('selected_product')
     expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
   })
 
@@ -201,7 +201,7 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(COULDNT_LOAD)
     // Give any stray upsert a chance to run before asserting there was none.
     await act(async () => { await new Promise(r => setTimeout(r, 50)) })
-    expect(screen.queryByText(/Chemicals & Fertilizers/)).toBeNull()
+    expect(state.alertMarkets.at(-1) ?? []).not.toContain('UK')
     expect(state.upserts).toHaveLength(0)
     expect(localStorage.getItem('cos_sel_user-1')).toBe(backup)
   })
@@ -213,11 +213,10 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent(COULDNT_LOAD)
     expect(screen.queryByText(/network down/i)).toBeNull()
-    expect(screen.queryByText(/Steel & Iron Products/)).toBeNull()
 
     fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }))
 
-    expect((await screen.findAllByText(/Textiles & Apparel/)).length).toBeGreaterThan(0)
+    await waitFor(() => expect(state.alertMarkets.at(-1)).toEqual(['US', 'IN']))
     expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
   })
 
@@ -236,11 +235,9 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull())
     expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
     expect(state.readCount).toBe(2)
-    // Still unknown, not the defaults, while the read is in flight.
-    expect(screen.queryByText(/Steel & Iron Products/)).toBeNull()
 
     await act(async () => { release(); await Promise.resolve() })
-    expect((await screen.findAllByText(/Textiles & Apparel/)).length).toBeGreaterThan(0)
+    await waitFor(() => expect(state.alertMarkets.at(-1)).toEqual(['US', 'IN']))
     expect(state.readCount).toBe(2)
   })
 
@@ -253,7 +250,7 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
     expect(screen.queryByText(COULDNT_LOAD)).toBeNull()
   })
 
-  it('after a failed read, Settings shows the same alert in the Product Category section', async () => {
+  it('after a failed read, Settings shows the same alert in the Target Markets section', async () => {
     state.reads.push(permissionDenied)
     render(<App />)
     await screen.findByRole('alert')
@@ -263,7 +260,7 @@ describe('user_settings read failure (FIX-04, WR-03)', () => {
     // Settings is lazy-loaded; allow for a slow first import under a loaded machine.
     await screen.findByLabelText(/company name/i, {}, { timeout: 8000 })
 
-    const section = screen.getByRole('heading', { name: 'Product Category' }).parentElement as HTMLElement
+    const section = screen.getByRole('heading', { name: /target markets/i }).parentElement as HTMLElement
     expect(within(section).getByRole('alert')).toHaveTextContent(COULDNT_LOAD)
     expect(within(section).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
@@ -281,7 +278,7 @@ const openSettings = async () => {
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 50)) })
 
 describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', () => {
-  it('after a failed read, a market or product click writes nothing and changes nothing', async () => {
+  it('after a failed read, a market click writes nothing and changes nothing', async () => {
     state.reads.push(permissionDenied)
     render(<App />)
     await screen.findByRole('alert')
@@ -289,21 +286,18 @@ describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', ()
 
     // Every option stays on screen but is locked, and the screen says why.
     expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByTestId('product-textiles')).toBeDisabled()
     expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('country-Japan'))
-    fireEvent.click(screen.getByTestId('product-textiles'))
     await settle()
 
     // CR-01 evidence: before the guard this captured
     // { company_id: 'co-1', selected_product: 'steel', selected_countries: ['EU', 'UAE', 'Japan'] }
     expect(state.upserts).toEqual([])
     expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-checked', 'false')
-    expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-pressed', 'false')
     expect(screen.queryByText('Saving…')).toBeNull()
     expect(screen.queryByText('Saved')).toBeNull()
-    expect(screen.queryByText("Couldn't save your product and markets.")).toBeNull()
+    expect(screen.queryByText("Couldn't save your markets.")).toBeNull()
   })
 
   it('while the first read is in flight, a click writes nothing and the answer of the read is what shows', async () => {
@@ -316,16 +310,14 @@ describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', ()
     await openSettings()
     expect(state.readCount).toBe(1)
     expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByTestId('product-textiles')).toBeDisabled()
     expect(screen.getByText(LOCK_LINE)).toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('country-Japan'))
-    fireEvent.click(screen.getByTestId('product-chemicals'))
     await settle()
     expect(state.upserts).toHaveLength(0)
 
     await act(async () => { release(); await Promise.resolve() })
-    await waitFor(() => expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-pressed', 'true'))
+    await waitFor(() => expect(screen.getByTestId('country-US')).toHaveAttribute('aria-checked', 'true'))
     expect(screen.getByTestId('country-US')).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByTestId('country-Japan')).toHaveAttribute('aria-checked', 'false')
     expect(state.upserts).toHaveLength(0)
@@ -340,15 +332,16 @@ describe('Settings edits before the saved choice has loaded (FIX-04, CR-01)', ()
     await screen.findByRole('alert')
     await openSettings()
 
-    const section = screen.getByRole('heading', { name: 'Product Category' }).parentElement as HTMLElement
+    const section = screen.getByRole('heading', { name: /target markets/i }).parentElement as HTMLElement
     fireEvent.click(within(section).getByRole('button', { name: 'Retry' }))
-    await waitFor(() => expect(screen.getByTestId('product-textiles')).toHaveAttribute('aria-pressed', 'true'))
+    await waitFor(() => expect(screen.getByTestId('country-US')).toHaveAttribute('aria-checked', 'true'))
     expect(screen.queryByText(LOCK_LINE)).toBeNull()
     expect(screen.getByTestId('country-Japan')).not.toHaveAttribute('aria-disabled', 'true')
 
     fireEvent.click(screen.getByTestId('country-Japan'))
     await waitFor(() => expect(state.upserts).toHaveLength(1))
-    expect(state.upserts[0]).toMatchObject({ company_id: 'co-1', selected_product: 'textiles', selected_countries: ['US', 'Japan'] })
+    expect(state.upserts[0]).toMatchObject({ company_id: 'co-1', selected_countries: ['US', 'Japan'] })
+    expect(state.upserts[0]).not.toHaveProperty('selected_product')
     expect(await screen.findByText('Saved')).toBeInTheDocument()
   })
 })

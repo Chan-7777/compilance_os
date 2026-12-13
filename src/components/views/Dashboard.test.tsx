@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { ComplianceContext } from './Dashboard'
-import type { RiskResult, Alert } from '@/types'
+import type { RiskResult, Alert, Shipment } from '@/types'
 import { isoDatesIn, pageText } from '@/test/rendered-dates'
 
 describe('ComplianceContext', () => {
@@ -42,23 +42,39 @@ describe('ComplianceContext', () => {
     },
   ]
 
+  const ship = (over: Partial<Shipment> = {}) => ({
+    id: 's1', name: 'Coils', product: 'steel', country: 'EU', status: 'pending', ...over,
+  }) as Shipment
   const defaultProps = {
-    selectedProduct: 'steel',
-    selectedCountries: ['EU', 'UAE'] as const,
+    shipments: [ship(), ship({ id: 's2', country: 'UAE' })],
     riskResults: mockRiskResults,
     alerts: mockAlerts,
     onNavigate: vi.fn(),
   }
 
   describe('Rendering', () => {
-    it('displays product category', () => {
+    it('summarises the open shipments and their destinations', () => {
       render(<ComplianceContext {...defaultProps} />)
-      expect(screen.getByText(/steel/i)).toBeInTheDocument()
+      expect(screen.getByText('2 shipments, 2 markets')).toBeInTheDocument()
     })
 
-    it('displays market count', () => {
-      render(<ComplianceContext {...defaultProps} />)
-      expect(screen.getAllByText(/2 market/i).length).toBeGreaterThan(0)
+    it('leaves delivered shipments out of the summary', () => {
+      render(<ComplianceContext {...defaultProps} shipments={[ship(), ship({ id: 's2', country: 'UAE', status: 'delivered' })]} />)
+      expect(screen.getByText('1 shipment, 1 market')).toBeInTheDocument()
+    })
+
+    it('no open shipment: an empty state that leads to Shipments', () => {
+      const onNavigate = vi.fn()
+      render(<ComplianceContext {...defaultProps} shipments={[]} onNavigate={onNavigate} />)
+      expect(screen.queryByText(/action needed/i)).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: /add a shipment/i }))
+      expect(onNavigate).toHaveBeenCalledWith('shipments')
+    })
+
+    it('shipments still loading: no summary and no empty state', () => {
+      render(<ComplianceContext {...defaultProps} shipments={[]} shipmentsStatus="loading" />)
+      expect(screen.queryByRole('button', { name: /add a shipment/i })).toBeNull()
+      expect(screen.queryByText(/0 shipments/)).toBeNull()
     })
   })
 
@@ -146,13 +162,13 @@ describe('ComplianceContext', () => {
       expect(onNavigate).toHaveBeenCalledWith('alerts')
     })
 
-    it('shows no CBAM call to action when EU is not selected', () => {
-      render(<ComplianceContext {...defaultProps} alerts={[]} selectedCountries={['UAE']} />)
+    it('shows no CBAM call to action without an open shipment to the EU', () => {
+      render(<ComplianceContext {...defaultProps} alerts={[]} shipments={[ship({ country: 'UAE' }), ship({ id: 's2', status: 'delivered' })]} />)
       expect(screen.queryByRole('button', { name: /set up cbam compliance/i })).toBeNull()
     })
 
-    it('shows no CBAM call to action for a product outside CBAM scope', () => {
-      render(<ComplianceContext {...defaultProps} alerts={[]} selectedProduct="textiles" />)
+    it('shows no CBAM call to action for an EU shipment outside CBAM scope', () => {
+      render(<ComplianceContext {...defaultProps} alerts={[]} shipments={[ship({ product: 'textiles' })]} />)
       expect(screen.queryByRole('button', { name: /set up cbam compliance/i })).toBeNull()
     })
   })
@@ -190,26 +206,17 @@ describe('ComplianceContext', () => {
   })
 
   describe('Honest while loading (FIX-04)', () => {
-    it('settings not loaded: the default markets and product are not shown as the users own', () => {
-      render(<ComplianceContext {...defaultProps} settingsLoaded={false} alerts={[]} />)
-      expect(screen.queryByText(/steel/i)).toBeNull()
-      expect(screen.queryByText(/2 markets/i)).toBeNull()
-      expect(screen.queryByRole('button', { name: /set up cbam compliance/i })).toBeNull()
+    it('markets not loaded: no alert-driven action is shown as fact', () => {
+      render(<ComplianceContext {...defaultProps} settingsLoaded={false} />)
+      expect(screen.queryByRole('button', { name: /view alert/i })).toBeNull()
     })
 
-    it('settings loaded: markets and product show as before', () => {
-      render(<ComplianceContext {...defaultProps} settingsLoaded />)
-      expect(screen.getByText(/steel/i)).toBeInTheDocument()
-      expect(screen.getAllByText(/2 markets/i).length).toBeGreaterThan(0)
-    })
-
-    it('settings read failed: an alert with Retry, and the defaults still are not shown as the users own', () => {
+    it('settings read failed: an alert with Retry, and the shipments still summarised', () => {
       const onRetrySettingsLoad = vi.fn()
       render(<ComplianceContext {...defaultProps} settingsLoaded={false} settingsLoadFailed onRetrySettingsLoad={onRetrySettingsLoad} alerts={[]} />)
       const banner = screen.getByRole('alert')
-      expect(banner).toHaveTextContent("Couldn't load your product and markets.")
-      expect(screen.queryByText(/steel/i)).toBeNull()
-      expect(screen.queryByText(/2 markets/i)).toBeNull()
+      expect(banner).toHaveTextContent("Couldn't load your markets.")
+      expect(screen.getByText('2 shipments, 2 markets')).toBeInTheDocument()
       expect(screen.getAllByText('–').length).toBeGreaterThan(0)
       fireEvent.click(within(banner).getByRole('button', { name: /retry/i }))
       expect(onRetrySettingsLoad).toHaveBeenCalledTimes(1)
@@ -217,7 +224,7 @@ describe('ComplianceContext', () => {
 
     it('settings read not failed: no such alert', () => {
       render(<ComplianceContext {...defaultProps} settingsLoaded settingsLoadFailed={false} />)
-      expect(screen.queryByText(/couldn't load your product and markets/i)).toBeNull()
+      expect(screen.queryByText(/couldn't load your markets/i)).toBeNull()
     })
   })
 

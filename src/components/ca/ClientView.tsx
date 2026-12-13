@@ -1,7 +1,7 @@
 // The accountant's view of one client (06-06, CA-05): the exporter's own screens,
 // fed with the client's data and read only. Access is decided by row-level
 // security; ReadOnlyScope and the props below only keep the screens from writing.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { PageShell } from '@/components/ds/PageShell'
 import { Button } from '@/components/ds/Button'
@@ -20,20 +20,23 @@ import { REGULATORY_DB } from '@/data/regulatory-db'
 import { CREDIT_PRICING } from '../../../supabase/functions/_shared/plans'
 import type { LoadStatus } from '@/components/views/Dashboard'
 import {
-  BRCFIRCTracker, Checklist, EUComplianceForShipment, IGSTTracker, Invoices, LabelValidatorForShipment, LicenseTracker,
+  BRCFIRCTracker, EUComplianceForShipment, IGSTTracker, Invoices, LabelValidatorForShipment, LicenseTracker,
   RiskAnalysis, RoDTEPCalculator,
 } from '@/components/views'
-import { useChecklistProgress } from '@/hooks/useChecklistProgress'
-import { fetchAlerts, fetchBatchRiskScore, fetchChecklist } from '@/lib/api'
+import { ChecklistByShipment } from '@/components/views/ChecklistByShipment'
+import { classifyAlerts } from '@/lib/alert-match'
+import { fetchAlerts } from '@/lib/api'
+import { scoreGroups, topPerDestination } from '@/lib/group-risks'
+import { deriveGroups, openShipments, shipmentCategories } from '@/lib/shipment-groups'
 import { sortShipmentsForList } from '@/lib/shipment-stage'
-import { riskStatusFor } from '@/lib/risk-load'
 import { CLIENT_SCREENS, clientPath, clientPathParts, isClientScreen, type ClientScreen } from '@/lib/routes'
-import { getProductById } from '@/data'
-import type { CompanyProfile, CountryCode, RiskResult, Shipment, ViewType } from '@/types'
+import type { CompanyProfile, CountryCode, Shipment, ViewType } from '@/types'
 import {
   loadClientContext, loadClientLink, loadClientProfile, loadClientShipments, type ClientLink,
 } from './client-data'
 
+/** An accountant buys no AI items for a client. */
+const NO_AI_ITEMS: Record<string, never> = {}
 const READ_ONLY = 'You are viewing as their accountant. Read only.'
 const NOT_ALLOWED = 'The client has not allowed you to enter data.'
 const FIRM_VIEWER = 'Only a firm owner or admin can enter data.'
@@ -172,7 +175,7 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
   const profileLoad = useLoad(useCallback(() => loadClientProfile(clientId), [clientId]))
   const shipmentsLoad = useLoad(useCallback(() => loadClientShipments(clientId), [clientId]))
   const contextLoad = useLoad(useCallback(
-    () => (full ? loadClientContext(clientId) : Promise.resolve({ product: '', countries: [] as CountryCode[] })),
+    () => (full ? loadClientContext(clientId) : Promise.resolve({ countries: [] as CountryCode[] })),
     [clientId, full],
   ))
 
@@ -186,11 +189,8 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
   }
 
   const profile: CompanyProfile = profileLoad.data
-  const { product, countries } = contextLoad.data
-  const label = getProductById(product)?.label ?? product
+  const { countries } = contextLoad.data
   const shipments: Shipment[] = shipmentsLoad.data ?? []
-  // Onboarding's HS choice is not stored: the newest shipment with one, as App does after a reload.
-  const hsCode = shipments.find(s => s.hsCode)?.hsCode ?? null
   const openShipment = (id: string | null) => onNavigatePath(clientPath(clientId, 'shipments', id))
   const review = (pick: (item: ReviewItem) => boolean) => (
     <ReviewPanel
@@ -204,7 +204,8 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
     case 'dashboard':
       return (
         <ClientHome
-          clientId={clientId} product={product} label={label} countries={countries} size={profile.size}
+          clientId={clientId} countries={countries} size={profile.size}
+          shipments={shipments} shipmentsStatus={shipmentsLoad.status} onRetryShipments={shipmentsLoad.retry}
           notShared={notShared} onOpenShipment={openShipment} onNavigate={go}
         />
       )
@@ -235,7 +236,7 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
             // The one thing a CA can add here, so the screen's read-only scope does not cover it.
             <ReadOnlyScope>
               <AddClientShipment
-                clientId={clientId} product={product} countries={countries}
+                clientId={clientId} countries={countries}
                 billingOn={billingOn} onBuyCredits={onBuyCredits}
                 onSaved={id => { shipmentsLoad.retry(); if (id) openShipment(id) }}
               />
@@ -258,12 +259,20 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
     case 'checklist':
       return (
         <>
-          <ClientChecklist clientId={clientId} product={product} label={label} countries={countries} />
+          <ClientChecklist
+            clientId={clientId} shipments={shipments} loadStatus={shipmentsLoad.status}
+            onRetryLoad={shipmentsLoad.retry} onGoShipments={() => go('shipments')}
+          />
           {below(review(i => i.type === 'checklist'))}
         </>
       )
     case 'risk':
-      return <ClientRisk clientId={clientId} product={product} label={label} countries={countries} profile={profile} hsCode={hsCode} />
+      return (
+        <ClientRisk
+          clientId={clientId} shipments={shipments} shipmentsStatus={shipmentsLoad.status}
+          onRetryShipments={shipmentsLoad.retry} profile={profile} onGoShipments={() => go('shipments')}
+        />
+      )
     case 'rodtep':
       return (
         <RoDTEPCalculator
@@ -295,9 +304,8 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
   }
 }
 
-function AddClientShipment({ clientId, product, countries, billingOn, onBuyCredits, onSaved }: {
+function AddClientShipment({ clientId, countries, billingOn, onBuyCredits, onSaved }: {
   clientId: string
-  product: string
   countries: CountryCode[]
   billingOn?: boolean
   onBuyCredits?: () => void
@@ -305,7 +313,7 @@ function AddClientShipment({ clientId, product, countries, billingOn, onBuyCredi
 }) {
   const markets = countries.length ? countries : (Object.keys(REGULATORY_DB) as CountryCode[])
   const blank = (): ShipmentFormValues => ({
-    name: '', product, description: '', country: countries[0] || '', date: '', hsCode: '', shipmentValue: '', buyerName: '',
+    name: '', product: '', description: '', country: countries[0] || '', date: '', hsCode: '', shipmentValue: '', buyerName: '',
   })
   const [values, setValues] = useState<ShipmentFormValues | null>(null)
   const [failure, setFailure] = useState<AddShipmentFailure | null>(null)
@@ -369,26 +377,40 @@ function AddClientShipment({ clientId, product, countries, billingOn, onBuyCredi
   )
 }
 
-interface ClientData { clientId: string; product: string; label: string; countries: CountryCode[] }
-
-function useRisk(product: string, countries: CountryCode[], size: CompanyProfile['size']) {
-  const load = useCallback(
-    async () => (product && countries.length ? (await fetchBatchRiskScore(product, countries, size)).results : []),
-    [product, countries, size],
-  )
-  return useLoad<unknown[]>(load)
+interface ShipmentData {
+  shipments: Shipment[]
+  shipmentsStatus: LoadStatus
+  onRetryShipments: () => void
 }
 
-function ClientHome({ clientId, product, label, countries, size, notShared, onOpenShipment, onNavigate }: ClientData & {
+/** The client's open shipments, grouped and scored as the exporter's are. */
+function useRisk(shipments: Shipment[], shipmentsStatus: LoadStatus, size: CompanyProfile['size']) {
+  // The list is rebuilt on every render, so the groups are keyed by their content.
+  const derived = deriveGroups(openShipments(shipments))
+  const key = derived.map(g => `${g.key}:${g.shipmentIds.join('.')}`).join(',')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => derived, [key])
+  const scored = useLoad(useCallback(() => scoreGroups(groups, size), [groups, size]))
+  return { ...scored, status: shipmentsStatus === 'ready' ? scored.status : shipmentsStatus }
+}
+
+function ClientHome({ clientId, countries, size, shipments, shipmentsStatus, onRetryShipments, notShared, onOpenShipment, onNavigate }: ShipmentData & {
+  clientId: string
+  countries: CountryCode[]
   size: CompanyProfile['size']
   notShared: string | null
   onOpenShipment: (id: string) => void
   onNavigate: (view: ViewType) => void
 }) {
-  const risk = useRisk(product, countries, size)
-  const alerts = useLoad(useCallback(
-    async () => (countries.length ? (await fetchAlerts(countries, [product])).alerts ?? [] : []),
-    [product, countries],
+  const risk = useRisk(shipments, shipmentsStatus, size)
+  const open = openShipments(shipments)
+  const markets = [...new Set<string>([...countries, ...open.map(s => s.country)])].sort().join(',')
+  const categories = [...new Set(open.flatMap(shipmentCategories))].sort().join(',')
+  const feed = useLoad(useCallback(
+    async () => (markets
+      ? (await fetchAlerts([...new Set([...markets.split(','), 'IN'])] as CountryCode[], categories ? categories.split(',') : [])).alerts ?? []
+      : []),
+    [markets, categories],
   ))
   type Home = React.ComponentProps<typeof ExporterHome>
   return (
@@ -398,62 +420,57 @@ function ClientHome({ clientId, product, label, countries, size, notShared, onOp
       companyId={clientId}
       onOpenShipment={onOpenShipment}
       onNavigate={onNavigate}
-      selectedProduct={label}
-      selectedCountries={countries}
-      riskResults={(risk.data ?? []) as Home['riskResults']}
-      alerts={(alerts.data ?? []) as Home['alerts']}
+      shipments={shipments}
+      shipmentsStatus={shipmentsStatus}
+      riskResults={topPerDestination(risk.data ?? [])}
+      alerts={classifyAlerts((feed.data ?? []) as Home['alerts'], shipments)}
       riskStatus={risk.status}
-      alertsStatus={alerts.status}
-      onRetryInsights={() => { risk.retry(); alerts.retry() }}
+      alertsStatus={shipmentsStatus === 'ready' ? feed.status : shipmentsStatus}
+      onRetryInsights={() => { onRetryShipments(); risk.retry(); feed.retry() }}
       settingsLoaded
     />
   )
 }
 
-function ClientRisk({ clientId, product, label, countries, profile, hsCode }: ClientData & {
+function ClientRisk({ clientId, shipments, shipmentsStatus, onRetryShipments, profile, onGoShipments }: ShipmentData & {
+  clientId: string
   profile: CompanyProfile
-  hsCode: string | null
+  onGoShipments: () => void
 }) {
-  const risk = useRisk(product, countries, profile.size)
+  const risk = useRisk(shipments, shipmentsStatus, profile.size)
   return (
     <RiskAnalysis
-      selectedProduct={label}
-      hsCode={hsCode}
-      riskResults={(risk.data ?? []) as Array<RiskResult & { country: CountryCode }>}
+      riskResults={[]}
+      groups={risk.data ?? []}
+      onGoShipments={onGoShipments}
       companyProfile={profile}
       companyId={clientId}
-      riskStatus={riskStatusFor(countries.length, risk.status, Boolean(product))}
-      onRetryLoad={risk.retry}
-      selectedMarketCount={countries.length}
+      riskStatus={risk.status}
+      onRetryLoad={shipmentsStatus === 'failed' ? onRetryShipments : risk.retry}
     />
   )
 }
 
-function ClientChecklist({ clientId, product, label, countries }: ClientData) {
-  const items = useLoad(useCallback(
-    async () => (product && countries.length
-      ? (await fetchChecklist(product, countries[0], undefined, undefined, countries)).items ?? []
-      : []),
-    [product, countries],
-  ))
-  const ticks = useChecklistProgress({
-    companyId: clientId, countryCode: countries[0] || 'EU', product, enabled: true, readOnly: true,
-  })
-  type List = React.ComponentProps<typeof Checklist>
-  let top: ReactNode = null
-  if (ticks.loadState === 'failed') top = <Banner kind="error" text="Couldn't load their saved ticks." onRetry={ticks.reload} />
-  else if (items.status === 'failed') top = <Banner kind="error" text="Couldn't load their checklist." onRetry={items.retry} />
+function ClientChecklist({ clientId, shipments, loadStatus, onRetryLoad, onGoShipments }: {
+  clientId: string
+  shipments: Shipment[]
+  loadStatus: LoadStatus
+  onRetryLoad: () => void
+  onGoShipments: () => void
+}) {
+  const key = shipments.map(s => `${s.id}:${s.product}:${s.country}:${s.hsCode ?? ''}:${s.status}`).join(',')
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => deriveGroups(openShipments(shipments)), [key])
   return (
-    <>
-      {top && <div style={{ padding: `${ds.spacing.md} ${ds.spacing.lg} 0` }}>{top}</div>}
-      <Checklist
-        selectedProduct={label}
-        selectedCountries={countries}
-        selectedHsCode={null}
-        checklist={(items.data ?? []) as List['checklist']}
-        checkedItems={ticks.checkedItems}
-        onToggleItem={() => {}}
-      />
-    </>
+    <ChecklistByShipment
+      readOnly
+      groups={groups}
+      companyId={clientId}
+      enabled
+      loadStatus={loadStatus}
+      onRetryLoad={onRetryLoad}
+      onGoShipments={onGoShipments}
+      aiItems={NO_AI_ITEMS}
+    />
   )
 }

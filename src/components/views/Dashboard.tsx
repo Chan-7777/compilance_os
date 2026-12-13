@@ -10,8 +10,8 @@ import { CountryChip } from '@/components/ds/Chip'
 import { formatDate } from '@/lib/date'
 import { J } from '@/components/JargonTip'
 import { colors, spacing, borderRadius, shadow, fontFamily } from '@theme/index'
-import { PRODUCT_CATEGORIES } from '@/data/products'
-import type { RiskResult, Alert, ViewType, CountryCode } from '@/types'
+import { openShipments, shipmentCategories } from '@/lib/shipment-groups'
+import type { RiskResult, Alert, ViewType, Shipment } from '@/types'
 
 export type LoadStatus = 'loading' | 'ready' | 'failed'
 
@@ -19,20 +19,20 @@ export interface RodtepEstimate {
   amountInr: number
   turnoverMidpointInr: number
   ratePct: number
+  /** From the newest shipment that has one. */
   hsCode: string
-  /** True when the HS code came from the product category, not the user's own shipment or onboarding choice. */
-  hsFromCategory: boolean
 }
 
 export interface ComplianceContextProps {
-  selectedProduct: string
-  selectedCountries: readonly CountryCode[] | CountryCode[]
+  /** The company's shipments; the summary and the CBAM card come from the open ones. */
+  shipments: readonly Shipment[]
+  shipmentsStatus?: LoadStatus
   riskResults: RiskResult[]
   alerts: Alert[]
   onNavigate: (view: ViewType) => void
-  /** False until user_settings has been read; before that the product and markets are in-code defaults. */
+  /** False until user_settings has been read; before that the markets are in-code defaults. */
   settingsLoaded?: boolean
-  /** True when the user_settings read failed: the product and markets are unknown, not the defaults. */
+  /** True when the user_settings read failed: the markets are unknown, not the defaults. */
   settingsLoadFailed?: boolean
   /** Re-runs only the user_settings read. */
   onRetrySettingsLoad?: () => void
@@ -55,7 +55,7 @@ const ShieldIcon = () => (
     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
   </svg>
 )
-export function ComplianceContext({ selectedProduct, selectedCountries, riskResults, alerts, onNavigate, settingsLoaded = true, settingsLoadFailed = false, onRetrySettingsLoad, riskStatus = 'ready', alertsStatus = 'ready', onRetryInsights }: ComplianceContextProps) {
+export function ComplianceContext({ shipments, shipmentsStatus = 'ready', riskResults, alerts, onNavigate, settingsLoaded = true, settingsLoadFailed = false, onRetrySettingsLoad, riskStatus = 'ready', alertsStatus = 'ready', onRetryInsights }: ComplianceContextProps) {
   // Risk is computed for the in-code default markets until user_settings loads, so it is not the user's yet.
   const riskLoading = riskStatus === 'loading' || !settingsLoaded
   const riskFailed = riskStatus === 'failed'
@@ -72,10 +72,11 @@ export function ComplianceContext({ selectedProduct, selectedCountries, riskResu
   } : null
 
   const criticalAlerts = alertList.filter(a => a.severity === 'critical')
-  const productId = PRODUCT_CATEGORIES.find(p => p.label === selectedProduct)?.id || selectedProduct
-  // Before user_settings loads, the product and markets are in-code defaults, not the user's choice.
-  const showCBAM = settingsLoaded && selectedCountries.includes('EU') && CBAM_PRODUCTS.includes(productId)
-  const activeFTACount = settingsLoaded ? selectedCountries.filter(c => ['UAE', 'Japan', 'Australia'].includes(c)).length : 0
+  const open = openShipments([...shipments])
+  const destinations = [...new Set(open.map(s => s.country))]
+  const shipmentsReady = shipmentsStatus === 'ready'
+  const showCBAM = open.some(s => s.country === 'EU' && shipmentCategories(s).some(c => CBAM_PRODUCTS.includes(c)))
+  const activeFTACount = destinations.filter(c => ['UAE', 'Japan', 'Australia'].includes(c)).length
 
   // Derive the single most important action for this user right now
   const priorityAction: { label: string; detail: string; cta: string; view: ViewType; color: string; bg: string } | null = (() => {
@@ -132,26 +133,25 @@ export function ComplianceContext({ selectedProduct, selectedCountries, riskResu
   return (
     <div>
       <p style={{ color: colors.textMuted, fontSize: '0.875rem', margin: 0, marginBottom: spacing.md }}>
-        {settingsLoaded
-          ? <>{selectedProduct} · {selectedCountries.length} market{selectedCountries.length !== 1 ? 's' : ''}</>
+        {shipmentsReady
+          ? `${open.length} shipment${open.length !== 1 ? 's' : ''}, ${destinations.length} market${destinations.length !== 1 ? 's' : ''}`
           : '–'}
       </p>
 
       {settingsLoadFailed && (
-        <Banner kind="error" text="Couldn't load your product and markets." onRetry={onRetrySettingsLoad} />
+        <Banner kind="error" text="Couldn't load your markets." onRetry={onRetrySettingsLoad} />
       )}
 
-      {/* Empty state */}
-      {settingsLoaded && (selectedCountries.length === 0 || !selectedProduct) && (
+      {shipmentsReady && open.length === 0 && (
         <EmptyState
-          title="Welcome to ComplianceOS"
-          description="Set up your profile to see your personalised risk score, compliance checklist, and trade deal savings."
-          actionLabel="Get started"
-          onAction={() => onNavigate('settings')}
+          title="No open shipments"
+          description="Add a shipment to see its risk, checklist and trade deals."
+          actionLabel="Add a shipment"
+          onAction={() => onNavigate('shipments')}
         />
       )}
 
-      {selectedCountries.length > 0 && selectedProduct && (
+      {open.length > 0 && (
         <>
           {/* ── Section 1: What to do right now ── */}
           {priorityAction && (
@@ -217,10 +217,10 @@ export function ComplianceContext({ selectedProduct, selectedCountries, riskResu
                 <span style={{ color: activeFTACount > 0 ? colors.accent : colors.textSubtle }}><GlobeHandshakeIcon /></span>
               </div>
               <div style={{ ...bigNum, color: activeFTACount > 0 ? colors.status.success : colors.textMuted }}>
-                {!settingsLoaded ? '–' : activeFTACount > 0 ? activeFTACount : '—'}
+                {activeFTACount > 0 ? activeFTACount : '—'}
               </div>
               <div style={{ fontSize: '0.75rem', color: colors.textMuted, marginTop: spacing.xs }}>
-                {!settingsLoaded ? '' : activeFTACount > 0 ? 'for your selected markets' : 'No FTAs for current markets'}
+                {activeFTACount > 0 ? 'for your shipment markets' : 'No FTAs for your shipment markets'}
               </div>
             </div>
 

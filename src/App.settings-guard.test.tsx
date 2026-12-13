@@ -101,7 +101,6 @@ vi.mock('@/components/views/Settings', () => ({
   Settings: (props: SettingsProps) => (
     <div>
       <div data-testid="stub-status">{`loaded:${String(props.settingsLoaded)} failed:${String(props.settingsLoadFailed)}`}</div>
-      <button onClick={() => props.onSelectProduct('textiles')}>stub select textiles</button>
       <button onClick={() => props.onToggleCountry('Japan')}>stub toggle Japan</button>
       <button onClick={() => props.onRetrySettingsSave?.()}>stub retry save</button>
       <button onClick={() => props.onRetrySettingsLoad?.()}>stub retry load</button>
@@ -165,14 +164,13 @@ const openStubSettings = async () => {
 describe('App guard against saving before the saved choice has loaded (FIX-04, CR-01)', () => {
   // Characterization test: it passes on its first run, because the Task 1 guard in App already
   // refuses these calls. It keeps the guard covered when the Settings UI lock changes.
-  it('after a failed read the handlers write nothing: no upsert from select, toggle or retry save', async () => {
+  it('after a failed read the handlers write nothing: no upsert from toggle or retry save', async () => {
     state.reads.push(permissionDenied)
     render(<App />)
     await screen.findByRole('alert')
     await openStubSettings()
     await waitFor(() => expect(screen.getByTestId('stub-status')).toHaveTextContent(/failed:true/))
 
-    fireEvent.click(screen.getByRole('button', { name: 'stub select textiles' }))
     fireEvent.click(screen.getByRole('button', { name: 'stub toggle Japan' }))
     fireEvent.click(screen.getByRole('button', { name: 'stub retry save' }))
     await settle()
@@ -194,6 +192,7 @@ describe('App guard against saving before the saved choice has loaded (FIX-04, C
     await waitFor(() => expect(state.upserts).toHaveLength(1))
     await settle()
     expect(state.upserts).toHaveLength(1)
-    expect(state.upserts[0]).toMatchObject({ company_id: 'co-1', selected_product: 'textiles', selected_countries: ['US', 'Japan'] })
+    expect(state.upserts[0]).toMatchObject({ company_id: 'co-1', selected_countries: ['US', 'Japan'] })
+    expect(state.upserts[0]).not.toHaveProperty('selected_product')
   })
 })

@@ -23,8 +23,6 @@ function goToMarkets() {
   fireEvent.click(screen.getByRole('button', { name: /Next/ }))
   fireEvent.change(screen.getByPlaceholderText('ABC Exports Pvt Ltd'), { target: { value: 'Acme Exports' } })
   fireEvent.click(screen.getByRole('button', { name: /Next/ }))
-  fireEvent.click(screen.getByRole('button', { name: /Food & Agriculture/ }))
-  fireEvent.click(screen.getByRole('button', { name: /Next/ }))
 }
 
 describe('Onboarding role step', () => {
@@ -102,7 +100,7 @@ describe('Onboarding role paths (CA-02, D-12, D-15)', () => {
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Step 3 of 3')
     fireEvent.change(screen.getByLabelText(/membership or CHA licence/i), { target: { value: '  012345 ' } })
     pick(/Finish/)
-    expect(onComplete).toHaveBeenCalledWith('', [], { accountRole: 'ca', caMembershipNo: '012345', name: 'Rao & Co' })
+    expect(onComplete).toHaveBeenCalledWith([], { accountRole: 'ca', caMembershipNo: '012345', name: 'Rao & Co' })
   })
 
   it('CA path: an empty number is saved as null', () => {
@@ -111,21 +109,22 @@ describe('Onboarding role paths (CA-02, D-12, D-15)', () => {
     pick(/^CA or CHA/); next()
     fireEvent.change(screen.getByLabelText(/Firm name/), { target: { value: 'Rao & Co' } })
     next(); pick(/Finish/)
-    expect(onComplete.mock.calls[0][2].caMembershipNo).toBeNull()
+    expect(onComplete.mock.calls[0][1].caMembershipNo).toBeNull()
   })
 
   it.each([
-    [/^Exporter/, 'exporter', 6],
-    [/^Both/, 'both', 7],
+    [/^Exporter/, 'exporter', 5],
+    [/^Both/, 'both', 6],
   ])('path %s completes with account role %s in %i steps', (card, role, total) => {
     const onComplete = vi.fn()
     render(<Onboarding onComplete={onComplete} />)
     pick(card); next()
     fireEvent.change(screen.getByPlaceholderText('ABC Exports Pvt Ltd'), { target: { value: 'Acme Exports' } })
-    next(); pick(/Food & Agriculture/); next(); pick(/European Union/); next(); next()
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', `Step 6 of ${total}`)
-    if (total === 7) next()
+    next(); pick(/European Union/); next(); next()
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', `Step 5 of ${total}`)
+    if (total === 6) next()
     pick(/Set up my dashboard/)
-    expect(onComplete.mock.calls[0][2]).toMatchObject({ accountRole: role, tradeRole: 'exporter' })
+    expect(onComplete.mock.calls[0][0]).toEqual(['EU'])
+    expect(onComplete.mock.calls[0][1]).toMatchObject({ accountRole: role, tradeRole: 'exporter' })
   })
 })
