@@ -310,6 +310,8 @@ describe('a crash, the drawer and Go to Settings (03-02)', () => {
   })
 
   it.each([['/alerts', 'Settings', '/settings'], ['/checklist', 'Shipments', '/shipments']])('the empty %s screen has a Go to %s button that opens %s', async (path, label, target) => {
+    // The checklist reads the company's shipments, which needs a loaded profile.
+    if (path === '/checklist') harness.auth.profile = { id: 'test-user', email: 'test@example.com', company_id: 'co-1', role: 'member', company: null }
     window.history.pushState(null, '', path)
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: `Go to ${label}` }))
