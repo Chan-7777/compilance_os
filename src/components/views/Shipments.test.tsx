@@ -247,6 +247,11 @@ describe('Shipments', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
       fill()
       fireEvent.change(await screen.findByLabelText('Buyer from Masters'), { target: { value: 'b1' } })
+      // "Use it" on a typed near-duplicate picks the master without listing it twice.
+      fireEvent.change(screen.getByLabelText('Buyer name'), { target: { value: 'acme gmbh.' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Use it' }))
+      expect(screen.getByLabelText('Buyer from Masters')).toHaveValue('b1')
+      expect(screen.getAllByRole('option', { name: 'Acme GmbH · Germany' })).toHaveLength(1)
       fireEvent.change(screen.getByLabelText('Buyer name'), { target: { value: 'Globex' } })
       expect(screen.getByText('Add Globex to Masters?')).toBeInTheDocument()
       fireEvent.click(screen.getByRole('button', { name: 'Save shipment' }))

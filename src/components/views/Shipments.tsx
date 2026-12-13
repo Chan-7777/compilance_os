@@ -645,7 +645,7 @@ export function Shipments({
       selectedCountries={selectedCountries}
       companyId={companyId}
       buyers={buyers}
-      onBuyerAdded={b => setBuyers(list => [...list, b])}
+      onBuyerAdded={b => setBuyers(list => (list.some(x => x.id === b.id) ? list : [...list, b]))}
       valid={!!isFormValid}
       hasDraft={hasDraft}
       onDiscardDraft={discardDraft}
