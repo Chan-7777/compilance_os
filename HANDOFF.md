@@ -3876,3 +3876,10 @@ Functions deployed (12): compliance-ai, contract-review, document-ocr, document-
 Gates: tsc, vitest, check:tokens passed on 16054cf.
 Verify: www and apex serve index-DklHiadG.js, byte compare 18 of 18 identical, headers ok, live-state 0 unknown / 0 stale. Signed-in check (read-only): dashboard figures unchanged, menu "Buy credits", no console errors.
 Owner go: 9 Dec 2026. Owner ok: 9 Dec 2026.
+
+## Release F-1 (13 Dec 2026) - collect once (Phase 8), LIVE, owner ok 13 Dec 2026
+Changed for users: IGST and BRC rows appear from the shipping bill; BRC picks an invoice; tools open from a picked shipment; risk, checklist and alerts follow shipments; typed buyers offered into Masters; AA/EPCG export totals count only linked shipments.
+Database: owner pushed 20261212000001..2. Backfill predicted 2 IGST + 2 BRC, actual 2 + 2 (1 company), no duplicates, policies and grants outside Phase 8 identical. No functions deployed.
+Gates: vitest 4754, integration 128, tsc, tokens, eslint ratchet, check_*.sql, rollback tested locally. HEAD 69671fb.
+Verify: www and apex serve index-C0WinsWC.js, byte compare 18 of 18, headers ok, live-state 0 unknown / 0 stale. Signed-in read-only check at 390/930/1440, no console errors (CA view not checked).
+Way back: release.mjs rollback <url> first, then scripts/sql/rollback_phase8.sql with the owner's yes. Owner go: 13 Dec 2026. Owner ok: 13 Dec 2026.
