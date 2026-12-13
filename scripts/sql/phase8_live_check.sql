@@ -3,15 +3,18 @@
 -- Before: "predict_*" is what the backfill will create, per company.
 -- After: "auto_*" must equal those numbers, "predict_*" and "duplicate_auto_*"
 -- must be gone, and "outside_*" must be identical to before.
+-- sb_key() is written out here: the read-only login may not call it.
+-- Run: npx supabase db query --linked --read-only -f scripts/sql/phase8_live_check.sql
 -- Migration versions: npx supabase migration list --linked.
 WITH billed AS (
-  SELECT s.company_id, s.id, public.sb_key(s.shipping_bill_no) AS sb
-    FROM public.shipments s WHERE public.sb_key(s.shipping_bill_no) IS NOT NULL
+  SELECT s.company_id, s.id, nullif(upper(regexp_replace(s.shipping_bill_no, '\s', '', 'g')), '') AS sb
+    FROM public.shipments s
+   WHERE nullif(upper(regexp_replace(s.shipping_bill_no, '\s', '', 'g')), '') IS NOT NULL
 ), predict_igst AS (
   SELECT b.company_id, count(DISTINCT b.sb) AS n FROM billed b
    WHERE NOT EXISTS (SELECT 1 FROM public.igst_claims c
                       WHERE c.company_id = b.company_id
-                        AND (c.shipment_id = b.id OR public.sb_key(c.shipping_bill_no) = b.sb))
+                        AND (c.shipment_id = b.id OR nullif(upper(regexp_replace(c.shipping_bill_no, '\s', '', 'g')), '') = b.sb))
    GROUP BY b.company_id
 ), predict_brc AS (
   SELECT b.company_id, count(*) AS n FROM billed b
