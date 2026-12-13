@@ -30,13 +30,15 @@ import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { ExporterHome } from '@/components/home/ExporterHome'
 import { useMobile } from '@/hooks/useMobile'
 import { useChecklistProgress } from '@/hooks/useChecklistProgress'
+import { ChecklistByShipment } from '@/components/views/ChecklistByShipment'
+import type { RiskGroup } from '@/components/views/RiskAnalysis'
+import { getHSProduct } from '@/data/hs-product-db'
 import { useAccountRole } from '@/hooks/useAccountRole'
 import { RolePrompt } from '@/components/RolePrompt'
 import { navFor, navViewsInOrder } from '@/components/nav-config'
 import type { OnboardingDetails } from '@/components/Onboarding'
 import {
   RiskAnalysis,
-  Checklist,
   Alerts,
   FTADealsForShipment,
   Shipments,
@@ -59,13 +61,12 @@ import { getProductById } from '@/data'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { classifyAlerts } from '@/lib/alert-match'
-import { openShipments, shipmentCategories } from '@/lib/shipment-groups'
-import { fetchBatchRiskScore, fetchChecklist, generateAIChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
+import { deriveGroups, openShipments, shipmentCategories } from '@/lib/shipment-groups'
+import { fetchBatchRiskScore, generateAIChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
 import {
   creditRefusal, isAlreadySaved, newRequestKey, onCreditRefusal, useCredits, usePaymentReturnPoll,
   type AddShipmentFailure, type CreditRefusal,
 } from '@/lib/credits'
-import { riskStatusFor } from '@/lib/risk-load'
 import { colors, spacing } from '@theme/index'
 import { ds } from '@theme/ds'
 import type { LoadStatus, RodtepEstimate } from '@/components/views/Dashboard'
@@ -77,7 +78,7 @@ import type {
   GateStatus,
   Alert,
   AlertSeverity,
-  RiskResult,
+  ChecklistItem,
 } from '@/types'
 
 // Check if Supabase is configured
@@ -150,22 +151,17 @@ function AppShell() {
 
   const [selectedProduct, setSelectedProduct] = useState<string>('steel')
   const [selectedHsCode, setSelectedHsCode] = useState<string | null>(null)
-  const [selectedHsProductName, setSelectedHsProductName] = useState<string | null>(null)
+  const [, setSelectedHsProductName] = useState<string | null>(null)
   const [selectedCountries, setSelectedCountries] = useState<CountryCode[]>(['EU', 'UAE'])
   const [companyProfile, setCompanyProfile] = useState<CompanyProfile>(DEFAULT_PROFILE)
   // Checklist ticks: loaded per company, saved with one awaited upsert at a time.
-  const {
-    checkedItems,
-    toggle: toggleChecklistItem,
-    saveState: checklistSaveState,
-    loadState: checklistLoadState,
-    retrySave: retryChecklistSave,
-    reload: reloadChecklist,
-  } = useChecklistProgress({
+  // Read-only here (gate check and deal pack). Ticks are written by ChecklistByShipment.
+  const { checkedItems, reload: reloadChecklist } = useChecklistProgress({
     companyId: auth.profile?.company_id ?? null,
     countryCode: selectedCountries[0] || 'EU',
     product: selectedProduct,
     enabled: SUPABASE_ENABLED && !!auth.profile,
+    readOnly: true,
   })
   const [activeAlertFilter, setActiveAlertFilter] = useState<'all' | AlertSeverity>('all')
 
@@ -195,10 +191,9 @@ function AppShell() {
   // API-fetched data (replaces static utils from Phase 1)
   // -------------------------------------------------------------------------
 
-  const [riskResults, setRiskResults] = useState<any[]>([])
-  const [checklist, setChecklist] = useState<any[]>([])
-  // Items the user asked the AI for (1 credit): kept for that HS code and market only.
-  const [aiChecklist, setAiChecklist] = useState<{ key: string; items: any[] } | null>(null)
+  const [groupRisks, setGroupRisks] = useState<RiskGroup[]>([])
+  // Items the user asked the AI for (1 credit), kept per `${hsCode}|${destination}`.
+  const [aiChecklists, setAiChecklists] = useState<Record<string, ChecklistItem[]>>({})
   // The last refusal raised below the screens, shown with its next step.
   const [refusal, setRefusal] = useState<CreditRefusal | null>(null)
   useEffect(() => onCreditRefusal(setRefusal), [])
@@ -210,16 +205,27 @@ function AppShell() {
   // markets or Retry reads 'loading' until the new answer lands (no stale list shown as fact).
   const [insightsReloadKey, setInsightsReloadKey] = useState(0)
   const onRetryInsights = useCallback(() => setInsightsReloadKey(k => k + 1), [])
-  const riskRequestKey = `${selectedProduct}|${selectedCountries.join(',')}|${companyProfile.size}|${insightsReloadKey}`
-  // Alerts are fetched for the chosen markets, the open shipments' destinations and India,
+    // Alerts are fetched for the chosen markets, the open shipments' destinations and India,
   // then classified once against the shipments (D-09, D-11). With no market at all, fetch everything.
   const open = openShipments(shipments)
+  // Risk and the checklist follow the open shipments: one group per product, destination and HS (D-09).
+  const groups = useMemo(() => deriveGroups(openShipments(shipments)), [shipments])
+  const riskRequestKey = `${groups.map(g => g.key).join(',')}|${companyProfile.size}|${insightsReloadKey}`
   const marketKey = [...new Set<string>([...selectedCountries, ...open.map(s => s.country)])].sort().join(',')
   const categoryKey = [...new Set(open.flatMap(shipmentCategories))].sort().join(',')
   const alertsRequestKey = `${categoryKey}|${marketKey}|${insightsReloadKey}`
   const [riskDone, setRiskDone] = useState<{ key: string; failed: boolean } | null>(null)
   const [alertsDone, setAlertsDone] = useState<{ key: string; failed: boolean } | null>(null)
-  const riskStatus: LoadStatus = riskDone?.key === riskRequestKey ? (riskDone.failed ? 'failed' : 'ready') : 'loading'
+  const riskFeedStatus: LoadStatus = riskDone?.key === riskRequestKey ? (riskDone.failed ? 'failed' : 'ready') : 'loading'
+  const riskStatus: LoadStatus = shipmentsStatus === 'ready' ? riskFeedStatus : shipmentsStatus
+  // One row per destination (the highest score) for the home's existing props.
+  const riskResults = useMemo(() => {
+    const byCountry = new Map<string, any>()
+    for (const { result, destination } of groupRisks) {
+      if (result && result.score > (byCountry.get(destination)?.score ?? -1)) byCountry.set(destination, result)
+    }
+    return [...byCountry.values()]
+  }, [groupRisks])
   const feedStatus: LoadStatus = alertsDone?.key === alertsRequestKey ? (alertsDone.failed ? 'failed' : 'ready') : 'loading'
   const alertsStatus: LoadStatus = shipmentsStatus === 'ready' ? feedStatus : shipmentsStatus
   // Without the shipments nothing can be called FYI, so the plain feed shows until they are read.
@@ -270,59 +276,42 @@ function AppShell() {
     }
   }, [paymentReturn, auth.user])
 
-  // Fetch risk scores from API
+  // Shipments reads the ticks for the gate check and deal pack: read them again on arrival.
+  useEffect(() => { if (currentView === 'shipments') reloadChecklist() }, [currentView, reloadChecklist])
+
+  const signedIn = Boolean(auth.user)
+  // Score each shipment group with the local risk model, one request per product
   useEffect(() => {
-    if (!selectedProduct || selectedCountries.length === 0 || !auth.user) {
-      setRiskResults([])
+    // Keep the same objects when nothing changes, or this effect would re-render forever.
+    if (!signedIn || groups.length === 0) {
+      setGroupRisks(prev => (prev.length ? [] : prev))
+      setRiskDone(prev => (prev?.key === riskRequestKey && !prev.failed ? prev : { key: riskRequestKey, failed: false }))
       return
     }
 
     let cancelled = false
+    const products = [...new Set(groups.map(g => g.product))]
 
-    fetchBatchRiskScore(selectedProduct, selectedCountries, companyProfile.size)
-      .then(data => {
+    Promise.all(products.map(async product => {
+      const own = groups.filter(g => g.product === product)
+      const data = await fetchBatchRiskScore(product, [...new Set(own.map(g => g.destination))], companyProfile.size)
+      return own.map(g => ({ ...g, result: (data.results.find((r: any) => r.country === g.destination) ?? null) as RiskGroup['result'] }))
+    }))
+      .then(scored => {
         if (!cancelled) {
-          setRiskResults(data.results)
+          setGroupRisks(scored.flat())
           setRiskDone({ key: riskRequestKey, failed: false })
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setRiskResults([])
+          setGroupRisks([])
           setRiskDone({ key: riskRequestKey, failed: true })
         }
       })
 
     return () => { cancelled = true }
-  }, [selectedProduct, selectedCountries, companyProfile.size, auth.user, riskRequestKey])
-
-  // Fetch checklist from API (local data only: the AI is asked only from the button)
-  const checklistAiKey = `${selectedHsCode ?? ''}|${selectedCountries.join(',')}`
-  useEffect(() => {
-    if (!selectedProduct || selectedCountries.length === 0 || !auth.user) {
-      setChecklist([])
-      return
-    }
-
-    let cancelled = false
-
-    fetchChecklist(
-      selectedProduct,
-      selectedCountries[0],
-      selectedHsCode ?? undefined,
-      selectedHsProductName ?? undefined,
-      selectedCountries,
-      aiChecklist && aiChecklist.key === checklistAiKey ? aiChecklist.items : [],
-    )
-      .then(data => {
-        if (!cancelled) setChecklist(data.items || [])
-      })
-      .catch(() => {
-        if (!cancelled) setChecklist([])
-      })
-
-    return () => { cancelled = true }
-  }, [selectedProduct, selectedCountries, selectedHsCode, selectedHsProductName, auth.user, aiChecklist, checklistAiKey])
+  }, [groups, companyProfile.size, signedIn, riskRequestKey])
 
   // Fetch alerts from API
   useEffect(() => {
@@ -839,13 +828,10 @@ function AppShell() {
     [auth.profile, loadShipments]
   )
 
-  const handleGenerateChecklist = useCallback(async (requestKey: string) => {
-    if (!selectedHsCode) return
-    const items = await generateAIChecklist(
-      selectedHsCode, selectedHsProductName ?? selectedHsCode, selectedCountries, requestKey,
-    )
-    setAiChecklist({ key: checklistAiKey, items })
-  }, [selectedHsCode, selectedHsProductName, selectedCountries, checklistAiKey])
+  const handleGenerateChecklist = useCallback(async (hsCode: string, destination: CountryCode, requestKey: string) => {
+    const items = await generateAIChecklist(hsCode, getHSProduct(hsCode)?.name ?? hsCode, [destination], requestKey)
+    setAiChecklists(prev => ({ ...prev, [`${hsCode}|${destination}`]: items }))
+  }, [])
 
   const handleSelectShipment = useCallback((_shipmentId: string) => {
     // Expand shipment detail — handled in Shipments view
@@ -1098,42 +1084,27 @@ function AppShell() {
         return (
           <RiskAnalysis
             selectedProduct={productInfo.label}
-            hsCode={activeHsCode}
-            riskResults={riskResults as Array<RiskResult & { country: CountryCode }>}
+            riskResults={[]}
+            groups={groupRisks}
+            onGoShipments={() => handleNavigate('shipments')}
             companyProfile={companyProfile}
             companyId={auth.profile?.company_id ?? null}
-            riskStatus={riskStatusFor(selectedCountries.length, riskStatus, Boolean(selectedProduct))}
-            onRetryLoad={onRetryInsights}
-            selectedMarketCount={selectedCountries.length}
+            riskStatus={riskStatus}
+            onRetryLoad={shipmentsStatus === 'failed' ? () => { void loadShipments() } : onRetryInsights}
           />
         )
       case 'checklist':
         return (
           <>
-            {(checklistSaveState === 'failed' || checklistLoadState === 'failed') && (
-              <div style={{ padding: `${spacing.md} ${spacing.lg} 0` }}>
-                {checklistLoadState === 'failed' && (
-                  <Banner kind="error" text="Couldn't load your saved ticks." onRetry={reloadChecklist} />
-                )}
-                {checklistSaveState === 'failed' && (
-                  <Banner kind="error" text="Couldn't save your last change." onRetry={retryChecklistSave} />
-                )}
-              </div>
-            )}
-            <Checklist
-              selectedProduct={selectedHsProductName ? `${selectedHsProductName} (${selectedHsCode})` : productInfo.label}
-              selectedCountries={selectedCountries}
-              selectedHsCode={selectedHsCode}
-              checklist={checklist}
-              checkedItems={checkedItems}
-              onToggleItem={id => toggleChecklistItem(String(id))}
-              onUpdateHsProduct={(hsCode, hsName) => {
-                setSelectedHsCode(hsCode ?? null)
-                setSelectedHsProductName(hsName ?? null)
-              }}
-              onOpenSettings={() => handleNavigate('settings')}
+            <ChecklistByShipment
+              groups={groups}
+              companyId={auth.profile?.company_id ?? null}
+              enabled={SUPABASE_ENABLED && !!auth.profile}
+              loadStatus={shipmentsStatus}
+              onRetryLoad={() => { void loadShipments() }}
+              onGoShipments={() => handleNavigate('shipments')}
+              aiItems={aiChecklists}
               onGenerateAi={handleGenerateChecklist}
-              aiGenerated={aiChecklist?.key === checklistAiKey}
             />
             {ownReview(i => i.type === 'checklist')}
           </>

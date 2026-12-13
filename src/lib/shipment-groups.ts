@@ -23,3 +23,36 @@ export function shipmentCategories(shipment: Shipment): string[] {
   }
   return [...ids]
 }
+
+export interface ShipmentGroup {
+  key: string
+  product: string
+  destination: string
+  hsCode: string | null
+  shipmentIds: string[]
+  shipmentNames: string[]
+}
+
+/** One group per product, destination and HS code (product and destination without an HS). */
+export function deriveGroups(shipments: Shipment[]): ShipmentGroup[] {
+  const groups = new Map<string, ShipmentGroup>()
+  for (const s of shipments) {
+    const hsCode = s.hsCode || null
+    const key = `${s.product}|${s.country}|${hsCode ?? ''}`
+    let group = groups.get(key)
+    if (!group) {
+      group = { key, product: s.product, destination: s.country, hsCode, shipmentIds: [], shipmentNames: [] }
+      groups.set(key, group)
+    }
+    group.shipmentIds.push(s.id)
+    group.shipmentNames.push(s.name)
+  }
+  return [...groups.values()]
+}
+
+export function groupTitle(group: ShipmentGroup): string {
+  const what = group.hsCode
+    ? `HS ${group.hsCode}`
+    : PRODUCT_CATEGORIES.find(p => p.id === group.product)?.label ?? group.product
+  return `${what} to ${group.destination}`
+}

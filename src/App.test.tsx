@@ -6,6 +6,9 @@ import App from './App'
 // user_settings to be read set a stable profile (App effects depend on its identity).
 const { authState } = vi.hoisted(() => ({ authState: { profile: null as null | Record<string, unknown> } }))
 
+// Rows the shipments read returns; risk is scored from these.
+const { shipmentRows } = vi.hoisted(() => ({ shipmentRows: [] as Array<Record<string, unknown>> }))
+
 // App reads SUPABASE_ENABLED at import, so set the env before App loads; otherwise the
 // result depends on whether a .env.local happens to exist (a clean export has none).
 vi.hoisted(() => {
@@ -31,11 +34,11 @@ vi.mock('@/lib/supabase', () => ({
   supabase: {
     auth: { getSession: vi.fn().mockResolvedValue({ data: { session: null } }) },
     rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
-    from: () => ({
+    from: (table: string) => ({
       select: () => ({
         eq: () => ({
           single: () => ({ then: (fn: any) => fn({ data: null }) }),
-          order: () => ({ then: (fn: any) => fn({ data: null }) }),
+          order: () => ({ then: (fn: any) => fn({ data: table === 'shipments' && shipmentRows.length ? shipmentRows : null }) }),
           then: (fn: any) => fn({ data: null }),
         }),
       }),
@@ -73,6 +76,7 @@ import {
 
 beforeEach(() => {
   authState.profile = null
+  shipmentRows.length = 0
   vi.mocked(fetchRodtepRateDetailed).mockResolvedValue({ rate: 0.5, matchType: 'default', matchedHs: null })
   vi.mocked(fetchBatchRiskScore).mockResolvedValue({
     results: [
@@ -305,6 +309,7 @@ describe('App Component', () => {
 
     it('calculates and displays risk scores', async () => {
       authState.profile = settingsProfile
+      shipmentRows.push({ id: 's1', name: 'Order 1', product: 'steel', country: 'UAE', date: '2026-12-01', status: 'planned' })
       render(<App />)
       await waitFor(() => {
         expect(screen.getByText(/medium/i)).toBeInTheDocument()

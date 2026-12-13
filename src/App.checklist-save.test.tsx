@@ -49,6 +49,10 @@ vi.mock('@/lib/supabase', () => {
               const next = loadOutcomes.shift()
               return (next ? next() : Promise.resolve({ data: [], error: null })).then(resolve, reject)
             }
+            // The checklist follows shipments, so the company has one to the EU.
+            if (table === 'shipments') {
+              return Promise.resolve({ data: [{ id: 's1', name: 'Order 1', product: 'steel', country: 'EU', date: '2026-12-01', status: 'planned' }], error: null }).then(resolve, reject)
+            }
             if (op === 'update' || op === 'upsert') return Promise.resolve({ data: [{ id: 'x' }], error: null }).then(resolve, reject)
             return Promise.resolve({ data: null, error: null }).then(resolve, reject)
           }
@@ -147,7 +151,8 @@ describe('Checklist tick persistence in the app', () => {
   })
 
   it('a failed load says so with Retry, and Retry loads the saved ticks', async () => {
-    loadOutcomes.push(dbError, () => Promise.resolve({
+    // The first read is App's own copy for the gate check; the second is the checklist's.
+    loadOutcomes.push(dbError, dbError, () => Promise.resolve({
       data: [{ checked_items: { 'documentation:packing-list': true }, product: 'steel', country_code: 'EU', updated_at: '2026-10-01T00:00:00Z' }],
       error: null,
     }))

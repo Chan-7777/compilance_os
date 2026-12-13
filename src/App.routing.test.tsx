@@ -309,11 +309,11 @@ describe('a crash, the drawer and Go to Settings (03-02)', () => {
     }
   })
 
-  it.each(['/alerts', '/checklist'])('the empty %s screen has a Go to Settings button that opens /settings', async (path) => {
+  it.each([['/alerts', 'Settings', '/settings'], ['/checklist', 'Shipments', '/shipments']])('the empty %s screen has a Go to %s button that opens %s', async (path, label, target) => {
     window.history.pushState(null, '', path)
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Go to Settings' }))
-    await waitFor(() => expect(window.location.pathname).toBe('/settings'))
+    fireEvent.click(await screen.findByRole('button', { name: `Go to ${label}` }))
+    await waitFor(() => expect(window.location.pathname).toBe(target))
   })
 })
 

@@ -453,7 +453,6 @@ function ClientChecklist({ clientId, product, label, countries }: ClientData) {
         checklist={(items.data ?? []) as List['checklist']}
         checkedItems={ticks.checkedItems}
         onToggleItem={() => {}}
-        onUpdateHsProduct={() => {}}
       />
     </>
   )

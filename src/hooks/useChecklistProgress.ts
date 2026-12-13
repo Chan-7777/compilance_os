@@ -39,6 +39,8 @@ interface Options {
   enabled: boolean
   /** Load the ticks and never write them (the accountant's client view). */
   readOnly?: boolean
+  /** This country's row wins over newer ticks in other rows: for screens holding one store per destination. */
+  ownRowWins?: boolean
 }
 
 interface ProgressRow {
@@ -123,7 +125,7 @@ function sendProgressKeepalive(row: ProgressWrite, accessToken: string | null): 
   })()
 }
 
-export function useChecklistProgress({ companyId, countryCode, product, enabled, readOnly = false }: Options) {
+export function useChecklistProgress({ companyId, countryCode, product, enabled, readOnly = false, ownRowWins = false }: Options) {
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({})
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [loadState, setLoadState] = useState<ChecklistLoadState>(enabled && companyId ? 'loading' : 'ready')
@@ -134,7 +136,7 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled,
   // Ticks made before the saved ones were read; laid over them once they are.
   const unsyncedRef = useRef<Record<string, boolean>>({})
   const loadStateRef = useRef<ChecklistLoadState>(loadState)
-  const optionsRef = useRef({ companyId, countryCode, product, enabled })
+  const optionsRef = useRef({ companyId, countryCode, product, enabled, ownRowWins })
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const inFlightRef = useRef(false)
@@ -238,7 +240,7 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled,
   }, [runSave])
 
   const load = useCallback(async () => {
-    const { companyId: company, enabled: on } = optionsRef.current
+    const { companyId: company, enabled: on, countryCode: own, ownRowWins: ownWins } = optionsRef.current
     if (loadedCompanyRef.current !== company) {
       // A different company signed in: nothing of the previous one carries over.
       loadedCompanyRef.current = company
@@ -274,6 +276,8 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled,
     // Oldest first, so the newest value of a key wins. Sorted here as well as in
     // the query so the rule does not depend on the database's row order.
     const ordered = [...rows].sort((a, b) => String(a.updated_at ?? '').localeCompare(String(b.updated_at ?? '')))
+    // A stable sort: the other rows stay oldest first, this country's row is laid on last.
+    if (ownWins) ordered.sort((a, b) => Number(a.country_code === own) - Number(b.country_code === own))
     const merged: Record<string, boolean> = {}
     for (const row of ordered) {
       Object.assign(merged, translateLegacyKeys(row.checked_items ?? {}, row.product ?? '', row.country_code ?? ''))
@@ -294,8 +298,8 @@ export function useChecklistProgress({ companyId, countryCode, product, enabled,
 
   // Declared before the load effect so a load always sees the current options.
   useEffect(() => {
-    optionsRef.current = { companyId, countryCode, product, enabled }
-  }, [companyId, countryCode, product, enabled])
+    optionsRef.current = { companyId, countryCode, product, enabled, ownRowWins }
+  }, [companyId, countryCode, product, enabled, ownRowWins])
 
   useEffect(() => {
     mountedRef.current = true

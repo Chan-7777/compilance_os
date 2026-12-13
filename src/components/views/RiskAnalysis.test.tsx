@@ -438,3 +438,29 @@ describe('RiskAnalysis states, body and header (02.5-03)', () => {
     expect(screen.getByText('Emission factor').tagName).toBe('DT')
   })
 })
+
+describe('RiskAnalysis by shipment', () => {
+  const group = (destination: 'US' | 'UAE', score: number, level: 'high' | 'low') => ({
+    key: `textiles|${destination}|6109`, product: 'textiles', destination, hsCode: '6109',
+    shipmentIds: ['s1'], shipmentNames: [`Order ${destination}`],
+    result: { country: destination, score, level, factors: [], recommendations: [] },
+  })
+
+  it('shows a section per group and a summary by level with the highest score', () => {
+    render(<RiskAnalysis selectedProduct="Steel" riskResults={[]} groups={[group('US', 70, 'high'), group('UAE', 20, 'low')]} />)
+    expect(screen.getByRole('heading', { name: 'HS 6109 to US' })).toBeInTheDocument()
+    expect(screen.getByText('Order US')).toBeInTheDocument()
+    expect(screen.getByText('1 high risk')).toBeInTheDocument()
+    expect(screen.getByText('1 low risk')).toBeInTheDocument()
+    expect(screen.getByText('Highest score: HS 6109 to US (70)')).toBeInTheDocument()
+    expect(screen.queryByText(/steel/i)).toBeNull()
+  })
+
+  it('asks for a shipment when there is none', () => {
+    const go = vi.fn()
+    render(<RiskAnalysis selectedProduct="Steel" riskResults={[]} groups={[]} onGoShipments={go} />)
+    expect(screen.getByText('Add a shipment to see its risk')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to Shipments' }))
+    expect(go).toHaveBeenCalled()
+  })
+})

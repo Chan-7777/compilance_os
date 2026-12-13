@@ -268,6 +268,20 @@ describe('useChecklistProgress loading', () => {
     expect(orderCalls).toEqual([['updated_at', { ascending: true }]])
   })
 
+  it("ownRowWins: a newer row of another country does not bring back a tick unticked for this one", async () => {
+    mockLoad.results = [{
+      data: [
+        { checked_items: { a: false }, product: 'steel', country_code: 'EU', updated_at: '2026-10-01T00:00:00Z' },
+        { checked_items: { a: true, o: true }, product: 'steel', country_code: 'US', updated_at: '2026-10-20T00:00:00Z' },
+      ],
+      error: null,
+    }]
+    const { result } = mountHook({ ...baseProps, ownRowWins: true } as typeof baseProps)
+    await settle()
+
+    expect(result.current.checkedItems).toEqual({ a: false, o: true })
+  })
+
   it('merges rows oldest first so the newest value of a key wins, whatever order they arrive in', async () => {
     mockLoad.results = [{
       data: [
