@@ -16,6 +16,8 @@ import { fetchNotificationSettings, sendWhatsAppAlert } from '@/lib/api'
 import type { NotificationSettings } from '@/lib/api'
 import type { Alert, AlertSeverity } from '@/types'
 
+const FYI_NO_SHIPMENTS = 'You have no open shipments, so these are for information only.'
+const FYI_NO_MATCH = 'These do not match any open shipment.'
 const DISMISSED_KEY = 'cos_dismissed_alerts'
 const PAGE_SIZE = 20
 
@@ -25,6 +27,8 @@ export interface AlertsProps {
   onFilterChange: (filter: 'all' | AlertSeverity) => void
   /** Opens Settings. When omitted the empty state shows no action. */
   onOpenSettings?: () => void
+  /** The user has no open shipment, so the FYI group says why everything is in it. */
+  noOpenShipments?: boolean
 }
 
 const filterOptions: Array<{ id: 'all' | AlertSeverity; label: string }> = [
@@ -66,7 +70,8 @@ function getDeadlineCountdown(dateStr: string): { label: string; variant: BadgeV
   }
 }
 
-export function Alerts({ alerts, activeFilter, onFilterChange, onOpenSettings }: AlertsProps) {
+export function Alerts({ alerts, activeFilter, onFilterChange, onOpenSettings, noOpenShipments }: AlertsProps) {
+  const [fyiOpen, setFyiOpen] = useState(false)
   const [expandedId, setExpandedId] = useState<number | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [dismissedIds, setDismissedIds] = useState<number[]>(() => loadDismissed())
@@ -170,9 +175,14 @@ export function Alerts({ alerts, activeFilter, onFilterChange, onOpenSettings }:
   const dismissedAlerts = sortedAlerts.filter(a => dismissedIds.includes(a.id))
   const dismissedCount = dismissedAlerts.length
 
+  // Unmatched alerts sit in their own group; choosing the FYI filter opens it.
+  const fyiAlerts = activeAlerts.filter(a => a.fyi)
+  const listedAlerts = activeAlerts.filter(a => !a.fyi)
+  const showFyi = fyiOpen || activeFilter === 'info'
+
   // Paginate active alerts
-  const visibleAlerts = activeAlerts.slice(0, visibleCount)
-  const totalActive = activeAlerts.length
+  const visibleAlerts = listedAlerts.slice(0, visibleCount)
+  const totalActive = listedAlerts.length
   const showPagination = totalActive > PAGE_SIZE
 
   const countsStyle: React.CSSProperties = {
@@ -336,6 +346,11 @@ export function Alerts({ alerts, activeFilter, onFilterChange, onOpenSettings }:
               {getImpactText(alert.severity)}
             </div>
             <div style={alertMessageStyle}>{alert.message}</div>
+            {!!alert.matchedShipments?.length && (
+              <div style={{ fontSize: ds.fontSize.caption, color: ds.colors.textMuted, overflowWrap: 'anywhere' }}>
+                Matches: {alert.matchedShipments.join(', ')}
+              </div>
+            )}
           </div>
           {/* Dismiss button */}
           {!isDismissed && (
@@ -484,6 +499,28 @@ export function Alerts({ alerts, activeFilter, onFilterChange, onOpenSettings }:
               >
                 Load more
               </Button>
+            </div>
+          )}
+
+          {fyiAlerts.length > 0 && (
+            <div style={{ marginTop: ds.spacing.xl }}>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="tap-44"
+                aria-expanded={showFyi}
+                onClick={() => setFyiOpen(!showFyi)}
+              >
+                FYI ({fyiAlerts.length})
+              </Button>
+              <p style={{ color: ds.colors.textMuted, fontSize: ds.fontSize.caption }}>
+                {noOpenShipments ? FYI_NO_SHIPMENTS : FYI_NO_MATCH}
+              </p>
+              {showFyi && (
+                <div style={alertListStyle}>
+                  {fyiAlerts.map(alert => renderAlertCard(alert, false))}
+                </div>
+              )}
             </div>
           )}
 

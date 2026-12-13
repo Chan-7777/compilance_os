@@ -207,6 +207,11 @@ export interface Alert {
   flag: string
   date: string
   message: string
+  /** regulatory_changes.product_tags, used to match the alert to shipments. */
+  productTags?: string[]
+  /** Set by classifyAlerts: open shipments the alert touches, and FYI when none. */
+  matchedShipments?: string[]
+  fyi?: boolean
 }
 
 // ----------------------------------------------------------------------------

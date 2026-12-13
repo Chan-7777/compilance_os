@@ -1446,6 +1446,7 @@ export async function fetchAlerts(countries: string[], products: string[], offse
       message: a.title ? `${a.title}: ${a.body}` : a.body,
       sourceUrl: a.row.source_url,
       sourceName: a.row.source_name,
+      productTags: a.row.product_tags ?? [],
     }))
 
   return { alerts }

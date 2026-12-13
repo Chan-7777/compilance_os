@@ -58,6 +58,8 @@ const Settings = lazy(() => import('@/components/views/Settings').then(m => ({ d
 import { getProductById } from '@/data'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
+import { classifyAlerts } from '@/lib/alert-match'
+import { openShipments, shipmentCategories } from '@/lib/shipment-groups'
 import { fetchBatchRiskScore, fetchChecklist, generateAIChecklist, fetchAlerts, fetchRodtepRateDetailed, fetchShipmentLineFigures, loadFTAAgreements } from '@/lib/api'
 import {
   creditRefusal, isAlreadySaved, newRequestKey, onCreditRefusal, useCredits, usePaymentReturnPoll,
@@ -73,6 +75,7 @@ import type {
   CompanyProfile,
   Shipment,
   GateStatus,
+  Alert,
   AlertSeverity,
   RiskResult,
 } from '@/types'
@@ -201,19 +204,29 @@ function AppShell() {
   useEffect(() => onCreditRefusal(setRefusal), [])
   // One client_request_id per Add Shipment submission, reused while the same form is retried.
   const addRequestRef = useRef<{ fingerprint: string; key: string } | null>(null)
-  const [alerts, setAlerts] = useState<any[]>([])
-  const [alertCounts, setAlertCounts] = useState({ critical: 0, warning: 0, info: 0 })
+  const [feedAlerts, setFeedAlerts] = useState<Alert[]>([])
   // Risk and alerts load status is derived from which request last finished: a result
   // counts only if it answers the request now in flight, so a change of product,
   // markets or Retry reads 'loading' until the new answer lands (no stale list shown as fact).
   const [insightsReloadKey, setInsightsReloadKey] = useState(0)
   const onRetryInsights = useCallback(() => setInsightsReloadKey(k => k + 1), [])
   const riskRequestKey = `${selectedProduct}|${selectedCountries.join(',')}|${companyProfile.size}|${insightsReloadKey}`
-  const alertsRequestKey = `${selectedProduct}|${selectedCountries.join(',')}|${insightsReloadKey}`
+  // Alerts are fetched for the chosen markets, the open shipments' destinations and India,
+  // then classified once against the shipments (D-09, D-11). With no market at all, fetch everything.
+  const open = openShipments(shipments)
+  const marketKey = [...new Set<string>([...selectedCountries, ...open.map(s => s.country)])].sort().join(',')
+  const categoryKey = [...new Set(open.flatMap(shipmentCategories))].sort().join(',')
+  const alertsRequestKey = `${categoryKey}|${marketKey}|${insightsReloadKey}`
   const [riskDone, setRiskDone] = useState<{ key: string; failed: boolean } | null>(null)
   const [alertsDone, setAlertsDone] = useState<{ key: string; failed: boolean } | null>(null)
   const riskStatus: LoadStatus = riskDone?.key === riskRequestKey ? (riskDone.failed ? 'failed' : 'ready') : 'loading'
-  const alertsStatus: LoadStatus = alertsDone?.key === alertsRequestKey ? (alertsDone.failed ? 'failed' : 'ready') : 'loading'
+  const feedStatus: LoadStatus = alertsDone?.key === alertsRequestKey ? (alertsDone.failed ? 'failed' : 'ready') : 'loading'
+  const alertsStatus: LoadStatus = shipmentsStatus === 'ready' ? feedStatus : shipmentsStatus
+  // Without the shipments nothing can be called FYI, so the plain feed shows until they are read.
+  const alerts = useMemo(
+    () => shipmentsStatus === 'ready' ? classifyAlerts(feedAlerts, shipments) : feedAlerts,
+    [feedAlerts, shipments, shipmentsStatus],
+  )
 
   // Pending accountant (CA) access requests, for the badge on Settings.
   // Only owners/admins can answer them (list_incoming_ca_links returns
@@ -313,39 +326,30 @@ function AppShell() {
 
   // Fetch alerts from API
   useEffect(() => {
-    if (selectedCountries.length === 0 || !auth.user) {
-      setAlerts([])
-      setAlertCounts({ critical: 0, warning: 0, info: 0 })
+    if (!auth.user) {
+      setFeedAlerts([])
       return
     }
 
     let cancelled = false
+    const markets = marketKey ? [...new Set([...marketKey.split(','), 'IN'])] : []
 
-    fetchAlerts(selectedCountries, [selectedProduct])
+    fetchAlerts(markets, categoryKey ? categoryKey.split(',') : [])
       .then(data => {
         if (!cancelled) {
-          setAlerts(data.alerts || [])
-
-          // Recompute counts natively based on returned alerts
-          const alertsList = data.alerts || []
-          setAlertCounts({
-            critical: alertsList.filter(a => a.severity === 'critical').length,
-            warning: alertsList.filter(a => a.severity === 'warning').length,
-            info: alertsList.filter(a => a.severity === 'info').length,
-          })
+          setFeedAlerts(data.alerts || [])
           setAlertsDone({ key: alertsRequestKey, failed: false })
         }
       })
       .catch(() => {
         if (!cancelled) {
-          setAlerts([])
-          setAlertCounts({ critical: 0, warning: 0, info: 0 })
+          setFeedAlerts([])
           setAlertsDone({ key: alertsRequestKey, failed: true })
         }
       })
 
     return () => { cancelled = true }
-  }, [selectedProduct, selectedCountries, auth.user, alertsRequestKey])
+  }, [marketKey, categoryKey, auth.user, alertsRequestKey])
 
   // Compute RoDTEP ₹ entitlement estimate for dashboard
   useEffect(() => {
@@ -1141,6 +1145,7 @@ function AppShell() {
             activeFilter={activeAlertFilter}
             onFilterChange={setActiveAlertFilter}
             onOpenSettings={() => handleNavigate('settings')}
+            noOpenShipments={shipmentsStatus === 'ready' && open.length === 0}
           />
         )
       case 'fta':
@@ -1358,7 +1363,7 @@ function AppShell() {
       <Sidebar
         currentView={currentView}
         onNavigate={handleNavigate}
-        alertCount={alertCounts.critical}
+        alertCount={alerts.filter(a => a.severity === 'critical').length}
         isMobile={isMobile}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}

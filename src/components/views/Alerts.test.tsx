@@ -192,3 +192,37 @@ describe('Alerts', () => {
     })
   })
 })
+
+describe('Alerts matched to shipments (D-11, D-12)', () => {
+  const base = { type: 'regulation_change' as const, countryName: 'United States', country: 'US', flag: '', date: '2026-11-01' }
+  const matched: Alert = { ...base, id: 11, severity: 'warning', message: 'US tariff change', matchedShipments: ['Cotton to Dallas', 'Yarn to Miami'], fyi: false }
+  const other: Alert = { ...base, id: 12, severity: 'info', message: 'Unrelated steel notice', matchedShipments: [], fyi: true }
+  const props = { alerts: [matched, other], activeFilter: 'all' as const, onFilterChange: vi.fn() }
+
+  it('names the matching shipments on a "Review soon" alert', () => {
+    render(<Alerts {...props} />)
+    expect(screen.getByText('Matches: Cotton to Dallas, Yarn to Miami')).toBeInTheDocument()
+  })
+
+  it('keeps unmatched alerts in a collapsed FYI group that opens on click', () => {
+    render(<Alerts {...props} />)
+    expect(screen.queryByText('Unrelated steel notice')).not.toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: 'FYI (1)' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('These do not match any open shipment.')).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(screen.getByText('Unrelated steel notice')).toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('says why when there are no open shipments', () => {
+    render(<Alerts {...props} alerts={[other]} noOpenShipments />)
+    expect(screen.getByText('You have no open shipments, so these are for information only.')).toBeInTheDocument()
+  })
+
+  it('opens the group when the FYI filter is chosen', () => {
+    render(<Alerts {...props} activeFilter="info" />)
+    expect(screen.getByText('Unrelated steel notice')).toBeInTheDocument()
+    expect(screen.queryByText('US tariff change')).not.toBeInTheDocument()
+  })
+})

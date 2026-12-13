@@ -114,6 +114,7 @@ beforeEach(() => {
         message: 'CBAM deadline approaching',
         sourceUrl: '',
         sourceName: 'EU Taxation & Customs',
+        productTags: [],
       },
       {
         id: 2,
@@ -126,6 +127,7 @@ beforeEach(() => {
         message: 'UK REACH update',
         sourceUrl: '',
         sourceName: 'UK HMRC',
+        productTags: [],
       },
     ],
   })
