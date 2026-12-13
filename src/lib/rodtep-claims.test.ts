@@ -187,3 +187,11 @@ function NOTIF_NOTE_CHECK(note: string): boolean {
   return note === 'Not covered: no notified rate after 2026-12-31 (DGFT may extend the scheme)'
     && !/notified only|no entitlement|not claimable/i.test(note) && !note.includes(',')
 }
+
+describe('the scheme window is tested on the LEO date (Phase 9, D-04)', () => {
+  it('SB 30 Dec 2026 with LEO 2 Jan 2027 is not filing-ready; without the LEO date it is', () => {
+    const base = { id: 'e', date: '2026-12-30', shipment_value: 10000 }
+    expect(isFilingReady(buildClaimRows([row(base)], NO_LINES)[0])).toBe(true)
+    expect(isFilingReady(buildClaimRows([{ ...row(base), leo_date: '2027-01-02' }], NO_LINES)[0])).toBe(false)
+  })
+})

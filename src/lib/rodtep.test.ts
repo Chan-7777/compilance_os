@@ -9,8 +9,7 @@ import {
   noRodtepRateReason,
   NOTIF60_NOTE,
   RODTEP_NOTIFIED_UNTIL,
-  type RodtepRateRow,
-} from './rodtep'
+  type RodtepRateRow, rodtepRateDate } from './rodtep'
 
 describe('deriveFobValue', () => {
   it('passes an FOB value through exactly', () => {
@@ -269,5 +268,14 @@ describe('noRodtepRateReason (why a scheduled line has no rate)', () => {
   it('is undefined when the line has a rate on that day, or for the placeholder', () => {
     expect(noRodtepRateReason(r(0.9, null, '2026-04-30'), '2026-04-30')).toBeUndefined()
     expect(noRodtepRateReason({ rate: 0.5, matchType: 'default', matchedHs: null }, '2026-09-30')).toBeUndefined()
+  })
+})
+
+describe('rodtepRateDate (Phase 9, D-04)', () => {
+  it('is the LEO date when one is recorded, otherwise the shipment date', () => {
+    expect(rodtepRateDate({ date: '2026-02-20', leo_date: '2026-02-24' })).toBe('2026-02-24')
+    expect(rodtepRateDate({ date: '2026-02-20' })).toBe('2026-02-20')
+    expect(rodtepRateDate({ date: '2026-02-20', leo_date: null })).toBe('2026-02-20')
+    expect(rodtepRateDate({ date: '2026-02-20', leo_date: '24/02/2026' })).toBe('2026-02-20')
   })
 })

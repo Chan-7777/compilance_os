@@ -19,12 +19,13 @@ import type { RodtepMatchType, RodtepClaimStatus, ShipmentLineFigures } from './
 import { formatDate } from './date'
 import { convertToINR } from './fx'
 import { NBSP } from './glyphs'
-import { isRodtepNotified, RODTEP_NOTIFIED_UNTIL } from './rodtep'
+import { isRodtepNotified, rodtepRateDate, RODTEP_NOTIFIED_UNTIL } from './rodtep'
 import { filingReadyInr, type LinesRodtep } from './shipment-lines'
 
 export interface RawClaimShipment {
   id: string
   date: string
+  leo_date?: string | null
   shipping_bill_no: string | null
   hs_code: string | null
   shipment_value: number | string | null
@@ -96,7 +97,7 @@ export function filingReadyAmountInr(row: ClaimRow<RawClaimShipment>): number {
 
 export function isFilingReady(row: ClaimRow<RawClaimShipment>): boolean {
   if (row.rodtep_claim_status !== 'unclaimed' || row.entitlement === undefined) return false
-  if (isNotCovered(row.date)) return false
+  if (isNotCovered(rodtepRateDate(row))) return false
   // Per-line shipments are judged by their lines' own rate matches, never the
   // shipment-level match type (which describes the single-HS lookup).
   return row.line_rodtep ? filingReadyAmountInr(row) > 0 : row.rodtep_match_type !== 'default'

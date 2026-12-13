@@ -1199,7 +1199,7 @@ const typeDate = (label: string, text: string) => {
   fireEvent.change(input, { target: { value: text } })
   fireEvent.blur(input)
 }
-const customsProps = { records: recordsOf(), toolOpen: () => false, onToggleTool: vi.fn(), onRetry: vi.fn() }
+const customsProps = { records: recordsOf({ row: ready({ id: shipment.id, hs_code: '7306', date: '2026-07-15' } as never) }), toolOpen: () => false, onToggleTool: vi.fn(), onRetry: vi.fn() }
 
 describe('stage entry (Phase 9, STAGE-01, STAGE-02)', () => {
   it('saves a typed LEO date, and Customs then reads Done', async () => {
@@ -1255,7 +1255,7 @@ describe('stage entry (Phase 9, STAGE-01, STAGE-02)', () => {
     expect(writer.addShippingBill).not.toHaveBeenCalled()
     expect(screen.getByRole('dialog')).toHaveTextContent('cannot be changed afterwards')
     fireEvent.click(screen.getByRole('button', { name: 'Save shipping bill' }))
-    await waitFor(() => expect(writer.addShippingBill).toHaveBeenCalledWith(shipment.id, '222', '2026-03-01'))
+    await waitFor(() => expect(writer.addShippingBill).toHaveBeenCalledWith(shipment.id, '222', '2026-03-01', expect.objectContaining({ hs_code: '7306' })))
   })
   it('is open inside a read-only view only with the granted writer', () => {
     const { unmount } = render(

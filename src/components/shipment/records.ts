@@ -109,7 +109,7 @@ export async function loadBrcRecordsFor(shipmentId: string): Promise<BRCRecord[]
 export async function loadLineFiguresFor(row: ShipmentRow): Promise<ShipmentLineFigures | null> {
   if (isOfflineShipmentId(row.id)) return null
   try {
-    const map = await fetchShipmentLineFigures([{ id: row.id, date: row.date }])
+    const map = await fetchShipmentLineFigures([{ id: row.id, date: row.date, leo_date: row.leo_date }])
     return map.get(row.id) ?? null
   } catch (e) {
     return failed('figures', e)

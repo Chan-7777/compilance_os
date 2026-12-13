@@ -4,6 +4,8 @@
 import { supabase } from '@/lib/supabase'
 import { NOT_SAVED, requireWritten } from '@/lib/ca-write'
 import { normShippingBill } from '@/lib/sb-import'
+import { fetchScheduledRodtepRate } from '@/lib/api'
+import { datedRodtepRate, rodtepRateDate } from '@/lib/rodtep'
 
 export interface StageFields {
   leo_date?: string | null
@@ -16,12 +18,23 @@ export interface StageFields {
   shipping_bill_no?: string
   date?: string
   date_source?: 'shipping_bill'
+  rodtep_rate?: number
+  rodtep_match_type?: string
+}
+
+/** The stored row a rate is re-dated from. */
+export interface RateRow {
+  shipping_bill_no?: string | null
+  hs_code: string | null
+  date: string
+  leo_date?: string | null
 }
 
 export interface StageWriter {
-  save(ids: string[], fields: StageFields): Promise<void>
+  /** `row` is the one shipment's stored row, needed when the LEO date or shipping bill changes. */
+  save(ids: string[], fields: StageFields, row?: RateRow): Promise<void>
   /** Exporter only: a shipment with no shipping bill gets one typed, once. */
-  addShippingBill?(id: string, number: string, date: string): Promise<void>
+  addShippingBill?(id: string, number: string, date: string, row?: RateRow): Promise<void>
 }
 
 /** The sentence to show for a typed stage date, or null when it can be saved. */
@@ -30,15 +43,41 @@ export function validateStageDate(value: string, today: string, what: 'LEO' | 'E
   return value > today ? `${what === 'SB' ? 'An' : 'A'} ${what} date cannot be in the future.`.replace('A EGM', 'An EGM') : null
 }
 
+/**
+ * The fields plus the RoDTEP rate for the new rate date, so both go in one
+ * write (D-04). Only when the LEO date or SB date changes on a row with an HS code.
+ */
+export async function withRate(ids: string[], fields: StageFields, row?: RateRow): Promise<StageFields> {
+  if (!('leo_date' in fields) && !('date' in fields)) return fields
+  if (!row?.hs_code) return fields
+  if (ids.length !== 1) throw new Error(NOT_SAVED)
+  const next = {
+    date: fields.date ?? row.date,
+    leo_date: 'leo_date' in fields ? fields.leo_date : row.leo_date,
+  }
+  try {
+    const scheduled = await fetchScheduledRodtepRate(row.hs_code)
+    return {
+      ...fields,
+      rodtep_rate: datedRodtepRate(scheduled, row.hs_code, rodtepRateDate(next)),
+      rodtep_match_type: scheduled.matchType,
+    }
+  } catch (error) {
+    console.error('rodtep rate lookup failed', error)
+    throw new Error("Couldn't look up the RoDTEP rate for the new date. Nothing was saved.")
+  }
+}
+
 export function exporterStageWriter(companyId: string): StageWriter {
-  const save = async (ids: string[], fields: StageFields) => {
-    const result = await supabase.from('shipments').update(fields).in('id', ids).eq('company_id', companyId).select('id')
+  const save = async (ids: string[], fields: StageFields, row?: RateRow) => {
+    const write = await withRate(ids, fields, row)
+    const result = await supabase.from('shipments').update(write).in('id', ids).eq('company_id', companyId).select('id')
     requireWritten(result)
     if ((result.data as unknown[]).length !== ids.length) throw new Error(NOT_SAVED)
   }
   return {
     save,
-    async addShippingBill(id, number, date) {
+    async addShippingBill(id, number, date, row) {
       const typed = number.trim()
       const { data, error } = await supabase
         .from('shipments').select('id, name, shipping_bill_no').eq('company_id', companyId).not('shipping_bill_no', 'is', null)
@@ -49,7 +88,7 @@ export function exporterStageWriter(companyId: string): StageWriter {
       const clash = (data as { id: string; name: string; shipping_bill_no: string }[])
         .find(s => s.id !== id && normShippingBill(s.shipping_bill_no) === normShippingBill(typed))
       if (clash) throw new Error(`Shipping bill ${typed} is already on shipment ${clash.name}.`)
-      await save([id], { shipping_bill_no: typed, date, date_source: 'shipping_bill' })
+      await save([id], { shipping_bill_no: typed, date, date_source: 'shipping_bill' }, row)
     },
   }
 }

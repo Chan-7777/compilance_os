@@ -29,6 +29,7 @@ import {
 } from '@/lib/api'
 import type { RodtepMatchType, RodtepClaimStatus, BulkImportResult } from '@/lib/api'
 import { buildClaimRows, summariseClaims, isNotCovered, deadlineLabel, NOT_COVERED_NOTE, type ClaimRow } from '@/lib/rodtep-claims'
+import { rodtepRateDate } from '@/lib/rodtep'
 import { ShipmentToolShell } from '@/components/tools/ShipmentToolShell'
 import { loadLineFiguresFor, loadShipmentRow, RECORD_LOAD_ERROR, type ShipmentRow as PickedShipmentRow } from '@/components/shipment/records'
 import { FAILED, LOADING, ready, type Loadable } from '@/components/shipment/loadable'
@@ -67,6 +68,7 @@ interface ShipmentRow {
   value_currency: string | null
   shipping_bill_no: string | null
   date: string
+  leo_date: string | null
   rodtep_rate: number | null
   rodtep_match_type: RodtepMatchType | null
   rodtep_claimed: boolean
@@ -125,9 +127,9 @@ function importSummary(r: BulkImportResult): string {
 
 // iec, gstin, invoice_no and invoice_date are optional. With them, a bill whose
 // invoice was made in ComplianceOS updates that invoice's shipment.
-const CSV_TEMPLATE = `shipping_bill_no,sb_date,hs_code,description,fob_value,currency,destination,buyer,iec,gstin,invoice_no,invoice_date
-1234567,15/03/2026,72081000,Hot-rolled steel coils,45000,USD,EU,Muller Stahl GmbH,,,,
-1234890,02/04/2026,61091000,Cotton T-shirts,12000,EUR,EU,Textil Nord AB,,,,`
+const CSV_TEMPLATE = `shipping_bill_no,sb_date,hs_code,description,fob_value,currency,destination,buyer,iec,gstin,invoice_no,invoice_date,leo_date,egm_no,egm_date
+1234567,15/03/2026,72081000,Hot-rolled steel coils,45000,USD,EU,Muller Stahl GmbH,,,,,,,
+1234890,02/04/2026,61091000,Cotton T-shirts,12000,EUR,EU,Textil Nord AB,,,,,,,`
 
 // ── Audit-trail badge: tells the customer how much to trust the number ──
 const MATCH_META: Record<RodtepMatchType, { label: string; hint: string }> = {
@@ -269,14 +271,14 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
       // A RoDTEP claim needs a shipping bill; buildClaimRows drops the rest.
       const { data, error } = await supabase
         .from('shipments')
-        .select('id, name, hs_code, shipment_value, value_currency, shipping_bill_no, date, rodtep_rate, rodtep_match_type, rodtep_claimed, rodtep_claim_status, rodtep_claim_note')
+        .select('id, name, hs_code, shipment_value, value_currency, shipping_bill_no, date, leo_date, rodtep_rate, rodtep_match_type, rodtep_claimed, rodtep_claim_status, rodtep_claim_note')
         .eq('company_id', cid)
         .not('shipping_bill_no', 'is', null)
         .order('date', { ascending: false })
       if (error || !data) throw error ?? new Error('no data')
       // Shipments with an issued commercial invoice are valued per invoice
       // line; the rest keep the single-HS figure.
-      const figures = await fetchShipmentLineFigures(data.map((s: ShipmentRow) => ({ id: s.id, date: s.date })))
+      const figures = await fetchShipmentLineFigures(data.map((s: ShipmentRow) => ({ id: s.id, date: s.date, leo_date: s.leo_date })))
         .catch(() => new Map<string, never>())
       setShipments(buildClaimRows(data as ShipmentRow[], figures))
     } catch {
@@ -407,13 +409,13 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
     ? s.line_rodtep.lines.some(l => l.matchType === 'default')
     : s.rodtep_match_type === 'default'))
   const rejected = shipments.filter(s => s.rodtep_claim_status === 'rejected')
-  const notCoveredCount = unclaimed.filter(s => isNotCovered(s.date)).length
+  const notCoveredCount = unclaimed.filter(s => isNotCovered(rodtepRateDate(s))).length
   const creditedRows = shipments.filter(s => s.rodtep_claim_status === 'credited')
   const credited = creditedRows.reduce((sum, s) => sum + (s.entitlement ?? 0), 0)
   const rejectedTotal = rejected.reduce((sum, s) => sum + (s.entitlement ?? 0), 0)
   const urgentCount = unclaimed.filter(s => {
     const dl = deadlineLabel(s.date)
-    return dl.daysLeft <= 90 && !dl.passed && !isNotCovered(s.date)
+    return dl.daysLeft <= 90 && !dl.passed && !isNotCovered(rodtepRateDate(s))
   }).length
   const visibleRows = showAll ? unclaimed : unclaimed.slice(0, 12)
 
@@ -452,7 +454,7 @@ export function RoDTEPCalculator({ companyProfile, companyId, onImported, onGoHo
 
   // The estimated filing date, or why there is none. Urgency is a heavier word, never colour alone.
   const deadlineCell = (s: ShipmentRodtep): ReactNode => {
-    if (isNotCovered(s.date)) {
+    if (isNotCovered(rodtepRateDate(s))) {
       return <span style={{ color: ds.colors.status.breach.text, fontWeight: ds.fontWeight.strong }}>{NOT_COVERED_NOTE}</span>
     }
     const dl = deadlineLabel(s.date)

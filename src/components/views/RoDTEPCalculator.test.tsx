@@ -1076,7 +1076,7 @@ describe('RoDTEP Recovery: shipping-bill CSV import', () => {
     expect(h.api.downloadTextFile).toHaveBeenCalledTimes(1)
     const [name, text] = h.api.downloadTextFile.mock.calls[0]
     expect(name).toBe('shipping-bills-template.csv')
-    expect(text).toMatch(/^shipping_bill_no,sb_date,hs_code,description,fob_value,currency,destination,buyer,iec,gstin,invoice_no,invoice_date\n/)
+    expect(text).toMatch(/^shipping_bill_no,sb_date,hs_code,description,fob_value,currency,destination,buyer,iec,gstin,invoice_no,invoice_date,leo_date,egm_no,egm_date\n/)
     expect(String(text).split('\n')).toHaveLength(3)
   })
 })

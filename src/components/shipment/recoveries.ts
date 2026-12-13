@@ -36,6 +36,7 @@ import { fxIsEstimate } from '@/lib/fx'
 import { igstClaimFigure, isNotFiledYet, type IgstFigure, type RefundStatus } from '@/lib/igst-figures'
 import { invoiceTotals, type InvoiceDocument } from '@/lib/invoice-documents'
 import { buildClaimRows, deadlineLabel, isNotCovered, NOT_COVERED_NOTE } from '@/lib/rodtep-claims'
+import { rodtepRateDate } from '@/lib/rodtep'
 import type { RodtepClaimStatus, RodtepMatchType, ShipmentLineFigures } from '@/lib/api'
 import type { IgstClaimRow, ShipmentRow } from './records'
 
@@ -125,7 +126,7 @@ function rodtepFor(row: ShipmentRow, figures: ShipmentLineFigures | null, now: D
   const claim = buildClaimRows([row], figures ? new Map([[row.id, figures]]) : new Map())[0]
   // No shipping bill (or nothing to compute from): the claim builder drops the row.
   if (!claim) return { kind: 'no_data' }
-  const deadline: RodtepDeadline = isNotCovered(row.date)
+  const deadline: RodtepDeadline = isNotCovered(rodtepRateDate(row))
     ? { kind: 'not_covered', note: NOT_COVERED_NOTE }
     : { kind: 'estimate', ...deadlineLabel(row.date, now) }
   return {

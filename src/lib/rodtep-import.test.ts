@@ -209,3 +209,27 @@ describe('buildRodtepClaimCSV with invoice lines', () => {
     expect(csv).toContain('# TOTAL_ENTITLEMENT_INR,5344')
   })
 })
+
+describe('csvToShippingBills — LEO and EGM columns (Phase 9, D-02)', () => {
+  const read = (header: string, line: string) => csvToShippingBills(parseCSV(`${header}\n${line}\n`)).bills[0]
+
+  it('reads SB Date and LEO Date separately, whichever comes first', () => {
+    expect(read('SB No,LEO Date,SB Date,HS Code,FOB Value', '9,24/02/2026,20/02/2026,73041100,500'))
+      .toMatchObject({ date: '2026-02-20', leoDate: '2026-02-24' })
+    expect(read('SB No,Let Export Date,Date,HS Code,FOB Value', '9,24/02/2026,20/02/2026,73041100,500'))
+      .toMatchObject({ date: '2026-02-20', leoDate: '2026-02-24' })
+  })
+  it('takes both dates from a lone LEO column, as before', () => {
+    expect(read('SB No,LEO Date,HS Code,FOB Value', '9,24/02/2026,73041100,500'))
+      .toMatchObject({ date: '2026-02-24', leoDate: '2026-02-24' })
+  })
+  it('reads EGM number and date without taking the SB date from them', () => {
+    expect(read('SB No,EGM Date,EGM No,SB Date,HS Code,FOB Value', '9,27/02/2026,E-9,20/02/2026,73041100,500'))
+      .toMatchObject({ date: '2026-02-20', egmDate: '2026-02-27', egmNo: 'E-9' })
+  })
+  it('leaves empty cells undefined', () => {
+    const bill = read('SB No,SB Date,LEO Date,HS Code,FOB Value', '9,20/02/2026,,73041100,500')
+    expect(bill.leoDate).toBeUndefined()
+    expect(bill.egmDate).toBeUndefined()
+  })
+})

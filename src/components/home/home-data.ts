@@ -54,7 +54,7 @@ export async function loadHomeShipments(companyId: string | null): Promise<HomeS
   if (error || !data) failed('shipments', error)
   const rows = data as unknown as HomeShipmentRow[]
   // Same fallback as RoDTEP Recovery, so the two screens show one figure.
-  const figures = await fetchShipmentLineFigures(rows.map((s) => ({ id: s.id, date: s.date })))
+  const figures = await fetchShipmentLineFigures(rows.map((s) => ({ id: s.id, date: s.date, leo_date: s.leo_date })))
     .catch(() => new Map<string, ShipmentLineFigures>())
   return { rows, figures }
 }

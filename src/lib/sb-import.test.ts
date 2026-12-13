@@ -319,3 +319,49 @@ describe('planShippingBillImport — branches under different GSTINs', () => {
     expect(plan.invoiceNotFound).toBe(1)
   })
 })
+
+describe('planShippingBillImport — rate dated by the LEO date (Phase 9, D-04)', () => {
+  const inWindow = { date: '2026-02-20', hsCode: '73041100', currency: 'INR', fobValue: 100000 }
+  const only = (r: Partial<ShippingBillRow>, over: Partial<ImportContext> = {}) => {
+    const a = planShippingBillImport([row({ ...inWindow, ...r })], ctx(over)).actions[0]
+    return { a, fields: (a.kind === 'insert' ? a.values : a.patch) as Record<string, unknown> }
+  }
+
+  it('halves the rate and the entitlement when the LEO date falls in the window', () => {
+    const { a, fields } = only({ leoDate: '2026-02-24' })
+    expect(fields).toMatchObject({ rodtep_rate: 0.6, date: '2026-02-20', leo_date: '2026-02-24' })
+    expect(a.entitlementInr).toBe(600)
+  })
+  it('applies the full rate with no LEO date, and writes no stage columns', () => {
+    const { a, fields } = only({})
+    expect(fields.rodtep_rate).toBe(1.2)
+    expect(a.entitlementInr).toBe(1200)
+    for (const key of ['leo_date', 'egm_date', 'egm_no']) expect(key in fields).toBe(false)
+  })
+  it('dates an update by the LEO date already stored on the shipment, without rewriting it', () => {
+    const { a, fields } = only({}, { shipments: [shipment({ shipping_bill_no: '1234567', leo_date: '2026-02-24' })] })
+    expect(a.kind).toBe('update')
+    expect(fields.rodtep_rate).toBe(0.6)
+    expect('leo_date' in fields).toBe(false)
+  })
+  it('writes EGM from the row', () => {
+    expect(only({ egmDate: '2026-02-27', egmNo: 'E-9' }).fields).toMatchObject({ egm_date: '2026-02-27', egm_no: 'E-9' })
+  })
+  it('rejects a LEO date before the SB date, and stage dates that are not dates', () => {
+    const plan = planShippingBillImport([
+      row({ shippingBillNo: '1', date: '2026-02-20', leoDate: '2026-02-19' }),
+      row({ shippingBillNo: '2', leoDate: 'soon' }),
+      row({ shippingBillNo: '3', egmDate: 'soon' }),
+    ], ctx())
+    expect(plan.actions).toEqual([])
+    expect(plan.rejected).toEqual([
+      { row: 2, reason: 'LEO date 2026-02-19 is before the SB date 2026-02-20' },
+      { row: 3, reason: 'LEO date "soon" is not YYYY-MM-DD' },
+      { row: 4, reason: 'EGM date "soon" is not YYYY-MM-DD' },
+    ])
+  })
+  it('rejects an EGM number over 40 characters', () => {
+    const plan = planShippingBillImport([row({ egmNo: 'x'.repeat(41) })], ctx())
+    expect(plan.rejected).toEqual([{ row: 2, reason: 'EGM number is longer than 40 characters' }])
+  })
+})

@@ -94,7 +94,7 @@ export async function loadClientShipments(clientId: string): Promise<Shipment[]>
     .from('shipments').select('*').eq('company_id', clientId).order('created_at', { ascending: false })
   if (error || !data) failed('shipments', error)
   const rows = data as DbRow[]
-  const figures = await fetchShipmentLineFigures(rows.map(s => ({ id: s.id, date: s.date })))
+  const figures = await fetchShipmentLineFigures(rows.map(s => ({ id: s.id, date: s.date, leo_date: s.leo_date })))
     .catch(() => new Map<string, ShipmentLineFigures>())
   return withLineHs(rows.map(toShipment), figures)
 }

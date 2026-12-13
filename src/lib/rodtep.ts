@@ -31,6 +31,14 @@ function isoDay(date: string | Date): string {
 }
 
 /**
+ * The day a shipment's RoDTEP rate and notified window are read on: the LEO
+ * date once it is recorded, otherwise the shipment date (D-04). The one rule.
+ */
+export function rodtepRateDate(row: { date: string; leo_date?: string | null }): string {
+  return row.leo_date && /^\d{4}-\d{2}-\d{2}$/.test(row.leo_date) ? row.leo_date : row.date
+}
+
+/**
  * Whether RoDTEP is notified for an export cleared on `letExportDate`.
  * Keyed to Let Export Order date — that is what determines the applicable
  * rate, not the invoice date and not today.

@@ -6,7 +6,7 @@ import { formatDate } from '@/lib/date'
 import { fetchRodtepRateDetailed } from '@/lib/api'
 import { creditRefusal, type AddShipmentFailure } from '@/lib/credits'
 import type { RodtepClaimStatus } from '@/lib/api'
-import type { StageWriter } from '@/lib/stage-write'
+import { withRate, type StageWriter } from '@/lib/stage-write'
 
 export const NOT_SAVED = 'Not saved. You may not have permission.'
 
@@ -35,9 +35,9 @@ export async function setRodtepClaimAsCa(shipmentId: string, status: RodtepClaim
 /** LEO, EGM and closure for a client, through the logged database function (D-16). */
 export function caStageWriter(): StageWriter {
   return {
-    async save(ids, fields) {
+    async save(ids, fields, row) {
       if ('shipping_bill_no' in fields || 'date' in fields || 'date_source' in fields) throw new Error(NOT_SAVED)
-      const { error } = await supabase.rpc('ca_set_shipment_stage', { p_shipments: ids, p_fields: fields })
+      const { error } = await supabase.rpc('ca_set_shipment_stage', { p_shipments: ids, p_fields: await withRate(ids, fields, row) })
       if (error) {
         console.error('ca_set_shipment_stage failed', error)
         throw new Error(NOT_SAVED)

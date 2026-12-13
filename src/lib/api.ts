@@ -14,7 +14,7 @@ import {
 import { CREDIT_PRICING } from '../../supabase/functions/_shared/plans'
 import { isCBAMScope, getCBAMSector } from '@/data/cbam-hs-codes'
 import { convertToINR } from './fx'
-import { datedRodtepRate, deriveFobValue, resolveScheduledRate, rodtepEntitlement, RODTEP_DEFAULT_RATE, RODTEP_NOTIFIED_UNTIL, type RodtepMatchType, type RodtepRateResult, type ValueBasis } from './rodtep'
+import { rodtepRateDate, datedRodtepRate, deriveFobValue, resolveScheduledRate, rodtepEntitlement, RODTEP_DEFAULT_RATE, RODTEP_NOTIFIED_UNTIL, type RodtepMatchType, type RodtepRateResult, type ValueBasis } from './rodtep'
 import { isUnrelatedToTrade, cappedSeverity } from './feed-relevance'
 import {
   mergeGateResults, shipmentLines, distinctHsCodes, primaryHsCode, rodtepForLines,
@@ -78,7 +78,7 @@ export interface ShipmentLineFigures {
  * RoDTEP notification window is keyed to, as elsewhere.
  */
 export async function fetchShipmentLineFigures(
-  shipments: Array<{ id: string; date: string }>
+  shipments: Array<{ id: string; date: string; leo_date?: string | null }>
 ): Promise<Map<string, ShipmentLineFigures>> {
   const invoices = await fetchLinkedInvoices(shipments.map(s => s.id))
   const linesById = new Map<string, ShipmentLine[]>()
@@ -97,7 +97,7 @@ export async function fetchShipmentLineFigures(
       lines,
       hsCodes: distinctHsCodes(lines),
       primaryHs: primaryHsCode(lines),
-      rodtep: rodtepForLines(lines, hs => rates.get(hs), s.date),
+      rodtep: rodtepForLines(lines, hs => rates.get(hs), rodtepRateDate(s)),
     })
   }
   return out
@@ -115,7 +115,7 @@ export async function fetchRodtepRate(hsCode: string): Promise<number> {
 export async function backfillRodtepRates(companyId: string): Promise<number> {
   const { data } = await supabase
     .from('shipments')
-    .select('id, hs_code, date')
+    .select('id, hs_code, date, leo_date')
     .eq('company_id', companyId)
     .is('rodtep_rate', null)
     .not('hs_code', 'is', null)
@@ -134,7 +134,7 @@ export async function backfillRodtepRates(companyId: string): Promise<number> {
   await Promise.all(data.map(async s => {
     const scheduled = rateByHs.get(s.hs_code)
     if (!scheduled) return
-    const rate = datedRodtepRate(scheduled, s.hs_code, s.date)
+    const rate = datedRodtepRate(scheduled, s.hs_code, rodtepRateDate(s))
     const { error } = await supabase
       .from('shipments')
       .update({ rodtep_rate: rate, rodtep_match_type: scheduled.matchType })
@@ -207,7 +207,7 @@ export async function bulkImportShippingBills(
       .select('id, shipment_id, kind, status, invoice_number, invoice_date, exporter_gstin')
       .eq('company_id', companyId).eq('kind', 'commercial').eq('status', 'issued'),
     supabase.from('shipments')
-      .select('id, shipping_bill_no, country, buyer_name')
+      .select('id, shipping_bill_no, leo_date, country, buyer_name')
       .eq('company_id', companyId).not('shipping_bill_no', 'is', null),
   ])
   for (const r of [company, invoices, withSb]) if (r.error) throw new Error(r.error.message)
@@ -219,7 +219,7 @@ export async function bulkImportShippingBills(
   let linkedShipments: ImportShipment[] = []
   if (linkedIds.length > 0) {
     const { data, error } = await supabase.from('shipments')
-      .select('id, shipping_bill_no, country, buyer_name')
+      .select('id, shipping_bill_no, leo_date, country, buyer_name')
       .eq('company_id', companyId).in('id', linkedIds)
     if (error) throw new Error(error.message)
     linkedShipments = data ?? []
@@ -340,7 +340,13 @@ export function csvToShippingBills(rows: string[][]): { bills: ShippingBillRow[]
   header.forEach((h, j) => { if (h.startsWith('invoice')) claimed.add(j) }) // e.g. Invoice Value
 
   const iSB = find('shippingbillno', 'sbno', 'shippingbill', 'sbnumber', 'billno')
-  const iDate = find('sbdate', 'shippingbilldate', 'date', 'leodate')
+  // LEO and EGM columns are taken first, so a bare "date" never reads them.
+  const iLeo = claim(find('leodate', 'letexportdate', 'letexportorderdate'))
+  const iEgmDate = claim(find('egmdate'))
+  const iEgmNo = claim(find('egmno', 'egmnumber'))
+  const sbDate = find('sbdate', 'shippingbilldate', 'date')
+  // A file with only a LEO column dates the bill from it, as before.
+  const iDate = sbDate >= 0 ? sbDate : iLeo
   const iHS = find('hscode', 'ritc', 'hsn', 'tariff')
   const iFOB = find('fobvalue', 'fob', 'value', 'amount')
   const iCur = find('currency', 'curr', 'ccy')
@@ -370,6 +376,9 @@ export function csvToShippingBills(rows: string[][]): { bills: ShippingBillRow[]
   const bills = rows.slice(1).map(r => ({
     shippingBillNo: (r[iSB] ?? '').trim(),
     date: toISO(r[iDate] ?? ''),
+    leoDate: iLeo >= 0 && r[iLeo]?.trim() ? toISO(r[iLeo]) : undefined,
+    egmDate: iEgmDate >= 0 && r[iEgmDate]?.trim() ? toISO(r[iEgmDate]) : undefined,
+    egmNo: optional(r, iEgmNo),
     hsCode: (r[iHS] ?? '').trim(),
     fobValue: Number(String(r[iFOB] ?? '').replace(/[^\d.]/g, '')) || 0,
     currency: iCur >= 0 ? (r[iCur] ?? 'USD').trim() : 'USD',
@@ -390,7 +399,7 @@ export function csvToShippingBills(rows: string[][]): { bills: ShippingBillRow[]
 // needs to file, instead of a prose "how to claim" page.
 export function buildRodtepClaimCSV(
   shipments: Array<{
-    shipping_bill_no: string | null; date: string; hs_code: string; name: string
+    shipping_bill_no: string | null; date: string; leo_date?: string | null; hs_code: string; name: string
     shipment_value: number; value_currency: string; rodtep_rate: number | null
     rodtep_match_type?: string | null
     /** Incoterm basis of shipment_value. Absent means not recorded. */
@@ -447,7 +456,7 @@ export function buildRodtepClaimCSV(
       insurance: s.insurance_value ?? undefined,
     })
     const fobInr = basis.fob === null ? null : Math.round(convertToINR(basis.fob, s.value_currency, s.date))
-    const { amountInr, claimable, note } = rodtepEntitlement({ fobInr, ratePct: rate, letExportDate: s.date })
+    const { amountInr, claimable, note } = rodtepEntitlement({ fobInr, ratePct: rate, letExportDate: rodtepRateDate(s) })
     total += amountInr ?? 0
     lines.push([
       s.shipping_bill_no ?? '', s.date, s.hs_code, s.name, basis.fob ?? '', s.value_currency, fobInr ?? '',

@@ -128,8 +128,13 @@ function IcegateBody({ filing }: { filing: ShipmentTools['filing'] }) {
 
 export function CustomsStage({ shipment, records, tools, toolOpen, onToggleTool, onRetry, writer, onSaved, unlock }: CustomsStageProps) {
   const billed = !!shipment.shippingBillNo?.trim()
+  // A rate is re-dated from the stored row, so nothing is saved without it.
+  const storedRow = () => {
+    if (records.row.state === 'ready' && records.row.data) return records.row.data
+    throw new Error("This shipment hasn't loaded yet. Nothing was saved. Try again.")
+  }
   const saveLeo = async (leo_date: string | null) => {
-    await writer!.save([shipment.id], { leo_date })
+    await writer!.save([shipment.id], { leo_date }, storedRow())
     onSaved?.()
   }
   return (
@@ -146,7 +151,7 @@ export function CustomsStage({ shipment, records, tools, toolOpen, onToggleTool,
           {billed ? (
             <StageDateForm what="LEO" stored={shipment.leoDate} onSave={(date) => saveLeo(date)} onClear={() => saveLeo(null)} />
           ) : (
-            <AddShippingBill onSave={async (number, date) => { await writer.addShippingBill!(shipment.id, number, date); onSaved?.() }} />
+            <AddShippingBill onSave={async (number, date) => { await writer.addShippingBill!(shipment.id, number, date, storedRow()); onSaved?.() }} />
           )}
         </EntryScope>
       )}

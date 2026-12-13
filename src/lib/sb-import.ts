@@ -3,13 +3,16 @@
 // ============================================================================
 
 import { convertToINR } from './fx'
-import { datedRodtepRate, rodtepEntitlement } from './rodtep'
+import { datedRodtepRate, rodtepEntitlement, rodtepRateDate } from './rodtep'
 
 export type SbMatchType = 'exact' | 'prefix' | 'default'
 
 export interface ShippingBillRow {
   shippingBillNo: string
   date: string              // YYYY-MM-DD
+  leoDate?: string          // YYYY-MM-DD
+  egmDate?: string          // YYYY-MM-DD
+  egmNo?: string
   hsCode: string
   fobValue: number
   currency: string          // INR | USD | EUR | GBP | AED
@@ -35,6 +38,7 @@ export interface ImportInvoice {
 export interface ImportShipment {
   id: string
   shipping_bill_no: string | null
+  leo_date?: string | null
   country: string | null
   buyer_name: string | null
 }
@@ -104,6 +108,11 @@ export function planShippingBillImport(rows: ShippingBillRow[], ctx: ImportConte
     if (!(r.fobValue > 0)) return reject('FOB value must be > 0')
     if (!isIsoDate(r.date)) return reject(`Date "${r.date}" is not YYYY-MM-DD`)
 
+    if (r.leoDate && !isIsoDate(r.leoDate)) return reject(`LEO date "${r.leoDate}" is not YYYY-MM-DD`)
+    if (r.leoDate && r.leoDate < r.date) return reject(`LEO date ${r.leoDate} is before the SB date ${r.date}`)
+    if (r.egmDate && !isIsoDate(r.egmDate)) return reject(`EGM date "${r.egmDate}" is not YYYY-MM-DD`)
+    if ((r.egmNo?.trim().length ?? 0) > 40) return reject('EGM number is longer than 40 characters')
+
     const rowIec = norm(r.iec)
     if (rowIec && !companyIec) return reject(`Row carries IEC ${rowIec} but your company has no IEC on file. Set it in Settings first.`)
     if (rowIec && rowIec !== companyIec) return reject(`IEC ${rowIec} is not your company's IEC (${companyIec}). This is another exporter's shipping bill.`)
@@ -163,11 +172,12 @@ export function planShippingBillImport(rows: ShippingBillRow[], ctx: ImportConte
     // Cache the rate for this let-export date (tariff-line window,
     // Notification 60), so every screen that reads shipments.rodtep_rate gets
     // the dated rate.
-    const rate = { ...scheduled, rate: datedRodtepRate(scheduled, hsDigits, r.date) }
-    // A shipping bill states FOB, so the basis is genuine here. Its date drives
-    // both the exchange rate and whether RoDTEP is notified at all.
+    const rateDate = rodtepRateDate({ date: r.date, leo_date: r.leoDate ?? (targetId ? shipments.get(targetId)?.leo_date : null) })
+    const rate = { ...scheduled, rate: datedRodtepRate(scheduled, hsDigits, rateDate) }
+    // A shipping bill states FOB, so the basis is genuine here. The SB date
+    // drives the exchange rate; the rate date drives the RoDTEP window.
     const fobInr = convertToINR(r.fobValue, r.currency, r.date)
-    const entitlementInr = rodtepEntitlement({ fobInr, ratePct: rate.rate, letExportDate: r.date }).amountInr ?? 0
+    const entitlementInr = rodtepEntitlement({ fobInr, ratePct: rate.rate, letExportDate: rateDate }).amountInr ?? 0
     const currency = (r.currency || 'USD').toUpperCase()
     const sbFields = {
       shipping_bill_no: sb,
@@ -180,6 +190,10 @@ export function planShippingBillImport(rows: ShippingBillRow[], ctx: ImportConte
       value_currency: currency,
       rodtep_rate: rate.rate,
       rodtep_match_type: rate.matchType,
+      // Only what the file holds: an empty cell never clears a stored value.
+      ...(r.leoDate ? { leo_date: r.leoDate } : {}),
+      ...(r.egmDate ? { egm_date: r.egmDate } : {}),
+      ...(r.egmNo?.trim() ? { egm_no: r.egmNo.trim() } : {}),
     }
 
     if (targetId) {

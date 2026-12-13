@@ -9,6 +9,7 @@ import { allLoaded, ready, type Loadable } from '@/components/shipment/loadable'
 import { recoveriesFor, type BuyerPaymentLine } from '@/components/shipment/recoveries'
 import { deadlineBadge, deadlineFor, recordLabel, type BRCRecord } from '@/components/ds/brc-view-model'
 import { buildClaimRows, isNotCovered, summariseClaims, unclaimedRodtepInr } from '@/lib/rodtep-claims'
+import { rodtepRateDate } from '@/lib/rodtep'
 import { igstTotals, isNotFiledYet } from '@/lib/igst-figures'
 import { totalsByCurrency, type CurrencyTotal } from '@/lib/money'
 import { localToday } from '@/lib/date'
@@ -100,7 +101,7 @@ export function moneyWaiting(sources: MoneySources, today: string = localToday()
   const rodtep = map(shipments, ({ rows, figures }): RodtepWaiting => {
     if (!rows.some((r) => r.shipping_bill_no)) return { kind: 'no_bills' }
     const { totalInr, count } = unclaimedRodtepInr(rows, figures)
-    const notCoveredCount = summariseClaims(buildClaimRows(rows, figures)).open.filter((r) => isNotCovered(r.date)).length
+    const notCoveredCount = summariseClaims(buildClaimRows(rows, figures)).open.filter((r) => isNotCovered(rodtepRateDate(r))).length
     return { kind: 'bills', totalInr, count, notCoveredCount }
   })
 

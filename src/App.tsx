@@ -404,7 +404,7 @@ function AppShell() {
 
     // Shipments with an issued commercial invoice: HS code of the
     // highest-value line and every distinct line HS for the gate check.
-    void fetchShipmentLineFigures((data ?? []).map((s: any) => ({ id: s.id, date: s.date }))).then(fig => {
+    void fetchShipmentLineFigures((data ?? []).map((s: any) => ({ id: s.id, date: s.date, leo_date: s.leo_date }))).then(fig => {
       if (requestId !== shipmentsRequestRef.current) return
       if (fig.size === 0) return
       setShipments(prev => withLineHs(prev, fig))
