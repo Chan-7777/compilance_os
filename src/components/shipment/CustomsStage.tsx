@@ -2,7 +2,7 @@
 // Customs stage body (Phase 4, plan 04-08, SHIP-02, D-05)
 //
 // The shipping bill row (its number, and its date only when the shipment date
-// came from the shipping-bill import, Q2), a LEO row that reads "No data yet",
+// came from the shipping-bill import, Q2), the LEO date that ticks the stage,
 // and the ICEGATE payload tool. The payload is a draft built from the shipment
 // and is labelled "Sample - not for filing" until every field comes from the
 // shipment, with the missing fields listed (T-04-23). The handler lives in
@@ -11,7 +11,6 @@
 // Zero-token: ds tokens, DsIcon, Badge and Num only.
 // ============================================================================
 
-import type { ReactNode } from 'react'
 import { FileText } from 'lucide-react'
 import { ds } from '@theme/ds'
 import { Badge } from '@/components/ds/Badge'
@@ -21,12 +20,13 @@ import { DsIcon } from '@/components/ds/icons'
 import { DateText, Num } from '@/components/ds/Num'
 import { PENDING } from '@/lib/glyphs'
 import { RECORD_LOAD_ERROR, type RecordKind } from './records'
+import { AddShippingBill, Caption, EntryScope, Muted, Row, StageDateForm, type StageEntry } from './stage-fields'
 import { ToolPanel } from './ToolPanel'
 import type { FilingResult, ShipmentTools } from './tools'
 import type { ShipmentRecords } from './useShipmentRecords'
 import type { Shipment } from '@/types'
 
-export interface CustomsStageProps {
+export interface CustomsStageProps extends StageEntry {
   shipment: Shipment
   records: Pick<ShipmentRecords, 'row'>
   /** Absent where the page is shown without its tools: then only the two rows show. */
@@ -34,26 +34,6 @@ export interface CustomsStageProps {
   toolOpen: (id: string) => boolean
   onToggleTool: (id: string, open: boolean) => void
   onRetry: (kind: RecordKind) => void
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div
-      style={{
-        display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: ds.spacing.md,
-        minHeight: ds.layout.tap, padding: `${ds.spacing.sm} 0`, borderTop: `1px solid ${ds.colors.divider}`,
-      }}
-    >
-      <span style={{ flex: '0 0 120px', color: ds.colors.textMuted }}>{label}</span>
-      <div style={{ flex: '1 1 240px', minWidth: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: ds.spacing.sm }}>
-        {children}
-      </div>
-    </div>
-  )
-}
-
-function Muted({ children }: { children: ReactNode }) {
-  return <span style={{ color: ds.colors.textMuted }}>{children}</span>
 }
 
 function ShippingBill({ shipment, records, onRetry }: Pick<CustomsStageProps, 'shipment' | 'records' | 'onRetry'>) {
@@ -146,14 +126,30 @@ function IcegateBody({ filing }: { filing: ShipmentTools['filing'] }) {
   )
 }
 
-export function CustomsStage({ shipment, records, tools, toolOpen, onToggleTool, onRetry }: CustomsStageProps) {
+export function CustomsStage({ shipment, records, tools, toolOpen, onToggleTool, onRetry, writer, onSaved, unlock }: CustomsStageProps) {
+  const billed = !!shipment.shippingBillNo?.trim()
+  const saveLeo = async (leo_date: string | null) => {
+    await writer!.save([shipment.id], { leo_date })
+    onSaved?.()
+  }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
       <div style={{ borderBottom: `1px solid ${ds.colors.divider}` }}>
         <Row label="Shipping bill"><ShippingBill shipment={shipment} records={records} onRetry={onRetry} /></Row>
-        {/* Shipped and LEO are not recorded anywhere yet: a fact is never invented. */}
-        <Row label="LEO"><Muted>No data yet</Muted></Row>
+        <Row label="LEO">
+          {shipment.leoDate ? <DateText value={shipment.leoDate} /> : <Muted>{billed ? 'Not recorded' : 'Add the shipping bill first.'}</Muted>}
+          <Caption>Let export order (Customs Act, s.51)</Caption>
+        </Row>
       </div>
+      {writer && (billed || writer.addShippingBill) && (
+        <EntryScope unlock={unlock}>
+          {billed ? (
+            <StageDateForm what="LEO" stored={shipment.leoDate} onSave={(date) => saveLeo(date)} onClear={() => saveLeo(null)} />
+          ) : (
+            <AddShippingBill onSave={async (number, date) => { await writer.addShippingBill!(shipment.id, number, date); onSaved?.() }} />
+          )}
+        </EntryScope>
+      )}
       {tools && (
         <ToolPanel
           id="icegate"

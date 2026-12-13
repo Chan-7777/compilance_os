@@ -68,11 +68,14 @@ export function stageSummary(key: StageKey, ctx: SummaryContext): string {
       if (!shipment.shippingBillNo || shipment.shippingBillNo.trim() === '') return 'No shipping bill recorded.'
       // Q2: the date shows only when the shipment date came from the shipping-bill import.
       const row = records.row
-      if (row.state !== 'ready') return `Shipping bill ${shipment.shippingBillNo}.`
+      const leo = shipment.leoDate ? `LEO ${formatDate(shipment.leoDate)}.` : 'LEO not recorded.'
+      if (row.state !== 'ready') return `Shipping bill ${shipment.shippingBillNo}. ${leo}`
       const imported = row.data?.date_source === 'shipping_bill'
-      return `Shipping bill ${shipment.shippingBillNo}, ${imported ? formatDate(shipment.date) : 'SB date not recorded'}.`
+      return `Shipping bill ${shipment.shippingBillNo}, ${imported ? formatDate(shipment.date) : 'SB date not recorded'}. ${leo}`
     }
     case 'shipped':
+      if (!shipment.egmDate) return 'No EGM recorded.'
+      return `EGM ${formatDate(shipment.egmDate)}${shipment.egmNo ? ` (no. ${shipment.egmNo})` : ''}.`
     case 'closure':
       return 'No data yet.'
     case 'realisation': {

@@ -15,6 +15,8 @@ import { CustomsStage } from './CustomsStage'
 import { DocumentsStage } from './DocumentsStage'
 import { OrderStage } from './OrderStage'
 import { RealisationStage } from './RealisationStage'
+import { ShippedStage } from './ShippedStage'
+import type { StageEntry } from './stage-fields'
 import { StageSection } from './StageSection'
 import type { RecordKind } from './records'
 import { STAGE_ORDER, STAGE_TITLE, type StageKey, type StageResult } from './stage-status'
@@ -31,6 +33,8 @@ export interface StageDisclosure {
 }
 
 export interface ShipmentStagesProps {
+  /** Typing LEO and EGM: absent where the page is shown without it. */
+  entry?: StageEntry
   result: StageResult
   shipment: Shipment
   companyProfile: CompanyProfile
@@ -71,7 +75,6 @@ export function stageAction(key: StageKey): StageActionSpec | null {
 }
 
 const NO_DATA_CAPTION: Partial<Record<StageKey, string>> = {
-  shipped: 'ComplianceOS does not record EGM or transit for this shipment yet.',
   closure: 'ComplianceOS does not record EDPMS closure for this shipment yet.',
 }
 
@@ -89,7 +92,7 @@ function NoDataBody({ caption }: { caption: string }) {
 }
 
 export function ShipmentStages({
-  result, shipment, companyProfile, records, tools, disclosure, onToggleStage, onToggleTool, onRetry, onJumpToRecord, onNavigate,
+  result, shipment, companyProfile, records, tools, disclosure, onToggleStage, onToggleTool, onRetry, onJumpToRecord, onNavigate, entry,
 }: ShipmentStagesProps) {
   // The stage that was current before the present one, so a toggle on it is remembered.
   const [track, setTrack] = useState<{ current: StageKey | null; previous: StageKey | null }>({
@@ -145,10 +148,11 @@ export function ShipmentStages({
       return (
         <CustomsStage
           shipment={shipment} records={records} tools={tools}
-          toolOpen={toolOpen} onToggleTool={onToggleTool} onRetry={retry}
+          toolOpen={toolOpen} onToggleTool={onToggleTool} onRetry={retry} {...entry}
         />
       )
     }
+    if (key === 'shipped') return <ShippedStage shipment={shipment} {...entry} />
     return (
       <RealisationStage
         shipment={shipment} records={records} tools={tools}

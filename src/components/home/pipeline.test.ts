@@ -41,8 +41,15 @@ describe('pipelineRows (HOME-03)', () => {
     })
   })
 
+  it('names the missing LEO date, then the missing EGM date (Phase 9)', () => {
+    const billed = { shipping_bill_no: 'SB-1' }
+    expect(run([ship(billed)], [invoice('s1')])[0]).toMatchObject({ stage: 'Customs', blocker: 'No LEO date' })
+    expect(run([ship({ ...billed, leo_date: '2026-10-02' })], [invoice('s1')])[0])
+      .toMatchObject({ stage: 'Shipped', blocker: 'No EGM date' })
+  })
+
   it('sends the unsettled window to the AD bank and prints an overdue badge', () => {
-    const unsettled = ship({ shipping_bill_no: 'SB-1', date: '2026-01-10' })
+    const unsettled = ship({ shipping_bill_no: 'SB-1', date: '2026-01-10', leo_date: '2026-01-12', egm_date: '2026-01-14' })
     expect(run([unsettled], [invoice('s1')])[0]).toMatchObject({
       stage: 'Realisation', blocker: 'AD bank confirms due date',
     })

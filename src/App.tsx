@@ -378,7 +378,7 @@ function AppShell() {
   // is 'failed' (the Dashboard offers Retry), never an empty account. A newer call
   // makes an older response stale, so a slow first answer cannot overwrite a retry.
   const shipmentsCompanyId = auth.profile?.company_id ?? null
-  const loadShipments = useCallback(async () => {
+  const loadShipments = useCallback(async (quiet?: boolean) => {
     const requestId = ++shipmentsRequestRef.current
     if (!shipmentsCompanyId) {
       // A profile with no company has no shipments: that is "none", not "still loading".
@@ -386,7 +386,8 @@ function AppShell() {
       setShipmentsStatus('ready')
       return
     }
-    setShipmentsStatus('loading')
+    // A quiet reload keeps the open shipment page mounted while its row refreshes.
+    if (quiet !== true) setShipmentsStatus('loading')
     const { data, error } = await supabase
       .from('shipments')
       .select('*')
@@ -1099,6 +1100,7 @@ function AppShell() {
             onGateResult={handleGateResult}
             loadStatus={shipmentsStatus}
             onRetryLoad={() => { void loadShipments() }}
+            onStageSaved={() => { void loadShipments(true) }}
             openShipmentId={openShipmentId}
             onOpenShipment={id => navigate(id ? `/shipments/${encodeURIComponent(id)}` : pathFor('shipments'))}
             onNavigate={handleNavigate}

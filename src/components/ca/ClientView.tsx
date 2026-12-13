@@ -14,7 +14,7 @@ import { ReviewPanel } from '@/components/review/ReviewPanel'
 import type { ReviewItem } from '@/lib/ca-review'
 import { ShipmentsList } from '@/components/views/ShipmentsList'
 import { ShipmentForm, type ShipmentFormValues } from '@/components/views/ShipmentForm'
-import { createClientShipment } from '@/lib/ca-write'
+import { caStageWriter, createClientShipment } from '@/lib/ca-write'
 import type { AddShipmentFailure } from '@/lib/credits'
 import { REGULATORY_DB } from '@/data/regulatory-db'
 import { CREDIT_PRICING } from '../../../supabase/functions/_shared/plans'
@@ -56,7 +56,7 @@ const NEEDS_FULL_SCOPE: ReadonlySet<ClientScreen> = new Set([
 /** The recovery records a client can let their CA add and edit (D-04); all else is read only (D-05). */
 const WRITABLE: ReadonlySet<ClientScreen> = new Set(['rodtep', 'igst-tracker', 'brc-firc', 'license-tracker'])
 
-interface Load<T> { status: LoadStatus; data: T | null; error: string | null; retry: () => void }
+interface Load<T> { status: LoadStatus; data: T | null; error: string | null; retry: () => void; refresh: () => void }
 
 /** One read, retried on demand. The caller keys the component by client, so data never crosses clients. */
 function useLoad<T>(load: () => Promise<T>): Load<T> {
@@ -72,11 +72,14 @@ function useLoad<T>(load: () => Promise<T>): Load<T> {
   }, [load, attempt])
   const retry = useCallback(() => setAttempt(a => a + 1), [])
   const current = done?.attempt === attempt ? done : null
+  // Reads again without showing the spinner, so an open page stays as it is.
+  const refresh = () => { load().then(data => setDone({ attempt, data, error: null }), retry) }
   return {
     status: !current ? 'loading' : current.error ? 'failed' : 'ready',
     data: current?.data ?? null,
     error: current?.error ?? null,
     retry,
+    refresh,
   }
 }
 
@@ -218,6 +221,8 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
               shipment={shipments.find(s => s.id === shipmentId) ?? null}
               loadStatus={shipmentsLoad.status}
               onRetryLoad={shipmentsLoad.retry}
+              stageWriter={link.can_write && full && (myRole === 'owner' || myRole === 'admin') ? caStageWriter() : undefined}
+              onStageSaved={shipmentsLoad.refresh}
               companyProfile={profile}
               companyId={clientId}
               onBack={() => openShipment(null)}

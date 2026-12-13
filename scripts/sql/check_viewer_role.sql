@@ -83,7 +83,7 @@ end $$;
 -- A new one must be added here after its role check is read.
 do $$
 declare
-  known text[] := array['add_item_comment', 'approve_ca_scope', 'ca_create_client_shipment', 'ca_set_rodtep_claim',
+  known text[] := array['add_item_comment', 'approve_ca_scope', 'ca_create_client_shipment', 'ca_set_rodtep_claim', 'ca_set_shipment_stage',
     'ca_sign_off', 'remove_ca_link', 'request_ca_link', 'respond_ca_link', 'revoke_ca_link', 'set_ca_write',
     'create_invite', 'revoke_invite', 'accept_invite', 'set_member_role', 'remove_member'];
   -- accept_invite is the one writer a viewer may call: the invite is the permission.

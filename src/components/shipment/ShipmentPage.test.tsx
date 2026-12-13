@@ -78,7 +78,7 @@ describe('ShipmentPage frame (04-02)', () => {
     expect(strip().getByRole('button', { name: /Order/ })).toHaveTextContent('Done')
     expect(strip().getByRole('button', { name: /Checks/ })).toHaveTextContent('In progress')
     expect(strip().getByRole('button', { name: /Customs/ })).toHaveTextContent('Not started')
-    expect(strip().getByRole('button', { name: /Shipped/ })).toHaveTextContent('No data yet')
+    expect(strip().getByRole('button', { name: /Shipped/ })).toHaveTextContent('Not started')
     expect(strip().getByRole('button', { name: /Realisation/ })).toHaveTextContent('Not started')
     expect(strip().getByRole('button', { name: /Closure/ })).toHaveTextContent('No data yet')
   })

@@ -242,8 +242,19 @@ export interface Shipment {
   /** Currency of shipmentValue (shipments.value_currency). Print it; never assume ₹. */
   valueCurrency?: string
   gateStatus?: GateStatus
-  /** shipments.shipping_bill_no: written only by the shipping-bill import. Present means the shipment has reached Customs. */
+  /** shipments.shipping_bill_no: written by the import, or typed once on Customs by the exporter. */
   shippingBillNo?: string
+  /** Let export order date; ticks Customs. */
+  leoDate?: string
+  /** Export general manifest date; ticks Shipped. The number is optional. */
+  egmDate?: string
+  egmNo?: string
+  /** EDPMS closure: the date and how the entry was marked off. */
+  edpmsClosedOn?: string
+  edpmsClosedHow?: 'bank_marked_off' | 'exporter_declaration'
+  edpmsClosureRef?: string
+  /** The rupee value on the shipping bill, typed for a foreign-currency shipment. */
+  sbValueInr?: number
   buyerName?: string
   /** shipments.buyer_id: the Masters buyer this shipment is linked to. */
   buyerId?: string

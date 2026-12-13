@@ -17,6 +17,13 @@ export type RecordKind = 'row' | 'figures' | 'invoices' | 'igst' | 'brc'
 export interface ShipmentRow extends RawClaimShipment {
   name: string
   date_source: 'entered' | 'shipping_bill' | null
+  leo_date?: string | null
+  egm_date?: string | null
+  egm_no?: string | null
+  edpms_closed_on?: string | null
+  edpms_closed_how?: string | null
+  edpms_closure_ref?: string | null
+  sb_value_inr?: number | string | null
   gate_status: 'pending' | 'approved' | 'blocked' | null
 }
 
@@ -49,7 +56,8 @@ export const RECORD_LOAD_ERROR: Record<RecordKind, string> = {
 
 const ROW_COLUMNS =
   'id, name, date, date_source, shipping_bill_no, hs_code, shipment_value, value_currency, ' +
-  'rodtep_rate, rodtep_match_type, rodtep_claimed, rodtep_claim_status, gate_status'
+  'rodtep_rate, rodtep_match_type, rodtep_claimed, rodtep_claim_status, gate_status, ' +
+  'leo_date, egm_date, egm_no, edpms_closed_on, edpms_closed_how, edpms_closure_ref, sb_value_inr'
 
 /** Offline and demo shipments never reach the database. */
 export function isOfflineShipmentId(id: string): boolean {

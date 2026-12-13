@@ -128,3 +128,16 @@ describe('Add shipment for the client (07-07)', () => {
     expect(add()).toBeNull()
   })
 })
+
+describe('stage entry in the client view (Phase 9, D-16)', () => {
+  it('shows the EGM editor enabled with the grant', async () => {
+    open(`shipments/${shipmentRow.id}`)
+    fireEvent.click(await screen.findByRole('button', { name: /^Shipped/, expanded: false }))
+    expect(screen.getByRole('button', { name: 'Save EGM' })).not.toHaveAttribute('aria-disabled', 'true')
+  })
+  it('shows no editor without the grant', async () => {
+    open(`shipments/${shipmentRow.id}`, { canWrite: false })
+    fireEvent.click(await screen.findByRole('button', { name: /^Shipped/, expanded: false }))
+    expect(screen.queryByRole('button', { name: 'Save EGM' })).toBeNull()
+  })
+})

@@ -3,7 +3,9 @@
 //
 // "Before Customs" is the owner-confirmed definition (CONTEXT FIX-08): the status
 // is pending, preparing or in_progress AND no shipping bill number exists yet.
-// There is no LEO data until Phase 9, so a shipping bill is the Customs signal.
+// The Customs stage ticks on the LEO date (Phase 9, D-01), but this lock stays on
+// the shipping bill: once goods are declared on it, a pre-shipment check can no
+// longer change them.
 // ============================================================================
 
 import type { Shipment } from '@/types'

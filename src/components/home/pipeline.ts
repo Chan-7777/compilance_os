@@ -30,7 +30,8 @@ const forShipment = <T, U>(l: Loadable<T[]>, keep: (item: T) => boolean, pick: (
 function blockerFor(current: StageKey | null, row: HomeShipmentRow, lines: BuyerLine[]): string {
   if (current === 'checks') return row.gate_status === 'blocked' ? 'Gate blocked' : NONE
   if (current === 'docs') return 'No invoice'
-  if (current === 'customs') return 'No shipping bill'
+  if (current === 'customs') return row.shipping_bill_no?.trim() ? 'No LEO date' : 'No shipping bill'
+  if (current === 'shipped') return 'No EGM date'
   if (current !== 'realisation') return NONE
   const own = lines.filter((l) => l.shipmentId === row.id && l.realised === null)
   // An overdue line outranks one still waiting for the AD bank (D-02).
@@ -55,6 +56,7 @@ export function pipelineRows(
     const result = stageStatusFor({
       shipment: {
         gateStatus: row.gate_status, shippingBillNo: row.shipping_bill_no, status: row.status,
+        leoDate: row.leo_date ?? undefined, egmDate: row.egm_date ?? undefined,
       } as Parameters<typeof stageStatusFor>[0]['shipment'],
       invoices: forShipment(invoices, (d) => d.invoice.shipmentId === id, (d) => ({ status: d.invoice.status })),
       brc: forShipment(brc, (b) => b.shipment_id === id, (b) => ({ status: b.status })),

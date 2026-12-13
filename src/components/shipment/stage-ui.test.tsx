@@ -15,6 +15,8 @@ vi.mock('@/lib/invoice-documents', async () => ({
 
 import { printPackingList } from '@/lib/invoice-documents'
 import { CustomsStage } from './CustomsStage'
+import { ShippedStage } from './ShippedStage'
+import { stageStatusFor } from './stage-status'
 import { DocumentsStage } from './DocumentsStage'
 import { RealisationStage } from './RealisationStage'
 import { stageSummary } from './stage-summary'
@@ -251,12 +253,12 @@ describe('ShipmentStages (04-07, D-04)', () => {
     expect(expanded('Checks')).toBe('true')
   })
 
-  it('Shipped and Closure read No data yet with their captions and carry no tools', () => {
+  it('Closure reads No data yet with its caption; Shipped shows its EGM rows', () => {
     const props = baseProps()
     props.disclosure = { stages: { shipped: true, closure: true }, tools: {} }
     render(<ShipmentStages {...props} />)
-    expect(screen.getAllByText('No data yet.').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getByText('ComplianceOS does not record EGM or transit for this shipment yet.')).toBeInTheDocument()
+    expect(screen.getAllByText('No data yet.')).toHaveLength(1)
+    expect(screen.getByText('EGM date')).toBeInTheDocument()
     expect(screen.getByText('ComplianceOS does not record EDPMS closure for this shipment yet.')).toBeInTheDocument()
     expect(document.querySelector('#stage-shipped-body h3')).toBeNull()
     expect(document.querySelector('#stage-closure-body h3')).toBeNull()
@@ -798,10 +800,10 @@ describe('CustomsStage (04-08, SHIP-02, D-05)', () => {
     expect(screen.queryByText('15 Jul 2026')).toBeNull()
   })
 
-  it('with no shipping bill it says so, and the LEO row reads No data yet', () => {
+  it('with no shipping bill it says so, and the LEO row asks for it', () => {
     renderCustoms(shipment, recordsOf(), toolsOf())
     expect(screen.getByText('No shipping bill recorded.')).toBeInTheDocument()
-    expect(screen.getByText('LEO').nextElementSibling).toHaveTextContent('No data yet')
+    expect(screen.getByText('LEO').nextElementSibling).toHaveTextContent('Add the shipping bill first.')
   })
 
   it('a failed shipment read says so with Retry loading', () => {
@@ -974,8 +976,8 @@ describe('stage summaries for Customs and Realisation (04-08)', () => {
 
   it('Customs reads the shipping bill with its date only when it came from the import', () => {
     const billed = { ...shipment, shippingBillNo: 'SB-77' } as unknown as Shipment
-    expect(stageSummary('customs', ctx(recordsOf({ row: ready(shipmentRow()) }), billed))).toBe('Shipping bill SB-77, 15 Jul 2026.')
-    expect(stageSummary('customs', ctx(recordsOf({ row: ready(shipmentRow({ date_source: 'entered' })) }), billed))).toBe('Shipping bill SB-77, SB date not recorded.')
+    expect(stageSummary('customs', ctx(recordsOf({ row: ready(shipmentRow()) }), billed))).toBe('Shipping bill SB-77, 15 Jul 2026. LEO not recorded.')
+    expect(stageSummary('customs', ctx(recordsOf({ row: ready(shipmentRow({ date_source: 'entered' })) }), billed))).toBe('Shipping bill SB-77, SB date not recorded. LEO not recorded.')
     expect(stageSummary('customs', ctx(recordsOf()))).toBe('No shipping bill recorded.')
   })
 })
@@ -1075,7 +1077,7 @@ describe('the page no longer carries the old opened-row detail (04-08)', () => {
   it('Add BRC record on the page opens BRC / FIRC when Realisation is current', async () => {
     const onNavigate = vi.fn()
     rec.loadInvoicesFor.mockResolvedValue([{ invoice: { id: 'i', status: 'draft', kind: 'commercial', invoiceNumber: 'INV-1', currency: 'USD' }, lines: [] }])
-    const billed = { ...shipment, shippingBillNo: 'SB-1', gateStatus: 'approved' } as unknown as Shipment
+    const billed = { ...shipment, shippingBillNo: 'SB-1', gateStatus: 'approved', leoDate: '2026-07-20', egmDate: '2026-07-22' } as unknown as Shipment
     render(<ShipmentPage companyProfile={profile} onBack={vi.fn()} shipment={billed} loadStatus="ready" onNavigate={onNavigate} tools={toolsOf()} />)
     const add = await screen.findByRole('button', { name: 'Add BRC record' })
     expect(add).toHaveAttribute('data-variant', 'primary')
@@ -1184,5 +1186,87 @@ describe('locked tools shown in their stage (04-10, D-05, UI-SPEC plan rule)', (
     expect(within(panel).getByText(FEATURE_ACCESS['label-validator'].description)).toBeInTheDocument()
     fireEvent.click(within(panel).getByRole('button', { name: 'Upgrade plan' }))
     expect(onUpgrade).toHaveBeenCalledTimes(1)
+  })
+})
+
+// ----------------------------------------------------------------------------
+// Phase 9: typing LEO, EGM and a shipping bill
+// ----------------------------------------------------------------------------
+const billedShipment = { ...shipment, shippingBillNo: '7654321' } as Shipment
+const writerOf = () => ({ save: vi.fn().mockResolvedValue(undefined), addShippingBill: vi.fn().mockResolvedValue(undefined) })
+const typeDate = (label: string, text: string) => {
+  const input = screen.getByLabelText(label)
+  fireEvent.change(input, { target: { value: text } })
+  fireEvent.blur(input)
+}
+const customsProps = { records: recordsOf(), toolOpen: () => false, onToggleTool: vi.fn(), onRetry: vi.fn() }
+
+describe('stage entry (Phase 9, STAGE-01, STAGE-02)', () => {
+  it('saves a typed LEO date, and Customs then reads Done', async () => {
+    const writer = writerOf()
+    function Page() {
+      const [s, setS] = useState(billedShipment)
+      const result = stageStatusFor({ shipment: s, invoices: ready([]), brc: ready([]) })
+      return (
+        <>
+          <span data-testid="customs">{result.stages.customs}</span>
+          <CustomsStage {...customsProps} shipment={s} writer={writer} onSaved={() => setS({ ...s, leoDate: '2026-02-24' })} />
+        </>
+      )
+    }
+    render(<Page />)
+    expect(screen.getByTestId('customs')).toHaveTextContent('in_progress')
+    typeDate('LEO date', '24/02/2026')
+    fireEvent.click(screen.getByRole('button', { name: 'Save LEO' }))
+    await waitFor(() => expect(screen.getByTestId('customs')).toHaveTextContent('done'))
+    expect(writer.save).toHaveBeenCalledTimes(1)
+    expect(writer.save.mock.calls[0].slice(0, 2)).toEqual([[shipment.id], { leo_date: '2026-02-24' }])
+  })
+  it('refuses a future LEO date and writes nothing', () => {
+    const writer = writerOf()
+    render(<CustomsStage {...customsProps} shipment={billedShipment} writer={writer} />)
+    typeDate('LEO date', '01/01/2099')
+    fireEvent.click(screen.getByRole('button', { name: 'Save LEO' }))
+    expect(screen.getByText('A LEO date cannot be in the future.')).toBeTruthy()
+    expect(writer.save).not.toHaveBeenCalled()
+  })
+  it('clears a LEO date only after the confirmation', async () => {
+    const writer = writerOf()
+    render(<CustomsStage {...customsProps} shipment={{ ...billedShipment, leoDate: '2026-02-24' }} writer={writer} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Clear LEO date' }))
+    expect(writer.save).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Clear LEO date' }))
+    await waitFor(() => expect(writer.save.mock.calls[0]?.[1]).toEqual({ leo_date: null }))
+  })
+  it('saves EGM date and trimmed number; an empty number is null (D-03)', async () => {
+    const writer = writerOf()
+    render(<ShippedStage shipment={billedShipment} writer={writer} />)
+    typeDate('EGM date', '01/03/2026')
+    fireEvent.change(screen.getByLabelText('EGM number (optional)'), { target: { value: '  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save EGM' }))
+    await waitFor(() => expect(writer.save).toHaveBeenCalledWith([shipment.id], { egm_date: '2026-03-01', egm_no: null }))
+  })
+  it('adds a shipping bill only after the confirmation that it is locked', async () => {
+    const writer = writerOf()
+    render(<CustomsStage {...customsProps} shipment={shipment} writer={writer} />)
+    fireEvent.change(screen.getByLabelText('Shipping bill number'), { target: { value: '222' } })
+    typeDate('SB date', '01/03/2026')
+    fireEvent.click(screen.getByRole('button', { name: 'Add shipping bill' }))
+    expect(writer.addShippingBill).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog')).toHaveTextContent('cannot be changed afterwards')
+    fireEvent.click(screen.getByRole('button', { name: 'Save shipping bill' }))
+    await waitFor(() => expect(writer.addShippingBill).toHaveBeenCalledWith(shipment.id, '222', '2026-03-01'))
+  })
+  it('is open inside a read-only view only with the granted writer', () => {
+    const { unmount } = render(
+      <ReadOnlyScope readOnly><ShippedStage shipment={billedShipment} writer={writerOf()} unlock /></ReadOnlyScope>,
+    )
+    expect(screen.getByRole('button', { name: 'Save EGM' })).toBeEnabled()
+    unmount()
+    const viewer = render(<ReadOnlyScope readOnly><ShippedStage shipment={billedShipment} writer={writerOf()} /></ReadOnlyScope>)
+    expect(screen.getByRole('button', { name: 'Save EGM' })).toHaveAttribute('aria-disabled', 'true')
+    viewer.unmount()
+    render(<ShippedStage shipment={billedShipment} />)
+    expect(screen.queryByRole('button', { name: 'Save EGM' })).toBeNull()
   })
 })

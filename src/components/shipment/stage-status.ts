@@ -2,7 +2,8 @@
 // Stage status from recorded facts (Phase 4, plan 04-03, SHIP-01, D-09)
 //
 // Pure: no React, no database. A stage is Done only from a recorded fact.
-// Shipped and Closure have no data until Phase 9, so they are never ticked.
+// Customs ticks on the LEO date and Shipped on the EGM date (Phase 9, D-01, D-03).
+// Closure has no data yet, so it is never ticked.
 // ============================================================================
 
 import type { InvoiceStatus } from '@/lib/invoice-documents'
@@ -31,7 +32,7 @@ export const STAGE_WORD: Record<'done' | 'in_progress' | 'blocked' | 'not_starte
 }
 
 export interface StageFacts {
-  shipment: Pick<Shipment, 'gateStatus' | 'shippingBillNo' | 'status'>
+  shipment: Pick<Shipment, 'gateStatus' | 'shippingBillNo' | 'status' | 'leoDate' | 'egmDate'>
   invoices: Loadable<ReadonlyArray<{ status: InvoiceStatus }>>
   brc: Loadable<ReadonlyArray<{ status: BRCStatus }>>
 }
@@ -50,7 +51,7 @@ export function stageStatusFor(facts: StageFacts): StageResult {
   const incomplete = invoices.state === 'failed' || brc.state === 'failed'
   const pastCustoms = !isBeforeCustoms(shipment)
   const gate = shipment.gateStatus
-  const customsDone = !!shipment.shippingBillNo && shipment.shippingBillNo.trim() !== ''
+  const billed = !!shipment.shippingBillNo && shipment.shippingBillNo.trim() !== ''
 
   // Facts per stage. 'unknown' = the source is loading or failed: never a tick.
   const stages: Record<StageKey, StageState> = {
@@ -59,8 +60,8 @@ export function stageStatusFor(facts: StageFacts): StageResult {
     docs:
       invoices.state !== 'ready' ? 'unknown'
         : invoices.data.some((i) => i.status === 'draft' || i.status === 'issued') ? 'done' : 'not_started',
-    customs: customsDone ? 'done' : 'not_started',
-    shipped: 'no_data',
+    customs: shipment.leoDate ? 'done' : billed ? 'in_progress' : 'not_started',
+    shipped: shipment.egmDate ? 'done' : 'not_started',
     realisation:
       brc.state !== 'ready' ? 'unknown'
         : brc.data.some((r) => r.status === 'realized') ? 'done' : 'not_started',

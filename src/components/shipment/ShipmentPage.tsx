@@ -31,6 +31,7 @@ import { ShipmentStages, type StageDisclosure } from './ShipmentStages'
 import { ShipmentPageContext, type ShipmentPageContextValue } from './page-context'
 import { stageStatusFor, type StageKey } from './stage-status'
 import type { ShipmentTools } from './tools'
+import type { StageWriter } from '@/lib/stage-write'
 import { useShipmentRecords } from './useShipmentRecords'
 import type { Loadable } from './loadable'
 import { formatDate } from '@/lib/date'
@@ -60,6 +61,10 @@ export interface ShipmentPageProps {
   ftaMeta?: ShipmentPageContextValue['ftaMeta']
   /** The accountant's client view: no record link buttons. */
   readOnly?: boolean
+  /** Saves LEO, EGM and a typed shipping bill. With readOnly it is the accountant's granted data entry. */
+  stageWriter?: StageWriter
+  /** A stage fact was saved: refresh the shipment without leaving the page. */
+  onStageSaved?: () => void
   /** The review strip for this shipment (06-08). */
   review?: ReactNode
 }
@@ -72,8 +77,10 @@ function mapLoadable<T, U>(l: Loadable<T>, f: (d: T) => U): Loadable<U> {
 
 /** Strip and records for one shown shipment: one records hook, status from recorded facts only (D-09). */
 function FoundBody({
-  shipment, companyProfile, wide, phone, tools, companyId, onNavigate, onClearMessage, onLinkMessage, readOnly, review,
+  shipment, companyProfile, wide, phone, tools, companyId, onNavigate, onClearMessage, onLinkMessage, readOnly, review, stageWriter, onStageSaved,
 }: {
+  stageWriter?: StageWriter
+  onStageSaved?: () => void
   readOnly?: boolean
   review?: ReactNode
   shipment: Shipment
@@ -211,6 +218,11 @@ function FoundBody({
               onRetry={(kind) => records.reload(kind)}
               onJumpToRecord={jumpToRecord}
               onNavigate={onNavigate}
+              entry={{
+                writer: stageWriter,
+                unlock: readOnly,
+                onSaved: () => { records.reload('row'); onStageSaved?.() },
+              }}
             />
           </div>
         </div>
@@ -230,7 +242,7 @@ function FoundBody({
 
 export function ShipmentPage({
   shipment, loadStatus, companyProfile, onBack, onRetryLoad, message, messageRetry,
-  companyId = null, onNavigate, onClearMessage, tools, lockedViews, onUpgrade, ftaMeta, readOnly, review,
+  companyId = null, onNavigate, onClearMessage, tools, lockedViews, onUpgrade, ftaMeta, readOnly, review, stageWriter, onStageSaved,
 }: ShipmentPageProps) {
   const pageContext = useMemo<ShipmentPageContextValue>(
     () => ({ lockedViews: lockedViews ?? NO_LOCKS, onUpgrade: onUpgrade ?? (() => {}), ftaMeta, companyId }),
@@ -291,7 +303,7 @@ export function ShipmentPage({
       <FoundBody
         key={found.id}
         shipment={found} companyProfile={companyProfile} wide={wide} phone={phone}
-        tools={tools} companyId={companyId} readOnly={readOnly} review={review}
+        tools={tools} companyId={companyId} readOnly={readOnly} review={review} stageWriter={stageWriter} onStageSaved={onStageSaved}
         onNavigate={onNavigate ?? (() => {})} onClearMessage={onClearMessage} onLinkMessage={setLinkMessage}
       />
     )

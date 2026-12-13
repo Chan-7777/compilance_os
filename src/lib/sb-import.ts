@@ -61,7 +61,9 @@ export interface ImportPlan {
   invoiceNotFound: number
 }
 
-const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, '').toUpperCase()
+/** How two shipping bill numbers are compared: spaces and case do not count. */
+export const normShippingBill = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, '').toUpperCase()
+const norm = normShippingBill
 const isIsoDate = (s: string | undefined) => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s)
 
 /**

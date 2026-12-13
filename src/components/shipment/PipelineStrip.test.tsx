@@ -40,7 +40,7 @@ describe('PipelineStrip', () => {
     expect(checks).toHaveAttribute('aria-current', 'step')
     expect(screen.getByRole('button', { name: /Docs/ })).toHaveTextContent('Done')
     expect(screen.getByRole('button', { name: /Customs/ })).toHaveTextContent('Not started')
-    expect(screen.getByRole('button', { name: /Shipped/ })).toHaveTextContent('No data yet')
+    expect(screen.getByRole('button', { name: /Shipped/ })).toHaveTextContent('Not started')
     expect(screen.getByRole('button', { name: /Closure/ })).toHaveTextContent('No data yet')
     expect(screen.getAllByRole('button').filter((b) => b.getAttribute('aria-current'))).toHaveLength(1)
   })

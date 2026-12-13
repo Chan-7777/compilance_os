@@ -3,8 +3,11 @@ import { stageStatusFor, STAGE_ORDER, STAGE_STRIP_LABEL, STAGE_TITLE, STAGE_WORD
 import { LOADING, FAILED, ready } from './loadable'
 
 type Gate = 'pending' | 'approved' | 'blocked'
-const facts = (over: Partial<StageFacts> & { gate?: Gate; sb?: string | null; status?: string } = {}): StageFacts => ({
-  shipment: { gateStatus: over.gate ?? 'pending', shippingBillNo: over.sb ?? undefined, status: (over.status ?? 'pending') as never },
+const facts = (over: Partial<StageFacts> & { gate?: Gate; sb?: string | null; leo?: string; egm?: string; status?: string } = {}): StageFacts => ({
+  shipment: {
+    gateStatus: over.gate ?? 'pending', shippingBillNo: over.sb ?? undefined, status: (over.status ?? 'pending') as never,
+    leoDate: over.leo, egmDate: over.egm,
+  },
   invoices: over.invoices ?? ready([]),
   brc: over.brc ?? ready([]),
 })
@@ -29,7 +32,7 @@ describe('stageStatusFor', () => {
     expect(r.stages.checks).toBe('not_started')
     expect(r.checksSkippedAtCustoms).toBe(true)
     expect(r.current).not.toBe('checks')
-    expect(r.stages.customs).toBe('done')
+    expect(r.stages.customs).toBe('in_progress')
   })
   it('past Customs and blocked: checks blocked but never current', () => {
     const r = stageStatusFor(facts({ sb: 'SB123', gate: 'blocked' }))
@@ -52,19 +55,20 @@ describe('stageStatusFor', () => {
     expect(r.incomplete).toBe(true)
     expect(r.current).not.toBe('docs')
   })
-  it('customs by shipping bill number only (Q2)', () => {
-    expect(stageStatusFor(facts({ sb: '  ' })).stages.customs).not.toBe('done')
-    expect(stageStatusFor(facts({ sb: null })).stages.customs).not.toBe('done')
-    expect(stageStatusFor(facts({ sb: '7654321' })).stages.customs).toBe('done')
+  it('customs is done only on a LEO date; a shipping bill alone is in progress (D-01)', () => {
+    expect(stageStatusFor(facts({ sb: '  ' })).stages.customs).toBe('not_started')
+    expect(stageStatusFor(facts({ sb: null })).stages.customs).toBe('not_started')
+    const billed = stageStatusFor(facts({ sb: '7654321' }))
+    expect(billed.stages.customs).toBe('in_progress')
+    expect(billed.current).toBe('docs')
+    expect(stageStatusFor(facts({ sb: '7654321', leo: '2026-02-24' })).stages.customs).toBe('done')
   })
-  it('shipped and closure are always no_data and never current', () => {
-    for (const gate of ['pending', 'approved', 'blocked'] as const) {
-      const r = stageStatusFor(facts({ gate, sb: 'X', invoices: ready([{ status: 'issued' }]), brc: ready([{ status: 'realized' }]) }))
-      expect(r.stages.shipped).toBe('no_data')
-      expect(r.stages.closure).toBe('no_data')
-      expect(r.current).not.toBe('shipped')
-      expect(r.current).not.toBe('closure')
-    }
+  it('shipped is done only on an EGM date (D-03); closure has no data yet', () => {
+    expect(stageStatusFor(facts({ sb: 'X' })).stages.shipped).toBe('not_started')
+    const r = stageStatusFor(facts({ sb: 'X', egm: '2026-03-01', brc: ready([{ status: 'realized' }]) }))
+    expect(r.stages.shipped).toBe('done')
+    expect(r.stages.closure).toBe('no_data')
+    expect(r.current).not.toBe('closure')
   })
   it('realisation: realized done; partial/pending not; failed unknown+incomplete', () => {
     expect(stageStatusFor(facts({ brc: ready([{ status: 'realized' }]) })).stages.realisation).toBe('done')
@@ -80,7 +84,8 @@ describe('stageStatusFor', () => {
     const brcs = [LOADING, FAILED, ready([]), ready([{ status: 'pending' as const }]), ready([{ status: 'overdue' as const }]), ready([{ status: 'realized' as const }])]
     for (const gate of gates) for (const sb of sbs) for (const invoices of invs) for (const brc of brcs) {
       const r = stageStatusFor(facts({ gate, sb, invoices, brc }))
-      const active = STAGE_ORDER.filter((k) => r.stages[k] === 'in_progress' || r.stages[k] === 'blocked' && r.current === k)
+      // Customs also reads In progress while a shipping bill waits for its LEO date (D-01).
+      const active = STAGE_ORDER.filter((k) => !(k === 'customs' && sb && r.current !== k) && (r.stages[k] === 'in_progress' || r.stages[k] === 'blocked' && r.current === k))
       if (r.current !== null) {
         expect(active).toEqual([r.current])
         expect(['in_progress', 'blocked']).toContain(r.stages[r.current])

@@ -38,7 +38,8 @@ export const HOME_LOAD_ERROR: Record<HomeSource, string> = {
 
 const HOME_SHIPMENT_COLUMNS =
   'id, name, date, date_source, shipping_bill_no, hs_code, shipment_value, value_currency, ' +
-  'rodtep_rate, rodtep_match_type, rodtep_claimed, rodtep_claim_status, gate_status, status, sanctions_risk'
+  'rodtep_rate, rodtep_match_type, rodtep_claimed, rodtep_claim_status, gate_status, status, sanctions_risk, ' +
+  'leo_date, egm_date, egm_no, edpms_closed_on, edpms_closed_how, sb_value_inr'
 
 function failed(source: HomeSource, error: unknown): never {
   console.error(`home: ${source} load failed`, error)

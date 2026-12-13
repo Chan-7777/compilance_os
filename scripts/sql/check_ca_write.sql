@@ -245,9 +245,11 @@ begin
   select * into l from public.ca_change_log where table_name = 'shipments';
   if l.row_id <> pg_temp.ship('c')
      or (select array_agg(k order by k) from jsonb_object_keys(l.new) k)
-        <> array['rodtep_claim_date', 'rodtep_claim_note', 'rodtep_claim_status', 'rodtep_claimed']
+        <> array['edpms_closed_how', 'edpms_closed_on', 'edpms_closure_ref', 'egm_date', 'egm_no', 'leo_date',
+              'rodtep_claim_date', 'rodtep_claim_note', 'rodtep_claim_status', 'rodtep_claimed', 'rodtep_match_type', 'rodtep_rate', 'sb_value_inr']
      or (select array_agg(k order by k) from jsonb_object_keys(l.old) k)
-        <> array['rodtep_claim_date', 'rodtep_claim_note', 'rodtep_claim_status', 'rodtep_claimed'] then
+        <> array['edpms_closed_how', 'edpms_closed_on', 'edpms_closure_ref', 'egm_date', 'egm_no', 'leo_date',
+              'rodtep_claim_date', 'rodtep_claim_note', 'rodtep_claim_status', 'rodtep_claimed', 'rodtep_match_type', 'rodtep_rate', 'sb_value_inr'] then
     raise exception 'FAIL: shipment log row %', to_jsonb(l); end if;
 
   reset role;

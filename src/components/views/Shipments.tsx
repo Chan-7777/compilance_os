@@ -10,6 +10,7 @@ import { ShipmentsList } from './ShipmentsList'
 import { ShipmentsPage } from './ShipmentsPage'
 import { ReviewPanel } from '@/components/review/ReviewPanel'
 import { ShipmentPage } from '@/components/shipment/ShipmentPage'
+import { exporterStageWriter } from '@/lib/stage-write'
 import { ShipmentForm } from './ShipmentForm'
 import type { LoadStatus } from './Dashboard'
 import { runGateCheck, generateCoOApplicationSheet, generateDealPack, classifyProductHSCode, calculateLandedCost, generateCustomsPayload, processInvoiceOCR, submitTReDSFinancing, checkHSMismatch } from '@/lib/api'
@@ -40,6 +41,8 @@ export interface ShipmentsProps {
   loadStatus?: LoadStatus
   /** Reloads the shipments after a failed load. */
   onRetryLoad?: () => void
+  /** A stage fact was saved: reload the shipments without a spinner. */
+  onStageSaved?: () => void
   /** The shipment id from /shipments/<id>, or null on the list (04-02). */
   openShipmentId?: string | null
   /** Opens a shipment's page, or the list when null. */
@@ -67,6 +70,7 @@ export function Shipments({
   onGateResult,
   loadStatus = 'ready',
   onRetryLoad,
+  onStageSaved,
   openShipmentId = null,
   onOpenShipment,
   companyId = null,
@@ -685,6 +689,8 @@ export function Shipments({
         companyProfile={companyProfile}
         onBack={() => onOpenShipment?.(null)}
         onRetryLoad={onRetryLoad}
+        stageWriter={companyId ? exporterStageWriter(companyId) : undefined}
+        onStageSaved={onStageSaved}
         message={message}
         messageRetry={messageRetry}
         companyId={companyId}
