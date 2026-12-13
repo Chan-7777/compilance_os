@@ -82,7 +82,7 @@ export function ShipmentForm(props: ShipmentFormProps) {
     companyId, buyers = [], onBuyerAdded,
   } = props
   const linked = buyers.find(b => b.id === values.buyerId) ?? null
-  const useBuyer = (b: Buyer) => onChange(d => ({ ...d, buyerId: b.id, buyerName: b.name }))
+  const pickBuyer = (b: Buyer) => onChange(d => ({ ...d, buyerId: b.id, buyerName: b.name }))
   const set = <K extends keyof ShipmentFormValues>(key: K, value: ShipmentFormValues[K]) =>
     onChange(d => ({ ...d, [key]: value }))
 
@@ -288,7 +288,7 @@ export function ShipmentForm(props: ShipmentFormProps) {
               value={linked?.id ?? ''}
               onChange={e => {
                 const picked = buyers.find(b => b.id === e.target.value)
-                if (picked) useBuyer(picked)
+                if (picked) pickBuyer(picked)
                 else onChange(d => ({ ...d, buyerId: undefined }))
               }}
             >
@@ -313,7 +313,7 @@ export function ShipmentForm(props: ShipmentFormProps) {
                 companyId={companyId}
                 name={values.buyerName}
                 masters={buyers}
-                onPicked={b => { onBuyerAdded?.(b); useBuyer(b) }}
+                onPicked={b => { onBuyerAdded?.(b); pickBuyer(b) }}
               />
             </div>
           )}

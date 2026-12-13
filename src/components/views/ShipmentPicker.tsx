@@ -66,11 +66,13 @@ export function useCompanyShipments(companyId: string | null) {
 }
 
 /** The same list with what a tool starts from (product, destination, buyer). Read under RLS: only the user's own shipments. */
+// eslint-disable-next-line react-refresh/only-export-components
 export function useToolShipments(companyId: string | null) {
   return useShipmentList<ToolShipment>(companyId, TOOL_COLUMNS)
 }
 
 // The ship date prints in the house format (15 Jul 2026), like the BRC / FIRC picker.
+// eslint-disable-next-line react-refresh/only-export-components
 export const shipmentOptionLabel = (s: ShipmentOption) =>
   [s.name, s.date ? formatDate(s.date.slice(0, 10)) : null, s.shipping_bill_no ? `SB ${s.shipping_bill_no}` : null]
     .filter(Boolean)

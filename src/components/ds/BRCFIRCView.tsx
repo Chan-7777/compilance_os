@@ -271,7 +271,6 @@ function BRCFormPanel({
     const shipmentId = form.shipment_id
     if (!loadInvoices || !shipmentId) return
     let live = true
-    setInvoiceLoad({ shipmentId, status: 'loading', options: [] })
     loadInvoices(shipmentId).then(
       options => {
         if (!live) return
