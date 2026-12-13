@@ -245,6 +245,8 @@ export interface Shipment {
   /** shipments.shipping_bill_no: written only by the shipping-bill import. Present means the shipment has reached Customs. */
   shippingBillNo?: string
   buyerName?: string
+  /** shipments.buyer_id: the Masters buyer this shipment is linked to. */
+  buyerId?: string
   exporterName?: string
   buyer?: string
   quantity?: number

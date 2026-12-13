@@ -294,6 +294,50 @@ export async function saveMaster(table: MasterTable, companyId: string, id: stri
   if (error) fail(error, 'Could not save')
 }
 
+/** A buyer added from the one-click offer: the new record comes back so it can be linked. */
+export async function addBuyer(companyId: string, row: Row): Promise<Buyer> {
+  const { data, error } = await supabase.from('buyers').insert({ ...row, company_id: companyId }).select('*').single()
+  if (error || !data) fail(error, 'Could not save')
+  return buyerFromRow(data)
+}
+
+export interface ShipmentBuyerLink {
+  buyerId: string | null
+  name: string
+  masters: Buyer[]
+}
+
+/** What a shipment's buyer link holds now, with the company's buyers to link it to. */
+export async function loadShipmentBuyer(shipmentId: string, companyId: string): Promise<ShipmentBuyerLink> {
+  const [s2, b] = await Promise.all([
+    supabase.from('shipments').select('buyer_id, buyer_name').eq('id', shipmentId).maybeSingle(),
+    supabase.from('buyers').select('*').eq('company_id', companyId).order('name'),
+  ])
+  if (s2.error || !s2.data) fail(s2.error, 'Could not load the shipment')
+  if (b.error) fail(b.error, 'Could not load buyers')
+  return {
+    buyerId: str(s2.data.buyer_id),
+    name: str(s2.data.buyer_name)?.trim() ?? '',
+    masters: (b.data ?? []).map(buyerFromRow),
+  }
+}
+
+const BUYER_LINK_ERROR = "Couldn't link the buyer. Reload and try again."
+
+/** Only an unlinked shipment is linked, and exactly one row must be written. */
+export async function linkShipmentBuyer(shipmentId: string, buyerId: string): Promise<void> {
+  const { data, error } = await supabase
+    .from('shipments')
+    .update({ buyer_id: buyerId })
+    .eq('id', shipmentId)
+    .is('buyer_id', null)
+    .select('id')
+  if (error || !data || data.length !== 1) {
+    console.error('Shipment buyer link failed', error ?? `${data?.length ?? 0} rows written`)
+    throw new Error(BUYER_LINK_ERROR)
+  }
+}
+
 /** Nothing references a master, so deleting one never touches an invoice. */
 export async function deleteMaster(table: MasterTable, id: string): Promise<void> {
   const { error } = await supabase.from(table).delete().eq('id', id)

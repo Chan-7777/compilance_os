@@ -401,13 +401,13 @@ export async function fetchLinkedInvoices(shipmentIds: string[]): Promise<Map<st
   return out
 }
 
-export interface ShipmentOption { id: string; name: string; date: string }
+export interface ShipmentOption { id: string; name: string; date: string; buyer_id?: string | null }
 
 /** The company's shipments, newest first, for the invoice -> shipment picker. */
 export async function listShipmentOptions(companyId: string): Promise<ShipmentOption[]> {
   const { data, error } = await supabase
     .from('shipments')
-    .select('id, name, date')
+    .select('id, name, date, buyer_id')
     .eq('company_id', companyId)
     .order('date', { ascending: false })
   if (error) fail(error, 'Could not load shipments')

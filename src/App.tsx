@@ -710,6 +710,8 @@ function AppShell() {
           insertData.value_currency = 'INR'
         }
         if (shipment.buyerName) insertData.buyer_name = shipment.buyerName
+        // The database refuses another company's buyer (shipment_buyer_guard).
+        if (shipment.buyerId) insertData.buyer_id = shipment.buyerId
 
         // Cache the RoDTEP rate at insert time so the recovery tracker and CA
         // dashboard see this shipment immediately (they filter on rodtep_rate).
@@ -756,6 +758,7 @@ function AppShell() {
               valueCurrency: data.value_currency ?? undefined,
               gateStatus: data.gate_status,
               buyerName: data.buyer_name,
+              buyerId: data.buyer_id ?? undefined,
               sanctionsRisk: data.sanctions_risk ?? undefined,
             },
             ...prev,
@@ -1155,6 +1158,7 @@ function AppShell() {
         return (
           <>
             <Invoices
+              startShipmentId={new URLSearchParams(location.search).get('shipment')}
               companyProfile={companyProfile}
               companyId={auth.profile?.company_id ?? null}
             />

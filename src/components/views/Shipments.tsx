@@ -23,6 +23,8 @@ import { isBeforeCustoms, sortShipmentsForList } from '@/lib/shipment-stage'
 import { loadShipmentFacts, productDescriptionFor } from '@/lib/shipment-facts'
 import type { ShipmentFacts } from '@/lib/shipment-facts'
 import { useWriteLock } from '@/components/ds/read-only-context'
+import { loadMasters } from '@/lib/masters'
+import type { Buyer } from '@/lib/masters'
 
 export interface ShipmentsProps {
   shipments: Shipment[]
@@ -85,6 +87,7 @@ export function Shipments({
     hsCode: string
     shipmentValue: string
     buyerName: string
+    buyerId?: string
   }>({
     name: '',
     product: '',
@@ -125,6 +128,15 @@ export function Shipments({
   const [shipmentFacts, setShipmentFacts] = useState<Record<string, ShipmentFacts | null>>({})
 
   const DRAFT_KEY = 'cos_shipment_draft'
+
+  // Masters buyers for the Add form. Without them the form works exactly as before.
+  const [buyers, setBuyers] = useState<Buyer[]>([])
+  useEffect(() => {
+    if (!showForm || !companyId) return
+    let live = true
+    loadMasters(companyId).then(m => { if (live) setBuyers(m.buyers) }, () => { if (live) setBuyers([]) })
+    return () => { live = false }
+  }, [showForm, companyId])
 
   // Read the opened shipment's invoice facts once, so the HS check can say up front
   // when there is nothing to describe the product with. A failed read leaves the
@@ -280,6 +292,8 @@ export function Shipments({
         hsCode: formData.hsCode || undefined,
         shipmentValue: formData.shipmentValue ? parseFloat(formData.shipmentValue) : undefined,
         buyerName: formData.buyerName || undefined,
+        // A saved draft may name a buyer deleted since: send only one that still exists.
+        ...(buyers.some(b => b.id === formData.buyerId) ? { buyerId: formData.buyerId } : {}),
     })
     if (!(result instanceof Promise)) { finish(); return }
     // One save at a time: a second click would add, and charge for, a second shipment.
@@ -629,6 +643,9 @@ export function Shipments({
       values={formData}
       onChange={updateFormData}
       selectedCountries={selectedCountries}
+      companyId={companyId}
+      buyers={buyers}
+      onBuyerAdded={b => setBuyers(list => [...list, b])}
       valid={!!isFormValid}
       hasDraft={hasDraft}
       onDiscardDraft={discardDraft}

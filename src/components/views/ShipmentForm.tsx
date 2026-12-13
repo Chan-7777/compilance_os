@@ -23,6 +23,8 @@ import { SelectField, TextField } from '@/components/ds/Field'
 import { FormPanel } from '@/components/ds/FormPanel'
 import { DsIcon } from '@/components/ds/icons'
 import { useWriteLock } from '@/components/ds/read-only-context'
+import { BuyerOffer } from './BuyerOffer'
+import type { Buyer } from '@/lib/masters'
 
 export interface ShipmentFormValues {
   name: string
@@ -33,6 +35,8 @@ export interface ShipmentFormValues {
   hsCode: string
   shipmentValue: string
   buyerName: string
+  /** Set when the buyer is a Masters record; typing over the name clears it. */
+  buyerId?: string
 }
 
 export interface HsSuggestion {
@@ -47,6 +51,9 @@ export interface ShipmentFormProps {
   /** Writes the draft as well (the caller's updateFormData). */
   onChange: (update: (d: ShipmentFormValues) => ShipmentFormValues) => void
   selectedCountries: CountryCode[]
+  companyId?: string | null
+  buyers?: readonly Buyer[]
+  onBuyerAdded?: (buyer: Buyer) => void
   valid: boolean
   hasDraft: boolean
   onDiscardDraft: () => void
@@ -72,7 +79,10 @@ export function ShipmentForm(props: ShipmentFormProps) {
   const {
     values, onChange, selectedCountries, valid, hasDraft, onDiscardDraft, isProcessingOCR, onDropOCR,
     isClassifying, onSuggestHSCode, suggestions, onPickSuggestion, sheetMessage, sheetMessageRetry, onSave, onDiscard,
+    companyId, buyers = [], onBuyerAdded,
   } = props
+  const linked = buyers.find(b => b.id === values.buyerId) ?? null
+  const useBuyer = (b: Buyer) => onChange(d => ({ ...d, buyerId: b.id, buyerName: b.name }))
   const set = <K extends keyof ShipmentFormValues>(key: K, value: ShipmentFormValues[K]) =>
     onChange(d => ({ ...d, [key]: value }))
 
@@ -271,13 +281,42 @@ export function ShipmentForm(props: ShipmentFormProps) {
             value={values.shipmentValue}
             onChange={e => set('shipmentValue', e.target.value)}
           />
+          {buyers.length > 0 && (
+            <SelectField
+              id={id('pick-buyer')}
+              label="Buyer from Masters"
+              value={linked?.id ?? ''}
+              onChange={e => {
+                const picked = buyers.find(b => b.id === e.target.value)
+                if (picked) useBuyer(picked)
+                else onChange(d => ({ ...d, buyerId: undefined }))
+              }}
+            >
+              <option value="">Choose from Masters…</option>
+              {buyers.map(b => <option key={b.id} value={b.id}>{`${b.name} · ${b.country}`}</option>)}
+            </SelectField>
+          )}
           <TextField
             id={id('buyer')}
             label="Buyer name"
             placeholder="e.g., Acme Imports GmbH"
             value={values.buyerName}
-            onChange={e => set('buyerName', e.target.value)}
+            onChange={e => onChange(d => ({ ...d, buyerName: e.target.value, buyerId: undefined }))}
           />
+          {linked ? (
+            <div style={{ ...FULL_ROW, fontSize: ds.fontSize.caption, color: ds.colors.textMuted, overflowWrap: 'anywhere' }}>
+              {[linked.country, linked.address, linked.taxId && `Tax ID ${linked.taxId}`].filter(Boolean).join(' · ')}
+            </div>
+          ) : companyId && values.buyerName.trim() && (
+            <div style={FULL_ROW}>
+              <BuyerOffer
+                companyId={companyId}
+                name={values.buyerName}
+                masters={buyers}
+                onPicked={b => { onBuyerAdded?.(b); useBuyer(b) }}
+              />
+            </div>
+          )}
 
           {!valid && (
             <div style={{ ...FULL_ROW, fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>

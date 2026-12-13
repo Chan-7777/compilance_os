@@ -23,6 +23,8 @@ import {
 import { useMobile } from '@/hooks/useMobile'
 import { NO_VALUE } from '@/lib/glyphs'
 import { formatMoney } from '@/lib/money'
+import { useShipmentPageContext } from './page-context'
+import { ShipmentBuyer } from './ShipmentBuyer'
 import { ToolPanel } from './ToolPanel'
 import type { ShipmentTools } from './tools'
 import type { CompanyProfile, LandedCostResult, Shipment } from '@/types'
@@ -219,9 +221,11 @@ function LcTemplateBody({ shipment, tools }: { shipment: Shipment; tools: Shipme
 }
 
 export function OrderStage({ shipment, companyProfile, tools, toolOpen, onToggleTool }: OrderStageProps) {
+  const { companyId } = useShipmentPageContext()
   return (
     <div>
       <Details shipment={shipment} companyProfile={companyProfile} />
+      {companyId && <ShipmentBuyer shipmentId={shipment.id} companyId={companyId} />}
       {tools && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
           <ToolPanel

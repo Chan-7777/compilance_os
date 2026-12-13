@@ -22,6 +22,7 @@ export function toShipment(s: DbRow): Shipment {
     gateStatus: s.gate_status,
     shippingBillNo: s.shipping_bill_no ?? undefined,
     buyerName: s.buyer_name,
+    buyerId: s.buyer_id ?? undefined,
     sanctionsRisk: s.sanctions_risk ?? undefined,
   }
 }

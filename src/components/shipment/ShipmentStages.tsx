@@ -45,7 +45,7 @@ export interface ShipmentStagesProps {
   /** Scrolls to a row of Records for this shipment (its Link action). */
   onJumpToRecord?: (kind: 'invoices') => void
   /** Opens another screen: the next-step actions of Documents, Customs and Realisation (Q8). */
-  onNavigate?: (view: ViewType) => void
+  onNavigate?: (view: ViewType, shipmentId?: string) => void
 }
 
 export interface StageActionSpec {
@@ -166,7 +166,7 @@ export function ShipmentStages({
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
         <div>
-          <Button variant={result.current === key ? 'primary' : 'secondary'} onClick={() => onNavigate?.(action.view)}>
+          <Button variant={result.current === key ? 'primary' : 'secondary'} onClick={() => (action.view === 'invoices' ? onNavigate?.(action.view, shipment.id) : onNavigate?.(action.view))}>
             {action.label}
           </Button>
         </div>

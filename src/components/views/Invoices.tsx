@@ -8,6 +8,8 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { ArrowLeft, Plus } from 'lucide-react'
+import { BuyerOffer } from './BuyerOffer'
+import { findMasterBuyer } from '@/lib/buyer-match'
 import { useFocusReturn } from '@/hooks/useFocusReturn'
 import { useMobile } from '@/hooks/useMobile'
 import { useRun, type RunResult } from '@/hooks/useRun'
@@ -45,6 +47,8 @@ import { useWriteLock } from '@/components/ds/read-only-context'
 export interface InvoicesProps {
   companyProfile: CompanyProfile
   companyId: string | null
+  /** From /invoices?shipment=ID: a new draft is for this shipment. */
+  startShipmentId?: string | null
 }
 
 const INCOTERMS = ['EXW', 'FCA', 'FAS', 'FOB', 'CFR', 'CIF', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP']
@@ -179,7 +183,13 @@ function MasterPick<T extends { id: string }>({ id, label, items, text, onPick }
   )
 }
 
-type Draft = { id: string | null; header: InvoiceHeaderInput; lines: InvoiceLineInput[] }
+type Draft = { id: string | null; header: InvoiceHeaderInput; lines: InvoiceLineInput[]; shipmentId?: string }
+
+/** The buyer as last saved on an invoice: the subject of the Masters offer. */
+type SavedBuyer = { name: string; country: string }
+
+/** A name already saved exactly as a master has nothing left to offer. */
+const isMasterName = (masters: Masters, name: string) => masters.buyers.some(b => b.name === name.trim())
 
 // The editor's two date fields, in form order: the first unparsed one takes focus when a save is refused.
 const DATE_KEYS = ['invoiceDate', 'fxRateDate'] as const
@@ -227,6 +237,9 @@ interface InvoiceEditorProps {
   message: BannerMessage | null
   run: (fn: () => Promise<void>, okText?: string) => Promise<RunResult>
   refresh: () => Promise<void>
+  savedBuyer: SavedBuyer | null
+  onSavedBuyer: (buyer: SavedBuyer) => void
+  onBuyerAdded: (buyer: Masters['buyers'][number]) => void
 }
 
 /**
@@ -236,6 +249,7 @@ interface InvoiceEditorProps {
  */
 function InvoiceEditor({
   editing, setEditing, companyId, companyProfile, masters, fxNote, setFxNote, linesAsCards, busy, message, run, refresh,
+  savedBuyer, onSavedBuyer, onBuyerAdded,
 }: InvoiceEditorProps) {
   const writeLocked = useWriteLock()
   const uid = useId()
@@ -262,6 +276,9 @@ function InvoiceEditor({
   const save = async () => {
     const savedId = await saveInvoiceDraft(companyId, editing.id, h, editing.lines, companyProfile.gstin)
     setEditing(e => e && { ...e, id: savedId })
+    onSavedBuyer({ name: h.buyerName.trim(), country: h.buyerCountry })
+    // A draft started for a shipment is linked to it once, when it is first saved.
+    if (!editing.id && editing.shipmentId) await linkInvoiceToShipment(savedId, editing.shipmentId)
     await refresh()
     return savedId
   }
@@ -361,6 +378,15 @@ function InvoiceEditor({
               setEditing(e => e && { ...e, header: next })
             }} />
             {text('Buyer name', 'buyerName')}
+            {savedBuyer && savedBuyer.name === h.buyerName.trim() && !isMasterName(masters, savedBuyer.name) && (
+              <BuyerOffer companyId={companyId} name={savedBuyer.name} masters={masters.buyers}
+                initialCountry={savedBuyer.country}
+                onPicked={b => {
+                  if (!findMasterBuyer(masters.buyers, b.name)) onBuyerAdded(b)
+                  // Only the name is taken: the invoice keeps the address and terms already typed.
+                  setH({ buyerName: b.name })
+                }} />
+            )}
             {area('Buyer address', 'buyerAddress')}
             <Grid cols={2} phone={phone}>{text('Buyer country', 'buyerCountry')}{text('Tax ID / EORI / VAT', 'buyerTaxId')}</Grid>
           </div>
@@ -573,9 +599,10 @@ function InvoiceEditor({
 }
 
 
-export function Invoices({ companyProfile, companyId }: InvoicesProps) {
+export function Invoices({ companyProfile, companyId, startShipmentId = null }: InvoicesProps) {
   const [list, setList] = useState<InvoiceListItem[]>([])
-  const [editing, setEditing] = useState<{ id: string | null; header: InvoiceHeaderInput; lines: InvoiceLineInput[] } | null>(null)
+  const [editing, setEditing] = useState<Draft | null>(null)
+  const [savedBuyer, setSavedBuyer] = useState<SavedBuyer | null>(null)
   const { busy, message, setMessage, run } = useRun('Invoices')
   // The company the rows were last read for (an answer or a failure), so a company that has not
   // answered yet reads as loading. A reload after an action keeps the rows it has.
@@ -639,6 +666,8 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
     loadMasters(companyId).then(setMasters, () => setMasters(NO_MASTERS))
   }, [companyId, setMessage])
   const [fxNote, setFxNote] = useState<string | null>(null)
+  const addMaster = (buyer: Masters['buyers'][number]) => setMasters(m => ({ ...m, buyers: [...m.buyers, buyer] }))
+  const startShipment = shipments.find(x => x.id === startShipmentId) ?? null
 
   if (!companyId) {
     return (
@@ -665,6 +694,7 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
           editing={editing} setEditing={setEditing} companyId={companyId} companyProfile={companyProfile}
           masters={masters} fxNote={fxNote} setFxNote={setFxNote} linesAsCards={linesAsCards}
           busy={busy} message={message} run={run} refresh={refresh}
+          savedBuyer={savedBuyer} onSavedBuyer={setSavedBuyer} onBuyerAdded={addMaster}
         />
       </PageShell>
     )
@@ -675,7 +705,12 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
     remember(opener)
     setMessage(null); setFxNote(null)
     // Default bank and signatory go into NEW drafts only; an existing draft is never refilled.
-    setEditing({ id: null, header: applyDefaults(blankHeader(companyProfile), masters.banks, masters.signatories), lines: [blankLine()] })
+    setSavedBuyer(null)
+    let header = applyDefaults(blankHeader(companyProfile), masters.banks, masters.signatories)
+    // The shipment's linked buyer fills the block; the invoice keeps its own copy (D-15).
+    const buyer = masters.buyers.find(b => b.id === startShipment?.buyer_id)
+    if (buyer) header = applyBuyer(header, buyer)
+    setEditing({ id: null, header, lines: [blankLine()], shipmentId: startShipment?.id })
   }
 
   const confirmDelete = async () => {
@@ -762,6 +797,7 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
             void run(async () => {
               const doc = await fetchInvoiceDocument(inv.id)
               setFxNote(null)
+              setSavedBuyer(null)
               setEditing({ id: inv.id, ...formFromDocument(doc) })
             })
           }}>Edit</Button>
@@ -819,7 +855,12 @@ export function Invoices({ companyProfile, companyId }: InvoicesProps) {
     <PageShell>
       <PageHeader title={TITLE} subtitle={SUBTITLE} action={addAction} />
       <Banner kind="info" text={NUMBERING_NOTE} />
+      {startShipment && <Banner kind="info" text={`A new invoice here is for shipment ${startShipment.name}.`} />}
       {message && <Banner {...message} />}
+      {savedBuyer && !findMasterBuyer(masters.buyers, savedBuyer.name) && (
+        <BuyerOffer companyId={companyId} name={savedBuyer.name} masters={masters.buyers}
+          initialCountry={savedBuyer.country} onPicked={addMaster} />
+      )}
 
       {loading ? (
         <StateLoading />

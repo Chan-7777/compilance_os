@@ -34,7 +34,7 @@ vi.mock('@/lib/invoice-documents', async importOriginal => {
 })
 vi.mock('@/lib/masters', async importOriginal => {
   const actual = await importOriginal<typeof import('@/lib/masters')>()
-  return { ...actual, loadMasters: vi.fn() }
+  return { ...actual, loadMasters: vi.fn(), addBuyer: vi.fn() }
 })
 
 import {
@@ -42,7 +42,7 @@ import {
   linkInvoiceToShipment, listShipmentOptions,
 } from '@/lib/invoices'
 import { printCommercialInvoice, printProformaInvoice, printPackingList } from '@/lib/invoice-documents'
-import { loadMasters, NO_MASTERS } from '@/lib/masters'
+import { addBuyer, loadMasters, NO_MASTERS } from '@/lib/masters'
 import { Invoices } from './Invoices'
 
 const list = vi.mocked(listInvoices)
@@ -1578,5 +1578,62 @@ describe('Invoices editor', () => {
       expect(await screen.findByText('Draft saved')).toBeInTheDocument()
       expect(saveDraft.mock.calls[0][2]).toMatchObject({ invoiceDate: '2026-11-16' })
     })
+  })
+})
+
+describe('Invoices buyer offer (COLL-04)', () => {
+  const add = vi.mocked(addBuyer)
+  beforeEach(() => {
+    add.mockReset()
+    add.mockImplementation(async (_company, row) => ({ ...MASTERS.buyers[0], id: 'b9', name: String(row.name), country: String(row.country) }))
+  })
+
+  async function saveTyped(name: string) {
+    const user = await openNewDraft()
+    await user.type(field('Buyer name'), name)
+    await user.type(field('Buyer country'), 'germany')
+    expect(screen.queryByText(/to Masters\?|already in Masters/)).toBeNull()
+    await user.click(button('Save draft'))
+    await screen.findByText('Draft saved')
+    return user
+  }
+
+  it('offers a typed buyer after the save, with the invoice country, and adds only on click', async () => {
+    const user = await saveTyped('Globex SA')
+    expect(screen.getByText('Add Globex SA to Masters?')).toBeInTheDocument()
+    expect(add).not.toHaveBeenCalled()
+    await user.click(button('Add to Masters'))
+    expect(field('Buyer country (Masters)')).toHaveValue('Germany')
+    await user.click(button('Save buyer'))
+    expect(add).toHaveBeenCalledWith('c1', expect.objectContaining({ name: 'Globex SA', country: 'Germany' }))
+    await waitFor(() => expect(screen.queryByText('Add Globex SA to Masters?')).toBeNull())
+  })
+
+  it('suggests the existing master for a near-duplicate and takes its name', async () => {
+    const user = await saveTyped('acme gmbh.')
+    expect(screen.getByText('Acme GmbH is already in Masters. Use it?')).toBeInTheDocument()
+    await user.click(button('Use it'))
+    expect(field('Buyer name')).toHaveValue('Acme GmbH')
+    expect(add).not.toHaveBeenCalled()
+  })
+
+  it("starts a shipment's invoice with its linked buyer and links the first save to the shipment", async () => {
+    shipments.mockResolvedValue([{ ...SHIPMENTS[0], buyer_id: 'b1' }])
+    mastersLoad.mockResolvedValue(MASTERS)
+    const user = userEvent.setup()
+    render(<Invoices companyProfile={profile} companyId="c1" startShipmentId="s1" />)
+    await screen.findByText('A new invoice here is for shipment Shipment to Hamburg.')
+    await act(async () => { await Promise.resolve() })
+    await user.click(button('New invoice'))
+    expect(field('Buyer name')).toHaveValue('Acme GmbH')
+    expect(field('Buyer address')).toHaveValue('1 Harbour Road')
+    expect(field('Buyer country')).toHaveValue('DE')
+    expect(field('Tax ID / EORI / VAT')).toHaveValue('DE123456789')
+    await user.click(button('Save draft'))
+    await screen.findByText('Draft saved')
+    expect(link).toHaveBeenCalledWith('i-new', 's1')
+    expect(screen.queryByText(/to Masters\?/)).toBeNull()
+    await user.click(button('Save draft'))
+    expect(link).toHaveBeenCalledTimes(1)
   })
 })

@@ -41,6 +41,14 @@ vi.mock('@/lib/shipment-facts', async () => {
 })
 
 import { loadShipmentFacts } from '@/lib/shipment-facts'
+
+// Masters for the Add form: no buyers unless a test gives some.
+vi.mock('@/lib/masters', async importOriginal => {
+  const actual = await importOriginal<typeof import('@/lib/masters')>()
+  return { ...actual, loadMasters: vi.fn(async () => actual.NO_MASTERS) }
+})
+
+import { loadMasters, NO_MASTERS } from '@/lib/masters'
 import type { ShipmentFacts } from '@/lib/shipment-facts'
 
 // 04-07: the stages open by the current stage, which comes from the records of the shipment. By
@@ -210,6 +218,40 @@ describe('Shipments', () => {
           date: '2025-05-01',
         })
       )
+    })
+  })
+
+  describe('Buyer from Masters (COLL-04)', () => {
+    it('picking a buyer links the new shipment to it; typing over the name unlinks it', async () => {
+      vi.mocked(loadMasters).mockResolvedValue({
+        ...NO_MASTERS,
+        buyers: [{ id: 'b1', name: 'Acme GmbH', address: '1 Harbour Road', country: 'Germany', taxId: 'DE1', paymentTerms: null, currency: null, incoterm: null }],
+      })
+      const onAddShipment = vi.fn()
+      render(<Shipments {...defaultProps} companyId="c1" onAddShipment={onAddShipment} />)
+      const fill = () => {
+        fireEvent.change(screen.getByLabelText(/shipment name/i), { target: { value: 'N' } })
+        fireEvent.change(screen.getByLabelText(/^product$/i), { target: { value: 'steel' } })
+        fireEvent.change(screen.getByLabelText(/destination/i), { target: { value: 'EU' } })
+        fireEvent.change(screen.getByLabelText('Date'), { target: { value: '01/05/2025' } })
+      }
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      fill()
+      fireEvent.change(await screen.findByLabelText('Buyer from Masters'), { target: { value: 'b1' } })
+      expect(screen.getByLabelText('Buyer name')).toHaveValue('Acme GmbH')
+      expect(screen.getByText('Germany · 1 Harbour Road · Tax ID DE1')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Save shipment' }))
+      expect(onAddShipment).toHaveBeenLastCalledWith(expect.objectContaining({ buyerName: 'Acme GmbH', buyerId: 'b1' }))
+
+      fireEvent.click(screen.getByRole('button', { name: 'Add shipment' }))
+      fill()
+      fireEvent.change(await screen.findByLabelText('Buyer from Masters'), { target: { value: 'b1' } })
+      fireEvent.change(screen.getByLabelText('Buyer name'), { target: { value: 'Globex' } })
+      expect(screen.getByText('Add Globex to Masters?')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Save shipment' }))
+      expect(onAddShipment).toHaveBeenLastCalledWith(expect.objectContaining({ buyerName: 'Globex' }))
+      expect(onAddShipment.mock.lastCall?.[0]).not.toHaveProperty('buyerId')
     })
   })
 

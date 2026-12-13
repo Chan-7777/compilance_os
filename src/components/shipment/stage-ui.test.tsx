@@ -1021,7 +1021,7 @@ describe('the page has one primary: the current stage next action (04-08, Q8)', 
     const p = props('checks', { disclosure: { stages: { docs: true, customs: true, realisation: true }, tools: {} } })
     render(<ShipmentStages {...p} />)
     fireEvent.click(screen.getByRole('button', { name: 'Create invoice' }))
-    expect(p.onNavigate).toHaveBeenLastCalledWith('invoices')
+    expect(p.onNavigate).toHaveBeenLastCalledWith('invoices', expect.any(String))
     fireEvent.click(screen.getByRole('button', { name: 'Import shipping bill' }))
     expect(p.onNavigate).toHaveBeenLastCalledWith('rodtep')
     fireEvent.click(screen.getByRole('button', { name: 'Add BRC record' }))
