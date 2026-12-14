@@ -251,7 +251,13 @@ function ClientScreenBody({ link, clientId, screen, shipmentId, go, onNavigatePa
             : shipmentsLoad.status === 'failed'
               ? <Banner kind="error" text={shipmentsLoad.error ?? ''} onRetry={shipmentsLoad.retry} retryLabel="Retry loading" />
               : shipments.length === 0 ? <p>No shipments yet.</p>
-                : <ShipmentsList shipments={sortShipmentsForList(shipments)} companyProfile={profile} onOpen={openShipment} />}
+                : (
+                  <ShipmentsList
+                    shipments={sortShipmentsForList(shipments)} companyProfile={profile} onOpen={openShipment}
+                    companyId={clientId} onClosed={shipmentsLoad.refresh} unlock
+                    writer={link.can_write && full && (myRole === 'owner' || myRole === 'admin') ? caStageWriter() : undefined}
+                  />
+                )}
         </PageShell>
       )
     case 'invoices':

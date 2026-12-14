@@ -1,4 +1,9 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, within, cleanup } from '@testing-library/react'
+import { ShipmentsList, type ShipmentsListProps } from './ShipmentsList'
+import { loadRealisedShipmentIds } from '@/lib/stage-write'
+import { localToday } from '@/lib/date'
+import type { CompanyProfile, Shipment } from '@/types'
 import {
   RISK_TITLE,
   shipmentStatusLabel,
@@ -7,6 +12,11 @@ import {
   sanctionsBadge,
   riskBand,
 } from './ShipmentsList.helpers'
+
+vi.mock('@/lib/stage-write', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/stage-write')>()),
+  loadRealisedShipmentIds: vi.fn(),
+}))
 
 // Pure helpers behind the Shipments list (02.4-04). The component itself is tested
 // through Shipments.test.tsx, where it renders with the real panels.
@@ -90,5 +100,122 @@ describe('sanctionsBadge', () => {
 describe('RISK_TITLE', () => {
   it('says the number rates the destination, not the exporter', () => {
     expect(RISK_TITLE).toBe('Risk of this product and destination market, not a rating of your own compliance')
+  })
+})
+
+// ----------------------------------------------------------------------------
+// Phase 9: filters, quarter, bulk declaration and bulk close
+// ----------------------------------------------------------------------------
+const bill = (id: string, over: Partial<Shipment> = {}) => ({
+  id, name: `Ship ${id}`, product: 'steel', country: 'DE', date: '2026-05-10', dateSource: 'shipping_bill',
+  status: 'pending', shippingBillNo: `SB-${id}`, valueCurrency: 'INR', shipmentValue: 400000, ...over,
+}) as Shipment
+
+const rows = [
+  bill('a'),
+  bill('b', { date: '2026-08-01', shipmentValue: 500000 }),
+  bill('over', { shipmentValue: 1000001 }),
+  bill('typed', { dateSource: 'entered' }),
+  bill('unpaid'),
+  bill('done', { edpmsClosedOn: '2026-06-01', edpmsClosedHow: 'bank_marked_off' }),
+]
+const REALISED = new Set(['a', 'b', 'over', 'typed', 'done'])
+
+const writerOf = () => ({ save: vi.fn().mockResolvedValue(undefined) })
+function renderList(over: Partial<ShipmentsListProps> = {}) {
+  const props = {
+    shipments: rows, companyProfile: { name: 'Acme', products: [] } as unknown as CompanyProfile,
+    onOpen: vi.fn(), companyId: 'co', writer: writerOf(), onClosed: vi.fn(), ...over,
+  }
+  render(<ShipmentsList {...props} />)
+  return props
+}
+const openReady = async () => {
+  fireEvent.click(screen.getByRole('button', { name: /^Ready to close/ }))
+  await screen.findByRole('button', { name: 'Select all eligible' })
+}
+// jsdom renders the table layout; names are on the opener buttons.
+const shown = () => rows.filter((r) => screen.queryByRole('button', { name: r.name })).map((r) => r.id)
+const box = (id: string) => screen.getByRole('checkbox', { name: `Select Ship ${id}` })
+
+describe('ShipmentsList closure filters (Phase 9)', () => {
+  beforeEach(() => { vi.mocked(loadRealisedShipmentIds).mockReset().mockResolvedValue(REALISED) })
+  afterEach(cleanup)
+
+  it('Active hides closed shipments, Closed shows only them, Ready to close needs a realised bill', async () => {
+    renderList()
+    expect(shown()).toEqual(['a', 'b', 'over', 'typed', 'unpaid'])
+    fireEvent.click(screen.getByRole('button', { name: /^Closed/ }))
+    expect(shown()).toEqual(['done'])
+    await openReady()
+    expect(shown()).toEqual(['a', 'b', 'over', 'typed'])
+  })
+
+  it('loading and a failed read are said, never an empty list', async () => {
+    vi.mocked(loadRealisedShipmentIds).mockReturnValue(new Promise(() => {}))
+    renderList()
+    fireEvent.click(screen.getByRole('button', { name: /^Ready to close/ }))
+    expect(screen.getByText('Loading BRC records…')).toBeInTheDocument()
+    cleanup()
+    vi.mocked(loadRealisedShipmentIds).mockRejectedValueOnce(new Error('x')).mockResolvedValue(REALISED)
+    renderList()
+    fireEvent.click(screen.getByRole('button', { name: /^Ready to close/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry loading' }))
+    expect(await screen.findByRole('button', { name: 'Select all eligible' })).toBeInTheDocument()
+  })
+
+  it('the quarter filter uses only dates that came from the shipping bill', async () => {
+    renderList()
+    await openReady()
+    fireEvent.change(screen.getByLabelText('Quarter'), { target: { value: '2026-04' } })
+    expect(shown()).toEqual(['a', 'over'])
+  })
+
+  it('only declaration-eligible rows can be selected; others say why', async () => {
+    renderList()
+    await openReady()
+    expect(box('a')).toBeEnabled()
+    expect(box('over')).toBeDisabled()
+    expect(screen.getByText('Over Rs 10 lakh: your bank marks it off after realisation.')).toBeInTheDocument()
+  })
+
+  it('print writes nothing; cancel writes nothing; Mark closed is one call with every id', async () => {
+    const doc = { write: vi.fn(), close: vi.fn() }
+    const open = vi.spyOn(window, 'open').mockReturnValue({ document: doc } as unknown as Window)
+    const props = renderList()
+    await openReady()
+    fireEvent.click(box('a'))
+    fireEvent.click(box('b'))
+    expect(screen.getByText('2 selected, ₹9,00,000 in total')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Print declaration' }))
+    expect(doc.write).toHaveBeenCalledWith(expect.stringContaining('SB-b'))
+    open.mockRestore()
+    fireEvent.click(screen.getByRole('button', { name: 'Mark 2 closed' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Keep open' }))
+    expect(props.writer!.save).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Mark 2 closed' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark 2 closed' }))
+    await waitFor(() => expect(props.onClosed).toHaveBeenCalled())
+    expect(props.writer!.save).toHaveBeenCalledTimes(1)
+    expect(props.writer!.save).toHaveBeenCalledWith(['a', 'b'], {
+      edpms_closed_on: localToday(), edpms_closed_how: 'exporter_declaration', edpms_closure_ref: null,
+    })
+  })
+
+  it('a failed bulk close says nothing was saved', async () => {
+    renderList({ writer: { save: vi.fn().mockRejectedValue(new Error('x')) } })
+    await openReady()
+    fireEvent.click(screen.getByRole('button', { name: 'Select all eligible' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mark 3 closed' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark 3 closed' }))
+    expect(await screen.findByText('Nothing was saved. Try again.')).toBeInTheDocument()
+  })
+
+  it('without a writer the filters work and the checkboxes and actions are greyed', async () => {
+    renderList({ writer: undefined })
+    fireEvent.click(screen.getByRole('button', { name: /^Ready to close/ }))
+    await screen.findByRole('checkbox', { name: 'Select Ship a' })
+    expect(box('a')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Select all eligible' })).toHaveAttribute('aria-disabled', 'true')
   })
 })

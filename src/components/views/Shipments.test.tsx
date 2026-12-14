@@ -1619,7 +1619,8 @@ describe('Shipments', () => {
       // Taken from the <button> elements only: the list row (a div role="button") is the
       // accordion pinned above.
       // 04-02: the split is on purpose. The list and the shipment page are two screens now.
-      const LIST_BUTTON_NAMES = ['Add shipment', 'Action Lot', 'Finance This Order']
+      // Phase 9 adds the three closure filters of the list.
+      const LIST_BUTTON_NAMES = ['Add shipment', 'Action Lot', 'Finance This Order', 'Active (1)', 'Ready to close', 'Closed (0)']
       // 04-07: three names are renamed on purpose (sentence case): Run compliance check,
       // Calculate landed cost, Check HS code. Download LC template joins them once the
       // LC template tool is open (it is a tool of the Order stage now).

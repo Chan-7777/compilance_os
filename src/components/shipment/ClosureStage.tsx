@@ -13,7 +13,7 @@ import { Num } from '@/components/ds/Num'
 import { useDateGuard } from '@/components/ds/useDateGuard'
 import { useRun } from '@/hooks/useRun'
 import { formatDate, localToday } from '@/lib/date'
-import { closureBlock, declarationEligibility, isRealised, sbRupeeValue, type DeclarationEligibility } from '@/lib/edpms-closure'
+import { DECLARATION_REASON, closureBlock, declarationEligibility, isRealised, sbRupeeValue } from '@/lib/edpms-closure'
 import { openDeclaration } from '@/lib/edpms-declaration'
 import { PENDING } from '@/lib/glyphs'
 import { validateStageDate, type StageFields } from '@/lib/stage-write'
@@ -29,11 +29,6 @@ const HOW_LABEL: Record<How, string> = { bank_marked_off: 'Marked off by bank', 
 const BLOCK_TEXT = {
   no_shipping_bill: 'Add the shipping bill first.',
   not_realised: 'Mark the buyer payment realised on its BRC record first.',
-}
-
-const DECLARATION_TEXT: Partial<Record<DeclarationEligibility, string>> = {
-  over_limit: 'Over Rs 10 lakh: your bank marks it off after realisation.',
-  no_rupee_value: 'Type the rupee value on the shipping bill in Customs first.',
 }
 
 const COLUMN = { display: 'flex', flexDirection: 'column', gap: ds.spacing.sm } as const
@@ -155,7 +150,7 @@ export function ClosureStage({ shipment, companyProfile, records, onRetry, write
           ) : entering && !block ? (
             <ClosureForm
               canDeclare={eligibility === 'eligible'}
-              declareReason={DECLARATION_TEXT[eligibility]}
+              declareReason={DECLARATION_REASON[eligibility]}
               busy={busy}
               onSave={(date, chosen, reference) => void save(
                 { edpms_closed_on: date, edpms_closed_how: chosen, edpms_closure_ref: reference || null },

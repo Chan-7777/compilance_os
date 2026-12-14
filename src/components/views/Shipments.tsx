@@ -677,6 +677,9 @@ export function Shipments({
         onSelectShipment(id)
         onOpenShipment?.(id)
       }}
+      companyId={companyId}
+      writer={companyId ? exporterStageWriter(companyId) : undefined}
+      onClosed={onStageSaved}
     />
   )
 

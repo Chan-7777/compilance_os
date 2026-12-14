@@ -15,6 +15,12 @@ export interface ClosureFacts {
 export type ClosureBlock = 'no_shipping_bill' | 'not_realised' | 'already_closed'
 export type DeclarationEligibility = 'eligible' | ClosureBlock | 'no_rupee_value' | 'over_limit'
 
+/** Why a bill cannot go on a declaration. */
+export const DECLARATION_REASON: Partial<Record<DeclarationEligibility, string>> = {
+  over_limit: 'Over Rs 10 lakh: your bank marks it off after realisation.',
+  no_rupee_value: 'Type the rupee value on the shipping bill in Customs first.',
+}
+
 /** The value on the shipping bill in rupees. No exchange rate is ever applied (D-09). */
 export function sbRupeeValue(s: ClosureFacts): number | null {
   const value = s.valueCurrency?.toUpperCase() === 'INR' ? s.shipmentValue : s.sbValueInr

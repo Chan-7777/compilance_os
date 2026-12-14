@@ -253,6 +253,8 @@ export interface Shipment {
   edpmsClosedOn?: string
   edpmsClosedHow?: 'bank_marked_off' | 'exporter_declaration'
   edpmsClosureRef?: string
+  /** 'shipping_bill' when `date` is the shipping bill's own date. */
+  dateSource?: 'shipping_bill' | 'entered'
   /** The rupee value on the shipping bill, typed for a foreign-currency shipment. */
   sbValueInr?: number
   buyerName?: string

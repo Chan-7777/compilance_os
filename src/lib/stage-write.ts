@@ -92,3 +92,14 @@ export function exporterStageWriter(companyId: string): StageWriter {
     },
   }
 }
+
+/** Shipments with a realised BRC record: the only ones that can be closed (D-05). */
+export async function loadRealisedShipmentIds(companyId: string): Promise<Set<string>> {
+  const { data, error } = await supabase
+    .from('brc_firc_records').select('shipment_id').eq('company_id', companyId).eq('status', 'realized')
+  if (error || !data) {
+    console.error('realised shipments load failed', error)
+    throw new Error("Couldn't load BRC records.")
+  }
+  return new Set((data as { shipment_id: string | null }[]).flatMap(r => (r.shipment_id ? [r.shipment_id] : [])))
+}

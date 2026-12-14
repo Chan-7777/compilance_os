@@ -24,6 +24,7 @@ export function toShipment(s: DbRow): Shipment {
     leoDate: s.leo_date ?? undefined,
     egmDate: s.egm_date ?? undefined,
     egmNo: s.egm_no ?? undefined,
+    dateSource: s.date_source ?? undefined,
     edpmsClosedOn: s.edpms_closed_on ?? undefined,
     edpmsClosedHow: s.edpms_closed_how ?? undefined,
     edpmsClosureRef: s.edpms_closure_ref ?? undefined,
