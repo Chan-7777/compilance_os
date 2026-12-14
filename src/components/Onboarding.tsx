@@ -237,7 +237,7 @@ export function Onboarding({ onComplete }: OnboardingProps) {
         {stepId === 'role' && (
           <>
             <div style={{ display: 'flex', justifyContent: 'center', marginBottom: ds.spacing.md }}>
-              <img src="/logo.png" alt="ComplianceOS" style={{ height: 44, width: 'auto' }} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
+              <img src="/logo-small.png" alt="ComplianceOS" style={{ height: 44, width: 'auto' }} onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
             </div>
             <p style={intro}>
               Let's set up your compliance profile in a few quick steps so we only show you what's relevant to your business.
