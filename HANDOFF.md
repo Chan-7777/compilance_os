@@ -3891,3 +3891,10 @@ Gates: vitest 4826, integration 128, tsc, tokens, eslint ratchet, check_*.sql (c
 Verify: www and apex serve index-BB0kTfnj.js, byte compare 18 of 18, headers ok. Local click-through on 14 Dec (CA home not checked). Signed-in production check NOT run by Claude (Chrome extension not connected).
 Backlog: dev-console warning mixing border/borderColor and background/backgroundColor on filter buttons.
 Way back: release.mjs rollback <url> first, then scripts/sql/rollback_phase9.sql with the owner's yes (deletes typed LEO/EGM/closure). Owner go: 14 Dec 2026. Owner ok: 14 Dec 2026.
+
+## Release G-1.1 (14 Dec 2026) - quick fixes from the live check, LIVE, owner ok 14 Dec 2026
+Changed for users: only official publishers can raise an "Urgent" alert and self-declared drafts are hidden; filed or credited RoDTEP on a shipment shows no filing date; tab icon and onboarding load a 33 KB logo. Frontend only.
+Gates: vitest 4831, tsc, tokens, eslint ratchet; both logic fixes mutation-checked. HEAD d1b42cb.
+Verify: www and apex serve index-C_htieSz.js, byte compare 18 of 18, headers ok. Signed-in read-only check: Urgent 0, draft gone, MTA/UK/2604 filed line has no "file by".
+Open: 97 alerts show "Review soon" (D-11, owner to decide); public/manifest.json still uses the 4 MB logo; filter-button styling warning.
+Way back: release.mjs rollback <previous url>. Owner go: 14 Dec 2026. Owner ok: 14 Dec 2026.

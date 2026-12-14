@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 14 Dec 2026, 7:53 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 14 Dec 2026, 8:55 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -20,7 +20,7 @@ never run reads NOT LIVE, because to a user it does not work.
 | **LIVE** | Paywall off for demos | Gating is behind VITE_ENFORCE_PAYWALL, so every screen is reachable unless that env var is set to 'true'. |
 | **LIVE** | Alerts are relevant and readable | Feed HTML and double-escaped entities are stripped, duplicates dropped, and only product-relevant items stay critical. |
 | **LIVE** | Sidebar logo is not a 4 MB PNG | Inline shield SVG plus wordmark, replacing the white-boxed logo.png. |
-| **MISSING** | Dashboard shows real unclaimed RoDTEP | Dashboard prefers the figure computed from actual shipping bills over the turnover-band estimate, and captions which one it used. |
+| **LIVE** | Dashboard shows real unclaimed RoDTEP | Dashboard prefers the figure computed from actual shipping bills over the turnover-band estimate, and captions which one it used. |
 | **LIVE** | Trade agreement status comes from the database | fta_agreements overlays the built-in table at runtime, and the screen shows how old the data is. |
 | **LIVE** | CBAM emissions use EU default values | climatiq-emissions looks up the CBAM default for the HS code's CN prefix instead of failing, and the panel appears once rather than per market. |
 | **LIVE** | DGFT Certificate of Origin - Phase 1 | Maps a shipment onto the DGFT CoO payload, validates it before submission, and carries the reference maps. No live DGFT call yet. |
@@ -31,17 +31,12 @@ never run reads NOT LIVE, because to a user it does not work.
 - `migration 20260910000001_onboarding_completion.sql` - unknown: not recorded as applied
 - `migration 20260915000001_companies_update_policy.sql` - unknown: not recorded as applied
 
-**Dashboard shows real unclaimed RoDTEP - MISSING**
-
-- `src/App.tsx` - missing: marker "rodtepUnclaimed" not in file
-- `src/components/views/Dashboard.tsx` - missing: marker "rodtepUnclaimed" not in file
-
 ## Frontend
 
 | | |
 |---|---|
-| Live bundle built | 14 Dec 2026, 7:51 pm (1h ago) |
-| Deployment | https://compilance-fx48ajhg8-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 14 Dec 2026, 8:54 pm (1h ago) |
+| Deployment | https://compilance-5gg5lfxfv-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -57,15 +52,15 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 |---|---|---|---|
 | `climatiq-emissions` | 89d ago | 81d ago | live |
 | `compliance-ai` | 5d ago | 5d ago | live |
-| `contract-review` | 5d ago | 5d ago | live |
+| `contract-review` | 6d ago | 5d ago | live |
 | `customs-filing` | 46d ago | 46d ago | live |
-| `document-ocr` | 5d ago | 5d ago | live |
-| `document-review` | 5d ago | 5d ago | live |
+| `document-ocr` | 6d ago | 5d ago | live |
+| `document-review` | 6d ago | 5d ago | live |
 | `fetch-regulatory-feeds` | 272d ago | 81d ago | live |
-| `hs-checklist` | 5d ago | 5d ago | live |
+| `hs-checklist` | 6d ago | 5d ago | live |
 | `hs-lookup` | 5d ago | 5d ago | live |
-| `hs-mismatch-check` | 5d ago | 5d ago | live |
-| `label-vision` | 5d ago | 5d ago | live |
+| `hs-mismatch-check` | 6d ago | 5d ago | live |
+| `label-vision` | 6d ago | 5d ago | live |
 | `razorpay-create-link` | 5d ago | 5d ago | live |
 | `razorpay-webhook` | 5d ago | 5d ago | live |
 | `regulatory-alerts` | 272d ago | 81d ago | live |
@@ -117,7 +112,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `c5757e2` - chore(09-03): tested rollback for the Phase 9 migration (1h ago).
+Branch `recover-untracked-edge-functions` at `d1b42cb` - fix(quick): tab icon and onboarding load a 33 KB logo, not the 4 MB PNG (1h ago).
 
 **2 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 
