@@ -49,8 +49,7 @@
       "name": "Dashboard shows real unclaimed RoDTEP",
       "what": "Dashboard prefers the figure computed from actual shipping bills over the turnover-band estimate, and captions which one it used.",
       "files": [
-        { "path": "src/App.tsx", "marker": "rodtepUnclaimed" },
-        { "path": "src/components/views/Dashboard.tsx", "marker": "rodtepUnclaimed" }
+        { "path": "src/components/home/MoneyWaiting.tsx", "marker": "RoDTEP unclaimed" }
       ]
     },
     {

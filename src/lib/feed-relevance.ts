@@ -52,7 +52,13 @@ const NON_REGULATORY_MARKERS = [
   'syllabus',
   'recruitment 20',
   'quiz',
+  // Self-declared drafts, not regulation (a blog draft reached production as Urgent).
+  'does not constitute formal legal',
+  'draft engineering records',
 ]
+
+/** Publishers allowed to raise Urgent: the official feeds and authorities. */
+const OFFICIAL_SOURCES = ['eu taxation', 'eu environment', 'us cbp', 'uk hmrc', 'dgft', 'cbic', 'mofaic']
 
 /** Publishers whose entire output is exam prep, never regulation. */
 const NON_REGULATORY_SOURCES = [
@@ -139,6 +145,8 @@ export type AlertSeverityLike = 'critical' | 'warning' | 'info'
  */
 export function cappedSeverity(item: FeedItemLike, severity: AlertSeverityLike): AlertSeverityLike {
   const { relevance } = classifyFeedRelevance(item)
-  if (relevance === 'regulatory') return severity
-  return 'info'
+  if (relevance !== 'regulatory') return 'info'
+  const source = (item.sourceName ?? '').toLowerCase()
+  if (severity === 'critical' && !OFFICIAL_SOURCES.some(s => source.startsWith(s))) return 'warning'
+  return severity
 }

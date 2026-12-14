@@ -56,6 +56,8 @@ export interface RecoveriesInput {
 export type RodtepDeadline =
   | { kind: 'estimate'; date: string; daysLeft: number; passed: boolean; text: string; title: string }
   | { kind: 'not_covered'; note: string }
+  /** Filed or credited: there is nothing left to file. */
+  | { kind: 'none' }
 
 export type RodtepRecovery =
   | { kind: 'no_data' }
@@ -126,9 +128,12 @@ function rodtepFor(row: ShipmentRow, figures: ShipmentLineFigures | null, now: D
   const claim = buildClaimRows([row], figures ? new Map([[row.id, figures]]) : new Map())[0]
   // No shipping bill (or nothing to compute from): the claim builder drops the row.
   if (!claim) return { kind: 'no_data' }
-  const deadline: RodtepDeadline = isNotCovered(rodtepRateDate(row))
-    ? { kind: 'not_covered', note: NOT_COVERED_NOTE }
-    : { kind: 'estimate', ...deadlineLabel(row.date, now) }
+  const status = claim.rodtep_claim_status
+  const deadline: RodtepDeadline = status === 'filed' || status === 'credited'
+    ? { kind: 'none' }
+    : isNotCovered(rodtepRateDate(row))
+      ? { kind: 'not_covered', note: NOT_COVERED_NOTE }
+      : { kind: 'estimate', ...deadlineLabel(row.date, now) }
   return {
     kind: 'claim',
     amountInr: claim.entitlement ?? null,

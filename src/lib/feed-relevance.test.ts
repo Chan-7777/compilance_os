@@ -80,3 +80,28 @@ describe('filter precision', () => {
     expect(classifyFeedRelevance({ title: null, description: null, sourceName: null }).relevance).toBe('weak')
   })
 })
+
+describe('only an official publisher can be Urgent', () => {
+  const text = { title: 'US Section 232 tariff penalty deadline' }
+
+  it('caps a news or blog source at warning', () => {
+    expect(cappedSeverity({ ...text, sourceName: 'Github.com' }, 'critical')).toBe('warning')
+    expect(cappedSeverity({ ...text, sourceName: 'Reuters' }, 'critical')).toBe('warning')
+    expect(cappedSeverity({ ...text, sourceName: null }, 'critical')).toBe('warning')
+  })
+
+  it('keeps critical for the official publishers the feed and the seeds use', () => {
+    for (const sourceName of ['EU Taxation & Customs', 'US CBP Forced Labor', 'UK HMRC', 'DGFT India', 'CBIC', 'EU Environment']) {
+      expect(cappedSeverity({ ...text, sourceName }, 'critical')).toBe('critical')
+    }
+  })
+
+  it('drops an article that says it is a draft and not legal advice', () => {
+    const item = {
+      title: 'Structuring US Section 232 Tariffs: Draft & Disclosure Note',
+      description: 'This article summarizes v0.1 draft engineering records from an open-source base. It does not constitute formal legal or customs advice.',
+      sourceName: 'Github.com',
+    }
+    expect(isUnrelatedToTrade(item)).toBe(true)
+  })
+})

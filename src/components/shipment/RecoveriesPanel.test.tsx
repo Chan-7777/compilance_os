@@ -148,6 +148,15 @@ describe('RoDTEP (Q6)', () => {
     expect(r.querySelector('[title*="one year from the shipment date"]')).not.toBeNull()
   })
 
+  it.each(['filed', 'credited'] as const)('a %s claim shows no filing date and no window note', (status) => {
+    for (const date of ['2026-07-28', '2027-02-01']) {
+      const { rows, unmount } = setup({ row: ready(row({ date, rodtep_claim_status: status })) })
+      expect(rows('rodtep')[0].textContent).not.toContain('file by')
+      expect(rows('rodtep')[0].textContent).not.toContain(NOT_COVERED_NOTE)
+      unmount()
+    }
+  })
+
   it('after the notified window it shows the not-covered note instead of a date', () => {
     const { rows } = setup({ row: ready(row({ date: '2027-02-01' })) })
     expect(rows('rodtep')[0].textContent).toContain(NOT_COVERED_NOTE)

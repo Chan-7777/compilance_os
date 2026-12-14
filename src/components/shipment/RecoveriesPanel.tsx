@@ -168,11 +168,13 @@ export function RecoveriesPanel({ records, onRetry, today = localToday() }: Reco
             <Caption>{`Source: Shipping bill ${shipmentRow.shipping_bill_no}`}</Caption>
             <Badge variant={statusTone(rodtep.status)}>{RODTEP_STATUS[rodtep.status] ?? rodtep.status}</Badge>
           </Captions>
-          <Captions>
-            {rodtep.deadline.kind === 'estimate'
-              ? <span title={rodtep.deadline.title} style={{ color: ds.colors.text }}>{rodtep.deadline.text}</span>
-              : <span style={{ color: ds.colors.text }}>{rodtep.deadline.note}</span>}
-          </Captions>
+          {rodtep.deadline.kind !== 'none' && (
+            <Captions>
+              {rodtep.deadline.kind === 'estimate'
+                ? <span title={rodtep.deadline.title} style={{ color: ds.colors.text }}>{rodtep.deadline.text}</span>
+                : <span style={{ color: ds.colors.text }}>{rodtep.deadline.note}</span>}
+            </Captions>
+          )}
         </>
       )
     }
