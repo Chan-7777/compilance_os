@@ -1,6 +1,6 @@
 # What is live right now
 
-Generated 8 Dec 2026, 7:47 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
+Generated 14 Dec 2026, 7:53 pm by `node scripts/live-state.mjs`. Do not edit by hand - rerun it.
 
 This repo has three independent release paths and none of them is `git push`.
 The frontend ships when someone runs `vercel --prod` **from their working tree**,
@@ -40,8 +40,8 @@ never run reads NOT LIVE, because to a user it does not work.
 
 | | |
 |---|---|
-| Live bundle built | 8 Dec 2026, 3:41 pm (4h ago) |
-| Deployment | https://compilance-c6hjl6iwm-chandans-projects-8e0b4ca0.vercel.app |
+| Live bundle built | 14 Dec 2026, 7:51 pm (1h ago) |
+| Deployment | https://compilance-fx48ajhg8-chandans-projects-8e0b4ca0.vercel.app |
 | Checked via | vercel cli |
 | Source files changed since | **0** |
 
@@ -55,26 +55,26 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 
 | Function | Code last changed | Last recorded deploy | Status |
 |---|---|---|---|
-| `climatiq-emissions` | 83d ago | 75d ago | live |
-| `compliance-ai` | 5d ago | 1h ago | live |
-| `contract-review` | 5d ago | 1h ago | live |
-| `customs-filing` | 40d ago | 40d ago | live |
-| `document-ocr` | 5d ago | 1h ago | live |
-| `document-review` | 5d ago | 1h ago | live |
-| `fetch-regulatory-feeds` | 266d ago | 75d ago | live |
-| `hs-checklist` | 5d ago | 1h ago | live |
-| `hs-lookup` | 265d ago | 75d ago | live |
-| `hs-mismatch-check` | 5d ago | 1h ago | live |
-| `label-vision` | 259d ago | 75d ago | live |
-| `razorpay-create-link` | 40d ago | 40d ago | live |
-| `razorpay-webhook` | 181d ago | 75d ago | live |
-| `regulatory-alerts` | 266d ago | 75d ago | live |
-| `sanctions-check` | 181d ago | 71d ago | live |
-| `treds-financing` | 89d ago | 71d ago | live |
-| `whatsapp-alert` | 89d ago | 71d ago | live |
-| `whatsapp-vendor-outreach` | 284d ago | 75d ago | live |
-| `zonos-classify` | 284d ago | 75d ago | live |
-| `zonos-landed-cost` | 284d ago | 75d ago | live |
+| `climatiq-emissions` | 89d ago | 81d ago | live |
+| `compliance-ai` | 5d ago | 5d ago | live |
+| `contract-review` | 5d ago | 5d ago | live |
+| `customs-filing` | 46d ago | 46d ago | live |
+| `document-ocr` | 5d ago | 5d ago | live |
+| `document-review` | 5d ago | 5d ago | live |
+| `fetch-regulatory-feeds` | 272d ago | 81d ago | live |
+| `hs-checklist` | 5d ago | 5d ago | live |
+| `hs-lookup` | 5d ago | 5d ago | live |
+| `hs-mismatch-check` | 5d ago | 5d ago | live |
+| `label-vision` | 5d ago | 5d ago | live |
+| `razorpay-create-link` | 5d ago | 5d ago | live |
+| `razorpay-webhook` | 5d ago | 5d ago | live |
+| `regulatory-alerts` | 272d ago | 81d ago | live |
+| `sanctions-check` | 5d ago | 5d ago | live |
+| `treds-financing` | 95d ago | 77d ago | live |
+| `whatsapp-alert` | 5d ago | 5d ago | live |
+| `whatsapp-vendor-outreach` | 290d ago | 81d ago | live |
+| `zonos-classify` | 290d ago | 81d ago | live |
+| `zonos-landed-cost` | 290d ago | 81d ago | live |
 
 ## Migrations
 
@@ -97,6 +97,15 @@ Deploy status comes from the ledger in `.live-state.json`, stamped by
 | `20261207000001_ca_scope_and_role.sql` | yes | 8 Dec 2026, 2:55 pm |
 | `20261207000002_ca_recovery_writes.sql` | yes | 8 Dec 2026, 2:55 pm |
 | `20261207000003_ca_review.sql` | yes | 8 Dec 2026, 2:55 pm |
+| `20261208000001_credit_ledger.sql` | yes | 9 Dec 2026, 2:31 pm |
+| `20261208000002_credit_shipments_and_grant.sql` | yes | 9 Dec 2026, 2:31 pm |
+| `20261208000003_rate_limit_fix.sql` | yes | 9 Dec 2026, 2:31 pm |
+| `20261208000004_payments.sql` | yes | 9 Dec 2026, 2:31 pm |
+| `20261208000005_recovery_unlock_and_ca_shipment.sql` | yes | 9 Dec 2026, 2:31 pm |
+| `20261208000006_roles_and_invites.sql` | yes | 9 Dec 2026, 2:31 pm |
+| `20261212000001_collect_once_rows.sql` | yes | UNKNOWN |
+| `20261212000002_licence_shipments.sql` | yes | UNKNOWN |
+| `20261213000001_stage_data.sql` | yes | UNKNOWN |
 
 To check what the database really has, run this in the Supabase SQL editor:
 
@@ -108,7 +117,7 @@ Loose `supabase/*.sql` files are not tracked here at all - they were pasted in b
 
 ## Uncommitted work
 
-Branch `recover-untracked-edge-functions` at `9c2ef48` - fix(07-01): commit the six AI function edits (1h ago).
+Branch `recover-untracked-edge-functions` at `c5757e2` - chore(09-03): tested rollback for the Phase 9 migration (1h ago).
 
 **2 source file(s) exist only on this machine.** If this disk dies, production cannot be rebuilt.
 

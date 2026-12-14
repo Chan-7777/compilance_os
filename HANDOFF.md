@@ -3883,3 +3883,11 @@ Database: owner pushed 20261212000001..2. Backfill predicted 2 IGST + 2 BRC, act
 Gates: vitest 4754, integration 128, tsc, tokens, eslint ratchet, check_*.sql, rollback tested locally. HEAD 69671fb.
 Verify: www and apex serve index-C0WinsWC.js, byte compare 18 of 18, headers ok, live-state 0 unknown / 0 stale. Signed-in read-only check at 390/930/1440, no console errors (CA view not checked).
 Way back: release.mjs rollback <url> first, then scripts/sql/rollback_phase8.sql with the owner's yes. Owner go: 13 Dec 2026. Owner ok: 13 Dec 2026.
+
+## Release G-1 (14 Dec 2026) - missing stage data (Phase 9), LIVE, owner ok 14 Dec 2026
+Changed for users: LEO, EGM and shipping bill entry on the shipment page; EDPMS closure by bank or declaration, reopen, printable declaration; Ready to close / Closed filters and bulk close; open now means not closed (home, CA home, alerts, risk, checklist). Billed shipments show Customs "In progress" until a LEO date is added.
+Database: owner pushed 20261213000001 (columns, guard, ca_set_shipment_stage, change log). No backfill. No functions deployed.
+Gates: vitest 4826, integration 128, tsc, tokens, eslint ratchet, check_*.sql (check_ca_consent needs four seeded users), rollback tested locally. HEAD c5757e2.
+Verify: www and apex serve index-BB0kTfnj.js, byte compare 18 of 18, headers ok. Local click-through on 14 Dec (CA home not checked). Signed-in production check NOT run by Claude (Chrome extension not connected).
+Backlog: dev-console warning mixing border/borderColor and background/backgroundColor on filter buttons.
+Way back: release.mjs rollback <url> first, then scripts/sql/rollback_phase9.sql with the owner's yes (deletes typed LEO/EGM/closure). Owner go: 14 Dec 2026. Owner ok: 14 Dec 2026.

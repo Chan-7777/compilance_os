@@ -16,18 +16,18 @@
       "dirty": true
     },
     "document-ocr": {
-      "deployedAt": "2026-12-08T14:17:23.745Z",
-      "commit": "9c2ef48",
+      "deployedAt": "2026-12-09T09:01:31.968Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "hs-lookup": {
-      "deployedAt": "2026-09-24T04:32:39.308Z",
-      "commit": "66e8edd",
+      "deployedAt": "2026-12-09T09:01:32.907Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "hs-checklist": {
-      "deployedAt": "2026-12-08T14:17:24.440Z",
-      "commit": "9c2ef48",
+      "deployedAt": "2026-12-09T09:01:32.618Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "zonos-landed-cost": {
@@ -36,38 +36,38 @@
       "dirty": true
     },
     "label-vision": {
-      "deployedAt": "2026-09-24T04:32:39.989Z",
-      "commit": "66e8edd",
+      "deployedAt": "2026-12-09T09:01:33.633Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "compliance-ai": {
-      "deployedAt": "2026-12-08T14:17:23.154Z",
-      "commit": "9c2ef48",
+      "deployedAt": "2026-12-09T09:01:31.239Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "document-review": {
-      "deployedAt": "2026-12-08T14:17:24.135Z",
-      "commit": "9c2ef48",
+      "deployedAt": "2026-12-09T09:01:32.330Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "hs-mismatch-check": {
-      "deployedAt": "2026-12-08T14:17:24.713Z",
-      "commit": "9c2ef48",
+      "deployedAt": "2026-12-09T09:01:33.290Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "contract-review": {
-      "deployedAt": "2026-12-08T14:17:23.440Z",
-      "commit": "9c2ef48",
+      "deployedAt": "2026-12-09T09:01:31.614Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "razorpay-create-link": {
-      "deployedAt": "2026-10-29T09:32:36.310Z",
-      "commit": "ab9e774",
+      "deployedAt": "2026-12-09T09:01:33.924Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "razorpay-webhook": {
-      "deployedAt": "2026-09-24T04:32:41.432Z",
-      "commit": "66e8edd",
+      "deployedAt": "2026-12-09T09:01:34.219Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "whatsapp-vendor-outreach": {
@@ -91,13 +91,13 @@
       "dirty": true
     },
     "whatsapp-alert": {
-      "deployedAt": "2026-09-28T13:45:01.328Z",
-      "commit": "951d666",
+      "deployedAt": "2026-12-09T09:01:34.848Z",
+      "commit": "16054cf",
       "dirty": true
     },
     "sanctions-check": {
-      "deployedAt": "2026-09-28T13:45:01.588Z",
-      "commit": "951d666",
+      "deployedAt": "2026-12-09T09:01:34.532Z",
+      "commit": "16054cf",
       "dirty": true
     }
   },
@@ -170,6 +170,36 @@
     "20261207000003_ca_review.sql": {
       "deployedAt": "2026-12-08T09:25:36.529Z",
       "commit": "4352953",
+      "dirty": true
+    },
+    "20261208000001_credit_ledger.sql": {
+      "deployedAt": "2026-12-09T09:01:35.295Z",
+      "commit": "16054cf",
+      "dirty": true
+    },
+    "20261208000002_credit_shipments_and_grant.sql": {
+      "deployedAt": "2026-12-09T09:01:35.597Z",
+      "commit": "16054cf",
+      "dirty": true
+    },
+    "20261208000003_rate_limit_fix.sql": {
+      "deployedAt": "2026-12-09T09:01:35.908Z",
+      "commit": "16054cf",
+      "dirty": true
+    },
+    "20261208000004_payments.sql": {
+      "deployedAt": "2026-12-09T09:01:36.237Z",
+      "commit": "16054cf",
+      "dirty": true
+    },
+    "20261208000005_recovery_unlock_and_ca_shipment.sql": {
+      "deployedAt": "2026-12-09T09:01:36.596Z",
+      "commit": "16054cf",
+      "dirty": true
+    },
+    "20261208000006_roles_and_invites.sql": {
+      "deployedAt": "2026-12-09T09:01:36.949Z",
+      "commit": "16054cf",
       "dirty": true
     }
   }
