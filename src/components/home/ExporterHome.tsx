@@ -44,12 +44,14 @@ export function ExporterHome({ companyId, onOpenShipment, rodtepEstimate = null,
     if ('shipmentId' in action) onOpenShipment(action.shipmentId)
     else context.onNavigate(action.view)
   }
+  const [showClosed, setShowClosed] = useState(false)
   const stageRows = data.shipments.state === 'ready'
     ? pipelineRows(
       data.shipments.data.rows, data.invoices, data.brc,
       data.invoices.state === 'ready' && data.brc.state === 'ready'
         ? homeBuyerLines(data.shipments.data.rows, data.invoices.data, data.brc.data)
         : [],
+      showClosed,
     )
     : []
   const [skippedNow, setSkippedNow] = useState<string | null>(null)
@@ -87,6 +89,9 @@ export function ExporterHome({ companyId, onOpenShipment, rodtepEstimate = null,
         <ShipmentsByStage
           state={data.shipments.state}
           rows={stageRows}
+          showClosed={showClosed}
+          onToggleClosed={() => setShowClosed((v) => !v)}
+          total={data.shipments.state === 'ready' ? data.shipments.data.rows.length : 0}
           incomplete={data.invoices.state === 'failed' || data.brc.state === 'failed'}
           onRetry={() => {
             for (const source of ['shipments', 'invoices', 'brc'] as const) {

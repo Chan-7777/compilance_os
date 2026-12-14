@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, within, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, within, waitFor, cleanup, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 
@@ -283,5 +283,17 @@ describe('section order (HOME-05)', () => {
       expect(sections[i - 1].compareDocumentPosition(sections[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
     expect(within(sections[3]).getByText('Compliance risk')).toBeInTheDocument()
+  })
+})
+
+describe('closed shipments on the home (Phase 9, D-14)', () => {
+  it('are hidden until the Closed toggle, which shows only them', async () => {
+    showShipments(row({ id: 'o', name: 'Open lot' }), row({ id: 'c', name: 'Shut lot', edpms_closed_on: '2026-12-01' }))
+    render(<ExporterHome {...props()} />)
+    await within(stages()).findAllByText('Open lot')
+    expect(within(stages()).queryByText('Shut lot')).toBeNull()
+    fireEvent.click(within(stages()).getByRole('button', { name: 'Closed' }))
+    expect(within(stages()).getAllByText('Shut lot').length).toBeGreaterThan(0)
+    expect(within(stages()).queryByText('Open lot')).toBeNull()
   })
 })

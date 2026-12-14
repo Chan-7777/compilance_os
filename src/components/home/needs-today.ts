@@ -14,6 +14,7 @@ import {
   licenceDaysLeft, licenceValidityLabel, obligationPct, type AALicense, type EPCGLicense,
 } from '@/lib/licences'
 import type { ViewType } from '@/types'
+import { isRealised, readyToClose } from '@/lib/edpms-closure'
 import { homeBuyerLines, type MoneySources } from './home-money'
 import { itemSignoffs, type ItemType, type ReviewData } from '@/lib/ca-review'
 
@@ -29,7 +30,7 @@ export type NeedsAction = { label: string; view: ViewType } | { label: string; s
 
 export interface NeedsRow {
   key: string
-  kind: 'realisation' | 'rodtep' | 'licence' | 'igst' | 'gate' | 'invoice' | 'review'
+  kind: 'realisation' | 'rodtep' | 'licence' | 'igst' | 'gate' | 'invoice' | 'review' | 'closure'
   /** 0 overdue or blocked, 1 dated, 2 undated. */
   tier: 0 | 1 | 2
   daysLeft: number | null
@@ -186,6 +187,29 @@ function invoiceRows(sources: NeedsSources): NeedsRow[] {
   }]
 }
 
+/** Realised, billed and not yet marked closed (D-15). No deadline is stated. */
+function closureRows(sources: NeedsSources): NeedsRow[] {
+  if (sources.shipments.state !== 'ready' || sources.brc.state !== 'ready') return []
+  const brc = sources.brc.data
+  const ready = sources.shipments.data.rows.filter((r) => readyToClose(
+    { shippingBillNo: r.shipping_bill_no ?? undefined, edpmsClosedOn: r.edpms_closed_on ?? undefined },
+    isRealised(brc.filter((b) => b.shipment_id === r.id)),
+  ))
+  if (!ready.length) return []
+  const one = ready.length === 1
+  return [{
+    key: 'closure',
+    kind: 'closure',
+    tier: 2,
+    daysLeft: null,
+    inrAmount: null,
+    sentence: one
+      ? `Buyer payment realised for shipping bill ${ready[0].shipping_bill_no}: once your bank closes the EDPMS entry, mark it closed.`
+      : `Buyer payment realised for ${ready.length} shipping bills: once your bank closes the EDPMS entries, mark them closed.`,
+    action: one ? { label: 'Open shipment', shipmentId: ready[0].id } : { label: 'Open Shipments', view: 'shipments' },
+  }]
+}
+
 const REVIEW_VIEW: Record<ItemType, ViewType> = {
   invoice: 'invoices', igst: 'igst-tracker', brc: 'brc-firc', rodtep: 'rodtep', checklist: 'checklist',
 }
@@ -224,6 +248,7 @@ export function needsToday(sources: NeedsSources, today: string = localToday(), 
     ...(sources.epcg.state === 'ready' ? licenceRows('epcg', sources.epcg.data, today) : []),
     ...rodtepRows(sources, now),
     ...invoiceRows(sources),
+    ...closureRows(sources),
   ]
   // Array.sort is stable, so rows equal on all three keep their input order.
   rows.sort((a, b) =>

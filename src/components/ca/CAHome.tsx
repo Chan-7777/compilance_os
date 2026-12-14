@@ -35,6 +35,7 @@ const FILTERS: { key: AttentionFilter; label: string }[] = [
   { key: 'failed', label: 'Failed checks' },
   { key: 'deadlines', label: 'Deadlines within 30 days' },
   { key: 'overdue', label: 'Overdue receivables' },
+  { key: 'edpms', label: 'Open EDPMS' },
 ]
 
 type ClientData = LinkedClient & { attention: ClientAttention }
@@ -222,11 +223,9 @@ export function CAHome({ companyId, onNavigatePath, onLinksChange, canManageLink
             <div role="group" aria-label="Show" style={{ display: 'flex', flexWrap: 'wrap', gap: ds.spacing.sm }}>
               {filterButton(null, 'All', counts.all)}
               {FILTERS.map(f => filterButton(f.key, f.label, counts[f.key]))}
-              <Button size="sm" variant="secondary" disabled>Open EDPMS · Not recorded yet</Button>
             </div>
             <p style={{ fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>
-              ComplianceOS does not record EDPMS closure yet.
-              {everyLoaded && ` Total unclaimed RoDTEP: ${rupees([...loaded.values()].reduce((s, c) => s + c.attention.unclaimedRodtepInr, 0))}`}
+              {everyLoaded && `Total unclaimed RoDTEP: ${rupees([...loaded.values()].reduce((s, c) => s + c.attention.unclaimedRodtepInr, 0))}`}
             </p>
             {shown.length === 0 ? (
               <p>No client matches this filter.</p>

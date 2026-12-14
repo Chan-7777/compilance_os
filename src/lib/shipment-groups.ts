@@ -1,9 +1,9 @@
 import { PRODUCT_CATEGORIES } from '@/data/products'
 import type { Shipment } from '@/types'
 
-/** Open = not delivered (A2), until Phase 9 adds closure. */
+/** Open = not closed in EDPMS (Phase 9, D-13): a delivered shipment stays open until then. */
 export function openShipments(shipments: Shipment[]): Shipment[] {
-  return shipments.filter(s => s.status !== 'delivered')
+  return shipments.filter(s => !s.edpmsClosedOn)
 }
 
 function inChapter(prefix: string, chapter: number): boolean {

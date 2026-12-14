@@ -34,11 +34,11 @@ export interface ClientAttention {
   overdue: Shared<AttentionItem[]>
   nextDeadline: Shared<(AttentionItem & { days: number }) | null>
   unclaimedRodtepInr: number
-  /** EDPMS closure is not recorded before Phase 9; nothing stands in for it. */
-  edpms: 'not_recorded'
+  /** Shipping bills with no EDPMS closure recorded (D-16). Shipments are shared under every scope. */
+  edpms: AttentionItem[]
 }
 
-export type AttentionFilter = 'sign_off' | 'failed' | 'deadlines' | 'overdue'
+export type AttentionFilter = 'sign_off' | 'failed' | 'deadlines' | 'overdue' | 'edpms'
 
 const SCREEN: Record<ItemType, ClientScreen> = {
   invoice: 'invoices', igst: 'igst-tracker', brc: 'brc-firc', rodtep: 'rodtep', checklist: 'checklist',
@@ -54,7 +54,7 @@ export function clientAttention(input: ClientInput, firmId: string, today: strin
     shipmentCount: rows.length,
     failedChecks: rows.filter(r => r.gate_status === 'blocked').map(r => item(`gate:${r.id}`, r.name, r.id, 'shipments')),
     unclaimedRodtepInr: unclaimedRodtepInr(rows, figures).totalInr,
-    edpms: 'not_recorded' as const,
+    edpms: rows.filter(r => !!r.shipping_bill_no?.trim() && !r.edpms_closed_on).map(r => item(`edpms:${r.id}`, r.name, r.id, 'shipments')),
   }
   if (input.scope < 2) {
     return { ...base, toSignOff: 'not_shared', deadlines: 'not_shared', overdue: 'not_shared', nextDeadline: 'not_shared' }
@@ -81,7 +81,7 @@ export function clientAttention(input: ClientInput, firmId: string, today: strin
 
 /** The items a filter shows for a client; none when the data is not shared. */
 export function matching(client: ClientAttention, filter: AttentionFilter): AttentionItem[] {
-  const list = { sign_off: client.toSignOff, failed: client.failedChecks, deadlines: client.deadlines, overdue: client.overdue }[filter]
+  const list = { sign_off: client.toSignOff, failed: client.failedChecks, deadlines: client.deadlines, overdue: client.overdue, edpms: client.edpms }[filter]
   return list === 'not_shared' ? [] : list
 }
 
@@ -94,6 +94,6 @@ export function filterCounts(clients: (ClientAttention | null)[]) {
     failed: count('failed'),
     deadlines: count('deadlines'),
     overdue: count('overdue'),
-    edpms: 'not_recorded' as const,
+    edpms: count('edpms'),
   }
 }

@@ -59,10 +59,10 @@ describe('EU Compliance page structure', () => {
 const SHIP = (id: string, name: string, over: Record<string, unknown> = {}) => ({
   id, name, date: '2026-09-01', date_source: 'entered', shipping_bill_no: null, hs_code: '61091000',
   shipment_value: null, value_currency: null, status: 'pending', product: 'textiles', country: 'EU',
-  buyer_name: 'Muller Textil GmbH', buyer_id: null, ...over,
+  buyer_name: 'Muller Textil GmbH', buyer_id: null, edpms_closed_on: null, ...over,
 })
 const OPEN_EU = SHIP('s-eu', 'T-shirts to Hamburg')
-const DONE_EU = SHIP('s-done', 'Old T-shirts to Lyon', { status: 'delivered' })
+const DONE_EU = SHIP('s-done', 'Old T-shirts to Lyon', { edpms_closed_on: '2026-12-01' })
 const OPEN_US = SHIP('s-us', 'T-shirts to Texas', { country: 'US' })
 
 function inv(id: string, number: string, currency: string, amount: number, date = '2026-09-01'): InvoiceDocument {

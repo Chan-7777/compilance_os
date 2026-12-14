@@ -117,16 +117,24 @@ describe('old scope and EDPMS', () => {
     expect(a.failedChecks).toHaveLength(1)
   })
 
-  it('EDPMS is not recorded', () => {
-    expect(attention({ brc: lines }).edpms).toBe('not_recorded')
-    expect(filterCounts([attention({ brc: lines })]).edpms).toBe('not_recorded')
+  it('Open EDPMS lists billed, unclosed shipments, under scope 1 too (D-16)', () => {
+    const shipments = { rows: [
+      ship('a', { shipping_bill_no: '1' }),
+      ship('b', { shipping_bill_no: '2', edpms_closed_on: '2026-12-01' }),
+      ship('c'),
+    ], figures: new Map() }
+    for (const scope of [1, 2]) {
+      const a = attention({ scope, shipments })
+      expect(a.edpms).toEqual([{ key: 'edpms:a', label: 'Order a', screen: 'shipments', shipmentId: 'a' }])
+      expect(filterCounts([a, null]).edpms).toBe(1)
+    }
   })
 
   it('counts clients, not items; not-shared and failed clients match no filter', () => {
     const busy = attention({ brc: lines, shipments: { rows: [ship('a', { gate_status: 'blocked' })], figures: new Map() } })
     const old = attention({ scope: 1, brc: lines })
     expect(filterCounts([busy, old, null])).toEqual({
-      all: 3, sign_off: 0, failed: 1, deadlines: 1, overdue: 1, edpms: 'not_recorded',
+      all: 3, sign_off: 0, failed: 1, deadlines: 1, overdue: 1, edpms: 0,
     })
   })
 })

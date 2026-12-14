@@ -71,7 +71,7 @@ beforeEach(() => {
 })
 
 describe('CAHome', () => {
-  it('has the heading, the filters with counts, and EDPMS disabled', async () => {
+  it('has the heading, the filters with counts, and a real Open EDPMS count', async () => {
     show()
     expect(screen.getByRole('heading', { level: 1, name: 'Clients' })).toBeInTheDocument()
     expect(screen.getByText('Your clients, by what needs attention.')).toBeInTheDocument()
@@ -80,8 +80,7 @@ describe('CAHome', () => {
     for (const n of ['Docs to sign off 0', 'Deadlines within 30 days 0', 'Overdue receivables 0']) {
       expect(screen.getByRole('button', { name: n })).toHaveAttribute('aria-pressed', 'false')
     }
-    expect(screen.getByRole('button', { name: 'Open EDPMS · Not recorded yet' })).toBeDisabled()
-    expect(screen.getByText(/does not record EDPMS closure yet/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open EDPMS 0' })).toBeEnabled()
   })
 
   it('shows the seven columns and Open goes to the client home', async () => {

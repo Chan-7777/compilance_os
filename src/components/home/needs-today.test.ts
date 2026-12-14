@@ -66,8 +66,8 @@ describe('order (D-01)', () => {
       aa: [aa({ validity_date: '2027-01-06' })],
       invoices: [invoice('INV-7', null)],
     }))
-    expect(rows.map((r) => r.kind)).toEqual(['realisation', 'gate', 'licence', 'rodtep', 'invoice'])
-    expect(rows.map((r) => r.tier)).toEqual([0, 0, 1, 1, 2])
+    expect(rows.map((r) => r.kind)).toEqual(['realisation', 'gate', 'licence', 'rodtep', 'invoice', 'closure'])
+    expect(rows.map((r) => r.tier)).toEqual([0, 0, 1, 1, 2, 2])
   })
 
   it('breaks a tie on days by the larger rupee amount and never uses a foreign amount', () => {
@@ -155,7 +155,8 @@ describe('RoDTEP filing', () => {
       ],
       brc: ['a', 'b', 'c'].map((id) => brc({ id: `r-${id}`, shipment_id: id, status: 'realized' })),
     }))
-    expect(rows).toHaveLength(1)
+    // The same bills are also ready to close (Phase 9).
+    expect(rows.filter((r) => r.kind === 'rodtep')).toHaveLength(1)
     expect(rows[0].sentence.split(String.fromCharCode(160)).join(' ')).toBe(
       `RoDTEP filing for 3 shipping bills: file by ~${formatDate('2027-01-13')} (est. from shipment date).`,
     )
@@ -177,7 +178,7 @@ describe('RoDTEP filing', () => {
       rows: [filingBill({ id: 'a', date: '2027-01-02' })],
       brc: [brc({ shipment_id: 'a', status: 'realized' })],
     }), '2027-01-05', new Date('2027-01-05T06:00:00Z'))
-    expect(rows).toEqual([])
+    expect(rows.filter((r) => r.kind === 'rodtep')).toEqual([])
   })
 })
 
@@ -306,5 +307,33 @@ describe('accountant asked for a fix (06-08, D-10)', () => {
     const out = run({ ...sources({ igst: [claim({})] }), review: FAILED })
     expect(out.rows.map(r => r.kind)).toEqual(['igst'])
     expect(out.failed).toEqual(['review'])
+  })
+})
+
+describe('ready to close (Phase 9, D-15)', () => {
+  const realised = (id: string) => brc({ id: `r-${id}`, shipment_id: id, status: 'realized' })
+  const closure = (s: NeedsSources) => needsToday(s, '2026-12-14').rows.filter((r) => r.kind === 'closure')
+
+  it('one ready shipment opens that shipment, undated and with no amount', () => {
+    expect(closure(sources({ rows: [ship({ shipping_bill_no: '7203451' })], brc: [realised('s1')] }))).toEqual([{
+      key: 'closure', kind: 'closure', tier: 2, daysLeft: null, inrAmount: null,
+      sentence: 'Buyer payment realised for shipping bill 7203451: once your bank closes the EDPMS entry, mark it closed.',
+      action: { label: 'Open shipment', shipmentId: 's1' },
+    }])
+  })
+
+  it('several give one row with the count', () => {
+    const rows = [ship({ shipping_bill_no: '1' }), ship({ id: 's2', shipping_bill_no: '2' })]
+    const [row] = closure(sources({ rows, brc: [realised('s1'), realised('s2')] }))
+    expect(row.sentence).toContain('for 2 shipping bills')
+    expect(row.action).toEqual({ label: 'Open Shipments', view: 'shipments' })
+  })
+
+  it('no row when closed, unbilled, unrealised or a source is not ready', () => {
+    const rows = [ship({ shipping_bill_no: '1', edpms_closed_on: '2026-12-01' }), ship({ id: 's2' }), ship({ id: 's3', shipping_bill_no: '3' })]
+    expect(closure(sources({ rows, brc: [realised('s1'), realised('s2')] }))).toEqual([])
+    const ok = sources({ rows: [ship({ shipping_bill_no: '1' })], brc: [realised('s1')] })
+    expect(closure({ ...ok, brc: LOADING })).toEqual([])
+    expect(closure({ ...ok, shipments: FAILED })).toEqual([])
   })
 })

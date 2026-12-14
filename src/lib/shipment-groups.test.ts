@@ -7,8 +7,8 @@ const ship = (over: Partial<Shipment>): Shipment => ({
 })
 
 describe('openShipments', () => {
-  it('leaves out delivered shipments only', () => {
-    const list = [ship({ id: 'a' }), ship({ id: 'b', status: 'delivered' }), ship({ id: 'c', status: 'in_transit' })]
+  it('open means not closed: a delivered shipment stays until its EDPMS closure (D-13)', () => {
+    const list = [ship({ id: 'a' }), ship({ id: 'b', edpmsClosedOn: '2026-12-01' }), ship({ id: 'c', status: 'delivered' })]
     expect(openShipments(list).map(s => s.id)).toEqual(['a', 'c'])
   })
 })

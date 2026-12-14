@@ -2,6 +2,7 @@
 // currency conversion. A value is ready when there is exactly one option, a choice when there are
 // several, and none (with a reason) when there is none: nothing is ever picked silently.
 import { describe, it, expect } from 'vitest'
+import { isOpenShipment } from './shipment-tool-input'
 import { invoiceDocumentFromRows, type InvoiceDocument } from './invoice-documents'
 import { deriveToolInput, withChoices, type ToolShipmentFacts } from './shipment-tool-input'
 
@@ -118,5 +119,12 @@ describe('withChoices', () => {
     expect(picked.amount).toMatchObject({ state: 'ready', value: { invoiceNumber: 'INV-13', currency: 'EUR' } })
     expect(withChoices(r, { amount: 'i-nope' }).state).toBe('choose')
     expect(withChoices(r, {}).state).toBe('choose')
+  })
+})
+
+describe('isOpenShipment (Phase 9, D-13)', () => {
+  it('is open until an EDPMS closure is recorded, delivered or not', () => {
+    expect(isOpenShipment({ edpms_closed_on: null })).toBe(true)
+    expect(isOpenShipment({ edpms_closed_on: '2026-12-01' })).toBe(false)
   })
 })

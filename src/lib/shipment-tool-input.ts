@@ -20,8 +20,8 @@ export interface ToolShipmentFacts {
   hs_code: string | null
 }
 
-/** A shipment still in progress: not yet delivered. The one rule for "open" (research A2). */
-export const isOpenShipment = (s: { status: string | null }): boolean => s.status !== 'delivered'
+/** Open = not closed in EDPMS (Phase 9, D-13). The same rule as openShipments. */
+export const isOpenShipment = (s: { edpms_closed_on: string | null }): boolean => !s.edpms_closed_on
 
 export type ToolNeed = 'amount' | 'hs' | 'buyerCountry'
 

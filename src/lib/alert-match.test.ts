@@ -34,8 +34,8 @@ describe('classifyAlerts', () => {
     expect(a.fyi).toBe(true)
     expect(a.matchedShipments).toEqual([])
   })
-  it('ignores delivered shipments', () => {
-    expect(classifyAlerts([alert()], [ship({ status: 'delivered' })])[0].fyi).toBe(true)
+  it('ignores closed shipments', () => {
+    expect(classifyAlerts([alert()], [ship({ edpmsClosedOn: '2026-12-01' })])[0].fyi).toBe(true)
   })
   it('treats an India-wide alert like any other: FYI without a tag match, "Review soon" with one', () => {
     expect(classifyAlerts([alert({ country: 'IN' })], [ship()])[0].fyi).toBe(true)

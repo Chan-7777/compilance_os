@@ -32,6 +32,7 @@ function blockerFor(current: StageKey | null, row: HomeShipmentRow, lines: Buyer
   if (current === 'docs') return 'No invoice'
   if (current === 'customs') return row.shipping_bill_no?.trim() ? 'No LEO date' : 'No shipping bill'
   if (current === 'shipped') return 'No EGM date'
+  if (current === 'closure') return 'Ready to close'
   if (current !== 'realisation') return NONE
   const own = lines.filter((l) => l.shipmentId === row.id && l.realised === null)
   // An overdue line outranks one still waiting for the AD bank (D-02).
@@ -45,18 +46,21 @@ export function pipelineRows(
   invoices: Loadable<InvoiceDocument[]>,
   brc: Loadable<BRCRecord[]>,
   buyerLines: BuyerLine[],
+  /** EDPMS-closed shipments are hidden unless asked for (D-14). */
+  closed = false,
 ): PipelineRow[] {
   const byId = new Map(rows.map((r) => [r.id, r]))
-  const ordered = sortShipmentsForList(rows.map((r) => ({
+  const ordered = sortShipmentsForList(rows.filter((r) => !!r.edpms_closed_on === closed).map((r) => ({
     id: r.id, date: r.date, status: r.status, gateStatus: r.gate_status, sanctionsRisk: r.sanctions_risk,
   }) as unknown as Shipment))
 
   return ordered.map(({ id }) => {
     const row = byId.get(id)!
+    if (closed) return { id, name: row.name, stage: 'Closed', blocker: NONE, action: { label: 'Open shipment', shipmentId: id } }
     const result = stageStatusFor({
       shipment: {
         gateStatus: row.gate_status, shippingBillNo: row.shipping_bill_no, status: row.status,
-        leoDate: row.leo_date ?? undefined, egmDate: row.egm_date ?? undefined,
+        leoDate: row.leo_date ?? undefined, egmDate: row.egm_date ?? undefined, edpmsClosedOn: row.edpms_closed_on ?? undefined,
       } as Parameters<typeof stageStatusFor>[0]['shipment'],
       invoices: forShipment(invoices, (d) => d.invoice.shipmentId === id, (d) => ({ status: d.invoice.status })),
       brc: forShipment(brc, (b) => b.shipment_id === id, (b) => ({ status: b.status })),

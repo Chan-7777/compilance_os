@@ -58,8 +58,8 @@ describe('ComplianceContext', () => {
       expect(screen.getByText('2 shipments, 2 markets')).toBeInTheDocument()
     })
 
-    it('leaves delivered shipments out of the summary', () => {
-      render(<ComplianceContext {...defaultProps} shipments={[ship(), ship({ id: 's2', country: 'UAE', status: 'delivered' })]} />)
+    it('leaves EDPMS-closed shipments out of the summary', () => {
+      render(<ComplianceContext {...defaultProps} shipments={[ship(), ship({ id: 's2', country: 'UAE', edpmsClosedOn: '2026-12-01' })]} />)
       expect(screen.getByText('1 shipment, 1 market')).toBeInTheDocument()
     })
 
@@ -163,7 +163,7 @@ describe('ComplianceContext', () => {
     })
 
     it('shows no CBAM call to action without an open shipment to the EU', () => {
-      render(<ComplianceContext {...defaultProps} alerts={[]} shipments={[ship({ country: 'UAE' }), ship({ id: 's2', status: 'delivered' })]} />)
+      render(<ComplianceContext {...defaultProps} alerts={[]} shipments={[ship({ country: 'UAE' }), ship({ id: 's2', edpmsClosedOn: '2026-12-01' })]} />)
       expect(screen.queryByRole('button', { name: /set up cbam compliance/i })).toBeNull()
     })
 

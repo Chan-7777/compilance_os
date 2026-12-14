@@ -84,3 +84,22 @@ describe('pipelineRows (HOME-03)', () => {
     expect(run(rows).map((r) => r.id)).toEqual(['blocked', 'new', 'old'])
   })
 })
+
+describe('closure in Shipments by stage (Phase 9, D-14)', () => {
+  const rows = [ship({ id: 'open' }), ship({ id: 'done', edpms_closed_on: '2026-12-01' })]
+
+  it('hides closed shipments unless asked, and then shows only them', () => {
+    expect(run(rows).map((r) => r.id)).toEqual(['open'])
+    const closed = pipelineRows(rows, ready([]), ready([]), [], true)
+    expect(closed).toHaveLength(1)
+    expect(closed[0]).toMatchObject({ id: 'done', stage: 'Closed' })
+  })
+
+  it('says Ready to close when closure is the current stage', () => {
+    const billed = ship({ shipping_bill_no: 'SB-1', leo_date: '2026-10-02', egm_date: '2026-10-03' })
+    const realised = { shipment_id: 's1', status: 'realized' } as BRCRecord
+    expect(pipelineRows([billed], ready([invoice('s1')]), ready([realised]), [])[0]).toMatchObject({
+      stage: 'Closure', blocker: 'Ready to close',
+    })
+  })
+})

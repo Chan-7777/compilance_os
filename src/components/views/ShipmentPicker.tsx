@@ -27,10 +27,11 @@ export interface ToolShipment extends ShipmentOption {
   country: string | null
   buyer_name: string | null
   buyer_id: string | null
+  edpms_closed_on: string | null
 }
 
 const PICKER_COLUMNS = 'id, name, date, date_source, shipping_bill_no, hs_code, shipment_value, value_currency'
-const TOOL_COLUMNS = `${PICKER_COLUMNS}, status, product, country, buyer_name, buyer_id`
+const TOOL_COLUMNS = `${PICKER_COLUMNS}, status, product, country, buyer_name, buyer_id, edpms_closed_on`
 
 // Loaded once per company. A failed load leaves the list empty and says so;
 // the record can still be saved without a link.
