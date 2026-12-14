@@ -77,7 +77,7 @@ export function stageSummary(key: StageKey, ctx: SummaryContext): string {
       if (!shipment.egmDate) return 'No EGM recorded.'
       return `EGM ${formatDate(shipment.egmDate)}${shipment.egmNo ? ` (no. ${shipment.egmNo})` : ''}.`
     case 'closure':
-      return 'No data yet.'
+      return shipment.edpmsClosedOn ? `Closed ${formatDate(shipment.edpmsClosedOn)}.` : 'Not closed.'
     case 'realisation': {
       if (records.brc.state === 'loading') return PENDING
       if (records.brc.state === 'failed') return RECORD_LOAD_ERROR.brc

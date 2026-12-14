@@ -446,6 +446,7 @@ describe('the real tree', () => {
     'src/components/shipment/ChecksStage.tsx',
     'src/components/shipment/CustomsStage.tsx',
     'src/components/shipment/ShippedStage.tsx',
+    'src/components/shipment/ClosureStage.tsx',
     'src/components/shipment/stage-fields.tsx',
     'src/components/shipment/DocumentsStage.tsx',
     'src/components/shipment/Figure.tsx',

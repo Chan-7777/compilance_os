@@ -163,3 +163,28 @@ export function AddShippingBill({ onSave }: { onSave: (number: string, date: str
     </div>
   )
 }
+
+/** The rupee value printed on the shipping bill, for a foreign-currency shipment (D-09). */
+export function SbValueForm({ stored, onSave }: { stored?: number; onSave: (value: number) => Promise<void> }) {
+  const [text, setText] = useState(stored ? String(stored) : '')
+  const [invalid, setInvalid] = useState<string | undefined>()
+  const { busy, message, run } = useRun('Value on shipping bill')
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    const clean = text.replace(/,/g, '').trim()
+    const value = /^\d{1,12}(\.\d{1,2})?$/.test(clean) ? Number(clean) : 0
+    setInvalid(value > 0 ? undefined : 'Enter the rupee value, more than 0.')
+    if (value > 0) void run(() => onSave(value), 'Value saved.')
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.sm }}>
+      <form onSubmit={submit} noValidate style={FORM}>
+        <TextField id="sb-value-inr" label="Value on shipping bill (Rs)" inputMode="decimal" error={invalid} value={text} onChange={(e) => { setText(e.target.value); setInvalid(undefined) }} />
+        <Button type="submit" variant="secondary" write loading={busy}>Save value</Button>
+      </form>
+      {message && <Banner kind={message.kind} text={message.text} />}
+    </div>
+  )
+}

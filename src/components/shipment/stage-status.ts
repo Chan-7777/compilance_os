@@ -3,7 +3,7 @@
 //
 // Pure: no React, no database. A stage is Done only from a recorded fact.
 // Customs ticks on the LEO date and Shipped on the EGM date (Phase 9, D-01, D-03).
-// Closure has no data yet, so it is never ticked.
+// Closure ticks on a recorded EDPMS closure (D-05): marked off, never "buyer paid".
 // ============================================================================
 
 import type { InvoiceStatus } from '@/lib/invoice-documents'
@@ -32,7 +32,7 @@ export const STAGE_WORD: Record<'done' | 'in_progress' | 'blocked' | 'not_starte
 }
 
 export interface StageFacts {
-  shipment: Pick<Shipment, 'gateStatus' | 'shippingBillNo' | 'status' | 'leoDate' | 'egmDate'>
+  shipment: Pick<Shipment, 'gateStatus' | 'shippingBillNo' | 'status' | 'leoDate' | 'egmDate' | 'edpmsClosedOn'>
   invoices: Loadable<ReadonlyArray<{ status: InvoiceStatus }>>
   brc: Loadable<ReadonlyArray<{ status: BRCStatus }>>
 }
@@ -65,7 +65,7 @@ export function stageStatusFor(facts: StageFacts): StageResult {
     realisation:
       brc.state !== 'ready' ? 'unknown'
         : brc.data.some((r) => r.status === 'realized') ? 'done' : 'not_started',
-    closure: 'no_data',
+    closure: shipment.edpmsClosedOn ? 'done' : 'not_started',
   }
 
   const checksSkippedAtCustoms = pastCustoms && gate !== 'approved' && gate !== 'blocked'

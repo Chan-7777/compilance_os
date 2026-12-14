@@ -16,6 +16,7 @@ vi.mock('@/lib/invoice-documents', async () => ({
 import { printPackingList } from '@/lib/invoice-documents'
 import { CustomsStage } from './CustomsStage'
 import { ShippedStage } from './ShippedStage'
+import { ClosureStage } from './ClosureStage'
 import { stageStatusFor } from './stage-status'
 import { DocumentsStage } from './DocumentsStage'
 import { RealisationStage } from './RealisationStage'
@@ -253,13 +254,12 @@ describe('ShipmentStages (04-07, D-04)', () => {
     expect(expanded('Checks')).toBe('true')
   })
 
-  it('Closure reads No data yet with its caption; Shipped shows its EGM rows', () => {
+  it('Closure shows it is not closed yet; Shipped shows its EGM rows', () => {
     const props = baseProps()
     props.disclosure = { stages: { shipped: true, closure: true }, tools: {} }
     render(<ShipmentStages {...props} />)
-    expect(screen.getAllByText('No data yet.')).toHaveLength(1)
     expect(screen.getByText('EGM date')).toBeInTheDocument()
-    expect(screen.getByText('ComplianceOS does not record EDPMS closure for this shipment yet.')).toBeInTheDocument()
+    expect(screen.getByText('Not closed in EDPMS yet.')).toBeInTheDocument()
     expect(document.querySelector('#stage-shipped-body h3')).toBeNull()
     expect(document.querySelector('#stage-closure-body h3')).toBeNull()
   })
@@ -1268,5 +1268,87 @@ describe('stage entry (Phase 9, STAGE-01, STAGE-02)', () => {
     viewer.unmount()
     render(<ShippedStage shipment={billedShipment} />)
     expect(screen.queryByRole('button', { name: 'Save EGM' })).toBeNull()
+  })
+})
+
+// ----------------------------------------------------------------------------
+// Phase 9: EDPMS closure (STAGE-03)
+// ----------------------------------------------------------------------------
+const inrBilled = { ...billedShipment, valueCurrency: 'INR', shipmentValue: 900000 } as Shipment
+const realisedRecords = recordsOf({ brc: ready([{ status: 'realized' }] as never) })
+const closureProps = { companyProfile: profile, records: realisedRecords, onRetry: vi.fn() }
+const closed = { ...inrBilled, edpmsClosedOn: '2026-05-04', edpmsClosedHow: 'bank_marked_off' } as Shipment
+
+describe('ClosureStage (Phase 9, D-05 to D-09)', () => {
+  it('records a declaration closure with the three fields, and the strip reads Done', async () => {
+    const writer = writerOf()
+    function Host() {
+      const [s, setS] = useState(inrBilled)
+      return (
+        <>
+          <div data-testid="closure">{stageStatusFor({ shipment: s, invoices: ready([]), brc: ready([{ status: 'realized' }]) }).stages.closure}</div>
+          <ClosureStage {...closureProps} shipment={s} writer={writer} onSaved={() => setS({ ...s, edpmsClosedOn: '2026-05-04' })} />
+        </>
+      )
+    }
+    render(<Host />)
+    fireEvent.click(screen.getByRole('button', { name: 'Record closure' }))
+    expect(screen.getByText('Mark it closed only after your bank has closed the entry in EDPMS.')).toBeInTheDocument()
+    typeDate('Closure date', '04/05/2026')
+    fireEvent.click(screen.getByRole('button', { name: 'Closed on my declaration' }))
+    fireEvent.change(screen.getByLabelText('Bank reference or note (optional)'), { target: { value: ' AD/77 ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save closure' }))
+    await waitFor(() => expect(screen.getByTestId('closure')).toHaveTextContent('done'))
+    expect(writer.save).toHaveBeenCalledWith([shipment.id], { edpms_closed_on: '2026-05-04', edpms_closed_how: 'exporter_declaration', edpms_closure_ref: 'AD/77' })
+  })
+
+  it('asks for the shipping bill first, then for realisation, and writes nothing', () => {
+    const { rerender } = render(<ClosureStage {...closureProps} shipment={shipment} writer={writerOf()} />)
+    expect(screen.getByText('Add the shipping bill first.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Record closure' })).toBeDisabled()
+    rerender(<ClosureStage {...closureProps} records={recordsOf()} shipment={inrBilled} writer={writerOf()} />)
+    expect(screen.getByText('Mark the buyer payment realised on its BRC record first.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Record closure' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Print declaration' })).toBeNull()
+  })
+
+  it('over the limit, or with no rupee value, the declaration option is disabled and says why', () => {
+    const { rerender } = render(<ClosureStage {...closureProps} shipment={{ ...inrBilled, shipmentValue: 1000001 }} writer={writerOf()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Record closure' }))
+    expect(screen.getByRole('button', { name: 'Closed on my declaration' })).toBeDisabled()
+    expect(screen.getByText('Over Rs 10 lakh: your bank marks it off after realisation.')).toBeInTheDocument()
+    rerender(<ClosureStage {...closureProps} shipment={{ ...inrBilled, valueCurrency: 'USD' }} writer={writerOf()} />)
+    expect(screen.getByText('Type the rupee value on the shipping bill in Customs first.')).toBeInTheDocument()
+  })
+
+  it('prints the one-bill declaration and writes nothing', () => {
+    const doc = { write: vi.fn(), close: vi.fn() }
+    const open = vi.spyOn(window, 'open').mockReturnValue({ document: doc } as unknown as Window)
+    const writer = writerOf()
+    render(<ClosureStage {...closureProps} shipment={inrBilled} writer={writer} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Print declaration' }))
+    expect(doc.write).toHaveBeenCalledWith(expect.stringContaining('7654321'))
+    expect(writer.save).not.toHaveBeenCalled()
+    open.mockRestore()
+  })
+
+  it('reopens only after the confirmation, clearing all three fields', async () => {
+    const writer = writerOf()
+    render(<ClosureStage {...closureProps} shipment={closed} writer={writer} />)
+    expect(screen.getByText('Closed on 4 May 2026, marked off by bank')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen entry' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Keep closed' }))
+    expect(writer.save).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen entry' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reopen entry' }))
+    await waitFor(() => expect(writer.save).toHaveBeenCalledWith([shipment.id], { edpms_closed_on: null, edpms_closed_how: null, edpms_closure_ref: null }))
+  })
+
+  it('a foreign-currency bill takes the typed rupee value in Customs', async () => {
+    const writer = writerOf()
+    render(<CustomsStage {...customsProps} shipment={{ ...billedShipment, valueCurrency: 'USD' }} writer={writer} />)
+    fireEvent.change(screen.getByLabelText('Value on shipping bill (Rs)'), { target: { value: '9,50,000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save value' }))
+    await waitFor(() => expect(writer.save).toHaveBeenCalledWith([shipment.id], { sb_value_inr: 950000 }))
   })
 })

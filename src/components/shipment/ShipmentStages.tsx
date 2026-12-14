@@ -11,6 +11,7 @@
 import { useState, type ReactNode } from 'react'
 import { ds } from '@theme/ds'
 import { ChecksStage } from './ChecksStage'
+import { ClosureStage } from './ClosureStage'
 import { CustomsStage } from './CustomsStage'
 import { DocumentsStage } from './DocumentsStage'
 import { OrderStage } from './OrderStage'
@@ -59,7 +60,7 @@ export interface StageActionSpec {
 
 /**
  * The next action of a stage (Q8). Checks has none here: its Run compliance check lives in the
- * gate tool, which marks itself primary while Checks is current. Order, Shipped and Closure have none.
+ * gate tool, which marks itself primary while Checks is current. Order, Shipped and Closure have none here.
  * The record is then linked from the shipment page; opening these screens with this shipment
  * already picked is Phase 8.
  */
@@ -72,23 +73,6 @@ export function stageAction(key: StageKey): StageActionSpec | null {
     case 'realisation': return { label: 'Add BRC record', view: 'brc-firc' }
     default: return null
   }
-}
-
-const NO_DATA_CAPTION: Partial<Record<StageKey, string>> = {
-  closure: 'ComplianceOS does not record EDPMS closure for this shipment yet.',
-}
-
-function Note({ children }: { children: ReactNode }) {
-  return <p style={{ margin: 0, color: ds.colors.text }}>{children}</p>
-}
-
-function NoDataBody({ caption }: { caption: string }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.xs }}>
-      <Note>No data yet.</Note>
-      <span style={{ fontSize: ds.fontSize.caption, color: ds.colors.textMuted }}>{caption}</span>
-    </div>
-  )
 }
 
 export function ShipmentStages({
@@ -117,8 +101,9 @@ export function ShipmentStages({
   const retry = (kind: RecordKind) => (onRetry ?? records.reload)(kind)
 
   const stageBody = (key: StageKey): ReactNode => {
-    const caption = NO_DATA_CAPTION[key]
-    if (caption) return <NoDataBody caption={caption} />
+    if (key === 'closure') {
+      return <ClosureStage shipment={shipment} companyProfile={companyProfile} records={records} onRetry={retry} {...entry} />
+    }
     if (key === 'checks') {
       return (
         <ChecksStage

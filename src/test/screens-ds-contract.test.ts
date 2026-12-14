@@ -45,7 +45,7 @@ const VIEW_FILES: Partial<Record<ViewType, string[]>> = {
   rodtep: ['views/RoDTEPCalculator.tsx'],
   shipments: [
     'views/ShipmentsPage.tsx', 'views/ShipmentsList.tsx', 'views/ShipmentForm.tsx',
-    'shipment/ChecksStage.tsx', 'shipment/CustomsStage.tsx', 'shipment/DocumentsStage.tsx', 'shipment/Figure.tsx', 'shipment/FinancePanel.tsx', 'shipment/LinkCandidates.tsx', 'shipment/LinkedRecords.tsx', 'shipment/OrderStage.tsx', 'shipment/PipelineStrip.tsx', 'shipment/RealisationStage.tsx', 'shipment/RecoveriesPanel.tsx', 'shipment/ShippedStage.tsx', 'shipment/stage-fields.tsx', 'shipment/ShipmentPage.tsx', 'shipment/ShipmentStages.tsx', 'shipment/StageSection.tsx', 'shipment/ToolPanel.tsx',
+    'shipment/ChecksStage.tsx', 'shipment/ClosureStage.tsx', 'shipment/CustomsStage.tsx', 'shipment/DocumentsStage.tsx', 'shipment/Figure.tsx', 'shipment/FinancePanel.tsx', 'shipment/LinkCandidates.tsx', 'shipment/LinkedRecords.tsx', 'shipment/OrderStage.tsx', 'shipment/PipelineStrip.tsx', 'shipment/RealisationStage.tsx', 'shipment/RecoveriesPanel.tsx', 'shipment/ShippedStage.tsx', 'shipment/stage-fields.tsx', 'shipment/ShipmentPage.tsx', 'shipment/ShipmentStages.tsx', 'shipment/StageSection.tsx', 'shipment/ToolPanel.tsx',
   ],
   upgrade: ['views/Upgrade.tsx'],
   checklist: ['views/Checklist.tsx'],

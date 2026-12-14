@@ -38,7 +38,7 @@ export interface StageWriter {
 }
 
 /** The sentence to show for a typed stage date, or null when it can be saved. */
-export function validateStageDate(value: string, today: string, what: 'LEO' | 'EGM' | 'SB'): string | null {
+export function validateStageDate(value: string, today: string, what: 'LEO' | 'EGM' | 'SB' | 'closure'): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return `Enter the ${what} date.`
   return value > today ? `${what === 'SB' ? 'An' : 'A'} ${what} date cannot be in the future.`.replace('A EGM', 'An EGM') : null
 }

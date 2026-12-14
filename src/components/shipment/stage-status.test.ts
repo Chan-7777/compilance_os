@@ -3,10 +3,10 @@ import { stageStatusFor, STAGE_ORDER, STAGE_STRIP_LABEL, STAGE_TITLE, STAGE_WORD
 import { LOADING, FAILED, ready } from './loadable'
 
 type Gate = 'pending' | 'approved' | 'blocked'
-const facts = (over: Partial<StageFacts> & { gate?: Gate; sb?: string | null; leo?: string; egm?: string; status?: string } = {}): StageFacts => ({
+const facts = (over: Partial<StageFacts> & { gate?: Gate; sb?: string | null; leo?: string; egm?: string; closed?: string; status?: string } = {}): StageFacts => ({
   shipment: {
     gateStatus: over.gate ?? 'pending', shippingBillNo: over.sb ?? undefined, status: (over.status ?? 'pending') as never,
-    leoDate: over.leo, egmDate: over.egm,
+    leoDate: over.leo, egmDate: over.egm, edpmsClosedOn: over.closed,
   },
   invoices: over.invoices ?? ready([]),
   brc: over.brc ?? ready([]),
@@ -63,12 +63,15 @@ describe('stageStatusFor', () => {
     expect(billed.current).toBe('docs')
     expect(stageStatusFor(facts({ sb: '7654321', leo: '2026-02-24' })).stages.customs).toBe('done')
   })
-  it('shipped is done only on an EGM date (D-03); closure has no data yet', () => {
+  it('shipped is done only on an EGM date (D-03); closure is not started without a closure', () => {
     expect(stageStatusFor(facts({ sb: 'X' })).stages.shipped).toBe('not_started')
     const r = stageStatusFor(facts({ sb: 'X', egm: '2026-03-01', brc: ready([{ status: 'realized' }]) }))
     expect(r.stages.shipped).toBe('done')
-    expect(r.stages.closure).toBe('no_data')
-    expect(r.current).not.toBe('closure')
+    expect(r.stages.closure).not.toBe('done')
+  })
+  it('closure is done on a recorded EDPMS closure, not_started otherwise', () => {
+    expect(stageStatusFor(facts({ sb: 'X' })).stages.closure).toBe('not_started')
+    expect(stageStatusFor(facts({ sb: 'X', closed: '2026-05-01' })).stages.closure).toBe('done')
   })
   it('realisation: realized done; partial/pending not; failed unknown+incomplete', () => {
     expect(stageStatusFor(facts({ brc: ready([{ status: 'realized' }]) })).stages.realisation).toBe('done')

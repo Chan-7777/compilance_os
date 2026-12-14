@@ -18,9 +18,10 @@ import { Banner } from '@/components/ds/Banner'
 import { Button } from '@/components/ds/Button'
 import { DsIcon } from '@/components/ds/icons'
 import { DateText, Num } from '@/components/ds/Num'
+import { formatMoney } from '@/lib/money'
 import { PENDING } from '@/lib/glyphs'
 import { RECORD_LOAD_ERROR, type RecordKind } from './records'
-import { AddShippingBill, Caption, EntryScope, Muted, Row, StageDateForm, type StageEntry } from './stage-fields'
+import { AddShippingBill, Caption, EntryScope, Muted, Row, SbValueForm, StageDateForm, type StageEntry } from './stage-fields'
 import { ToolPanel } from './ToolPanel'
 import type { FilingResult, ShipmentTools } from './tools'
 import type { ShipmentRecords } from './useShipmentRecords'
@@ -137,6 +138,12 @@ export function CustomsStage({ shipment, records, tools, toolOpen, onToggleTool,
     await writer!.save([shipment.id], { leo_date }, storedRow())
     onSaved?.()
   }
+  // The Rs 10 lakh limit reads the typed rupee value; no exchange rate is used (D-09).
+  const foreign = billed && shipment.valueCurrency?.toUpperCase() !== 'INR'
+  const saveValue = async (sb_value_inr: number) => {
+    await writer!.save([shipment.id], { sb_value_inr })
+    onSaved?.()
+  }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: ds.spacing.md }}>
       <div style={{ borderBottom: `1px solid ${ds.colors.divider}` }}>
@@ -145,6 +152,11 @@ export function CustomsStage({ shipment, records, tools, toolOpen, onToggleTool,
           {shipment.leoDate ? <DateText value={shipment.leoDate} /> : <Muted>{billed ? 'Not recorded' : 'Add the shipping bill first.'}</Muted>}
           <Caption>Let export order (Customs Act, s.51)</Caption>
         </Row>
+        {foreign && (
+          <Row label="Value on shipping bill (Rs)">
+            {shipment.sbValueInr ? <Num>{formatMoney(shipment.sbValueInr, 'INR')}</Num> : <Muted>Not recorded</Muted>}
+          </Row>
+        )}
       </div>
       {writer && (billed || writer.addShippingBill) && (
         <EntryScope unlock={unlock}>
@@ -153,6 +165,7 @@ export function CustomsStage({ shipment, records, tools, toolOpen, onToggleTool,
           ) : (
             <AddShippingBill onSave={async (number, date) => { await writer.addShippingBill!(shipment.id, number, date, storedRow()); onSaved?.() }} />
           )}
+          {foreign && <SbValueForm stored={shipment.sbValueInr} onSave={saveValue} />}
         </EntryScope>
       )}
       {tools && (
