@@ -197,11 +197,11 @@ describe('Sidebar on the design system', () => {
     }
   })
 
-  it('shows the ComplianceOS wordmark beside a ShieldCheck icon, with no filled accent square', () => {
+  it('shows the ComplianceOS wordmark beside the emblem, with no filled accent square', () => {
     render(<Sidebar {...full} />)
     const nav = screen.getByRole('navigation')
     expect(within(nav).getByText('ComplianceOS')).toBeInTheDocument()
-    expect(nav.querySelector('svg.lucide-shield-check')).not.toBeNull()
+    expect(nav.querySelector('img[src="/emblem.png"]')).not.toBeNull()
     for (const el of Array.from(nav.querySelectorAll<HTMLElement>('*'))) {
       expect(el.style.backgroundColor).not.toBe('rgb(15, 118, 110)')
     }

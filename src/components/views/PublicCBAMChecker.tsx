@@ -86,7 +86,10 @@ export function PublicCBAMChecker() {
   return (
     <div style={{ minHeight: '100vh', background: ds.colors.page, fontFamily: ds.fontFamily.ui, color: ds.colors.text, fontSize: ds.fontSize.body }}>
       <div style={{ background: ds.colors.surfaceMuted, borderBottom: `1px solid ${ds.colors.divider}`, padding: `${ds.spacing.md} ${ds.spacing.lg}` }}>
-        <div style={{ fontWeight: ds.fontWeight.strong }}>ComplianceOS</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: ds.spacing.sm, fontWeight: ds.fontWeight.strong }}>
+          <img src="/emblem.png" alt="" width={24} height={24} />
+          ComplianceOS
+        </div>
       </div>
 
       <div style={{ maxWidth: 640, margin: '0 auto', padding: `${ds.spacing.xl} ${ds.spacing.md}` }}>

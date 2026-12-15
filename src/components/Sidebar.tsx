@@ -1,10 +1,8 @@
 import { useId } from 'react'
-import { ShieldCheck } from 'lucide-react'
 import { spacing, transition } from '@theme/index'
 import { ds } from '@theme/ds'
 import type { ViewType } from '@/types'
 import { SideNavItem } from './ds/SideNavItem'
-import { DsIcon } from './ds/icons'
 import { Button } from './ds/Button'
 import { NAV_ICONS } from './ds/icon-map'
 import { NAV_PINNED, NAV_SECTIONS, type NavItemConfig, type NavSection } from './nav-config'
@@ -101,12 +99,12 @@ export function Sidebar({
         fontFamily: ds.fontFamily.ui,
       }}
     >
-      {/* Logo: the shield mark and the wordmark, both in the text colour. */}
+      {/* Logo: the emblem and the wordmark in the text colour. */}
       <div style={{
         padding: `0 ${ds.spacing.md}`, marginBottom: ds.spacing.lg,
         display: 'flex', alignItems: 'center', gap: ds.spacing.sm, color: ds.colors.text,
       }}>
-        <DsIcon icon={ShieldCheck} size={20} />
+        <img src="/emblem.png" alt="" width={24} height={24} />
         <span style={{ fontWeight: ds.fontWeight.strong, fontSize: ds.fontSize.heading }}>
           ComplianceOS
         </span>

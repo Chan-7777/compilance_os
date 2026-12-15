@@ -98,15 +98,7 @@ function AuthModal({ mode, onClose, onSwitchMode, onSignIn, onSignUp, notice }: 
         }}><DsIcon icon={X} size={16} /></button>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 22 }}>
-          <div style={{
-            width: 28, height: 28, borderRadius: borderRadius.md,
-            background: colors.accent,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            </svg>
-          </div>
+          <img src="/emblem.png" alt="" width={28} height={28} />
           <span style={{ fontWeight: 700, fontSize: '0.9375rem', color: colors.text, fontFamily: ff }}>
             ComplianceOS
           </span>
@@ -202,15 +194,7 @@ function AppPreview() {
         display: 'flex', flexDirection: 'column', gap: 2,
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '0 5px', marginBottom: 14 }}>
-          <div style={{
-            width: 18, height: 18, borderRadius: 4, flexShrink: 0,
-            background: colors.accent,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            </svg>
-          </div>
+          <img src="/emblem.png" alt="" width={18} height={18} />
           <span style={{ color: colors.text, fontWeight: 700, fontSize: '0.575rem', letterSpacing: '-0.01em' }}>ComplianceOS</span>
         </div>
         {[
@@ -324,15 +308,7 @@ export function LandingPage({ onSignIn, onSignUp, notice }: LandingPageProps) {
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <div style={{
-            width: 24, height: 24, borderRadius: borderRadius.md,
-            background: colors.accent,
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.5">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-            </svg>
-          </div>
+          <img src="/emblem.png" alt="" width={24} height={24} />
           <span style={{ fontWeight: 700, fontSize: '0.9375rem', color: colors.text, letterSpacing: '-0.02em' }}>
             ComplianceOS
           </span>
