@@ -3898,3 +3898,9 @@ Gates: vitest 4831, tsc, tokens, eslint ratchet; both logic fixes mutation-check
 Verify: www and apex serve index-C_htieSz.js, byte compare 18 of 18, headers ok. Signed-in read-only check: Urgent 0, draft gone, MTA/UK/2604 filed line has no "file by".
 Open: 97 alerts show "Review soon" (D-11, owner to decide); public/manifest.json still uses the 4 MB logo; filter-button styling warning.
 Way back: release.mjs rollback <previous url>. Owner go: 14 Dec 2026. Owner ok: 14 Dec 2026.
+
+## Release G-1.2 (15 Dec 2026) - emblem as app icon and logo, LIVE, owner ok 15 Dec 2026
+Changed for users: square emblem icons for the installed app (fabd768); the emblem replaces the shield in the sidebar, landing page, sign-in pop-up and CBAM checker, and is the browser tab icon (5d3c9fe). Frontend only. PDFs and reports unchanged.
+Gates: release.mjs prepare passed. Before the CBAM checker edit the full local run had 4 timing failures that passed when run alone; logo screens' tests passed after it.
+Verify: www and apex serve index-CYM5I6CZ.js, byte compare 18 of 18, headers ok, /emblem.png 200. Signed-in live check of the sidebar NOT run by Claude (browser tab closed).
+Way back: release.mjs rollback <previous url>. Owner ok: 15 Dec 2026.
